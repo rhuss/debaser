@@ -40,8 +40,9 @@ export function forgetPrInfo(): void {
   answers.clear();
 }
 /** Whether `gh`'s error names this PR as not found or not accessible (FR-007):
- * GraphQL's "Could not resolve to a PullRequest", a GraphQL error on the
- * `repository.pullRequest` field, or a REST 404 on the PR's own URL.
+ * GraphQL's "Could not resolve to a PullRequest", a "not found" or "not
+ * accessible" GraphQL error on the `repository.pullRequest` field, or a REST
+ * 404 on the PR's own URL.
  * Repository, permission, SSO, rate limit and host errors that name no PR
  * fail every PR alike, so they make `gh` unavailable instead. */
 function namesThePr(stderr: string, number: number): boolean {
@@ -59,8 +60,8 @@ function reasonOf(stderr: string): string {
     .map(line =>
       line
         .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, "")
-        // C0 and C1 controls, and the bidi and direction marks that disguise text.
-        .replace(/[\x00-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
+        // C0 and C1 controls, and the bidi controls that disguise text.
+        .replace(/[\x00-\x1f\x7f-\x9f]|\p{Bidi_Control}/gu, "")
         .replace(/\/\/[^/@\s]+@/g, "//***@")
         .trim(),
     )

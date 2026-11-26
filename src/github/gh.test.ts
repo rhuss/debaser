@@ -90,7 +90,7 @@ test("the reason keeps no control characters or URL credentials, and stays short
   const long = look(failing("x".repeat(300)).env);
   expect(long.kind === "unavailable" && long.reason.length).toBe(124);
   // C1 CSI and a bidi override are dropped too.
-  expect(look(failing("bad\u009b31m \u202Egateway").env)).toEqual({ kind: "unavailable", reason: "gh: bad31m gateway" });
+  expect(look(failing("bad\u009b31m \u202Egate\u061Cway").env)).toEqual({ kind: "unavailable", reason: "gh: bad31m gateway" });
 });
 
 test("a merge commit that is no object id is dropped", () => {
