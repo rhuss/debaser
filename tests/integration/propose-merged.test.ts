@@ -265,7 +265,8 @@ test("when gh fails partway, the PRs answered before keep their answers", async 
   configure(w, ["#21", "#22", "#23"]);
   stubGh(w, { [pr(21)]: open, [pr(22)]: open, [pr(23)]: open });
   expect((await run(w, "move", "--propose", "--fetch")).code).toBe(0);
-  report(w, [21, 23]);
+  // Only #23 is marked: #21 can be skipped only by keeping its answer.
+  report(w, [23]);
   // #21 is answered merged into the last fetch, then gh stops being logged in.
   const answer = JSON.stringify({ state: "MERGED", title: "merged", mergeCommit: { oid: sq } }),
     gh = scriptedGh(
