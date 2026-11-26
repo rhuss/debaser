@@ -82,3 +82,30 @@ Ideas captured from code reviews for future brainstorming.
 - **Summary**: The SC-004 timing test runs only with `DEBASER_PERF`; a scheduled run or a cheap merge-count check would guard it by default.
 
 > A slowdown in the proposal's merge testing would go unnoticed in the normal test run.
+
+### gh-wrapper-process-group
+
+- **Source**: deep-review
+- **Date**: 2026-11-26
+- **Reference**: 004-propose-merged-state
+- **Summary**: A timed-out `gh` lookup is killed with SIGKILL on the direct child only; a `gh` wrapper script that does not `exec` leaves an orphaned grandchild running.
+
+> The run itself is not blocked (spawnSync returns at the deadline), but starting `gh` in its own process group and killing the group would leave nothing behind.
+
+### propose-lookup-latency-budget
+
+- **Source**: deep-review
+- **Date**: 2026-11-26
+- **Reference**: 004-propose-merged-state
+- **Summary**: SC-004 (lookups add under 15 s for 15 PRs) is checked only through the total 30 s budget with an instant stub; a slow but answering GitHub multiplies per PR, and one batched `gh api graphql` query would make lookup cost independent of the PR count.
+
+> FR-007 stops lookups only after a failure, so 15 lookups at 5 to 14 s each still all run; a whole-run budget would need a spec change.
+
+### propose-timeout-policy-home
+
+- **Source**: deep-review
+- **Date**: 2026-11-26
+- **Reference**: 004-propose-merged-state
+- **Summary**: The 15 s lookup limit is a constant in `github/gh.ts`, clamped by `proposeLookupTimeout` in `run/propose.ts`, and tested from `merged-state.test.ts`; one home would make it easier to find.
+
+> Not a bug; the timeout rule is spread over three files.
