@@ -16,6 +16,7 @@ import {
   pullRequest,
   run,
   runWith,
+  scriptedGh,
   stubGh,
   upstreamMoves,
   upstreamRepo,
@@ -90,6 +91,7 @@ test("a PR squash-merged into the last fetch is skipped without --fetch, as with
   expect(skippedOf(plain.out)).toEqual([pr(12)]);
   expect(plain.out).not.toContain("note:");
   expect(gh.calls().slice(calls)).toEqual([pr(12), pr(13)]);
+  expect(plain.err).toContain("asking gh for the state of 2 PRs");
   // 1.2: both paths skip the same patches and propose the same order (SC-001, FR-010).
   expect(skippedOf(fetched.out)).toEqual(skippedOf(plain.out));
   expect(orderOf(plain.out).length).toBe(3);
@@ -114,6 +116,52 @@ test("a PR merged after the last fetch takes part, with the same notice as --fet
   expect(r.out).not.toContain("note:");
 });
 
+test("a PR reported merged without a merge commit is not merged by state, and the report's mark is not used", async () => {
+  const w = world();
+  pullRequest(w, upstreamRepo, 12, { "pr12.txt": "12\n" });
+  pullRequest(w, upstreamRepo, 13, { "pr13.txt": "13\n" });
+  configure(w, ["#12", "#13"]);
+  stubGh(w, { [pr(12)]: open, [pr(13)]: open });
+  expect((await run(w, "move", "--propose", "--fetch")).code).toBe(0);
+  stubGh(w, { [pr(12)]: { state: "MERGED", title: "merged" }, [pr(13)]: open });
+  report(w, [12]);
+  const r = await run(w, "move", "--propose");
+  expect(r.code).toBe(0);
+  expect(skippedOf(r.out)).toEqual([]);
+  expect(r.err).toContain(`debaser: note: ${pr(12)}: the PR is merged, but not into the fetched main; merging it`);
+  expect(r.out).not.toContain("note:");
+});
+
+test("a PR on another repository is not looked up and not merged upstream by state", async () => {
+  const w = world();
+  pullRequest(w, "other/widget", 31, { "pr31.txt": "31\n" });
+  branch(w, "mine", { "mine.txt": "mine\n" });
+  const sq = squash(w, { "pr31.txt": "31\n" });
+  configure(w, ["other/widget#31", "mine"]);
+  const gh = stubGh(w, { "other/widget#31": merged(sq) }),
+    fetched = await run(w, "move", "--propose", "--fetch");
+  expect(fetched.code).toBe(0);
+  const calls = gh.calls().length,
+    r = await run(w, "move", "--propose");
+  expect(r.code).toBe(0);
+  // Merged into the fork, with a merge commit upstream holds: still not merged upstream (FR-008).
+  expect(gh.calls().slice(calls)).toEqual([]);
+  expect(skippedOf(r.out)).toEqual([]);
+  expect(skippedOf(fetched.out)).toEqual([]);
+  expect(r.out).not.toContain("note:");
+  expect(r.err).not.toContain("asking gh");
+});
+
+test("the upstream repository is matched case-insensitively", async () => {
+  const { w, gh, fetched } = await squashed({ upstream: { repo: "Acme/Widget", remote: "upstream", branch: "main" } }),
+    calls = gh.calls().length,
+    plain = await run(w, "move", "--propose");
+  expect(plain.code).toBe(0);
+  expect(gh.calls().slice(calls)).toEqual([pr(12), pr(13)]);
+  expect(skippedOf(plain.out)).toEqual([pr(12)]);
+  expect(skippedOf(fetched.out)).toEqual(skippedOf(plain.out));
+});
+
 test("an open or closed PR is skipped only when upstream contains its commit, whatever the report says", async () => {
   const w = world();
   pullRequest(w, upstreamRepo, 12, { "pr12.txt": "12\n" });
@@ -122,12 +170,14 @@ test("an open or closed PR is skipped only when upstream contains its commit, wh
   mergeHead(w, 14);
   configure(w, ["#12", "#13", "#14"]);
   stubGh(w, { [pr(12)]: open, [pr(13)]: { state: "CLOSED", title: "closed" }, [pr(14)]: { state: "CLOSED", title: "closed" } });
-  expect((await run(w, "move", "--propose", "--fetch")).code).toBe(0);
+  const fetched = await run(w, "move", "--propose", "--fetch");
+  expect(fetched.code).toBe(0);
   // 1.4: the report's marks don't count for an answered PR; containment does.
   report(w, [12, 13]);
   const r = await run(w, "move", "--propose");
   expect(r.code).toBe(0);
   expect(skippedOf(r.out)).toEqual([pr(14)]);
+  expect(skippedOf(fetched.out)).toEqual(skippedOf(r.out));
   expect(r.out).not.toContain("note:");
 });
 
@@ -138,14 +188,16 @@ test("a pinned PR is not looked up and is skipped only when upstream contains th
   mergeHead(w, 16);
   const sq = squash(w, { "pr15.txt": "15\n" });
   configure(w, ["#15", "#16"], { patchExtra: { "#15": { pin }, "#16": { pin: containedPin } } });
-  const gh = stubGh(w, { [pr(15)]: merged(sq), [pr(16)]: merged(sq) });
-  expect((await run(w, "move", "--propose", "--fetch")).code).toBe(0);
+  const gh = stubGh(w, { [pr(15)]: merged(sq), [pr(16)]: merged(sq) }),
+    fetched = await run(w, "move", "--propose", "--fetch");
+  expect(fetched.code).toBe(0);
   report(w, [15]);
   const calls = gh.calls().length,
     r = await run(w, "move", "--propose");
   expect(r.code).toBe(0);
   // 1.5: merged on GitHub and marked by the report, but the pin is not in upstream.
   expect(skippedOf(r.out)).toEqual([pr(16)]);
+  expect(skippedOf(fetched.out)).toEqual(skippedOf(r.out));
   expect(gh.calls().slice(calls)).toEqual([]);
   expect(r.out).not.toContain("note:");
 });
@@ -194,7 +246,8 @@ test("a gh that is not logged in or stalls is asked once, and a stall costs one 
   const without = performance.now() - started,
     x = await fetchedPrs(),
     stalls = ghStalls(x);
-  x.env.DEBASER_GH_TIMEOUT_MS = "500";
+  // One 2 s timeout fits the slack below; a timeout per PR (6 s) does not.
+  x.env.DEBASER_GH_TIMEOUT_MS = "2000";
   started = performance.now();
   const stalled = await run(x, "move", "--propose"),
     took = performance.now() - started;
@@ -202,18 +255,43 @@ test("a gh that is not logged in or stalls is asked once, and a stall costs one 
   expect(stalled.out).toStartWith(`${unavailableNote("gh: timed out")}\n`);
   expect(notes(stalled.out)).toBe(1);
   expect(stalls.calls()).toHaveLength(1);
-  expect(took).toBeLessThan(without + 2_000);
+  expect(took).toBeLessThan(without + 3_500);
+});
+
+test("when gh fails partway, the PRs answered before keep their answers", async () => {
+  const w = world();
+  for (const n of [21, 22, 23]) pullRequest(w, upstreamRepo, n, { [`pr${n}.txt`]: `${n}\n` });
+  const sq = squash(w, { "pr21.txt": "21\n" });
+  configure(w, ["#21", "#22", "#23"]);
+  stubGh(w, { [pr(21)]: open, [pr(22)]: open, [pr(23)]: open });
+  expect((await run(w, "move", "--propose", "--fetch")).code).toBe(0);
+  report(w, [21, 23]);
+  // #21 is answered merged into the last fetch, then gh stops being logged in.
+  const answer = JSON.stringify({ state: "MERGED", title: "merged", mergeCommit: { oid: sq } }),
+    gh = scriptedGh(
+      w,
+      `if [ "$3" = 21 ]; then echo '${answer}'; exit 0; fi\necho 'To get started with GitHub CLI, please run:  gh auth login' >&2\nexit 4`,
+    ),
+    r = await run(w, "move", "--propose");
+  expect(r.code).toBe(0);
+  expect(gh.calls()).toEqual([pr(21), pr(22)]);
+  expect(r.out).toStartWith(`${unavailableNote("gh: not logged in")}\n`);
+  // #21 by state; #22 asked and fell back (not in the report); #23 not asked, skipped by the report.
+  expect(skippedOf(r.out)).toEqual([pr(21), pr(23)]);
 });
 
 test("a PR gh cannot read falls back alone, and the note names it", async () => {
   const w = await fetchedPrs();
   // 2.3: #22 has no answer (gh says it cannot resolve it); the others are answered.
+  report(w, [21, 22]);
   const gh = stubGh(w, { [pr(21)]: open, [pr(23)]: open }),
     r = await run(w, "move", "--propose");
   expect(r.code).toBe(0);
   expect(r.out).toStartWith(`note: PR state unavailable for ${pr(22)}; using the last build report\n`);
   expect(notes(r.out)).toBe(1);
   expect(gh.calls()).toEqual([pr(21), pr(22), pr(23)]);
+  // #21 is answered open, so the report's mark is not used; #22 falls back to it.
+  expect(skippedOf(r.out)).toEqual([pr(22)]);
 });
 
 test("a list without upstream PRs asks gh nothing and prints no note", async () => {
@@ -227,6 +305,7 @@ test("a list without upstream PRs asks gh nothing and prints no note", async () 
   expect(r.code).toBe(0);
   expect(gh.calls()).toEqual([]);
   expect(r.out).not.toContain("note:");
+  expect(r.err).not.toContain("asking gh");
 });
 
 test("the note is printed once, first, whatever the outcome", async () => {
@@ -237,7 +316,10 @@ test("the note is printed once, first, whatever the outcome", async () => {
   pullRequest(w, upstreamRepo, 121, { "other.txt": "other\n" });
   configure(w, ["#121", "mine", "#120"]);
   stubGh(w, {});
-  expect((await run(w, "move", "--propose", "--fetch")).code).toBe(0);
+  const fetched = await run(w, "move", "--propose", "--fetch");
+  expect(fetched.code).toBe(0);
+  // --fetch is unchanged: no fallback note, even when gh answers no PR (FR-009).
+  expect(fetched.out).not.toContain("note: PR state");
   ghNotLoggedIn(w);
   const note = `${unavailableNote("gh: not logged in")}\n`,
     shown = await run(w, "move", "--propose");

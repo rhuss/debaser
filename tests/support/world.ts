@@ -175,8 +175,9 @@ export function noGh(w: World) {
 export function ghAbsent(w: World): void {
   w.env.PATH = fresh("empty-path");
 }
-/** A `gh` first on PATH with `body` after recording the call. */
-function failingGh(w: World, body: string): { calls(): string[] } {
+/** A `gh` first on PATH running the sh script `body` (`$3` is the PR number)
+ * after recording the call. */
+export function scriptedGh(w: World, body: string): { calls(): string[] } {
   const bin = fresh("gh-bin");
   writeFileSync(join(bin, "gh"), `#!/bin/sh\n${record(bin)}${body}\n`);
   chmodSync(join(bin, "gh"), 0o755);
@@ -185,9 +186,9 @@ function failingGh(w: World, body: string): { calls(): string[] } {
 }
 /** A `gh` that is not signed in. */
 export const ghNotLoggedIn = (w: World) =>
-  failingGh(w, "echo 'To get started with GitHub CLI, please run:  gh auth login' >&2\nexit 4");
+  scriptedGh(w, "echo 'To get started with GitHub CLI, please run:  gh auth login' >&2\nexit 4");
 /** A `gh` that never answers; `exec` so a timeout's SIGKILL reaches the process holding the pipes. */
-export const ghStalls = (w: World) => failingGh(w, "exec sleep 5");
+export const ghStalls = (w: World) => scriptedGh(w, "exec sleep 5");
 
 export const dirOf = (w: World) => join(w.clone, ".git", "debaser");
 /** The installed artifact of a world built in place (`configure`'s default). */
