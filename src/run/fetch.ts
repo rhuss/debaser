@@ -7,6 +7,7 @@ import * as git from "../git/git";
 import { pushUrl } from "../git/remotes";
 import { display, fetchSource, githubBase, link } from "../plugins/sources/parse";
 import { event } from "./common";
+import { mergedNotInto, mergedState } from "./merged-state";
 
 /** What `fetchPatch` reads and writes of a run: the upstream tip and its events. */
 export type FetchRun = { upstream: { tip: string }; events: Event[] };
@@ -67,16 +68,21 @@ export function fetchPatch(ctx: Context, patch: Patch, run: FetchRun): Planned {
   if (s.kind === "pr" && fetched.pr) {
     // MERGED on another repository means merged there, not upstream; on upstream it
     // counts once the fetched branch has the merge.
-    const mergedUpstream = s.repo.toLowerCase() === list.upstream.repo.toLowerCase() && fetched.pr.state === "MERGED",
+    const { merged: mergedUpstream, intoTip } = mergedState(
+        ctx.repo,
+        s.repo.toLowerCase() === list.upstream.repo.toLowerCase(),
+        fetched.pr,
+        run.upstream.tip,
+      ),
       // A pinned patch merges its own commit: only whether upstream contains that commit counts.
-      intoUpstream = !patch.pin && mergedUpstream && !!fetched.pr.mergeCommit && git.isAncestor(ctx.repo, fetched.pr.mergeCommit, run.upstream.tip);
+      intoUpstream = !patch.pin && intoTip;
     if (intoUpstream) planned.skip = "merged";
     else if (mergedUpstream && !git.isAncestor(ctx.repo, planned.commit!, run.upstream.tip))
       event(run, "note", {
         patch: shown,
         detail: patch.pin
           ? `the PR is merged; ${list.upstream.branch} doesn't contain the pinned commit, so merging it`
-          : `the PR is merged, but not into the fetched ${list.upstream.branch}; merging it`,
+          : mergedNotInto(list.upstream.branch),
       });
     else if (fetched.pr.state === "CLOSED")
       event(run, "closed-warning", { patch: shown, detail: "the PR was closed without merging" });

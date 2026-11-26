@@ -496,6 +496,10 @@ The run keeps its state, and debaser releases the lock.
 |`DEBASER_GITHUB`
 |The base URL for fetching pull requests and branches of other repositories by `owner/repo`; debaser's own tests point it at local bare repositories
 |`https://github.com`
+
+|`DEBASER_GH_TIMEOUT_MS`
+|Shortens how long `debaser move --propose` waits for one `gh` PR lookup (in milliseconds, at most the default); debaser's own tests set it to make a stalled `gh` time out sooner
+|`15000`
 |===
 
 [#set]

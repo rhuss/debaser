@@ -9,17 +9,24 @@ import { paths } from "../core/paths";
 import type { Event } from "../core/runstate";
 import * as git from "../git/git";
 import { mergeOnto, mergeTreeCheck } from "../git/merge";
-import { lookupPr } from "../github/gh";
+import { lookupPr, PROPOSE_LOOKUP_TIMEOUT_MS, type PrLookup } from "../github/gh";
 import { display, sourceKey } from "../plugins/sources/parse";
 import { lastBuildResult, resultKeys } from "../report/report";
 import { fetchPatch } from "./fetch";
 import { knownCommits } from "./known";
-import { decideSkip, noteFor, type PatchInput } from "./merged-state";
+import { decideSkip, mergedNotInto, mergedState, noteFor, type PatchInput } from "./merged-state";
 
 /** The patches the newest build report found merged upstream, by `sourceKey`. */
 function mergedUpstream(ctx: Context): Set<string> {
   const result = lastBuildResult(paths.reports(ctx.dir));
   return new Set(result ? resultKeys(result, "skipped-merged") : []);
+}
+
+/** The lookup limit inside `move --propose` (FR-007). `DEBASER_GH_TIMEOUT_MS`
+ * lets tests make a stalled gh time out sooner; it can only shorten the limit. */
+export function proposeLookupTimeout(env: Record<string, string | undefined>): number {
+  const ms = Number(env.DEBASER_GH_TIMEOUT_MS);
+  return Number.isInteger(ms) && ms > 0 ? Math.min(ms, PROPOSE_LOOKUP_TIMEOUT_MS) : PROPOSE_LOOKUP_TIMEOUT_MS;
 }
 
 /** Each unpinned upstream PR's state from `gh`, and whether each live patch is
@@ -29,36 +36,33 @@ function plainSkips(ctx: Context, resolved: string[], upstream: string): { skip:
   const { repo } = ctx,
     list = listOf(ctx),
     merged = mergedUpstream(ctx),
-    // Tests make a stalled gh time out sooner.
-    timeoutMs = Number(ctx.env.DEBASER_GH_TIMEOUT_MS) || 15_000;
-  let unavailable: string | null = null;
+    timeoutMs = proposeLookupTimeout(ctx.env),
+    asked = (p: (typeof list.patches)[number]) =>
+      p.source.kind === "pr" && !p.pin && p.source.repo.toLowerCase() === list.upstream.repo.toLowerCase(),
+    count = new Set(list.patches.filter(asked).map(p => sourceKey(p.source))).size,
+    // One lookup per PR, even when the list names it twice (FR-001).
+    lookups = new Map<string, PrLookup>();
+  if (count) ctx.progress(`asking gh for the state of ${count} PR${count === 1 ? "" : "s"}`);
+  let unavailable: PrLookup | null = null;
   const inputs = list.patches.map((p, i): PatchInput => {
     const s = p.source,
       shown = display(s),
+      key = sourceKey(s),
       contained = git.isAncestor(repo, resolved[i], upstream);
-    let lookup: PatchInput["lookup"] = null;
-    if (s.kind === "pr" && !p.pin && s.repo.toLowerCase() === list.upstream.repo.toLowerCase()) {
-      // Once gh can't be used, the rest are not asked (FR-007).
-      lookup = unavailable === null ? lookupPr(s.repo, s.number, ctx.env, { timeoutMs }) : "skipped";
-      if (lookup !== "skipped" && lookup.kind === "unavailable") unavailable = lookup.reason;
+    let lookup: PrLookup | null = null;
+    if (s.kind === "pr" && asked(p)) {
+      // Once gh can't be used, the rest are not asked and share its reason (FR-007).
+      lookup = lookups.get(key) ?? unavailable ?? lookupPr(s.repo, s.number, ctx.env, { timeoutMs });
+      lookups.set(key, lookup);
+      if (lookup.kind === "unavailable") unavailable = lookup;
     }
-    const info = lookup !== null && lookup !== "skipped" && lookup.kind === "answered" ? lookup.info : null,
-      mergedOnGitHub = info?.state === "MERGED",
-      mergeCommitContained = mergedOnGitHub && !!info.mergeCommit && git.isAncestor(repo, info.mergeCommit, upstream);
+    const info = lookup?.kind === "answered" ? lookup.info : null,
+      { merged: mergedOnGitHub, intoTip } = info ? mergedState(repo, true, info, upstream) : { merged: false, intoTip: false };
     // The notice `--fetch` gives for the same PR (fetchPatch).
-    if (mergedOnGitHub && !mergeCommitContained && !contained)
-      ctx.progress(`note: ${shown}: the PR is merged, but not into the fetched ${list.upstream.branch}; merging it`);
-    return {
-      display: shown,
-      upstreamPr: lookup !== null,
-      pinned: !!p.pin,
-      contained,
-      reportMerged: merged.has(sourceKey(s)),
-      lookup,
-      mergeCommitContained,
-    };
+    if (mergedOnGitHub && !intoTip && !contained) ctx.progress(`note: ${shown}: ${mergedNotInto(list.upstream.branch)}`);
+    return { display: shown, pinned: !!p.pin, contained, reportMerged: merged.has(key), lookup, mergeCommitContained: intoTip };
   });
-  return { skip: inputs.map(decideSkip), note: noteFor(inputs, unavailable) };
+  return { skip: inputs.map(decideSkip), note: noteFor(inputs) };
 }
 
 /** Each live patch's commit and whether it is skipped, from a fresh fetch
