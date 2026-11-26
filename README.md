@@ -69,10 +69,10 @@ to apply without asking. Patches already in upstream keep their place and are
 not tested. Without `--fetch`, `move --propose` asks `gh` whether each upstream
 PR is merged, so a squash-merged PR is skipped as `build` would skip it; when
 `gh` cannot answer, it uses the last build report instead and says so in a
-one-line note before the proposal. Reordering never resolves conflicts: the next `build`
-does that. While a run is stopped, finish it with `continue` or `rollback`
-before you reorder. After a reorder, `build` notes that recorded conflict
-resolutions may not apply to the new order.
+one-line note before the proposal. Reordering never resolves conflicts: the
+next `build` does that. While a run is stopped, finish it with `continue` or
+`rollback` before you reorder. After a reorder, `build` notes that recorded
+conflict resolutions may not apply to the new order.
 
 The list also holds the integration branch name (default `debaser`, with
 `debaser-prev` as the previous build), the rebase mode (`all`, `conflicting`
