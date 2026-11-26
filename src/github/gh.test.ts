@@ -47,6 +47,7 @@ test("a PR that cannot be read, or an answer that is no PR state, is missing", (
   for (const stderr of [
     "GraphQL: Could not resolve to a PullRequest with the number of 12. (repository.pullRequest)",
     "HTTP 404: Not Found (https://api.github.com/repos/acme/widget/pulls/12)",
+    "GraphQL: Resource not accessible by integration (repository.pullRequest)",
   ])
     expect(look(failing(stderr).env)).toEqual({ kind: "missing" });
   expect(look(gh(`echo '{"state":"DRAFT","title":"x"}'`).env)).toEqual({ kind: "missing" });
@@ -73,8 +74,8 @@ test("a failure that names no PR makes gh unavailable, with the reason", () => {
 test("errors that fail every PR alike make gh unavailable, not the PR missing", () => {
   for (const stderr of [
     "HTTP 403: Resource protected by organization SAML enforcement. You must grant your Personal Access token access to this organization.",
-    "GraphQL: Resource not accessible by integration (repository.pullRequest)",
     "HTTP 403: Must have admin rights to Repository.",
+    "GraphQL: Resource not accessible by integration (repository)",
     "HTTP 404: Not Found (https://ghe.example.com/api/graphql)",
     "GraphQL: Could not resolve to a Repository with the name 'acme/widget'. (repository)",
   ])
@@ -88,6 +89,8 @@ test("the reason keeps no control characters or URL credentials, and stays short
   expect(r).toEqual({ kind: "unavailable", reason: "gh: proxyconnect tcp: dial https://***@proxy:8080 red" });
   const long = look(failing("x".repeat(300)).env);
   expect(long.kind === "unavailable" && long.reason.length).toBe(124);
+  // C1 CSI and a bidi override are dropped too.
+  expect(look(failing("bad\u009b31m \u202Egateway").env)).toEqual({ kind: "unavailable", reason: "gh: bad31m gateway" });
 });
 
 test("a merge commit that is no object id is dropped", () => {

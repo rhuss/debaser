@@ -15,9 +15,10 @@ export type PrInfo = {
  * read, `unavailable` when `gh` cannot be used at all, with the reason. */
 export type PrLookup = { kind: "answered"; info: PrInfo } | { kind: "missing" } | { kind: "unavailable"; reason: string };
 
-/** How long one PR lookup may take: `status` and `build` (through `prInfo`),
- * and `move --propose` without `--fetch` (spec 004, FR-007). */
+/** How long one PR lookup may take for `status` and `build` (through `prInfo`). */
 export const PR_INFO_TIMEOUT_MS = 60_000;
+/** How long one PR lookup may take in `move --propose` without `--fetch`
+ * (spec 004, FR-007); `DEBASER_GH_TIMEOUT_MS` can only shorten it. */
 export const PROPOSE_LOOKUP_TIMEOUT_MS = 15_000;
 
 /** A PR's state, title, body, merge commit and head from the GitHub CLI; null
@@ -38,12 +39,17 @@ const answers = new Map<string, PrInfo | null>();
 export function forgetPrInfo(): void {
   answers.clear();
 }
-/** Whether `gh`'s error names this PR as not found or not readable (FR-007):
- * GraphQL's "Could not resolve to a PullRequest", or a REST 404 on the PR's own
- * URL. Permission, SSO, rate limit and host errors fail every PR alike, so
- * they make `gh` unavailable instead. */
+/** Whether `gh`'s error names this PR as not found or not accessible (FR-007):
+ * GraphQL's "Could not resolve to a PullRequest", a GraphQL error on the
+ * `repository.pullRequest` field, or a REST 404 on the PR's own URL.
+ * Repository, permission, SSO, rate limit and host errors that name no PR
+ * fail every PR alike, so they make `gh` unavailable instead. */
 function namesThePr(stderr: string, number: number): boolean {
-  return /Could not resolve to a PullRequest/i.test(stderr) || new RegExp(`HTTP 404\\b.*/pulls/${number}\\b`, "i").test(stderr);
+  return (
+    /Could not resolve to a PullRequest/i.test(stderr) ||
+    /(not found|not accessible).*\(repository\.pullRequest\)/i.test(stderr) ||
+    new RegExp(`HTTP 404\\b.*/pulls/${number}\\b`, "i").test(stderr)
+  );
 }
 /** `gh`'s first error line as a note reason: no control characters or URL
  * credentials, and short, as it is printed on stdout. */
@@ -53,12 +59,15 @@ function reasonOf(stderr: string): string {
     .map(line =>
       line
         .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, "")
-        .replace(/[\x00-\x1f\x7f]/g, "")
+        // C0 and C1 controls, and the bidi and direction marks that disguise text.
+        .replace(/[\x00-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
         .replace(/\/\/[^/@\s]+@/g, "//***@")
         .trim(),
     )
     .find(Boolean);
-  return first ? `gh: ${first.length > 120 ? `${first.slice(0, 117)}...` : first}` : "gh failed";
+  if (!first) return "gh failed";
+  const chars = [...first];
+  return `gh: ${chars.length > 120 ? `${chars.slice(0, 117).join("")}...` : first}`;
 }
 /** Asks `gh` about one PR, bounded by `timeoutMs` and never prompting, and
  * says whether a failure is this PR's or `gh`'s own. Uncached. */
