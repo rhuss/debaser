@@ -132,8 +132,12 @@ export function ownPullRequest(w: World, n: number, name: string, files: Record<
   return sha;
 }
 export type GhAnswer = { state: string; title: string; mergeCommit?: string; head?: string; body?: string };
-/** Puts a `gh` first on PATH that answers `gh pr view <n> --repo <repo>` from `answers`. */
-export function stubGh(w: World, answers: Record<string, GhAnswer>) {
+/** The `gh pr view` calls a stub `gh` recorded, each `<repo>#<n>`. */
+const recorded = (bin: string) => () => (existsSync(join(bin, "calls")) ? read(join(bin, "calls")).split("\n").filter(Boolean) : []);
+const record = (bin: string) => `printf '%s#%s\\n' "$5" "$3" >> "${bin}/calls"\n`;
+/** Puts a `gh` first on PATH that answers `gh pr view <n> --repo <repo>` from
+ * `answers`; a PR without an answer fails as real `gh` does for an unknown PR. */
+export function stubGh(w: World, answers: Record<string, GhAnswer>): { calls(): string[] } {
   const bin = fresh("gh-bin");
   for (const [key, answer] of Object.entries(answers)) {
     // `head` is `owner/repo:branch`, the PR's head repository and branch.
@@ -152,10 +156,13 @@ export function stubGh(w: World, answers: Record<string, GhAnswer>) {
   }
   writeFileSync(
     join(bin, "gh"),
-    `#!/bin/sh\n# gh pr view N --repo R --json ...\nkey=$(printf '%s#%s' "$5" "$3" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9][^a-z0-9]*/-/g')\n[ -f "${bin}/$key.json" ] || exit 1\ncat "${bin}/$key.json"\n`,
+    `#!/bin/sh\n# gh pr view N --repo R --json ...\n${record(bin)}key=$(printf '%s#%s' "$5" "$3" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9][^a-z0-9]*/-/g')\n` +
+      `[ -f "${bin}/$key.json" ] || { echo "GraphQL: Could not resolve to a PullRequest with the number of $3. (repository.pullRequest)" >&2; exit 1; }\n` +
+      `cat "${bin}/$key.json"\n`,
   );
   chmodSync(join(bin, "gh"), 0o755);
   w.env.PATH = `${bin}:${w.env.PATH}`;
+  return { calls: recorded(bin) };
 }
 /** A PATH without a working `gh`, so PR state comes from ancestry. */
 export function noGh(w: World) {
@@ -164,6 +171,23 @@ export function noGh(w: World) {
   chmodSync(join(bin, "gh"), 0o755);
   w.env.PATH = `${bin}:${w.env.PATH}`;
 }
+/** A PATH with no `gh` at all; git still runs, as it spawns with the process's own PATH. */
+export function ghAbsent(w: World): void {
+  w.env.PATH = fresh("empty-path");
+}
+/** A `gh` first on PATH with `body` after recording the call. */
+function failingGh(w: World, body: string): { calls(): string[] } {
+  const bin = fresh("gh-bin");
+  writeFileSync(join(bin, "gh"), `#!/bin/sh\n${record(bin)}${body}\n`);
+  chmodSync(join(bin, "gh"), 0o755);
+  w.env.PATH = `${bin}:${w.env.PATH}`;
+  return { calls: recorded(bin) };
+}
+/** A `gh` that is not signed in. */
+export const ghNotLoggedIn = (w: World) =>
+  failingGh(w, "echo 'To get started with GitHub CLI, please run:  gh auth login' >&2\nexit 4");
+/** A `gh` that never answers; `exec` so a timeout's SIGKILL reaches the process holding the pipes. */
+export const ghStalls = (w: World) => failingGh(w, "exec sleep 5");
 
 export const dirOf = (w: World) => join(w.clone, ".git", "debaser");
 /** The installed artifact of a world built in place (`configure`'s default). */
