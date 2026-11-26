@@ -9,10 +9,12 @@ import { paths } from "../core/paths";
 import type { Event } from "../core/runstate";
 import * as git from "../git/git";
 import { mergeOnto, mergeTreeCheck } from "../git/merge";
+import { lookupPr } from "../github/gh";
 import { display, sourceKey } from "../plugins/sources/parse";
 import { lastBuildResult, resultKeys } from "../report/report";
 import { fetchPatch } from "./fetch";
 import { knownCommits } from "./known";
+import { decideSkip, noteFor, type PatchInput } from "./merged-state";
 
 /** The patches the newest build report found merged upstream, by `sourceKey`. */
 function mergedUpstream(ctx: Context): Set<string> {
@@ -20,9 +22,49 @@ function mergedUpstream(ctx: Context): Set<string> {
   return new Set(result ? resultKeys(result, "skipped-merged") : []);
 }
 
+/** Each unpinned upstream PR's state from `gh`, and whether each live patch is
+ * skipped as merged upstream against the last fetch (spec 004, FR-001 to FR-007):
+ * `build`'s merged rule where `gh` answered, the last build report elsewhere. */
+function plainSkips(ctx: Context, resolved: string[], upstream: string): { skip: boolean[]; note: string | null } {
+  const { repo } = ctx,
+    list = listOf(ctx),
+    merged = mergedUpstream(ctx),
+    // Tests make a stalled gh time out sooner.
+    timeoutMs = Number(ctx.env.DEBASER_GH_TIMEOUT_MS) || 15_000;
+  let unavailable: string | null = null;
+  const inputs = list.patches.map((p, i): PatchInput => {
+    const s = p.source,
+      shown = display(s),
+      contained = git.isAncestor(repo, resolved[i], upstream);
+    let lookup: PatchInput["lookup"] = null;
+    if (s.kind === "pr" && !p.pin && s.repo.toLowerCase() === list.upstream.repo.toLowerCase()) {
+      // Once gh can't be used, the rest are not asked (FR-007).
+      lookup = unavailable === null ? lookupPr(s.repo, s.number, ctx.env, { timeoutMs }) : "skipped";
+      if (lookup !== "skipped" && lookup.kind === "unavailable") unavailable = lookup.reason;
+    }
+    const info = lookup !== null && lookup !== "skipped" && lookup.kind === "answered" ? lookup.info : null,
+      mergedOnGitHub = info?.state === "MERGED",
+      mergeCommitContained = mergedOnGitHub && !!info.mergeCommit && git.isAncestor(repo, info.mergeCommit, upstream);
+    // The notice `--fetch` gives for the same PR (fetchPatch).
+    if (mergedOnGitHub && !mergeCommitContained && !contained)
+      ctx.progress(`note: ${shown}: the PR is merged, but not into the fetched ${list.upstream.branch}; merging it`);
+    return {
+      display: shown,
+      upstreamPr: lookup !== null,
+      pinned: !!p.pin,
+      contained,
+      reportMerged: merged.has(sourceKey(s)),
+      lookup,
+      mergeCommitContained,
+    };
+  });
+  return { skip: inputs.map(decideSkip), note: noteFor(inputs, unavailable) };
+}
+
 /** Each live patch's commit and whether it is skipped, from a fresh fetch
- * done the way `build` does it, or from the last one (FR-020, FR-021). */
-function commits(ctx: Context, fetch: boolean): { upstream: string; commit: (string | null)[]; skip: boolean[] } {
+ * done the way `build` does it, or from the last one (FR-020, FR-021), and
+ * the note when PR states fell back to the last build report. */
+function commits(ctx: Context, fetch: boolean): { upstream: string; commit: (string | null)[]; skip: boolean[]; notes: string[] } {
   const { repo } = ctx,
     list = listOf(ctx),
     remote = upstreamRemote(ctx);
@@ -30,16 +72,11 @@ function commits(ctx: Context, fetch: boolean): { upstream: string; commit: (str
     const known = knownCommits(ctx),
       resolved = known.map(k => (k.ref ? git.revParse(repo, k.ref) : null)),
       upstream = git.revParse(repo, `refs/remotes/${remote}/${list.upstream.branch}`),
-      merged = mergedUpstream(ctx),
       missing = [...(upstream ? [] : [`upstream (${remote}/${list.upstream.branch})`]), ...known.filter((_, i) => !resolved[i]).map(k => k.display)];
     if (missing.length)
       throw new Explained(`no fetched commit for ${missing.join(", ")}`, ["  fetch first: debaser move --propose --fetch"], "patches are not fetched");
-    return {
-      upstream: upstream!,
-      commit: resolved,
-      // A pinned patch merges its own commit: only whether upstream contains it counts, as in `build`.
-      skip: list.patches.map((p, i) => (!p.pin && merged.has(sourceKey(p.source))) || git.isAncestor(repo, resolved[i]!, upstream!)),
-    };
+    const { skip, note } = plainSkips(ctx, resolved as string[], upstream!);
+    return { upstream: upstream!, commit: resolved, skip, notes: note ? [note] : [] };
   }
   ctx.progress(`fetching ${remote} ${list.upstream.branch}`);
   const upstream = git.fetchRemote(repo, remote, list.upstream.branch),
@@ -60,7 +97,7 @@ function commits(ctx: Context, fetch: boolean): { upstream: string; commit: (str
     skip.push(!!planned.skip);
   }
   for (const e of run.events) ctx.progress(`${e.kind.endsWith("warning") ? "warning" : "note"}: ${e.patch ? `${e.patch}: ` : ""}${e.detail ?? e.kind}`);
-  return { upstream, commit, skip };
+  return { upstream, commit, skip, notes: [] };
 }
 
 /** The proposal for the live patches (FR-013 to FR-021): merge tests write
