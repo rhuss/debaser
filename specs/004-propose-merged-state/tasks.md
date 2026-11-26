@@ -37,7 +37,7 @@
 ## Phase 5: Polish
 
 - [X] T010 [P] Mention in `README.md` (ordering subsection near "`move --propose` test-merges the patches in memory") that without `--fetch`, `move --propose` asks `gh` for PR states and falls back to the last build report with a one-line note
-- [ ] T011 [P] In `tests/integration/order-perf.test.ts`, replace `noGh(w)` with `stubGh` answering the 15 PRs as OPEN so the opt-in SC-004 run includes the lookups; run it once with `DEBASER_PERF=1` and keep it under 30 s
+- [X] T011 [P] In `tests/integration/order-perf.test.ts`, replace `noGh(w)` with `stubGh` answering the 15 PRs as OPEN so the opt-in SC-004 run includes the lookups; run it once with `DEBASER_PERF=1` and keep it under 30 s
 - [ ] T012 Run `bun run typecheck` and `bun test`, fix failures
 
 ## Dependencies
