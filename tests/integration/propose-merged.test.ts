@@ -9,9 +9,13 @@ import {
   conflictingLine,
   configure,
   dirOf,
+  ghAbsent,
+  ghNotLoggedIn,
+  ghStalls,
   git,
   pullRequest,
   run,
+  runWith,
   stubGh,
   upstreamMoves,
   upstreamRepo,
@@ -144,4 +148,120 @@ test("a pinned PR is not looked up and is skipped only when upstream contains th
   expect(skippedOf(r.out)).toEqual([pr(16)]);
   expect(gh.calls().slice(calls)).toEqual([]);
   expect(r.out).not.toContain("note:");
+});
+
+const unavailableNote = (reason: string) =>
+  `note: PR states unavailable (${reason}); a PR squash-merged since the last build may be test-merged`;
+/** How often a fallback note occurs in `out`. */
+const notes = (out: string) => out.match(/note: PR state/g)?.length ?? 0;
+/** Upstream PRs #21, #22, #23 and an own branch, fetched while gh answered them open. */
+async function fetchedPrs() {
+  const w = world();
+  for (const n of [21, 22, 23]) pullRequest(w, upstreamRepo, n, { [`pr${n}.txt`]: `${n}\n` });
+  branch(w, "mine", { "mine.txt": "mine\n" });
+  configure(w, ["#21", "mine", "#22", "#23"]);
+  stubGh(w, { [pr(21)]: open, [pr(22)]: open, [pr(23)]: open });
+  expect((await run(w, "move", "--propose", "--fetch")).code).toBe(0);
+  return w;
+}
+
+test("without gh the proposal falls back to the last build report and says so first", async () => {
+  const w = await fetchedPrs();
+  report(w, [22]);
+  ghAbsent(w);
+  const r = await run(w, "move", "--propose");
+  // 2.1: exit 0, the note leads stdout, and the report's mark still skips.
+  expect(r.code).toBe(0);
+  expect(r.out).toStartWith(`${unavailableNote("gh: not installed")}\n`);
+  expect(notes(r.out)).toBe(1);
+  expect(skippedOf(r.out)).toEqual([pr(22)]);
+});
+
+test("a gh that is not logged in or stalls is asked once, and a stall costs one timeout", async () => {
+  const w = await fetchedPrs();
+  // 2.2: gh fails for every PR: asked once, one note.
+  const notLoggedIn = ghNotLoggedIn(w),
+    r = await run(w, "move", "--propose");
+  expect(r.code).toBe(0);
+  expect(r.out).toStartWith(`${unavailableNote("gh: not logged in")}\n`);
+  expect(notes(r.out)).toBe(1);
+  expect(notLoggedIn.calls()).toEqual([pr(21)]);
+  // A stalled gh is stopped at the timeout once, not once per PR (SC-003).
+  const v = await fetchedPrs();
+  ghAbsent(v);
+  let started = performance.now();
+  expect((await run(v, "move", "--propose")).code).toBe(0);
+  const without = performance.now() - started,
+    x = await fetchedPrs(),
+    stalls = ghStalls(x);
+  x.env.DEBASER_GH_TIMEOUT_MS = "500";
+  started = performance.now();
+  const stalled = await run(x, "move", "--propose"),
+    took = performance.now() - started;
+  expect(stalled.code).toBe(0);
+  expect(stalled.out).toStartWith(`${unavailableNote("gh: timed out")}\n`);
+  expect(notes(stalled.out)).toBe(1);
+  expect(stalls.calls()).toHaveLength(1);
+  expect(took).toBeLessThan(without + 2_000);
+});
+
+test("a PR gh cannot read falls back alone, and the note names it", async () => {
+  const w = await fetchedPrs();
+  // 2.3: #22 has no answer (gh says it cannot resolve it); the others are answered.
+  const gh = stubGh(w, { [pr(21)]: open, [pr(23)]: open }),
+    r = await run(w, "move", "--propose");
+  expect(r.code).toBe(0);
+  expect(r.out).toStartWith(`note: PR state unavailable for ${pr(22)}; using the last build report\n`);
+  expect(notes(r.out)).toBe(1);
+  expect(gh.calls()).toEqual([pr(21), pr(22), pr(23)]);
+});
+
+test("a list without upstream PRs asks gh nothing and prints no note", async () => {
+  const w = world();
+  branch(w, "a", { "a.txt": "a\n" });
+  branch(w, "b", { "b.txt": "b\n" });
+  configure(w, ["a", "b"]);
+  // 2.4: no upstream PR, so no lookup.
+  const gh = stubGh(w, {}),
+    r = await run(w, "move", "--propose");
+  expect(r.code).toBe(0);
+  expect(gh.calls()).toEqual([]);
+  expect(r.out).not.toContain("note:");
+});
+
+test("the note is printed once, first, whatever the outcome", async () => {
+  // A branch that clashes either way with #120: the proposal moves it after the PR.
+  const w = world();
+  branch(w, "mine", conflictingLine("MINE"));
+  pullRequest(w, upstreamRepo, 120, conflictingLine("PR"));
+  pullRequest(w, upstreamRepo, 121, { "other.txt": "other\n" });
+  configure(w, ["#121", "mine", "#120"]);
+  stubGh(w, {});
+  expect((await run(w, "move", "--propose", "--fetch")).code).toBe(0);
+  ghNotLoggedIn(w);
+  const note = `${unavailableNote("gh: not logged in")}\n`,
+    shown = await run(w, "move", "--propose");
+  expect(shown.out).toStartWith(note);
+  expect(shown.out).toEndWith("run debaser move --propose --yes to apply it\n");
+  expect(notes(shown.out)).toBe(1);
+  const declined = await runWith(w, { ask: () => "n" }, "move", "--propose");
+  expect(declined.out).toStartWith(note);
+  expect(declined.out).toEndWith("the order is unchanged\n");
+  expect(notes(declined.out)).toBe(1);
+  const applied = await run(w, "move", "--propose", "--yes");
+  expect(applied.out).toStartWith(note);
+  expect(applied.out).toEndWith("next: debaser build\n");
+  expect(notes(applied.out)).toBe(1);
+  // Two PRs that clash either way: the current order is already the best.
+  const v = world();
+  pullRequest(v, upstreamRepo, 130, conflictingLine("ONE"));
+  pullRequest(v, upstreamRepo, 131, conflictingLine("TWO"));
+  configure(v, ["#130", "#131"]);
+  stubGh(v, {});
+  expect((await run(v, "move", "--propose", "--fetch")).code).toBe(0);
+  ghNotLoggedIn(v);
+  const best = await run(v, "move", "--propose");
+  expect(best.out).toStartWith(note);
+  expect(best.out).toEndWith("the current order is already the best order found\n");
+  expect(notes(best.out)).toBe(1);
 });
