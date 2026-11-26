@@ -15,6 +15,11 @@ export type PrInfo = {
  * read, `unavailable` when `gh` cannot be used at all, with the reason. */
 export type PrLookup = { kind: "answered"; info: PrInfo } | { kind: "missing" } | { kind: "unavailable"; reason: string };
 
+/** How long one PR lookup may take: `status` and `build` (through `prInfo`),
+ * and `move --propose` without `--fetch` (spec 004, FR-007). */
+export const PR_INFO_TIMEOUT_MS = 60_000;
+export const PROPOSE_LOOKUP_TIMEOUT_MS = 15_000;
+
 /** A PR's state, title, body, merge commit and head from the GitHub CLI; null
  * without `gh` or when it can't answer (not signed in, offline, no such PR). */
 export function prInfo(repo: string, number: number, env: Record<string, string | undefined> = process.env): PrInfo | null {
@@ -23,7 +28,7 @@ export function prInfo(repo: string, number: number, env: Record<string, string 
   // Asked once per command: status and build ask about the same PR from several places.
   const key = `${gh}\0${repo.toLowerCase()}#${number}`;
   if (answers.has(key)) return answers.get(key)!;
-  const found = lookupPr(repo, number, env, { timeoutMs: 60_000 }),
+  const found = lookupPr(repo, number, env, { timeoutMs: PR_INFO_TIMEOUT_MS }),
     info = found.kind === "answered" ? found.info : null;
   answers.set(key, info);
   return info;
@@ -33,8 +38,28 @@ const answers = new Map<string, PrInfo | null>();
 export function forgetPrInfo(): void {
   answers.clear();
 }
-/** Errors that name the PR as not found or not readable; a rate limit names no PR. */
-const prError = /Could not resolve to a PullRequest|not found|HTTP 404|HTTP 403|Resource not accessible/i;
+/** Whether `gh`'s error names this PR as not found or not readable (FR-007):
+ * GraphQL's "Could not resolve to a PullRequest", or a REST 404 on the PR's own
+ * URL. Permission, SSO, rate limit and host errors fail every PR alike, so
+ * they make `gh` unavailable instead. */
+function namesThePr(stderr: string, number: number): boolean {
+  return /Could not resolve to a PullRequest/i.test(stderr) || new RegExp(`HTTP 404\\b.*/pulls/${number}\\b`, "i").test(stderr);
+}
+/** `gh`'s first error line as a note reason: no control characters or URL
+ * credentials, and short, as it is printed on stdout. */
+function reasonOf(stderr: string): string {
+  const first = stderr
+    .split("\n")
+    .map(line =>
+      line
+        .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, "")
+        .replace(/[\x00-\x1f\x7f]/g, "")
+        .replace(/\/\/[^/@\s]+@/g, "//***@")
+        .trim(),
+    )
+    .find(Boolean);
+  return first ? `gh: ${first.length > 120 ? `${first.slice(0, 117)}...` : first}` : "gh failed";
+}
 /** Asks `gh` about one PR, bounded by `timeoutMs` and never prompting, and
  * says whether a failure is this PR's or `gh`'s own. Uncached. */
 export function lookupPr(repo: string, number: number, env: Record<string, string | undefined>, o: { timeoutMs: number }): PrLookup {
@@ -53,11 +78,10 @@ export function lookupPr(repo: string, number: number, env: Record<string, strin
   stopIfInterrupted(p);
   if (p.exitedDueToTimeout) return { kind: "unavailable", reason: "gh: timed out" };
   if (p.exitCode !== 0) {
-    const stderr = p.stderr.toString(),
-      first = stderr.split("\n").find(line => line.trim())?.trim();
-    if (prError.test(stderr) && !/rate limit/i.test(stderr)) return { kind: "missing" };
+    const stderr = p.stderr.toString();
+    if (namesThePr(stderr, number)) return { kind: "missing" };
     if (/gh auth login|not logged/i.test(stderr)) return { kind: "unavailable", reason: "gh: not logged in" };
-    return { kind: "unavailable", reason: first ? `gh: ${first}` : "gh failed" };
+    return { kind: "unavailable", reason: reasonOf(stderr) };
   }
   const info = parsePr(p.stdout.toString(), repo, number);
   return info ? { kind: "answered", info } : { kind: "missing" };
@@ -77,7 +101,8 @@ function parsePr(stdout: string, repo: string, number: number): PrInfo | null {
       title: typeof raw.title === "string" ? raw.title : "",
       body: typeof raw.body === "string" ? raw.body : "",
       url: typeof raw.url === "string" ? raw.url : `https://github.com/${repo}/pull/${number}`,
-      mergeCommit: typeof merge?.oid === "string" ? merge.oid : null,
+      // Only an object id reaches git: anything else (say, `--help`) would be read as an option.
+      mergeCommit: typeof merge?.oid === "string" && /^[0-9a-f]{40}([0-9a-f]{24})?$/i.test(merge.oid) ? merge.oid : null,
       head:
         typeof owner === "string" && typeof name === "string" && typeof branch === "string" && branch
           ? { repo: `${owner}/${name}`, branch }
