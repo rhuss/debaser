@@ -91,8 +91,9 @@ async function interactive(ctx: Context, io: IO): Promise<Outcome> {
  * applies it on yes, or with `--yes`; it never starts a build (FR-018).
  * `compute` is the proposal's git work, replaceable in tests. */
 export async function proposed(ctx: Context, o: Pick<Options, "fetch" | "yes">, io: IO, compute = computeProposal): Promise<Outcome> {
-  const { proposal: p, names } = compute(ctx, { fetch: o.fetch }),
-    shown = render(p, names, { color: !!io.color }),
+  const { proposal: p, names, notes } = compute(ctx, { fetch: o.fetch }),
+    // A fallback note leads the proposal, in every outcome (spec 004, FR-006).
+    shown = [...notes, ...render(p, names, { color: !!io.color })],
     moved = p.proposed.flatMap((index, at) => (index === p.current[at] ? [] : [at]));
   if (p.kept)
     return { code: 0, lines: [...shown, "", "the proposed order merges with more conflicts than the current one; the current order stays"] };

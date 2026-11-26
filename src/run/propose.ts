@@ -101,12 +101,13 @@ function commits(ctx: Context, fetch: boolean): { upstream: string; commit: (str
 }
 
 /** The proposal for the live patches (FR-013 to FR-021): merge tests write
- * only unreachable objects; no working tree, index, ref or rerere change. */
-export function computeProposal(ctx: Context, o: { fetch: boolean }): { proposal: Proposal; names: string[] } {
+ * only unreachable objects; no working tree, index, ref or rerere change.
+ * `notes`: the line saying PR states fell back, without `--fetch` (spec 004). */
+export function computeProposal(ctx: Context, o: { fetch: boolean }): { proposal: Proposal; names: string[]; notes: string[] } {
   const { repo } = ctx,
     list = listOf(ctx),
     names = list.patches.map(p => display(p.source)),
-    { upstream, commit, skip } = commits(ctx, o.fetch),
+    { upstream, commit, skip, notes } = commits(ctx, o.fetch),
     participants: Participant[] = [],
     fixed: Fixed[] = [],
     // Each participant merged onto upstream alone, which its pair tests build on.
@@ -143,5 +144,5 @@ export function computeProposal(ctx: Context, o: { fetch: boolean }): { proposal
   ctx.progress("verifying the current and the proposed order");
   const current = conflicts(p.current),
     proposed = p.proposed.every((index, i) => index === p.current[i]) ? current : conflicts(p.proposed);
-  return { proposal: settle(p, { current, proposed }), names };
+  return { proposal: settle(p, { current, proposed }), names, notes };
 }
