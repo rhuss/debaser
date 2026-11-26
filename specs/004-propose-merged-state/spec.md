@@ -16,6 +16,13 @@ A PR that was squash-merged or rebase-merged upstream is not detected by contain
 
 `status` already asks `gh` for PR states on every run, with no fetch. `build` always fetches. Neither changes.
 
+## Clarifications
+
+### Session 2026-11-26
+
+- Q: Which lookup failures count as "gh cannot be used at all" (stop asking) and which as a single PR failing? → A: A failure that names the PR as not found or not accessible is a single-PR failure; every other failure (gh missing, not logged in, network error, timeout) means gh is unavailable for the rest of the run.
+- Q: How long may one PR lookup take inside `move --propose`? → A: 15 seconds; `gh` normally answers in well under a second, and other commands keep their own limit.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Plain proposal agrees with the fetching one (Priority: P1)
@@ -69,7 +76,7 @@ A user runs `debaser move --propose` on a machine where `gh` is not installed, n
 - **FR-004**: Pinned PRs MUST NOT be looked up; they are skipped only by containment of the pinned commit.
 - **FR-005**: For a PR whose lookup fails, or when `gh` is unavailable, `move --propose` MUST fall back to the newest build report's merged mark for that PR plus containment (today's behavior) and MUST NOT fail.
 - **FR-006**: When at least one PR fell back, the proposal MUST print exactly one note line. When `gh` is unavailable as a whole (missing, or every lookup failed), the note MUST say PR states were unavailable, give the reason when known, and say that a PR squash-merged since the last build may be test-merged. When only some lookups failed, the note MUST name those PRs.
-- **FR-007**: An unreachable or stalled GitHub MUST NOT delay the proposal by more than the time one lookup is allowed in total: once a lookup fails in a way that shows `gh` cannot reach GitHub or is not logged in, the remaining lookups MUST be skipped and fall back.
+- **FR-007**: An unreachable or stalled GitHub MUST NOT delay the proposal by more than the time one lookup is allowed in total. A lookup inside `move --propose` MUST be limited to 15 seconds. A failure that names the PR as not found or not accessible is a single-PR failure (FR-005, FR-006); any other failure (not logged in, network error, timeout) MUST mark `gh` unavailable for the rest of the run, so the remaining lookups are skipped and fall back.
 - **FR-008**: When the patch list holds no unpinned PR on the upstream repository, `move --propose` MUST NOT call `gh` and MUST NOT print the note.
 - **FR-009**: `move --propose --fetch`, `build`, `status`, and every other command MUST behave as before.
 - **FR-010**: Spec 003's FR-020 wording about "patches that the last fetch found merged upstream" MUST be satisfied by both proposal paths: on the same fetched state with `gh` answering, `move --propose` and `move --propose --fetch` MUST skip the same patches.
@@ -85,7 +92,7 @@ A user runs `debaser move --propose` on a machine where `gh` is not installed, n
 
 - **SC-001**: On the same fetched state with `gh` answering, two consecutive runs (`--fetch`, then plain) report the same skipped patches and the same proposed order in 100% of tested fixtures.
 - **SC-002**: With `gh` missing, not logged in, or offline, `move --propose` exits 0 and prints the proposal plus one note line.
-- **SC-003**: With GitHub unreachable, the extra time `move --propose` spends on lookups is at most one lookup's allowed time.
+- **SC-003**: With GitHub unreachable, the extra time `move --propose` spends on lookups is at most one lookup's allowed time (15 seconds).
 - **SC-004**: For 15 upstream PRs with `gh` answering, the lookups add less than 15 seconds to the proposal, keeping spec 003's 30-second budget for the whole run.
 
 ## Assumptions
