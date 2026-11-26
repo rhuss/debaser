@@ -2,7 +2,7 @@
 
 ## R1: Telling "this PR" failures from "gh" failures
 
-- **Decision**: classify by `gh`'s exit and stderr. Not found or not accessible messages (`Could not resolve to a PullRequest`, `not found`, `HTTP 404`, `HTTP 403`, `Resource not accessible`) are single-PR failures; missing binary, auth messages (`gh auth login`, `not logged`), timeouts and everything else make `gh` unavailable for the run.
+- **Decision**: classify by `gh`'s exit and stderr. Not found or not accessible messages (`Could not resolve to a PullRequest`, `not found`, `HTTP 404`, `HTTP 403`, `Resource not accessible`) are single-PR failures, unless the message mentions `rate limit` (GitHub answers a rate limit with `HTTP 403`, but it names no PR and affects every lookup); missing binary, auth messages (`gh auth login`, `not logged`), timeouts (`exitedDueToTimeout` on the `spawnSync` result, already used by `stopIfInterrupted`), rate limits and everything else make `gh` unavailable for the run.
 - **Rationale**: matches FR-007's split; unknown errors are treated as unavailable so a broken `gh` costs at most one lookup.
 - **Alternatives considered**: `gh auth status` before the first lookup (an extra call even when everything works, and it does not detect network errors); counting consecutive failures (slower to give up).
 
@@ -19,10 +19,10 @@
 
 ## R4: Where the note goes
 
-- **Decision**: `computeProposal` returns `notes: string[]`; `move.ts` prints them before the rendered proposal on stdout. The "merged but not in the last fetch" notice goes through `ctx.progress` (stderr), as in `--fetch`.
+- **Decision**: `computeProposal` returns `notes: string[]`; `move.ts` prepends them to the rendered proposal lines, so they lead stdout in every outcome, including the interactive prompt path that prints the proposal before asking. The "merged but not in the last fetch" notice goes through `ctx.progress` (stderr), as in `--fetch`.
 - **Rationale**: the spec places the fallback note on stdout with the proposal (visible when piped); the per-PR notice matches the existing `--fetch` output.
 
 ## R5: Test doubles
 
-- **Decision**: extend `stubGh` so unknown PRs fail like real `gh` (`GraphQL: Could not resolve to a PullRequest with the number of N.` on stderr, exit 1) and add helpers for a `gh` that reports `gh auth login` and one that sleeps past the timeout (with the timeout made small through an environment variable read only in tests, `DEBASER_GH_TIMEOUT_MS`).
-- **Rationale**: integration tests cover every failure class without network.
+- **Decision**: extend `stubGh` so unknown PRs fail like real `gh` (`GraphQL: Could not resolve to a PullRequest with the number of N.` on stderr, exit 1) and record its calls; add helpers for no `gh` at all (`ghAbsent`: an empty `PATH` in the world's env, which only the `gh` lookup reads, since `src/git/git.ts` spawns git with `process.env`), a `gh` that reports `gh auth login`, and one that `exec`s `sleep 5` past the timeout (`exec` so the SIGKILL hits the process holding stdout; the timeout is made small through `DEBASER_GH_TIMEOUT_MS`, read from `ctx.env` and meant for tests only).
+- **Rationale**: integration tests cover every failure class without network. The existing `noGh` is a `gh` that exits 1 with no error text; it is classified `gh failed`, not "not installed", so scenario 2.1 needs `ghAbsent`.
