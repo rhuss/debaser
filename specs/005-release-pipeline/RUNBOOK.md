@@ -26,7 +26,7 @@ The journey runs in this order: build a synthetic release, watch the license gua
 
 ## Test environment
 
-No fixtures. Every command writes under `/tmp/debaser-walkthrough`; delete that directory to undo everything. Step 7 also writes `dist/debaser` in the checkout, replacing any existing build there; `bun run build` recreates it. No network, no GitHub, no containers.
+No fixtures. The walkthrough writes its files under `/tmp/debaser-walkthrough`; delete that directory to undo them. Step 7 also writes `dist/debaser` in the checkout, replacing any existing build there; `bun run build` recreates it. No network, no GitHub, no containers.
 
 ## Steps
 

@@ -38,13 +38,13 @@ Rendering refuses until the project records a license (FR-019), so add a `LICENS
 ## 4. Debian package locally (Linux)
 
 ```bash
-cp dist/debaser /tmp/packaging/debaser
+cp debaser-0.1.0-linux-amd64 /tmp/packaging/debaser
 (cd /tmp/packaging && nfpm package --config nfpm.yaml --packager deb --target /tmp/packages/)
 dpkg-deb --info /tmp/packages/debaser_0.1.0_amd64.deb
 dpkg-deb --contents /tmp/packages/debaser_0.1.0_amd64.deb | grep usr/bin/debaser
 ```
 
-Expect the `amd64` package from this command. Render again with `--arch arm64` and package that tree for the arm64 `.deb`; CI builds both. The binary sits under `/usr/bin/debaser` and Depends carries `git (>= 2.38)`.
+Copy the release asset for the architecture you are packaging, not the host build from step 2. On arm64, use `debaser-0.1.0-linux-arm64` and render with `--arch arm64`; CI builds both. The binary sits under `/usr/bin/debaser` and Depends carries `git (>= 2.38)`.
 
 ## 5. RPM spec locally (Fedora container or host with rpmbuild)
 
