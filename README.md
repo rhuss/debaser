@@ -84,20 +84,6 @@ yay -S debaser-bin        # or another AUR helper
 `debaser-bin` repackages the release binary and verifies its published checksum.
 It needs the distribution's package build tools, not a language runtime.
 
-### Debian and Ubuntu (apt)
-
-Linux amd64 and arm64. One-time setup adds the repository's public key and its
-signed source; after that `apt install` works like any other package:
-
-```bash
-sudo install -d -m 0755 /usr/share/keyrings
-curl -fsSL https://rhuss.github.io/debaser-apt/debaser-archive-keyring.gpg \
-  | sudo gpg --dearmor -o /usr/share/keyrings/debaser.gpg
-echo "deb [signed-by=/usr/share/keyrings/debaser.gpg] https://rhuss.github.io/debaser-apt stable main" \
-  | sudo tee /etc/apt/sources.list.d/debaser.list
-sudo apt update && sudo apt install debaser
-```
-
 ### mise
 
 mise installs an exact version, stable or pre-release, straight from the release

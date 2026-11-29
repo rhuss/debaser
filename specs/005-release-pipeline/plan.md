@@ -6,15 +6,15 @@
 
 ## Summary
 
-A `v<version>` tag builds the CLI on four native machines (Linux and macOS, amd64 and arm64), runs the existing compiled-binary smoke test on each, and publishes the four binaries plus a `SHA256SUMS` file as a GitHub release. Four small workflows then feed the installation channels from that release: a Homebrew tap, a Fedora COPR project, an AUR `-bin` package, and a signed apt repository. mise is documented against the release assets and needs no per-release automation. Each channel runs independently, refuses pre-releases, and never downgrades.
+A `v<version>` tag builds the CLI on four native machines (Linux and macOS, amd64 and arm64), runs the existing compiled-binary smoke test on each, and publishes the four binaries plus a `SHA256SUMS` file as a GitHub release. Three small workflows then feed the installation channels from that release: a Homebrew tap, a Fedora COPR project and an AUR `-bin` package. mise is documented against the release assets and needs no per-release automation. Each channel runs independently, refuses pre-releases, and never downgrades.
 
 ## Technical Context
 
 **Language/Version**: TypeScript on Bun 1.4.4 (existing project; Bun pinned to the version CI already uses)
 
-**Primary Dependencies**: Bun's single-file compiler (`bun build --compile`, existing `bun run build` script); GitHub Actions runners and `gh`; nfpm for Debian packages; `rpmbuild` plus `copr-cli` for Fedora; `apt-ftparchive` and GnuPG for the apt repository; `git` and `curl` in channel jobs. No new runtime dependency for the CLI itself.
+**Primary Dependencies**: Bun's single-file compiler (`bun build --compile`, existing `bun run build` script); GitHub Actions runners and `gh`; `rpmbuild` plus `copr-cli` for Fedora; `git` and `curl` in channel jobs. No new runtime dependency for the CLI itself.
 
-**Storage**: No database. State lives in GitHub releases (immutable assets) and in the channel repositories (tap formula, AUR PKGBUILD, apt `Packages`/`Release`, COPR project).
+**Storage**: No database. State lives in GitHub releases (immutable assets) and in the channel repositories (tap formula, AUR PKGBUILD, COPR project).
 
 **Testing**: `bun test` with `scripts/test-parallel.sh` for the suite; the existing `tests/smoke/binary.test.ts` becomes the per-platform check and must run against the binary that will be published; new unit tests for release helpers (tag parsing, asset naming, pre-release rule, version comparison, template rendering).
 
@@ -26,7 +26,7 @@ A `v<version>` tag builds the CLI on four native machines (Linux and macOS, amd6
 
 **Constraints**: Native builds only, no cross-compilation, so every published binary has run on a machine of its own platform. Bun pinned to 1.4.4. Published assets are immutable. Channel jobs hold one credential each and must never log secrets. No channel may downgrade.
 
-**Scale/Scope**: Four platform builds, four channel workflows, roughly five packaging templates, and low release frequency.
+**Scale/Scope**: Four platform builds, three channel workflows, four packaging templates, and low release frequency.
 
 ## Constitution Check
 
@@ -60,15 +60,13 @@ specs/005-release-pipeline/
 ├── release.yml                  # NEW: tag -> verify -> build matrix -> publish
 ├── channel-homebrew.yml         # NEW: release published -> tap formula
 ├── channel-copr.yml             # NEW: release published -> COPR build
-├── channel-aur.yml              # NEW: release published -> AUR push
-└── channel-apt.yml              # NEW: release published -> apt repo
+└── channel-aur.yml              # NEW: release published -> AUR push
 
 packaging/
 ├── homebrew/debaser.rb.tmpl     # NEW: formula template
 ├── aur/PKGBUILD.tmpl            # NEW: debaser-bin package
 ├── aur/SRCINFO.tmpl             # NEW: rendered .SRCINFO
-├── rpm/debaser.spec.tmpl        # NEW: spec packaging the release binary
-└── deb/nfpm.yaml.tmpl           # NEW: deb metadata
+└── rpm/debaser.spec.tmpl        # NEW: spec packaging the release binary
 
 scripts/release/
 ├── version.ts                   # NEW: tag/version rules, asset names, downgrade check, sumsLine
@@ -94,7 +92,7 @@ Copied from the spec; every task inherits these.
 - Assets: `debaser-<version>-<os>-<arch>` with `<os>` in `linux`/`darwin` and `<arch>` in `amd64`/`arm64`, no leading `v`.
 - `SHA256SUMS`: one SHA-256 line per asset, `sha256sum -c` compatible.
 - Four targets only: `linux-amd64`, `linux-arm64`, `darwin-arm64`, `darwin-amd64`.
-- Stable channels: Homebrew, COPR, AUR, apt. mise is not a stable channel.
+- Stable channels: Homebrew, COPR, AUR. mise is not a stable channel.
 - No published asset is replaced or removed; no channel moves backwards.
 - `git >= 2.38` in package metadata; the CLI already enforces it at runtime.
 - Bun pinned to 1.4.4.
@@ -121,7 +119,7 @@ export function sumsLine(sha256: string, name: string): string; // "<hex>  <name
 export function render(template: string, values: Record<string, string>): string; // throws on an unresolved placeholder
 export function licenseOf(pkg: unknown, licenseFile: string | null): string;      // throws when none is recorded
 // CLI: bun scripts/release/render.ts --version <v> --sums <dir|file> --out <dir>
-// Writes debaser.rb, PKGBUILD, .SRCINFO, debaser.spec and nfpm.yaml.
+// Writes debaser.rb, PKGBUILD, .SRCINFO and debaser.spec.
 ```
 
 ```bash
@@ -156,9 +154,8 @@ Failure modes the spec implies, each owned by a task with a test or a guard step
 
 ## Complexity Tracking
 
-No constitution violations. Two choices need a note because they carry real cost:
+No constitution violations. One choice needs a note because it carries real cost:
 
 | Choice | Why Needed | Simpler Alternative Rejected Because |
 |--------|------------|-------------------------------------|
 | Fedora COPR via a generated SRPM and `copr-cli` | The spec requires a Fedora channel, and COPR accepts only source RPMs | Publishing an RPM asset from the release alone gives no `dnf install` channel, which the spec requires |
-| Apt repository on GitHub Pages, with the `.deb` files in that repository | apt needs a stable signed repository, and the maintainer controls where it lives | A hosted packaging service adds a third-party account and a credential; Cloudsmith remains the fallback if repository growth becomes a problem |

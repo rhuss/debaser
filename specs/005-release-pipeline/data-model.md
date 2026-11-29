@@ -31,8 +31,8 @@ The pipeline persists no application data. The entities below describe the value
 
 | Field | Type | Rules |
 |-------|------|-------|
-| `id` | enum | `homebrew`, `copr`, `aur`, `apt`, `mise`. |
-| `stable` | boolean | True for `homebrew`, `copr`, `aur`, `apt`; false for `mise` (serves pre-releases by exact version). |
+| `id` | enum | `homebrew`, `copr`, `aur`, `mise`. |
+| `stable` | boolean | True for `homebrew`, `copr`, `aur`; false for `mise` (serves pre-releases by exact version). |
 | `served_version` | string | The version the channel currently serves. Must never move backwards (FR-018). |
 | `served_release` | tag | The release that put `served_version` there, for traceability. |
 | `credential` | secret name | One per channel, held as a repository secret. |
@@ -44,7 +44,7 @@ The pipeline persists no application data. The entities below describe the value
 
 | Field | Type | Rules |
 |-------|------|-------|
-| `format` | enum | `formula`, `rpm-spec`, `pkgbuild`, `deb`, `mise-tool`. |
+| `format` | enum | `formula`, `rpm-spec`, `pkgbuild`, `mise-tool`. |
 | `version` | string | Same as the release version (FR-015). |
 | `source_asset` | asset name | Exactly the artifact the package installs. |
 | `checksum` | hex string | The artifact's checksum in `SHA256SUMS`; package formats that carry checksums must match it (FR-015). |

@@ -1,9 +1,9 @@
 # Release pipeline
 
 A release starts with a tag and ends with four platform binaries plus a
-`SHA256SUMS` file on the GitHub release. The four channel workflows then feed
-Homebrew, Fedora COPR, the AUR and the apt repository from that release. mise
-reads the release assets directly and needs no automation.
+`SHA256SUMS` file on the GitHub release. The three channel workflows then feed
+Homebrew, Fedora COPR and the AUR from that release. mise reads the release
+assets directly and needs no automation.
 
 ## Tag contract
 
@@ -50,9 +50,6 @@ only the credentials listed for it and never prints one.
 | `HOMEBREW_TAP_TOKEN` | `channel-homebrew.yml` | Fine-grained token allowed to write `rhuss/homebrew-tap` |
 | `COPR_CONFIG` | `channel-copr.yml` | Contents of the maintainer's `~/.config/copr` |
 | `AUR_SSH_KEY` | `channel-aur.yml` | SSH private key registered with the AUR account |
-| `APT_GPG_KEY` | `channel-apt.yml` | Armored private signing key for the apt repository |
-| `APT_GPG_PASSPHRASE` | `channel-apt.yml` | Passphrase of that key |
-| `APT_REPO_TOKEN` | `channel-apt.yml` | Token allowed to write `rhuss/debaser-apt` (the `gh-pages` branch) |
 
 The release workflow itself uses the built-in `GITHUB_TOKEN`: `contents: write`
 to create the release and `actions: write` to start the channel workflows. No
@@ -63,7 +60,6 @@ stored secret is needed for that.
 | `rhuss/homebrew-tap` | Homebrew | Branch `main`, formula at `Formula/debaser.rb` |
 | COPR project `rhuss/debaser` | Fedora | Built from an SRPM that carries both Linux assets and the checksum file; the buildroot needs no network |
 | AUR package `debaser-bin` | Arch | Pushed over SSH to `aur.archlinux.org` |
-| `rhuss/debaser-apt` | Debian/Ubuntu | GitHub Pages on the `gh-pages` branch |
 | mise | mise | No repository and no credential; the README shows the tool definition |
 
 ## Maintainer-owned prerequisites
@@ -77,7 +73,6 @@ created by the workflows.
 - The Homebrew tap repository and the token that writes it.
 - The COPR project and its API credentials.
 - The AUR package name and an SSH key registered with AUR.
-- The apt repository, its signing key, and the public half published.
 - Each secret in the table above.
 
 ## Local validation
@@ -130,7 +125,7 @@ gh workflow run release.yml -f dry_run=false -f tag=v0.1.0
 
 ## How the channels start
 
-After publishing, the release workflow starts the four channel workflows itself
+After publishing, the release workflow starts the three channel workflows itself
 with `workflow_dispatch`. A release created with the built-in `GITHUB_TOKEN` does
 not raise `release: published` for other workflows, so depending on that event
 alone would leave every channel waiting for a maintainer. The
@@ -148,7 +143,6 @@ that one workflow alone.
 gh workflow run channel-homebrew.yml -f tag=v0.1.0
 gh workflow run channel-copr.yml -f tag=v0.1.0
 gh workflow run channel-aur.yml -f tag=v0.1.0
-gh workflow run channel-apt.yml -f tag=v0.1.0
 ```
 
 A pre-release tag is a no-op for every channel: the job exits without pushing.
@@ -177,7 +171,7 @@ What was checked locally, and what still needs a published release.
   pre-release rule, asset names, the downgrade comparison, checksum formatting,
   license refusal and every template's rendered text.
 - **Template rendering**: `bun scripts/release/render.ts --version 0.1.0
-  --sums <dir> --out <dir>` wrote all five files with no placeholder left, and
+  --sums <dir> --out <dir>` wrote all four files with no placeholder left, and
   `sha256sum -c SHA256SUMS` passed on the synthetic checksum file. Rendering
   again with `--arch arm64` produced `arch: arm64`.
 - **FR-019 guard**: rendering from this repository currently exits 1 with
@@ -200,11 +194,10 @@ What was checked locally, and what still needs a published release.
 
   Record the run URL, the duration against the 20-minute budget, and the four
   `build (<target>)` job results here.
-- **Install commands (SC-007)**: not run, because no channel exists yet. The
-  apt command cannot work until `rhuss/debaser-apt` serves a signed `Release`.
-  AUR needs Arch's package build tools, COPR needs a Fedora system, and the
-  Homebrew formula needs a Mac or a Linux machine with Homebrew. Check each
-  after the first release and record the result here.
+- **Install commands (SC-007)**: not run, because no channel exists yet. AUR
+  needs Arch's package build tools, COPR needs a Fedora system, and the Homebrew
+  formula needs a Mac or a Linux machine with Homebrew. Check each after the
+  first release and record the result here.
 
 ## Release audit
 
@@ -223,7 +216,6 @@ curl -fsS 'https://copr.fedorainfracloud.org/api_3/build/list?ownername=rhuss&pr
 rm -rf /tmp/aur-check
 git clone --depth 1 ssh://aur@aur.archlinux.org/debaser-bin.git /tmp/aur-check
 sed -n 's/^pkgver=//p' /tmp/aur-check/PKGBUILD
-curl -fsSL https://rhuss.github.io/debaser-apt/dists/stable/main/binary-amd64/Packages | grep '^Version:'
 
 # SC-008: no stable channel may carry a pre-release version. Test each served
 # version rather than looking for a hyphen: build metadata may contain one.

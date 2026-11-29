@@ -81,7 +81,6 @@ const TEMPLATES: Array<{ template: string; output: string }> = [
   { template: "aur/PKGBUILD.tmpl", output: "PKGBUILD" },
   { template: "aur/SRCINFO.tmpl", output: ".SRCINFO" },
   { template: "rpm/debaser.spec.tmpl", output: "debaser.spec" },
-  { template: "deb/nfpm.yaml.tmpl", output: "nfpm.yaml" },
 ];
 
 const packagingDir = join(import.meta.dir, "..", "..", "packaging");
@@ -133,7 +132,7 @@ function usage(): string {
     "usage: bun scripts/release/render.ts --version <v> --sums <dir|file> --out <dir> [--arch amd64|arm64]",
     "",
     "Reads package.json and LICENSE from the current directory.",
-    "Writes debaser.rb, PKGBUILD, .SRCINFO, debaser.spec and nfpm.yaml.",
+    "Writes debaser.rb, PKGBUILD, .SRCINFO and debaser.spec.",
   ].join("\n");
 }
 

@@ -145,21 +145,6 @@ test("the Homebrew formula leaves no placeholder behind", () => {
   expect(renderTemplate("homebrew/debaser.rb.tmpl")).not.toContain("{{");
 });
 
-test("the Debian package carries the release version, license and git floor", () => {
-  const nfpm = renderTemplate("deb/nfpm.yaml.tmpl");
-  expect(nfpm).toContain("name: debaser");
-  expect(nfpm).toContain("version: 0.1.0");
-  expect(nfpm).toContain("license: MIT");
-  expect(nfpm).toContain("git (>= 2.38)");
-  expect(nfpm).toContain("dst: /usr/bin/debaser");
-  expect(nfpm).not.toContain("{{");
-});
-
-test("the Debian package is rendered for the requested architecture", () => {
-  expect(renderTemplate("deb/nfpm.yaml.tmpl", "0.1.0", "amd64")).toContain("arch: amd64");
-  expect(renderTemplate("deb/nfpm.yaml.tmpl", "0.1.0", "arm64")).toContain("arch: arm64");
-});
-
 test("the RPM spec carries both Linux assets and maps each architecture to one", () => {
   const spec = renderTemplate("rpm/debaser.spec.tmpl");
   expect(spec).toContain(
@@ -270,7 +255,7 @@ test("the checksum file accepts sha256sum's binary-mode marker", () => {
   expect(readChecksums(path, "0.1.0")["debaser-0.1.0-linux-amd64"]).toBe(DIGEST);
 });
 
-const TEMPLATES = ["homebrew/debaser.rb.tmpl", "aur/PKGBUILD.tmpl", "aur/SRCINFO.tmpl", "rpm/debaser.spec.tmpl", "deb/nfpm.yaml.tmpl"];
+const TEMPLATES = ["homebrew/debaser.rb.tmpl", "aur/PKGBUILD.tmpl", "aur/SRCINFO.tmpl", "rpm/debaser.spec.tmpl"];
 
 test("every template renders the requested version, not the current package version", () => {
   // A template that hardcoded 0.1.0 (today's package version) would pass every
@@ -281,8 +266,7 @@ test("every template renders the requested version, not the current package vers
     expect(text).toContain(version);
     expect(text).not.toContain("0.1.0");
     expect(text).not.toContain("{{");
-    // nfpm takes the binary from the directory beside it, not from a URL.
-    if (path !== "deb/nfpm.yaml.tmpl") expect(text).toContain(`releases/download/v${version}`);
+    expect(text).toContain(`releases/download/v${version}`);
   }
 });
 
@@ -310,7 +294,6 @@ test("each Homebrew branch pairs its url with its own digest", () => {
 });
 
 test("the packages install the downloaded asset, not another file", () => {
-  expect(renderTemplate("deb/nfpm.yaml.tmpl")).toContain("src: ./debaser");
   const pkgbuild = renderTemplate("aur/PKGBUILD.tmpl");
   expect(pkgbuild).toContain('asset="debaser-0.1.0-linux-amd64"');
   expect(pkgbuild).toContain('asset="debaser-0.1.0-linux-arm64"');

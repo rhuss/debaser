@@ -50,24 +50,6 @@ yay -S debaser-bin        # or another AUR helper
 - `.SRCINFO` matches the PKGBUILD exactly.
 - Credential: an SSH key registered with the maintainer's AUR account.
 
-## Debian and Ubuntu (apt)
-
-Install (after the one-time repository setup):
-
-```bash
-sudo install -d -m 0755 /usr/share/keyrings
-curl -fsSL https://rhuss.github.io/debaser-apt/debaser-archive-keyring.gpg \
-  | sudo gpg --dearmor -o /usr/share/keyrings/debaser.gpg
-echo "deb [signed-by=/usr/share/keyrings/debaser.gpg] https://rhuss.github.io/debaser-apt stable main" \
-  | sudo tee /etc/apt/sources.list.d/debaser.list
-sudo apt update && sudo apt install debaser
-```
-
-- One `.deb` per architecture (`amd64`, `arm64`) built with nfpm from the release assets.
-- Package metadata: version, license, homepage, `Depends: git (>= 2.38)`.
-- Repository indexes are signed; the public key is published at the URL above.
-- Credential: the signing key and its passphrase, as repository secrets.
-
 ## mise
 
 Install an exact version, stable or pre-release, by configuring debaser as an `http` tool:
@@ -87,4 +69,4 @@ The URL is single-quoted because it contains double quotes. `os(macos="darwin")`
 
 ## README
 
-The install section lists Homebrew, the release binaries, Fedora, Arch, Debian/Ubuntu and mise, each with its command, the one-time setup where one exists, and the supported platforms and architectures.
+The install section lists Homebrew, the release binaries, Fedora, Arch and mise, each with its command, the one-time setup where one exists, and the supported platforms and architectures.

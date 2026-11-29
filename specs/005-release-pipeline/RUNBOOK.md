@@ -20,7 +20,7 @@ updated: 2026-11-27
 
 ## What you're testing
 
-The release pipeline turns one tag into four verified binaries and feeds five install channels. Everything that decides names, checksums, package metadata and refusals is testable locally; only the tag push, the four-platform CI matrix and the real installs need GitHub and the channel repositories.
+The release pipeline turns one tag into four verified binaries and feeds four install channels. Everything that decides names, checksums, package metadata and refusals is testable locally; only the tag push, the four-platform CI matrix and the real installs need GitHub and the channel repositories.
 
 The journey runs in this order: build a synthetic release, watch the license guard refuse, render the five package files, inspect the Homebrew formula, inspect the RPM and AUR metadata, run the release rules, and finally build and exercise the compiled binary the way a release does.
 
@@ -71,7 +71,7 @@ bun scripts/release/render.ts --version 0.1.0 --sums /tmp/debaser-walkthrough/as
 
 ### Step 3 of 7: Render all five package files from a licensed project (US2, US3)
 
-**Why this step:** The same renderer produces the Homebrew formula, the RPM spec, the AUR files and the Debian metadata from one release. A temporary project carries the license so the repository itself stays untouched.
+**Why this step:** The same renderer produces the Homebrew formula, the RPM spec and the AUR files from one release. A temporary project carries the license so the repository itself stays untouched.
 
 **Needs:** Steps 1 and 2, and the shell still in the repository root (the command uses `$OLDPWD` to find the script after changing directory).
 
@@ -85,7 +85,7 @@ printf 'Apache License 2.0\n' > /tmp/debaser-walkthrough/project/LICENSE
 ls -a /tmp/debaser-walkthrough/out
 ```
 
-**What you should see:** Five `rendered ...` lines on stderr and then five files: `debaser.rb`, `PKGBUILD`, `.SRCINFO`, `debaser.spec`, `nfpm.yaml`.
+**What you should see:** Four `rendered ...` lines on stderr and then four files: `debaser.rb`, `PKGBUILD`, `.SRCINFO`, `debaser.spec`.
 
 **If you see something else:** `no checksum for ...` means the checksum directory is missing one of the four assets, which is the refusal FR-005 wants.
 
@@ -171,13 +171,13 @@ DEBASER_BINARY_PREBUILT=1 DEBASER_EXPECTED_VERSION=0.1.0 bun test tests/smoke/bi
 - **Publishing a release** needs the branch merged and a `v*` tag pushed; this worktree must not push, and the workflow is only runnable from the default branch.
 - **The four-platform matrix** (`ubuntu-24.04`, `ubuntu-24.04-arm`, `macos-15`, `macos-15-intel`) needs GitHub's hosted runners, including the arm64 Linux runner.
 - **The release guard's GitHub checks** (a `push` CI run for the tagged commit, containment in `origin/main`, no existing release) need `gh` against the real repository.
-- **The five installs** need the channel repositories and secrets to exist: `rhuss/homebrew-tap`, the COPR project, the AUR account, `rhuss/debaser-apt` with its signing key, and mise, which reads the published assets.
+- **The installs** need the channel repositories and secrets to exist: `rhuss/homebrew-tap`, the COPR project, the AUR account, and mise, which reads the published assets.
 
 ## Coverage
 
 - **US1** (release binaries): steps 1, 2, 6 and 7 cover naming, checksums, the license refusal, the rules and the platform check. Publication itself is not covered here.
 - **US2** (Homebrew): step 4 covers the formula's per-platform bytes and metadata. The tap push and `brew install` are not covered.
-- **US3** (Fedora, Arch, Debian/Ubuntu): steps 3 and 5 cover the RPM, AUR and Debian metadata. The COPR, AUR and apt pushes and real installs are not covered.
+- **US3** (Fedora, Arch): steps 3 and 5 cover the RPM and AUR metadata. The COPR and AUR pushes and real installs are not covered.
 - **US4** (mise): not covered here; the mise definition is documentation against published assets.
 
 ## Results

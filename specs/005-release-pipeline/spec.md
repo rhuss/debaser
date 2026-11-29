@@ -57,17 +57,17 @@ A macOS or Linux user installs debaser with `brew install rhuss/tap/debaser`, ge
 
 ### User Story 3 - Install from Linux distribution channels (Priority: P3)
 
-A Fedora, Arch or Debian/Ubuntu user installs debaser through their own package manager (COPR, AUR, apt), receives the binary from the same release, and gets the same version all other channels serve.
+A Fedora or Arch user installs debaser through their own package manager (COPR, AUR), receives the binary from the same release, and gets the same version all other channels serve.
 
 **Why this priority**: The user explicitly asked for Linux packages such as Fedora. It depends on P1 and can be delivered channel by channel.
 
-**Independent Test**: For each of the three channels, install the current release on that distribution and confirm `debaser --version` matches the release checksum and version.
+**Independent Test**: For each of the two channels, install the current release on that distribution and confirm `debaser --version` matches the release checksum and version.
 
 **Acceptance Scenarios**:
 
 1. **Given** a published stable release, **When** a Fedora user enables and installs the COPR package, **Then** the installed binary reports the release version.
 2. **Given** a published stable release, **When** an Arch user installs the AUR package, **Then** the binary matches the published checksum.
-3. **Given** a published stable release, **When** a Debian or Ubuntu user installs from the apt repository, **Then** the installed binary reports the release version.
+3. **Given** a published stable release, **When** a Debian or Ubuntu user installs from the apt repository, **Then** the installed binary reports the release version. **SUPERSEDED** (the apt channel was dropped; Homebrew, COPR and AUR remain).
 4. **Given** the packages, **When** installed on a system without `git` 2.38 or newer, **Then** the package manager reports the missing or too-old dependency.
 
 ---
@@ -119,10 +119,10 @@ A developer pins a debaser version in their tool configuration through mise, inc
 - **FR-010**: The Homebrew channel MUST install the matching platform binary from a tap, verify its checksum, declare the `git` dependency, and pass the formula's own test (`brew test debaser`).
 - **FR-011**: The Fedora channel MUST be installable from a COPR repository and install the release binary without building from source.
 - **FR-012**: The Arch channel MUST be installable from AUR and verify the published checksum.
-- **FR-013**: The Debian/Ubuntu channel MUST be installable from a signed apt repository, with one package per supported architecture, and MUST document the repository address and public key plus one setup step that adds both.
+- **FR-013**: The Debian/Ubuntu channel MUST be installable from a signed apt repository, with one package per supported architecture, and MUST document the repository address and public key plus one setup step that adds both. **RETIRED** (the hosted apt repository was dropped after publication; no `.deb` channel is shipped).
 - **FR-014**: The mise channel MUST let a user install an exact version, stable or pre-release, from the release assets.
 - **FR-015**: Every channel MUST install a binary byte-identical to the published release asset it names (identically for the installed file, including inside a package payload), and MUST declare the release version in its package metadata.
-- **FR-016**: Every package whose format carries dependencies (Fedora, Arch, Debian/Ubuntu) MUST declare `git` 2.38 or newer, the Homebrew formula MUST declare `git`, and the tool MUST fail with a clear message when run with a `git` older than 2.38.
+- **FR-016**: Every package whose format carries dependencies (Fedora, Arch) MUST declare `git` 2.38 or newer, the Homebrew formula MUST declare `git`, and the tool MUST fail with a clear message when run with a `git` older than 2.38.
 - **FR-017**: A failure in one channel MUST NOT block, roll back or invalidate the release, and MUST NOT affect other channels. Each channel MUST be retryable on its own.
 - **FR-018**: A channel retry MUST NOT downgrade a channel that already serves a newer version.
 - **FR-019**: The project MUST record its license in a `LICENSE` file and in package metadata. Package publication MUST be refused when no license is recorded.
@@ -134,14 +134,14 @@ A developer pins a debaser version in their tool configuration through mise, inc
 
 - **Release**: a version, the commit it was built from, its four platform artifacts, its checksum file, and whether it is stable or pre-release.
 - **Artifact**: one platform's binary for one release, with its asset name and checksum, and the platform check result that allowed its publication.
-- **Channel**: a distribution path with the version it currently serves and the record of the release that put it there. A **stable channel** (Homebrew tap, Fedora COPR, Arch AUR, apt repository) serves only stable releases; **mise** serves any exact version, stable or pre-release.
+- **Channel**: a distribution path with the version it currently serves and the record of the release that put it there. A **stable channel** (Homebrew tap, Fedora COPR, Arch AUR) serves only stable releases; **mise** serves any exact version, stable or pre-release.
 - **Package**: a channel-specific form of one artifact, carrying the release version, checksum and dependency metadata.
 
 ## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes
 
-- **SC-001**: On each of the four supported platforms, a user completes the channel's one-time setup (adding the tap, enabling the COPR project, or adding the apt source and key) and then installs with one documented command, seeing the tagged version in `debaser --version`, with no runtime besides `git`.
+- **SC-001**: On each of the four supported platforms, a user completes the channel's one-time setup (adding the tap or enabling the COPR project) and then installs with one documented command, seeing the tagged version in `debaser --version`, with no runtime besides `git`.
 - **SC-002**: From tag push to binaries available on the release page: under 20 minutes.
 - **SC-003**: Across the first ten releases, no release reports a version other than its tag (zero occurrences).
 - **SC-004**: Across the first ten releases, no published binary fails its own platform check (zero occurrences).
@@ -168,7 +168,6 @@ Each item is a prerequisite owned by the maintainer, and the feature is not comp
 - **Homebrew tap**: the `rhuss/homebrew-tap` repository, plus a token that lets the release workflow update it.
 - **Fedora COPR**: a COPR project and its API credentials.
 - **Arch AUR**: the package name `debaser-bin` and an SSH key registered with AUR.
-- **Debian/Ubuntu apt**: a repository the maintainer controls, a signing key, and the public half published; the host is chosen in the plan.
-- **mise**: a registry entry pointing at the release assets.
+- **mise**: no repository or credential; the README documents the tool definition.
 - **License**: a license choice recorded in a `LICENSE` file, owned by the maintainer.
 - **Secrets**: one credential per channel, held as repository secrets, owned by the maintainer.
