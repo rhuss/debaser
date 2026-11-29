@@ -154,9 +154,12 @@ working tree and shared by all worktrees of the checkout. `--dir <path>` or
 Sources can be written as a PR number (`123` or `#123`), `owner/repo#12`, a PR
 URL, `owner/repo:branch`, a tree URL, `<git url>#branch=<name>`, or a local
 branch name. `add --pin <sha>` merges a patch at exactly that commit and never
-rebases it. `remove <source> --reason <text>` retires a patch; `list` shows the
-live ones and counts the retired ones, which `list --verbose` (or `--retired`)
-lists.
+rebases it. `remove <source> --reason <text>` retires a patch by source;
+`remove --index <n> --reason <text>` retires the patch at position n, as
+`list` numbers it. A bare number given to `remove` still names a PR, and
+when no such PR is in the list debaser hints at `--index`. `list` shows the
+live ones and counts the retired ones, which `list --verbose` (or
+`--retired`) lists.
 
 The order of the list is the merge order. `add <source> --after <patch>` (or
 `--before <patch>`) inserts a new patch at that place instead of the end, and
@@ -289,7 +292,8 @@ or a yes on the terminal. Other people's branches are never rewritten.
 |---|---|
 | `add <source> [description] [--pin <sha>] [--upstream owner/repo]` | add a patch |
 | `add <source> --after <patch>` / `--before <patch>` | add a patch at that place in the merge order |
-| `remove <source> --reason <text>` | retire a patch |
+| `remove <source> --reason <text>` | retire a patch by source |
+| `remove --index <n> --reason <text>` | retire the patch at position n in `list` |
 | `move <patch> --after <patch>` / `--before <patch>` | move a patch in the merge order |
 | `move` | reorder with numbered prompts on a terminal |
 | `move --propose [--fetch] [--yes]` | propose an order with fewer merge conflicts and apply it on yes |

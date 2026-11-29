@@ -34,6 +34,7 @@ export type Options = {
   pin: string | null;
   upstream: string | null;
   reason: string | null;
+  index: string | null;
   description: string | null;
   after: string | null;
   before: string | null;
@@ -65,6 +66,7 @@ function reader(accepts: (keyof Options)[], positionals: number): Pick<Verb, "ac
         pin: has("pin") ? option(args, "pin") : null,
         upstream: has("upstream") ? option(args, "upstream") : null,
         reason: has("reason") ? option(args, "reason") : null,
+        index: has("index") ? option(args, "index") : null,
         description: has("description") ? option(args, "description") : null,
         after: has("after") ? option(args, "after") : null,
         before: has("before") ? option(args, "before") : null,
@@ -85,7 +87,7 @@ function reader(accepts: (keyof Options)[], positionals: number): Pick<Verb, "ac
 
 export const verbs: Record<string, Verb> = {
   add: { ...reader(["pin", "upstream", "description", "after", "before"], 2), run: add.run },
-  remove: { ...reader(["reason"], 1), run: remove.run },
+  remove: { ...reader(["reason", "index"], 1), run: remove.run },
   move: { ...reader(["after", "before", "propose", "yes", "fetch"], 1), run: move.run },
   list: { ...reader(["retired", "verbose", "json"], 0), run: list.run },
   build: { ...reader(["push", "rebase", "inWorktree", "trustRecipe", "verbose", "json"], 0), run: build.run },

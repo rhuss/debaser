@@ -1,6 +1,6 @@
 # Brainstorm Overview
 
-Last updated: 2026-11-27
+Last updated: 2026-11-29
 
 ## Sessions
 
@@ -12,6 +12,7 @@ Last updated: 2026-11-27
 | 04 | 2026-11-26 | patch-ordering | spec-created | 003 | - |
 | 05 | 2026-11-26 | propose-merged-state | active | - | - |
 | 06 | 2026-11-27 | release-pipeline | active | - | [#12](https://github.com/rhuss/debaser/issues/12), [#13](https://github.com/rhuss/debaser/issues/13) |
+| 07 | 2026-11-29 | remove-by-index | approved | - | - |
 
 ## Open Threads
 - Which host runs the remote suite, and may the script install Bun there? (from #03)

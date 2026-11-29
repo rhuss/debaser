@@ -8,7 +8,9 @@ commands:
                         or a local branch name; --after/--before insert it
                         there instead of at the end
   remove <source> --reason <text>
-                        retire a patch
+  remove --index <n> --reason <text>
+                        retire a patch by source, or with --index by its
+                        position in list (3); a bare number stays a PR
   move <patch> --after <patch> | --before <patch>
                         change the merge order; <patch> is a position as in
                         list (3) or a source (#12 is PR 12)
