@@ -32,9 +32,9 @@ permissions:
   actions: read
 jobs:
   cc-review:
-    uses: rhuss/cc-review/.github/workflows/cc-review-reusable.yml@8e882b6356077d762ac29373d205794b68a16c9f
+    uses: rhuss/cc-review/.github/workflows/cc-review-reusable.yml@42055737aa6a3dbaf3f73325a03ee66186d445dd
     with:
-      integration_ref: 8e882b6356077d762ac29373d205794b68a16c9f
+      integration_ref: 42055737aa6a3dbaf3f73325a03ee66186d445dd
       app_id: ${{ vars.CC_REVIEW_APP_ID }}
       anthropic_base_url: ${{ vars.CC_REVIEW_ANTHROPIC_BASE_URL }}
     secrets:
