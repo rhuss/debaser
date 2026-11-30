@@ -1,6 +1,6 @@
 # Brainstorm Overview
 
-Last updated: 2026-11-29
+Last updated: 2026-11-30
 
 ## Sessions
 
@@ -13,6 +13,7 @@ Last updated: 2026-11-29
 | 05 | 2026-11-26 | propose-merged-state | active | - | - |
 | 06 | 2026-11-27 | release-pipeline | active | - | [#12](https://github.com/rhuss/debaser/issues/12), [#13](https://github.com/rhuss/debaser/issues/13) |
 | 07 | 2026-11-29 | remove-by-index | approved | - | - |
+| 08 | 2026-11-30 | rust-port | active | - | - |
 
 ## Open Threads
 - Which host runs the remote suite, and may the script install Bun there? (from #03)
@@ -34,5 +35,13 @@ Last updated: 2026-11-29
 - Does the arm64 Linux build use `ubuntu-24.04-arm` like the other targets run natively? (from #06)
 - First release version: tag `0.1.0`, or bump before the first tag? (from #06)
 - Which license do the Fedora spec and the formula declare, given there is no LICENSE file? (from #06)
+- Static Linux builds (musl) or glibc for the Rust binary? (from #08)
+- Do COPR and AUR build from the release binary or from source (needing a Rust toolchain)? (from #08)
+- How are built-in recipe TOML files embedded in the Rust binary? (from #08)
+- New file schemas: shape, and a version field from day one? (from #08)
+- Output comparison rules: what is masked, how the live view is captured? (from #08)
+- How is parallel fetching bounded, and how are concurrent fetch failures reported? (from #08)
+- Rust test layout and replacements for the fake `gh` and stub harnesses? (from #08)
+- Minimum Rust version and edition? (from #08)
 
 ## Parked Ideas
