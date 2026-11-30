@@ -181,3 +181,67 @@ test("remove finds the patch however its source is spelled", async () => {
   expect(removed.out).toContain("retired acme/widget#3: landed");
   expect(load(dirOf(w)).patches).toEqual([]);
 });
+
+test("remove --index retires the patch at that position, as list numbers it", async () => {
+  const w = world();
+  configure(w, ["#5", "#7", "my-branch"]);
+  const removed = await run(w, "remove", "--index", "2", "--reason", "not needed");
+  expect(removed.code).toBe(0);
+  expect(removed.out).toContain("retired acme/widget#7: not needed");
+  const saved = load(dirOf(w));
+  expect(saved.patches.map(p => display(p.source))).toEqual(["acme/widget#5", "my-branch"]);
+  expect(saved.retired).toHaveLength(1);
+  expect(saved.retired[0]).toMatchObject({ reason: "not needed" });
+
+  const equals = await run(w, "remove", "--index=1", "--reason", "also not");
+  expect(equals.code).toBe(0);
+  expect(equals.out).toContain("retired acme/widget#5: also not");
+  expect(load(dirOf(w)).patches.map(p => display(p.source))).toEqual(["my-branch"]);
+});
+
+test("remove --index refuses an out-of-range, non-numeric or combined target, changing nothing", async () => {
+  const w = world();
+  configure(w, ["#5", "#7"]);
+  const outOfRange = await run(w, "remove", "--index", "9", "--reason", "x");
+  expect(outOfRange.code).toBe(1);
+  expect(outOfRange.err).toContain("position 9 is out of range 1..2");
+  const zero = await run(w, "remove", "--index", "0", "--reason", "x");
+  expect(zero.code).toBe(1);
+  expect(zero.err).toContain("position 0 is out of range 1..2");
+  const source = await run(w, "remove", "--index", "#2", "--reason", "x");
+  expect(source.code).toBe(1);
+  expect(source.err).toContain("--index takes a position number");
+  const both = await run(w, "remove", "#5", "--index", "1", "--reason", "x");
+  expect(both.code).toBe(1);
+  expect(both.err).toContain("remove takes a source or --index <n>, not both");
+  expect(load(dirOf(w)).patches).toHaveLength(2);
+});
+
+test("a bare number to remove still means a PR, not a position", async () => {
+  const w = world();
+  configure(w, ["#5", "my-branch", "#2"]);
+  const removed = await run(w, "remove", "2", "--reason", "landed");
+  expect(removed.code).toBe(0);
+  expect(removed.out).toContain("retired acme/widget#2: landed");
+  expect(load(dirOf(w)).patches.map(p => display(p.source))).toEqual(["acme/widget#5", "my-branch"]);
+});
+
+test("a bare number that is not a PR but a valid position hints at --index", async () => {
+  const w = world();
+  configure(w, ["#5", "#7"]);
+  const hinted = await run(w, "remove", "2", "--reason", "x");
+  expect(hinted.code).toBe(1);
+  expect(hinted.err).toContain("acme/widget#2 is not in the list; did you mean --index 2 (acme/widget#7)?");
+  const outOfRange = await run(w, "remove", "9", "--reason", "x");
+  expect(outOfRange.code).toBe(1);
+  expect(outOfRange.err).toContain("acme/widget#9 is not in the list");
+  expect(outOfRange.err).not.toContain("did you mean");
+  expect(load(dirOf(w)).patches).toHaveLength(2);
+
+  const empty = world();
+  configure(empty, []);
+  const none = await run(empty, "remove", "1", "--reason", "x");
+  expect(none.code).toBe(1);
+  expect(none.err).toContain("acme/widget#1 is not in the list");
+  expect(none.err).not.toContain("did you mean");
+});
