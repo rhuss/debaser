@@ -225,3 +225,23 @@ test("a bare number to remove still means a PR, not a position", async () => {
   expect(removed.out).toContain("retired acme/widget#2: landed");
   expect(load(dirOf(w)).patches.map(p => display(p.source))).toEqual(["acme/widget#5", "my-branch"]);
 });
+
+test("a bare number that is not a PR but a valid position hints at --index", async () => {
+  const w = world();
+  configure(w, ["#5", "#7"]);
+  const hinted = await run(w, "remove", "2", "--reason", "x");
+  expect(hinted.code).toBe(1);
+  expect(hinted.err).toContain("acme/widget#2 is not in the list; did you mean --index 2 (acme/widget#7)?");
+  const outOfRange = await run(w, "remove", "9", "--reason", "x");
+  expect(outOfRange.code).toBe(1);
+  expect(outOfRange.err).toContain("acme/widget#9 is not in the list");
+  expect(outOfRange.err).not.toContain("did you mean");
+  expect(load(dirOf(w)).patches).toHaveLength(2);
+
+  const empty = world();
+  configure(empty, []);
+  const none = await run(empty, "remove", "1", "--reason", "x");
+  expect(none.code).toBe(1);
+  expect(none.err).toContain("acme/widget#1 is not in the list");
+  expect(none.err).not.toContain("did you mean");
+});

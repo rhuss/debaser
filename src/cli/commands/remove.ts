@@ -19,7 +19,13 @@ function target(ctx: Context, list: patchlist.PatchList, o: Options): number {
   const named_ = named(ctx, o.positional[0], list.upstream.repo),
     // The same source however it is spelled (URL form, repository case), as `add` compares.
     found = list.patches.findIndex(p => sameSource(p.source, named_.source));
-  if (found < 0) throw new Explained(`${named_.shown} is not in the list`);
+  if (found < 0) {
+    const arg = o.positional[0]!,
+      n = Number(arg);
+    if (/^\d+$/.test(arg) && n >= 1 && n <= list.patches.length)
+      throw new Explained(`${named_.shown} is not in the list; did you mean --index ${n} (${display(list.patches[n - 1].source)})?`);
+    throw new Explained(`${named_.shown} is not in the list`);
+  }
   return found;
 }
 
