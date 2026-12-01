@@ -1,7 +1,8 @@
 {
   "name": "debaser",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "bin": { "debaser": "dist/debaser" },
   "scripts": {
