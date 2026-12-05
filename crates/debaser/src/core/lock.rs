@@ -225,6 +225,14 @@ mod tests {
         let d = scratch("starting");
         std::fs::create_dir_all(&d).unwrap();
         std::fs::write(d.join("lock"), "").unwrap();
+        // acquire polls the empty lock for up to 500 ms before it checks the
+        // file's age; a future mtime keeps the lock young on a slow runner.
+        std::fs::File::options()
+            .write(true)
+            .open(d.join("lock"))
+            .unwrap()
+            .set_modified(SystemTime::now() + Duration::from_secs(60))
+            .unwrap();
         let err = acquire(&d, "build", "now").unwrap_err();
         assert!(
             err.to_string()
