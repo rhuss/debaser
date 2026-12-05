@@ -1,0 +1,9 @@
+debaser: built dist/widget-custom on upstream 881959f with 4 patches
+  merged a 99fcff2 about a
+  merged acme/widget#1 60822f5 one
+  merged other/widget:topic 6a481ed about topic
+  merged b 5c2903b about b
+  user fix cd941b1 for typecheck
+  report: <DIR>/reports/20261104-100000/report.md
+  handoff: <DIR>/reports/20261104-100000/handoffs/a.md
+  handoff: <DIR>/reports/20261104-100000/handoffs/b.md

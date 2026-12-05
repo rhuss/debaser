@@ -373,3 +373,49 @@ fn a_fix_that_leaves_an_acceptance_check_failing_uses_up_one_of_its_attempts() {
     assert_eq!(h.calls(), 2);
     assert!(result.out.contains("in 2 attempts"), "{}", result.out);
 }
+
+/// Spec 007: an acceptance check's harness that fails to run gets the
+/// harness's own prompt to run by hand; no fix prompt is written for it.
+#[test]
+fn a_failing_harness_at_an_acceptance_check_offers_its_own_call_to_run_by_hand() {
+    let mut w = world();
+    branch(&mut w, "feature", &[("feature.txt", "off\n")]);
+    let h = stub_harness(&w, "echo 'segfault at 0x0' >&2; exit 2");
+    configure(
+        &w,
+        &["feature"],
+        Extra::list(json!({ "harness": h.config(json!({ "attempts": 2 })) }))
+            .patch("feature", check(&["false"], json!({}))),
+    );
+    let stopped = run(&mut w, &["build"]);
+    assert_eq!(stopped.code, 5, "{}", stopped.all());
+    let out = &stopped.out;
+    assert!(
+        out.starts_with("debaser stopped: the harness could not fix the acceptance check of feature\n  the harness exited 2. It said: segfault at 0x0\n"),
+        "{out}"
+    );
+    let fix = out
+        .lines()
+        .skip_while(|l| *l != "  To fix it:")
+        .nth(1)
+        .unwrap_or_else(|| panic!("no fix block in {out}"));
+    let cmd = h.path.display().to_string();
+    assert!(
+        fix.starts_with(&format!("    cd {} && {cmd} ", w.clone.display())),
+        "{fix}"
+    );
+    let prompt = fix
+        .split_whitespace()
+        .find(|t| t.ends_with("-acceptance.md"))
+        .unwrap_or_else(|| panic!("no acceptance prompt in {fix}"));
+    assert!(std::path::Path::new(prompt).is_file(), "{prompt}");
+    let log = out
+        .lines()
+        .find(|l| l.starts_with("  Harness log  "))
+        .expect("a harness log");
+    assert_eq!(
+        log.trim_end().strip_suffix(".log"),
+        Some(&format!("  Harness log  {}", &prompt[..prompt.len() - 3])[..])
+    );
+    assert!(!out.contains("Or let an agent do it"), "{out}");
+}

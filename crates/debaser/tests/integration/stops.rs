@@ -44,13 +44,17 @@ fn a_conflict_without_a_harness_stops_with_the_files_then_continue_finishes_and_
     let mut w = conflicted();
     let stopped = run(&mut w, &["build"]);
     assert_eq!(stopped.code, 2, "{}", stopped.all());
-    for text in ["merge conflict in right", "files: base.txt", "debaser continue"] {
+    for text in [
+        "merge conflict in right",
+        "  Conflicts    right: base.txt",
+        "debaser continue",
+    ] {
         assert!(stopped.out.contains(text), "{text}:\n{}", stopped.out);
     }
     // A ready-to-run agent prompt for the conflict (FR-014).
     let prompt = latest(&w).join("fix-conflict.md");
     assert!(
-        Regex::new(r"prompt for an agent: \S+/fix-conflict\.md\n  run it: cd /")
+        Regex::new(r"  Or let an agent do it:\n    cd /\S+ && .*/fix-conflict\.md")
             .unwrap()
             .is_match(&stopped.out),
         "{}",
@@ -110,11 +114,13 @@ fn a_step_failing_only_on_the_custom_branch_stops_with_3_failing_on_upstream_too
     assert_eq!(broken.code, 4, "{}", broken.all());
     assert!(broken.out.contains("upstream is broken"), "{}", broken.out);
     assert!(
-        broken.out.contains("roll back, then build once upstream is fixed"),
+        broken
+            .out
+            .contains("  Roll back, then build again once upstream is fixed:\n    debaser rollback\n"),
         "{}",
         broken.out
     );
-    assert!(!broken.out.contains("continue: "), "{}", broken.out);
+    assert!(!broken.out.contains("debaser continue"), "{}", broken.out);
 }
 
 #[test]

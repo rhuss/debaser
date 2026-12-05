@@ -183,6 +183,7 @@ fn warned(e: RunEvent, warnings: &[String]) -> RunEvent {
             brief,
             handoffs,
             artifact,
+            stop,
         } => RunEvent::End {
             ok,
             code,
@@ -193,6 +194,7 @@ fn warned(e: RunEvent, warnings: &[String]) -> RunEvent {
             brief: brief.map(|b| shown.iter().cloned().chain(b).collect()),
             handoffs,
             artifact,
+            stop,
         },
         other => other,
     }

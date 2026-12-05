@@ -4,6 +4,7 @@
 # asked plainly.
 id = "live-plain-terminal"
 title = "NO_COLOR=1 and TERM=dumb turn the live view, the task view and the cards off"
+tags = ["stop-layout"]
 covers = ["contract:77"]
 
 [world]

@@ -1,0 +1,16 @@
+path rebase/launch-build.log
+path rebase/launch-install.log
+path rebase/launch-prüfe-✅-検査.log
+path rebase/launch-test.log
+path rebase/launch-typecheck.log
+path rebase/patch-build.log
+path rebase/patch-install.log
+path rebase/patch-prüfe-✅-検査.log
+path rebase/patch-test.log
+path rebase/patch-typecheck.log
+path result.json
+path steps/build.log
+path steps/install.log
+path steps/prüfe-✅-検査.log
+path steps/test.log
+path steps/typecheck.log

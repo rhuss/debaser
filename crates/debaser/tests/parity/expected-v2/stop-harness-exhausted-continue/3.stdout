@@ -1,0 +1,16 @@
+debaser stopped: the harness could not fix typecheck in 2 attempts
+  the harness's last attempt was rejected: it changed nothing
+
+  Fix it in the build directory (or commit the fix), then:
+    debaser continue
+
+  Or let an agent do it:
+    cd <ROOT>/clone-debaser && <ROOT>/harness/harness <DIR>/reports/20261104-100000/fix-typecheck.md
+
+  Undo the run: debaser rollback
+
+  Step         typecheck
+  Command      sh -c ! grep -rqs BROKEN --include=*.txt .
+  Log          <DIR>/reports/20261104-100000/steps/typecheck.log
+  Build dir    <ROOT>/clone-debaser
+  Report       <DIR>/reports/20261104-100000/report.md

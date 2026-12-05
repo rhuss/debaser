@@ -12,14 +12,17 @@ use crate::git::snapshot::snapshot;
 use crate::harness::invoke::{Invoke, invoke, since};
 use crate::harness::prompts::{Var, fill, template};
 use crate::harness::select::{Harness, Task, harness_for};
-use crate::harness::verify::{accept_fix, discard, judge};
+use crate::harness::verify::{HARNESS_DOWN, accept_fix, discard, judge};
 use crate::live::events::{HarnessRef, ItemState, Stage};
 use crate::recipes::format::{PromptName, Step};
 use crate::report::manifest::step_env;
 use crate::run::common::{end_item, event, excluded, save, start_item};
-use crate::run::harness_common::{Broken, activity, harness_end, harness_start, record_use};
+use crate::run::harness_common::{
+    Broken, activity, failed_tries, harness_cause, harness_end, harness_start, record_use,
+};
 use crate::run::leftover::Leftovers;
-use crate::run::stop::{StepFailure, log_excerpt, merged_lines, stop, summary_of};
+use crate::run::stop::{StepFailure, fix_prompt, log_excerpt, merged_lines, rerun, stop, summary_of};
+use crate::run::stop_view::{ByHand, Command, Detail, StopView};
 use crate::run::verifyloop::{attempts, set_attempts, step_command, step_log, verify_item};
 use crate::steps::install::install_needed;
 use crate::steps::run::{StepRun, run_step};
@@ -116,14 +119,18 @@ pub fn fix_step(ctx: &Context, run: &mut RunState, step: &Step, failure: &StepFa
             Some("failed"),
             Some(format!("fails again after the harness's {n} fixes")),
         );
+        let view = StopView {
+            by_hand: Some(fix_by_hand(false)),
+            details: vec![Detail::new("Step", name), Detail::new("Log", failure.log.clone())],
+            ..StopView::new(what.clone())
+        };
         let lines = [what, format!("log: {}", failure.log)];
-        let next = ["fix it in the working tree (or commit the fix), then continue".to_string()];
         Ok(Fixed::Stopped(Box::new(stop(
             ctx,
             run,
             Exit::Harness,
+            view,
             &lines,
-            &next,
             Some(failure),
         )?)))
     };
@@ -144,7 +151,7 @@ pub fn fix_step(ctx: &Context, run: &mut RunState, step: &Step, failure: &StepFa
         ItemState::Failed,
         Some("failed"),
         Some(match &broken {
-            Some(b) => format!("the harness failed to run: {}", b.reason),
+            Some(b) => format!("{HARNESS_DOWN}{}", b.reason),
             None => format!("the harness could not fix it in {n} attempts"),
         }),
     );
@@ -159,20 +166,50 @@ pub fn fix_step(ctx: &Context, run: &mut RunState, step: &Step, failure: &StepFa
     if let Some(b) = &broken {
         lines.push(format!("harness log: {}", b.log));
     }
-    let next = [if broken.is_some() {
-        "fix the harness, then continue to let it try again; or fix the step yourself, then continue"
-    } else {
-        "fix it in the working tree (or commit the fix), then continue"
-    }
-    .to_string()];
+    let mut view = StopView::new(match &broken {
+        Some(_) => format!("the harness could not fix {name}"),
+        None => format!("the harness could not fix {name} in {n} attempts"),
+    });
+    view.details = step_details(name, failure);
+    let by_hand = rerun(ctx, &ctx.repo, &h, &fix_prompt(run, name));
+    harness_cause(
+        ctx,
+        &mut view,
+        &h,
+        &failed_tries(run, HarnessTask::Check, name),
+        broken.as_ref(),
+        Some(&by_hand),
+    );
+    view.by_hand = Some(fix_by_hand(!view.fix.is_empty()));
     Ok(Fixed::Stopped(Box::new(stop(
         ctx,
         run,
         Exit::Harness,
+        view,
         &lines,
-        &next,
         Some(failure),
     )?)))
+}
+
+/// Fixing a failing step yourself (FR-005); `or` when it follows the fix.
+pub fn fix_by_hand(or: bool) -> ByHand {
+    ByHand::new(
+        if or {
+            "Or fix it yourself in the build directory, then:"
+        } else {
+            "Fix it in the build directory (or commit the fix), then:"
+        },
+        vec![Command::resume(None)],
+    )
+}
+
+/// A failing step's details: the step, its command and its log.
+pub fn step_details(name: &str, failure: &StepFailure) -> Vec<Detail> {
+    vec![
+        Detail::new("Step", name),
+        Detail::new("Command", failure.command.clone()),
+        Detail::new("Log", failure.log.clone()),
+    ]
 }
 
 /// Asks the harness to fix a failing step, committing each accepted change as

@@ -2,6 +2,7 @@
 # its attempts run out; the conflict is back in place for the user.
 id = "harness-reject-markers"
 title = "a harness resolution that leaves conflict markers is rejected until the attempts run out"
+tags = ["stop-layout"]
 covers = ["contract:33"]
 
 [world]

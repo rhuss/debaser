@@ -1,0 +1,9 @@
+debaser stopped: right still has unmerged files
+
+  Resolve them in the build directory, git add the files, then:
+    debaser continue
+
+  Undo the run: debaser rollback
+
+  Conflicts    right: base.txt
+  Build dir    <ROOT>/clone-debaser

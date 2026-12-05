@@ -414,15 +414,11 @@ fn stops_name_the_build_directory_the_stop_lines_the_agent_prompts_and_the_hando
     assert_eq!(stopped.code, 2, "{}", stopped.all());
     let tree = tree_of(&w).display().to_string();
     assert!(
-        stopped.out.contains(&format!("  build directory: {tree}\n")),
+        stopped.out.contains(&format!("  Build dir    {tree}\n")),
         "{}",
         stopped.out
     );
-    assert!(
-        stopped.out.contains(&format!("run it: cd {tree} && ")),
-        "{}",
-        stopped.out
-    );
+    assert!(stopped.out.contains(&format!("    cd {tree} && ")), "{}", stopped.out);
     assert!(
         read(latest(&w).join("fix-conflict.md")).contains(&format!("You are working in the build directory {tree}."))
     );
@@ -436,15 +432,11 @@ fn stops_name_the_build_directory_the_stop_lines_the_agent_prompts_and_the_hando
     assert_eq!(failed.code, 3, "{}", failed.all());
     let vtree = tree_of(&v).display().to_string();
     assert!(
-        failed.out.contains(&format!("  build directory: {vtree}\n")),
+        failed.out.contains(&format!("  Build dir    {vtree}\n")),
         "{}",
         failed.out
     );
-    assert!(
-        failed.out.contains(&format!("run it: cd {vtree} && ")),
-        "{}",
-        failed.out
-    );
+    assert!(failed.out.contains(&format!("    cd {vtree} && ")), "{}", failed.out);
     assert!(
         read(latest(&v).join("fix-typecheck.md")).contains(&format!("You are working in the build directory {vtree}."))
     );
@@ -462,9 +454,7 @@ fn a_conflict_resolved_in_the_build_directory_continues_from_the_main_checkout()
     let early = run(&mut w, &["continue"]);
     assert_eq!(early.code, 2, "{}", early.all());
     assert!(
-        early
-            .out
-            .contains(&format!("  build directory: {}", tree_of(&w).display())),
+        early.out.contains(&format!("  Build dir    {}", tree_of(&w).display())),
         "{}",
         early.out
     );

@@ -3,6 +3,7 @@
 # committed by continue and shows in the same handoffs.
 id = "stop-step-clash-continue"
 title = "a step stop names the patches behind it and writes a prompt, then continue commits the user's fix"
+tags = ["stop-layout"]
 covers = ["contract:46"]
 
 [world]

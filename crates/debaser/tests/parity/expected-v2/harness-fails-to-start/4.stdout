@@ -1,0 +1,20 @@
+debaser stopped: the harness could not fix typecheck
+  <ROOT>/harness/harness is not logged in. It said: Failed to authenticate: OAuth session expired
+
+  To fix it:
+    cd <ROOT>/clone-debaser && <ROOT>/harness/harness <DIR>/reports/20261104-100000/fix-typecheck.md    run it by hand and log in there
+    debaser continue    ask the harness again
+
+  Or fix it yourself in the build directory, then:
+    debaser continue
+
+  Undo the run: debaser rollback
+
+  Step         typecheck
+  Caused by    a and b only together
+  Command      sh -c test -f ok.txt || ! { test -f a.txt && test -f b.txt; } || { echo "a.txt clashes with b.txt"; false; }
+  Log          <DIR>/reports/20261104-100000/steps/typecheck.log
+  Build dir    <ROOT>/clone-debaser
+  Report       <DIR>/reports/20261104-100000/report.md
+  Handoffs     <DIR>/reports/20261104-100000/handoffs/ (2 files)
+  Harness log  <DIR>/reports/20261104-100000/prompts/02-check.log

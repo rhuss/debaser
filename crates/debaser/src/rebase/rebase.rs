@@ -28,7 +28,7 @@ use crate::git::worktree::{add_worktree, checked_out_in, remove_worktree};
 use crate::harness::invoke::{Invoke, invoke, since};
 use crate::harness::prompts::{Var, fill, template};
 use crate::harness::select::Harness;
-use crate::harness::verify::{CHANGED_NOTHING, Verdict, accept_conflict, accept_fix, discard, judge};
+use crate::harness::verify::{CHANGED_NOTHING, HARNESS_DOWN, Verdict, accept_conflict, accept_fix, discard, judge};
 use crate::live::events::{HarnessRef, RetryWhy, RunEvent, Stage};
 use crate::plugins::parsers::registry::for_step;
 use crate::plugins::sources::github::slug;
@@ -446,7 +446,7 @@ fn drive(
         }
         let used = tries.iter().find(|(c, _)| *c == commit).map_or(0, |(_, n)| *n);
         if let Some(down) = &down {
-            let problem = format!("the harness failed to run: {down}");
+            let problem = format!("{HARNESS_DOWN}{down}");
             // The attempts ended at once, which reads as exit 5 everywhere else.
             return Ok(if stop_on_conflict {
                 stop(Some(problem), true)

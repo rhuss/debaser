@@ -1,0 +1,5 @@
+path isolated/upstream-install.log
+path isolated/upstream-typecheck.log
+path result.json
+path steps/install.log
+path steps/typecheck.log

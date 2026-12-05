@@ -12,9 +12,10 @@ use crate::plugins::parsers::registry::for_step;
 use crate::recipes::format::Step;
 use crate::report::manifest::write_manifest;
 use crate::run::common::{end_item, event, save, short, start_item, step_vars};
-use crate::run::harness_fix::{Fixed, fix_step};
+use crate::run::harness_fix::{Fixed, fix_by_hand, fix_step, step_details};
 use crate::run::live::{send_estimate, step_links};
-use crate::run::stop::{StepFailure, stop};
+use crate::run::stop::{StepFailure, stop, summary_of};
+use crate::run::stop_view::{ByHand, Command, StopView};
 use crate::steps::commands::expand;
 use crate::steps::install::{install_needed, mark_installed};
 use crate::steps::isolated::{Isolated, run_isolated};
@@ -226,12 +227,20 @@ pub fn verify_loop(ctx: &Context, run: &mut RunState) -> Result<Option<Outcome>>
             save(ctx, run)?;
             let short_tip = short(Some(&tip));
             failed(name, format!("fails on plain upstream {short_tip} too"));
-            let what = [
-                format!("{name} fails on plain upstream {short_tip} too: upstream is broken"),
-                format!("log: {log_text}"),
-            ];
-            let next = ["roll back, then build once upstream is fixed".to_string()];
-            return stop(ctx, run, Exit::Upstream, &what, &next, None).map(Some);
+            let headline = format!("{name} fails on plain upstream {short_tip} too: upstream is broken");
+            let view = StopView {
+                cause: summary_of(ctx, name, &log)?.map(|f| format!("failing: {f}")),
+                // Continuing the pinned run doesn't fix upstream.
+                by_hand: Some(ByHand::new(
+                    "Roll back, then build again once upstream is fixed:",
+                    vec![Command::new("debaser rollback")],
+                )),
+                undo: None,
+                details: step_details(name, &failure),
+                ..StopView::new(headline.clone())
+            };
+            let what = [headline, format!("log: {log_text}")];
+            return stop(ctx, run, Exit::Upstream, view, &what, None).map(Some);
         }
         match fix_step(ctx, run, step, &failure)? {
             // A fix can break a step that passed before it, so everything runs again.
@@ -248,8 +257,12 @@ pub fn verify_loop(ctx: &Context, run: &mut RunState) -> Result<Option<Outcome>>
             format!("command: {}", failure.command),
             format!("log: {log_text}"),
         ];
-        let next = ["fix it in the working tree (or commit the fix), then continue".to_string()];
-        return stop(ctx, run, Exit::Step, &what, &next, Some(&failure)).map(Some);
+        let view = StopView {
+            by_hand: Some(fix_by_hand(false)),
+            details: step_details(name, &failure),
+            ..StopView::new(format!("{name} failed"))
+        };
+        return stop(ctx, run, Exit::Step, view, &what, Some(&failure)).map(Some);
     }
     signal(
         ctx,
@@ -362,19 +375,19 @@ pub(crate) mod tests {
         let tip = short(Some(&w.run.upstream.tip));
         let log = step_log(&w.run, "test").display().to_string();
         assert_eq!(
-            outcome.lines[..2],
+            outcome.lines[..5],
             [
                 format!("debaser stopped: test fails on plain upstream {tip} too: upstream is broken"),
-                format!("  log: {log}"),
+                String::new(),
+                // Continuing doesn't fix upstream: no `debaser continue`, and rollback once.
+                "  Roll back, then build again once upstream is fixed:".into(),
+                "    debaser rollback".into(),
+                String::new(),
             ]
         );
-        assert_eq!(
-            outcome.lines[outcome.lines.len() - 2..],
-            [
-                "  roll back, then build once upstream is fixed".to_string(),
-                "  undo the run: debaser rollback".into(),
-            ]
-        );
+        assert!(outcome.lines.contains(&format!("  Log          {log}")));
+        assert!(!outcome.lines.iter().any(|l| l.contains("continue")));
+        assert_eq!(outcome.lines.iter().filter(|l| l.contains("rollback")).count(), 1);
         assert_eq!(kinds(&w.run).last().unwrap(), "upstream-broken");
         assert!(err(&w).ends_with("debaser: test failed again; trying it on plain upstream\n"));
     }
@@ -392,15 +405,26 @@ pub(crate) mod tests {
         assert!(
             outcome
                 .lines
-                .contains(&"  caused by: adds-b fails alone on upstream".to_string()),
+                .contains(&"  Caused by    adds-b fails alone on upstream".to_string()),
             "{:?}",
             outcome.lines
         );
         let report = &w.run.report_dir;
+        let tree = w.repo.dir.display().to_string();
         assert!(
             outcome
                 .lines
-                .contains(&format!("  prompt for an agent: {report}/fix-test.md"))
+                .contains(&format!("    cd {tree} && claude \"$(cat {report}/fix-test.md)\"")),
+            "{:?}",
+            outcome.lines
+        );
+        // The report keeps 0.1.2's account of the stop (FR-012).
+        let md = std::fs::read_to_string(format!("{report}/report.md")).unwrap();
+        assert!(
+            md.contains(
+                "\nResult: stopped (exit 3): test failed; caused by: adds-b fails alone on upstream; command: "
+            ),
+            "{md}"
         );
         let prompt = std::fs::read_to_string(format!("{report}/fix-test.md")).unwrap();
         assert!(prompt.contains("- Cause: adds-b fails alone on upstream"), "{prompt}");

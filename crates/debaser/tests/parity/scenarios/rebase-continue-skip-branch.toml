@@ -3,6 +3,7 @@
 # gives that one up.
 id = "rebase-continue-skip-branch"
 title = "continue finishes a resolved rebase conflict, and continue --skip-branch gives up the next"
+tags = ["stop-layout"]
 covers = ["contract:102"]
 
 [world]

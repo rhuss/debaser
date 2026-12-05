@@ -1,6 +1,7 @@
 # T051: a step that fails on plain upstream too stops with 4.
 id = "stop-upstream-broken-continue"
 title = "a step failing on upstream too stops with 4, then continue after a fix in the build directory"
+tags = ["stop-layout"]
 covers = ["contract:24"]
 
 [world]

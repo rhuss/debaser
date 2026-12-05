@@ -46,6 +46,12 @@ impl Verdict {
 }
 
 pub const CHANGED_NOTHING: &str = "it changed nothing";
+/// How a rejection for debaser's timeout starts (`it timed out after 900s`).
+pub const TIMED_OUT: &str = "it timed out after ";
+/// How a rejection for a failing exit starts (`it exited 1: <tail>`).
+pub const EXITED: &str = "it exited ";
+/// How a rebase stop's problem names a harness that failed to run.
+pub const HARNESS_DOWN: &str = "the harness failed to run: ";
 
 fn no(reason: impl Into<String>) -> Verdict {
     Verdict::Rejected {
@@ -143,7 +149,7 @@ pub fn accept_fix(
 /// failure, is reported by that instead and is `broken`.
 pub fn judge(call: &Call, timeout_seconds: f64, accept: impl FnOnce() -> Result<Verdict>) -> Result<Verdict> {
     if call.timed_out {
-        return Ok(no(format!("it timed out after {}s", js_number_string(timeout_seconds))));
+        return Ok(no(format!("{TIMED_OUT}{}s", js_number_string(timeout_seconds))));
     }
     let verdict = accept()?;
     if verdict.ok() {
@@ -156,7 +162,7 @@ pub fn judge(call: &Call, timeout_seconds: f64, accept: impl FnOnce() -> Result<
             format!(": {}", call.tail)
         };
         return Ok(Verdict::Rejected {
-            reason: format!("it exited {code}{tail}"),
+            reason: format!("{EXITED}{code}{tail}"),
             broken: true,
         });
     }

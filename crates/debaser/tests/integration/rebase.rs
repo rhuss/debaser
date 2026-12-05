@@ -93,7 +93,7 @@ fn with_harness(h: &Harness, more: Value) -> Extra {
 /// The worktree a rebase stop names.
 #[track_caller]
 fn stopped_tree(out: &str) -> PathBuf {
-    let re = Regex::new(r"worktree: (\S+)").unwrap();
+    let re = Regex::new(r"(?m)^  Worktree +(\S+)").unwrap();
     let caps = re.captures(out).unwrap_or_else(|| panic!("no worktree in:\n{out}"));
     PathBuf::from(&caps[1])
 }
@@ -468,7 +468,7 @@ fn the_rebase_command_stops_at_a_conflict_it_cant_resolve_continue_skip_branch_a
     let stopped = run(&mut w, &["rebase"]);
     code(&stopped, 2);
     matches(&stopped.out, r"rebase conflict in first at [0-9a-f]{7} first: change");
-    has(&stopped.out, "files: base.txt");
+    has(&stopped.out, "  Conflicts    base.txt\n");
     let tree = stopped_tree(&stopped.out);
     let refused = run(&mut w, &["build"]);
     code(&refused, 1);
@@ -514,6 +514,66 @@ fn the_rebase_command_stops_at_a_conflict_it_cant_resolve_continue_skip_branch_a
         "the harness could not resolve the rebase conflict in second",
     );
     code(&run(&mut w, &["rollback"]), 0);
+}
+
+/// Spec 007: a rebase stop whose harness is not logged in names the cause
+/// once, keeps the harness's fix for the next run (continue needs the files
+/// resolved, it doesn't ask the harness again), and its card shows the try's
+/// short name.
+#[test]
+fn a_rebase_harness_that_is_not_logged_in_says_so_once_and_continue_needs_the_files() {
+    let body = "echo 'Not logged in · Please run /login' >&2; exit 1";
+    let setup = |w: &mut World| -> Harness {
+        base_branch(w, "first", "FIRST");
+        upstream_base(w, "UPSTREAM");
+        let h = stub_harness(w, body);
+        configure_own(
+            w,
+            &["first"],
+            with_harness(&h, json!({ "kind": "claude", "attempts": 2 })),
+        );
+        h
+    };
+    let mut w = world();
+    let h = setup(&mut w);
+    let stopped = run(&mut w, &["rebase"]);
+    code(&stopped, 5);
+    let cmd = h.path.display().to_string();
+    matches(
+        &stopped.out,
+        r"^debaser stopped: the harness could not resolve the rebase conflict in first at [0-9a-f]{7} first: change\n",
+    );
+    has(
+        &stopped.out,
+        &format!("\n  {cmd} is not logged in. It said: Not logged in · Please run /login\n"),
+    );
+    assert_eq!(stopped.out.matches("Please run /login").count(), 1, "{}", stopped.out);
+    lacks(&stopped.out, "To fix it:");
+    has(
+        &stopped.out,
+        "  Resolve the conflicts in the worktree, git add the files, then:\n    debaser continue\n",
+    );
+    has(&stopped.out, "  Fix the harness for the next run:\n");
+    has(&stopped.out, &format!("    {cmd} auth status  "));
+    has(
+        &stopped.out,
+        "  Or skip this branch:\n    debaser continue --skip-branch\n",
+    );
+    matches(
+        &stopped.out,
+        r"(?m)^  Harness log  \S+/prompts/01-rebase-conflict\.log$",
+    );
+    code(&run(&mut w, &["rollback"]), 0);
+
+    let mut v = world();
+    setup(&mut v);
+    let live = run_with(&mut v, With::live(), &["rebase"]);
+    code(&live, 5);
+    let shown = unpainted(&live.out);
+    let card = &shown[shown.rfind("✗ stopped after").expect("the stop card")..];
+    has(card, "try 1 ✗ not logged in");
+    assert_eq!(card.matches("Please run /login").count(), 1, "{card}");
+    code(&run(&mut v, &["rollback"]), 0);
 }
 
 /// An own branch `mine` pushed to the fork, then upstream moves.
@@ -1266,14 +1326,15 @@ fn continuing_a_rebase_run_with_unmerged_files_ends_its_branch_as_stopped() {
     code(&run(&mut w, &["rebase"]), 2);
     let again = run(&mut w, &["continue"]);
     code(&again, 2);
-    has(&again.out, "first still has unmerged files: base.txt");
+    has(&again.out, "debaser stopped: first still has unmerged files\n");
+    has(&again.out, "  Conflicts    base.txt\n");
     let live = run_with(&mut w, With::live(), &["continue"]);
     code(&live, 2);
     let shown = unpainted(&live.out);
     // Only a failed item gives these: the card's headline names the stage it
     // stopped at, and the branch's line its stop (a headline-only card reads
     // `✗ first still has …`).
-    has(&shown, "at rebase: first still has unmerged files: base.txt");
+    has(&shown, "at rebase: first still has unmerged files\n");
     has(&shown, "✗ first   stopped: unmerged files: base.txt");
     code(&run(&mut w, &["rollback"]), 0);
 }

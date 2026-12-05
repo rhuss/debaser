@@ -3,6 +3,7 @@
 # resolution in the next build.
 id = "stop-conflict-continue"
 title = "a conflict without a harness stops with 2, then continue finishes and rerere replays it"
+tags = ["stop-layout"]
 covers = ["contract:13", "contract:20", "contract:43"]
 
 [world]

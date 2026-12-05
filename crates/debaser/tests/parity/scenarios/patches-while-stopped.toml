@@ -2,6 +2,7 @@
 # is stopped, before any prompt or merge test; plain add and remove work.
 id = "patches-while-stopped"
 title = "move and add --after are refused while a run is stopped"
+tags = ["stop-layout"]
 covers = ["contract:20"]
 
 [world]

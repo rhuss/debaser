@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "command": "build",
+  "tree": "<ROOT>/clone-debaser",
+  "outcome": "stopped",
+  "exitCode": 6,
+  "upstream": {
+    "ref": "refs/remotes/upstream/main",
+    "tip": "d9dfce32277cc76d1e5e971046fed2c04606b283",
+    "newCommits": 0
+  },
+  "patches": [
+    {
+      "source": {
+        "kind": "branch",
+        "name": "feature"
+      },
+      "display": "feature",
+      "state": "merged",
+      "merges": true,
+      "checks": "pass",
+      "acceptance": "fail",
+      "handoff": "<DIR>/reports/20261104-100000/handoffs/feature.md"
+    },
+    {
+      "source": {
+        "kind": "branch",
+        "name": "old"
+      },
+      "display": "old",
+      "state": "retired",
+      "acceptance": "skipped"
+    }
+  ],
+  "steps": [
+    {
+      "name": "install",
+      "result": "pass",
+      "log": "<DIR>/reports/20261104-100000/steps/install.log"
+    },
+    {
+      "name": "typecheck",
+      "result": "pass",
+      "log": "<DIR>/reports/20261104-100000/steps/typecheck.log"
+    },
+    {
+      "name": "test",
+      "result": "pass",
+      "log": "<DIR>/reports/20261104-100000/steps/test.log"
+    },
+    {
+      "name": "build",
+      "result": "pass",
+      "log": "<DIR>/reports/20261104-100000/steps/build.log"
+    }
+  ],
+  "harness": {
+    "calls": 0,
+    "tokens": null
+  },
+  "report": "<DIR>/reports/20261104-100000/report.md"
+}

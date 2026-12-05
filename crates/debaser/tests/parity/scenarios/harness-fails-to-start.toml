@@ -2,6 +2,7 @@
 # continue asks it again.
 id = "harness-fails-to-start"
 title = "a harness that fails to start is asked once, the stop says why, and continue asks again"
+tags = ["stop-layout"]
 covers = ["contract:47"]
 
 [world]

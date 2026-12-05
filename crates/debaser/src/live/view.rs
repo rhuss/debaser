@@ -775,6 +775,7 @@ pub(crate) mod tests {
             brief: None,
             handoffs: None,
             artifact: p.artifact,
+            stop: None,
         }
     }
 

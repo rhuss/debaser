@@ -10,11 +10,12 @@ use crate::core::runstate::{HarnessCall, HarnessTask, RunState};
 use crate::harness::verify::{Verdict, accept_conflict, accept_fix};
 use crate::live::events::ItemState;
 use crate::run::common::excluded;
-use crate::run::harness_fix::commit_agent_fix;
+use crate::run::harness_fix::{commit_agent_fix, fix_by_hand};
 use crate::run::harness_merge::commit_agent_merge;
 use crate::run::leftover::Leftovers;
 use crate::run::mergeloop::merge_item;
 use crate::run::stop::{StepFailure, stop};
+use crate::run::stop_view::{ByHand, Command, Detail, StopView};
 use crate::run::verifyloop::{step_command, verify_item};
 
 /// A run interrupted during a harness call: what the harness left is checked
@@ -43,9 +44,17 @@ pub fn resume_harness_call(ctx: &Context, run: &mut RunState, call: &HarnessCall
             verdict.reason()
         );
         merge_item(ctx, &display, ItemState::Failed, Some("stopped"), Some(what.clone()));
+        let view = StopView {
+            cause: Some(verdict.reason().to_string()),
+            by_hand: Some(ByHand::new(
+                "Resolve the conflicts yourself in the build directory, git add the files, then:",
+                vec![Command::resume(None)],
+            )),
+            details: vec![Detail::new("Conflicts", format!("{display}: {}", files.join(", ")))],
+            ..StopView::new(format!("the interrupted harness resolution of {display} was rejected"))
+        };
         let lines = [what, format!("files: {}", files.join(", "))];
-        let next = ["resolve the conflicts yourself, `git add` the files, then continue".to_string()];
-        return stop(ctx, run, Exit::Conflict, &lines, &next, None).map(Some);
+        return stop(ctx, run, Exit::Conflict, view, &lines, None).map(Some);
     }
     let step = call
         .step
@@ -90,8 +99,24 @@ pub fn resume_harness_call(ctx: &Context, run: &mut RunState, call: &HarnessCall
         acceptance: if acceptance { call.patch.clone() } else { None },
     };
     let code = if acceptance { Exit::Acceptance } else { Exit::Step };
-    let next = ["fix it in the working tree (or commit the fix), then continue".to_string()];
-    stop(ctx, run, code, &[what], &next, Some(&failure)).map(Some)
+    let view = StopView {
+        cause: Some(verdict.reason().to_string()),
+        by_hand: Some(fix_by_hand(false)),
+        details: vec![
+            Detail::new(
+                if acceptance { "Checks" } else { "Step" },
+                if acceptance {
+                    call.patch.clone().unwrap_or_default()
+                } else {
+                    step.clone()
+                },
+            ),
+            Detail::new("Command", failure.command.clone()),
+            Detail::new("Log", failure.log.clone()),
+        ],
+        ..StopView::new(format!("the interrupted harness fix for {fixing} was rejected"))
+    };
+    stop(ctx, run, code, view, &[what], Some(&failure)).map(Some)
 }
 
 #[cfg(test)]
@@ -154,10 +179,11 @@ mod tests {
         assert_eq!(
             outcome.lines[..2],
             [
-                "debaser stopped: the interrupted harness resolution of clash was rejected: conflict markers remain in a.txt".to_string(),
-                "  files: a.txt".into(),
+                "debaser stopped: the interrupted harness resolution of clash was rejected".to_string(),
+                "  conflict markers remain in a.txt".into(),
             ]
         );
+        assert!(outcome.lines.contains(&"  Conflicts    clash: a.txt".to_string()));
     }
 
     #[test]
@@ -167,8 +193,11 @@ mod tests {
         let outcome = resume_harness_call(&w.ctx, &mut w.run, &c).unwrap().unwrap();
         assert_eq!(outcome.code, Exit::Step);
         assert_eq!(
-            outcome.lines[0],
-            "debaser stopped: the interrupted harness fix for test was rejected: it changed nothing"
+            outcome.lines[..2],
+            [
+                "debaser stopped: the interrupted harness fix for test was rejected",
+                "  it changed nothing"
+            ]
         );
         assert!(w.run.harness.current.is_none());
 
@@ -190,8 +219,12 @@ mod tests {
         let outcome = resume_harness_call(&w.ctx, &mut w.run, &c).unwrap().unwrap();
         assert_eq!(outcome.code, Exit::Acceptance);
         assert_eq!(
-            outcome.lines[0],
-            "debaser stopped: the interrupted harness fix for the acceptance check of adds-b was rejected: it changed nothing"
+            outcome.lines[..2],
+            [
+                "debaser stopped: the interrupted harness fix for the acceptance check of adds-b was rejected",
+                "  it changed nothing"
+            ]
         );
+        assert!(outcome.lines.contains(&"  Checks       adds-b".to_string()));
     }
 }

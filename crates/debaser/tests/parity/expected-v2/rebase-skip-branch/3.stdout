@@ -1,0 +1,13 @@
+debaser stopped: rebase conflict in first at 5de5043 first: change
+
+  Resolve the conflicts in the worktree, git add the files, then:
+    debaser continue
+
+  Or skip this branch:
+    debaser continue --skip-branch
+
+  End the rebase run: debaser rollback
+
+  Conflicts    base.txt
+  Worktree     <DIR>/work/rebase-first
+  Report       <DIR>/reports/20261104-100000/report.md

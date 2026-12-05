@@ -55,7 +55,7 @@ cwd = "clone-debaser"                # optional: working directory relative to t
 timeout = 120                        # optional: seconds before the run is killed
 ```
 
-`tags` may only hold `recipe-format`. A scenario whose `id` differs from its file name, or that has unknown keys, is rejected.
+`tags` may only hold `recipe-format` and `stop-layout` (spec 007). A scenario whose `id` differs from its file name, or that has unknown keys, is rejected.
 
 A `recipe-format` scenario may set `compare` when its v2 output differs from 0.1.2 on purpose beyond the masks: `compare = "code"` compares only exit codes, also with a repository recipe; `compare = "none"` compares nothing with the reference, for a recipe 0.1.2 read and the port refuses (FR-031), where the exit codes differ too. The reference still runs (and is recorded), but its `expect_code` is not checked. Without the tag, `compare` is rejected. Either way the Rust output is pinned in `expected-v2/`.
 
@@ -135,6 +135,7 @@ The runner knows these and treats each one as a named exception, never as a sile
 |---|---|---|
 | `fetch-frames` | several fetches in progress at once (FR-014) | parity runs set `DEBASER_TEST_FETCH_JOBS=1`; a Rust-only integration test covers the parallel display |
 | `recipe-format` | recipe error messages, `debaser recipe` output, and scenarios with a repository recipe | scenarios tagged `recipe-format` compare exit codes exactly and, for repository-recipe scenarios, the masked output described under "Scenario file"; otherwise only exit codes against the reference; their full v2 output is pinned by Rust-only expected files under `tests/parity/expected-v2/`. Scenarios that only use recipes (without showing them) are not tagged and compare in full |
+| `stop-layout` | the stop block of spec 007 (clearer harness failure stops): what debaser prints when a run stops, the first deliberate output change after the port | scenarios tagged `stop-layout` compare with the 0.1.2 recording after the stop block (from the line starting `debaser stopped:`, or 0.1.2's `debaser: <patch> still has unmerged files:`, to the end of the stream) is cut out of standard output and standard error; exit codes, `report.md`, handoff and prompt files compare in full; terminal frames are not compared with 0.1.2. Their full v2 output, frames included, is pinned in `tests/parity/expected-v2/`. A scenario with both tags is compared as `recipe-format` |
 | `usage` | the `recipe schema` line in the usage text | the runner removes exactly that line from the Rust output before comparing |
 | `version` | `--version` output | masking step 3 |
 | `ssh-no-terminal` | a fetch over ssh that needs an answer on the terminal (passphrase, host key): 0.1.2 ran git in its foreground process group, so ssh could ask; the port runs every fetch in a session of its own, so ssh fails at once with its own message (FR-002a, f) | the parity worlds use local remotes, so no scenario meets it; `proc::tests::a_session_child_has_no_terminal_and_leads_its_own_group` pins the session |
@@ -148,7 +149,7 @@ Any other difference fails the scenario.
 |---|---|---|
 | compare | `DEBASER_PARITY_REFERENCE=<path to TypeScript binary>` | Rust binary against the TypeScript binary built from the same commit |
 | record | `cargo xtask parity record --reference <path>` | writes the TypeScript results to `tests/parity/expected/<id>/<n>.{stdout,stderr,code,report.md,pty,...}` |
-| record v2 | `cargo xtask parity record --v2` (`DEBASER_PARITY_RECORD_V2=1`) | writes the Rust results of the `recipe-format` scenarios to `tests/parity/expected-v2/<id>/`, in the same layout; compare and check mode then compare the Rust output with them in full |
+| record v2 | `cargo xtask parity record --v2` (`DEBASER_PARITY_RECORD_V2=1`) | writes the Rust results of the `recipe-format` and `stop-layout` scenarios to `tests/parity/expected-v2/<id>/`, in the same layout; compare and check mode then compare the Rust output with them in full |
 | check | default | Rust binary against `tests/parity/expected/` |
 
 CI runs compare mode on macOS and Linux while TypeScript exists, and check mode afterwards. `cargo test --test parity -- <filter>` runs a subset (`--skip` and `--exact` work as in libtest).

@@ -197,6 +197,33 @@ pub fn drop_usage_line(input: &[u8]) -> Vec<u8> {
     out
 }
 
+/// Where a stop block starts (spec 007): the stop's first line, and the
+/// `continue` that finds the conflict still unresolved.
+fn stop_starts_at(line: &[u8]) -> bool {
+    const UNMERGED: &[u8] = b" still has unmerged files: ";
+    line.starts_with(b"debaser stopped:")
+        || (line.starts_with(b"debaser: ") && line.windows(UNMERGED.len()).any(|w| w == UNMERGED))
+}
+
+/// The output without its stop block (`stop-layout` scenarios, spec 007): from
+/// the line that starts the stop to the end of the stream. A stream without
+/// a stop comes back as it is.
+pub fn cut_stop_block(input: &[u8]) -> Vec<u8> {
+    let mut at = 0;
+    while at < input.len() {
+        let end = input[at..]
+            .iter()
+            .position(|b| *b == b'\n')
+            .map_or(input.len(), |n| at + n);
+        // The line alone: a marker later in the stream doesn't make this line the stop.
+        if stop_starts_at(&input[at..end]) {
+            return input[..at].to_vec();
+        }
+        at = end + 1;
+    }
+    input.to_vec()
+}
+
 /// Every run of 7 to 40 lowercase hex digits that stands alone becomes
 /// `<SHA>` (repository-recipe scenarios, allowed difference `recipe-format`).
 /// The end of a CSI sequence counts as a boundary, so a colored id
@@ -303,6 +330,34 @@ pub fn collapse_carriage_returns(input: &[u8]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_plain_stop_is_cut_from_its_first_line_to_the_end() {
+        let stdout = b"debaser stopped: test failed\n  build directory: <ROOT>/clone-debaser\n";
+        assert_eq!(cut_stop_block(stdout), b"");
+        let stderr = b"debaser: running test\nboom\n";
+        assert_eq!(cut_stop_block(stderr), stderr);
+        let resumed = b"debaser: left still has unmerged files: a.txt\n  build directory: x\n";
+        assert_eq!(cut_stop_block(resumed), b"");
+        // Progress before 0.1.2's unmerged-files line stays.
+        let progress = b"debaser: running test\nboom\ndebaser: left still has unmerged files: a.txt\n";
+        assert_eq!(cut_stop_block(progress), b"debaser: running test\nboom\n");
+    }
+
+    #[test]
+    fn a_json_stop_keeps_the_json_and_cuts_the_block_from_stderr() {
+        let stdout = b"{\n  \"ok\": false,\n  \"reason\": \"debaser stopped: test failed\"\n}\n";
+        assert_eq!(cut_stop_block(stdout), stdout, "the JSON is compared in full");
+        let stderr = b"debaser: running test\ndebaser stopped: test failed\n  log: x\n";
+        assert_eq!(cut_stop_block(stderr), b"debaser: running test\n");
+    }
+
+    #[test]
+    fn output_without_a_stop_is_unchanged() {
+        let out = b"debaser: built\n  report: r.md\nno newline at the end";
+        assert_eq!(cut_stop_block(out), out);
+        assert_eq!(cut_stop_block(b""), b"");
+    }
 
     #[test]
     fn repeated_carriage_returns_become_one() {

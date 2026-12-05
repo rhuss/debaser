@@ -2,6 +2,7 @@
 # rejected until its attempts run out.
 id = "harness-reject-timeout"
 title = "a harness that times out is rejected"
+tags = ["stop-layout"]
 covers = ["contract:33"]
 
 [world]

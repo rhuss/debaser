@@ -11,7 +11,12 @@
 //!   `tests/parity/expected/<id>/`.
 //! - **record v2** (`DEBASER_PARITY_RECORD_V2=1`, used by
 //!   `cargo xtask parity record --v2`): writes the subject's (Rust) results of
-//!   the `recipe-format` scenarios to `tests/parity/expected-v2/<id>/`.
+//!   the `recipe-format` and `stop-layout` scenarios to
+//!   `tests/parity/expected-v2/<id>/`.
+//!
+//! A `stop-layout` scenario (spec 007) is compared with its 0.1.2 recording
+//! after the stop block is cut out of standard output and standard error,
+//! without its terminal frames; `expected-v2/` pins its whole new output.
 //!
 //! Only the ids in `tests/parity/enabled.txt` run, unless `DEBASER_PARITY_ALL=1`
 //! (record mode runs every scenario). Arguments filter by id as libtest's do
@@ -35,7 +40,7 @@ use std::sync::{Arc, Mutex, mpsc};
 
 use support::diff;
 use support::mask::{self, Masks};
-use support::scenario::{self, CompareMode, Scenario, Selection};
+use support::scenario::{self, CompareMode, Scenario, Selection, Strictness};
 use support::world::{Action, DEFAULT_CLOCK, Format, Invocation, Outcome, World};
 
 type Res<T> = Result<T, String>;
@@ -55,7 +60,7 @@ enum Mode {
     Compare(Bin),
     Check,
     Record(Bin),
-    /// the subject's results of `recipe-format` scenarios into `expected-v2/`
+    /// the subject's results of `recipe-format` and `stop-layout` scenarios into `expected-v2/`
     RecordV2,
 }
 
@@ -442,33 +447,6 @@ fn load_expected(dir: &Path, runs: usize) -> Res<Vec<RunRecord>> {
         .collect()
 }
 
-/// How strictly two records are compared.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Strictness {
-    /// every recorded artifact, byte for byte
-    Full,
-    /// allowed difference `recipe-format`: the exit code only
-    CodeOnly,
-    /// `recipe-format` with a repository recipe: the exit code, and the
-    /// output with hex ids masked and the trust question's recipe text removed
-    RepoRecipe,
-    /// `compare = "none"`: the v2 output differs on purpose, exit code too
-    Nothing,
-}
-
-fn strictness(sc: &Scenario) -> Strictness {
-    match sc.compare {
-        Some(CompareMode::Code) => return Strictness::CodeOnly,
-        Some(CompareMode::None) => return Strictness::Nothing,
-        None => {}
-    }
-    match (sc.has_tag("recipe-format"), sc.has_repo_recipe()) {
-        (false, _) => Strictness::Full,
-        (true, false) => Strictness::CodeOnly,
-        (true, true) => Strictness::RepoRecipe,
-    }
-}
-
 fn bytes_diff(what: &str, a: &[u8], b: &[u8]) -> String {
     format!(
         "{what} differs:\n{}",
@@ -497,10 +475,10 @@ fn compare_run(sc: &Scenario, n: usize, a: &RunRecord, b: &RunRecord, how: Stric
         return out;
     }
     let shape = |x: &[u8]| -> Vec<u8> {
-        if how == Strictness::RepoRecipe {
-            mask::mask_hex(&mask::drop_trust_recipe_text(x))
-        } else {
-            x.to_vec()
+        match how {
+            Strictness::RepoRecipe => mask::mask_hex(&mask::drop_trust_recipe_text(x)),
+            Strictness::StopLayout => mask::cut_stop_block(x),
+            _ => x.to_vec(),
         }
     };
     for (what, x, y) in [("stdout", &a.stdout, &b.stdout), ("stderr", &a.stderr, &b.stderr)] {
@@ -510,6 +488,8 @@ fn compare_run(sc: &Scenario, n: usize, a: &RunRecord, b: &RunRecord, how: Stric
         }
     }
     match (&a.pty, &b.pty) {
+        // The stop's frames are new; expected-v2/ pins them.
+        _ if how == Strictness::StopLayout => {}
         (Some(x), Some(y)) => {
             let terminal = |t: &[u8]| shape(&mask::collapse_carriage_returns(t));
             let (x, y) = (terminal(x), terminal(y));
@@ -580,10 +560,21 @@ fn reference_expectations(sc: &Scenario, records: &[RunRecord]) -> Vec<String> {
     expectations(sc, "reference", records)
 }
 
-/// The full Rust output pinned in `expected-v2/` for `recipe-format` scenarios.
+/// The full Rust output pinned in `expected-v2/` for `recipe-format` and
+/// `stop-layout` scenarios.
 fn expected_v2(sc: &Scenario, subject: &Bin, records: &[RunRecord]) -> Res<Vec<String>> {
     let dir = parity_dir().join("expected-v2").join(&sc.id);
-    if subject.format != Format::V2 || !sc.has_tag("recipe-format") || !dir.exists() {
+    if subject.format != Format::V2 || !sc.pins_v2() {
+        return Ok(Vec::new());
+    }
+    if !dir.exists() {
+        // Without a full 0.1.2 comparison, expected-v2/ is what pins the new output.
+        if sc.strictness() == Strictness::Nothing || sc.has_tag("stop-layout") {
+            return Err(format!(
+                "no recorded results in {}; record them with cargo xtask parity record --v2",
+                dir.display()
+            ));
+        }
         return Ok(Vec::new());
     }
     let pinned = load_expected(&dir, sc.run.len())?;
@@ -613,12 +604,12 @@ fn execute(cfg: &Config, path: &Path) -> Res<Vec<String>> {
             worlds.extend([root_a, root_b]);
             let mut failures = reference_expectations(&sc, &a);
             failures.extend(expectations(&sc, "subject", &b));
-            failures.extend(compare(&sc, &a, &b, strictness(&sc)));
+            failures.extend(compare(&sc, &a, &b, sc.strictness()));
             failures.extend(expected_v2(&sc, &cfg.subject, &b)?);
             failures
         }
         Mode::RecordV2 => {
-            if !sc.has_tag("recipe-format") {
+            if !sc.pins_v2() {
                 return Ok(Vec::new());
             }
             let (records, root) = record(&sc, &cfg.subject)?;
@@ -630,11 +621,19 @@ fn execute(cfg: &Config, path: &Path) -> Res<Vec<String>> {
             failures
         }
         Mode::Check => {
-            let expected = load_expected(&parity_dir().join("expected").join(&sc.id), sc.run.len())?;
+            let dir = parity_dir().join("expected").join(&sc.id);
+            // A scenario that compares nothing with 0.1.2 may have no recording of it.
+            let expected = if sc.strictness() == Strictness::Nothing && !dir.exists() {
+                None
+            } else {
+                Some(load_expected(&dir, sc.run.len())?)
+            };
             let (b, root) = record(&sc, &cfg.subject)?;
             worlds.push(root);
             let mut failures = expectations(&sc, "subject", &b);
-            failures.extend(compare(&sc, &expected, &b, strictness(&sc)));
+            if let Some(expected) = &expected {
+                failures.extend(compare(&sc, expected, &b, sc.strictness()));
+            }
             failures.extend(expected_v2(&sc, &cfg.subject, &b)?);
             failures
         }

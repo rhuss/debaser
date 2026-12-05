@@ -9,6 +9,7 @@ use std::path::Path;
 use crate::cli::outcome::Outcome;
 use crate::core::clock::count_event;
 use crate::plugins::harness::{HarnessKind, Usage};
+use crate::run::stop_view::StopView;
 use crate::timings::Estimate;
 
 /// A stage of a run, in the order the view shows them.
@@ -183,6 +184,8 @@ pub enum RunEvent {
         handoffs: Option<u32>,
         /// The artifact a build installed, absolute: the card's last line points to it.
         artifact: Option<String>,
+        /// The stop the run ended at, which the card draws instead of `lines` (spec 007).
+        stop: Option<Box<StopView>>,
     },
 }
 
@@ -219,6 +222,7 @@ pub fn end_from_outcome(outcome: &Outcome, report: Option<&Path>, active_ms: Opt
         brief: outcome.brief.clone(),
         handoffs: outcome.handoffs.filter(|n| *n != 0),
         artifact: outcome.artifact.clone().filter(|a| !a.is_empty()),
+        stop: outcome.stop.clone(),
     }
 }
 
@@ -317,6 +321,7 @@ mod tests {
             handoffs,
             artifact,
             active_ms,
+            stop,
         } = end_from_outcome(&outcome, Some(Path::new("/r/report.md")), Some(5))
         else {
             panic!("not an end");
@@ -324,6 +329,7 @@ mod tests {
         assert_eq!((ok, code), (false, 3));
         assert_eq!(headline, "stopped: test fails");
         assert_eq!(lines, ["  report: r"]);
+        assert_eq!(stop, None);
         assert_eq!(report.as_deref(), Some("/r/report.md"));
         assert_eq!(active_ms, Some(5));
         assert_eq!(brief, Some(vec![]));
@@ -353,6 +359,7 @@ mod tests {
                 brief: None,
                 handoffs: None,
                 artifact: None,
+                stop: None,
             }
         );
     }

@@ -1,0 +1,4 @@
+.debaser/recipe.toml at 3570888 runs:
+  test: sh -c echo repo test
+Trust it? [y/N]  n
+✗ debaser trust: .debaser/recipe.toml was not trusted

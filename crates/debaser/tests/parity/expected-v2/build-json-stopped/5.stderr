@@ -1,0 +1,38 @@
+debaser: creating the build directory <ROOT>/clone-debaser from upstream/main
+debaser: build directory <ROOT>/clone-debaser; patch list <DIR>/patches.json
+debaser: fetching upstream main
+debaser: fetching a
+debaser: fetching acme/widget#1
+debaser: fetching other/widget:topic
+debaser: fetching b
+debaser: resetting debaser to upstream/main (881959f)
+debaser: merging a
+debaser: merging acme/widget#1
+debaser: merging other/widget:topic
+debaser: merging b
+debaser: running install
+debaser: running typecheck
+a.txt clashes with b.txt
+debaser: typecheck failed; running what failed once more in case it is flaky
+a.txt clashes with b.txt
+debaser: typecheck failed again; trying it on plain upstream
+debaser: working out which patches typecheck fails on
+debaser: running typecheck with a alone on upstream (1 of 2, 1 left)
+debaser: running typecheck with b alone on upstream (2 of 2, 0 left)
+debaser stopped: typecheck failed
+
+  Fix it in the build directory (or commit the fix), then:
+    debaser continue
+
+  Or let an agent do it:
+    cd <ROOT>/clone-debaser && claude "$(cat <DIR>/reports/20261104-100000/fix-typecheck.md)"
+
+  Undo the run: debaser rollback
+
+  Step         typecheck
+  Caused by    a and b only together
+  Command      sh -c test -f ok.txt || ! { test -f a.txt && test -f b.txt; } || { echo "a.txt clashes with b.txt"; false; }
+  Log          <DIR>/reports/20261104-100000/steps/typecheck.log
+  Build dir    <ROOT>/clone-debaser
+  Report       <DIR>/reports/20261104-100000/report.md
+  Handoffs     <DIR>/reports/20261104-100000/handoffs/ (2 files)

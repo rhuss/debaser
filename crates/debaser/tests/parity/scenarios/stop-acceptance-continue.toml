@@ -2,6 +2,7 @@
 # fixes it in the build directory and continue checks again.
 id = "stop-acceptance-continue"
 title = "a failing acceptance check stops with 6, then continue commits the user's fix and checks again"
+tags = ["stop-layout"]
 
 [world]
 steps = "stub"

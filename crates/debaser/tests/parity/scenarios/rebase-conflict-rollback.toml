@@ -2,6 +2,7 @@
 # branch where it was.
 id = "rebase-conflict-rollback"
 title = "rebase stops at a conflict, and rollback ends the run"
+tags = ["stop-layout"]
 covers = ["contract:102"]
 
 [world]

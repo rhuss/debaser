@@ -1,6 +1,7 @@
 # T051: rolling back a run stopped by a failing step.
 id = "stop-step-rollback"
 title = "a step failing only on the patched tree stops with 3, and rollback undoes the run"
+tags = ["stop-layout"]
 covers = ["contract:24"]
 
 [world]

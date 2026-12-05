@@ -6,6 +6,7 @@
 # and offers to force-push it (answered no).
 id = "live-long-run"
 title = "runs longer than a minute end with a desktop notification"
+tags = ["stop-layout"]
 
 [world]
 steps = "stub"

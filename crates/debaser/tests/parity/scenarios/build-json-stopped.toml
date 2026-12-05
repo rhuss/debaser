@@ -4,6 +4,7 @@
 # not an option, so the run is resumed plainly.
 id = "build-json-stopped"
 title = "build --json of a run that stops at a step prints the stopped result document"
+tags = ["stop-layout"]
 
 [world]
 gh = "stub"

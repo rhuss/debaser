@@ -1,0 +1,4 @@
+debaser: running install
+debaser: running typecheck
+debaser: running test
+debaser: running build

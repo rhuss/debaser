@@ -1,0 +1,14 @@
+✗ stopped after 0:09 at merge 2/2: merge conflict in right
+ right  merge conflict in base.txt
+
+  Resolve the conflicts in the build directory, git add the files, then:
+    debaser continue
+
+  Or let an agent do it:
+    cd <ROOT>/clone-debaser && claude "$(cat <DIR>/reports/20261104-100004/fix-conflict.md)"
+
+  Undo the run: debaser rollback
+
+  Conflicts    right: base.txt
+  Build dir    <ROOT>/clone-debaser
+  Report       <DIR>/reports/20261104-100004/report.md

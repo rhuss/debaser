@@ -1,6 +1,7 @@
 # T051: rolling back a stopped first run.
 id = "stop-conflict-rollback"
 title = "a conflict without a harness stops with 2, and rollback undoes the first run"
+tags = ["stop-layout"]
 covers = ["contract:19"]
 
 [world]

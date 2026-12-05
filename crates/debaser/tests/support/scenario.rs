@@ -10,8 +10,27 @@ use std::time::Duration;
 
 use super::world::{Action, GhMode, InterruptAfter, Invocation, Resize, Variants};
 
-/// The tags a scenario may carry.
-pub const TAGS: &[&str] = &["recipe-format"];
+/// The tags a scenario may carry: `recipe-format` (FR-031 of spec 006) and
+/// `stop-layout` (spec 007: the stop block changed on purpose).
+pub const TAGS: &[&str] = &["recipe-format", "stop-layout"];
+
+/// How strictly two records of a scenario are compared.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Strictness {
+    /// every recorded artifact, byte for byte
+    Full,
+    /// allowed difference `recipe-format`: the exit code only
+    CodeOnly,
+    /// `recipe-format` with a repository recipe: the exit code, and the
+    /// output with hex ids masked and the trust question's recipe text removed
+    RepoRecipe,
+    /// `compare = "none"`: the v2 output differs on purpose, exit code too
+    Nothing,
+    /// `stop-layout` (spec 007): everything but the stop block, which is cut
+    /// out of standard output and standard error; terminal frames are left
+    /// to `expected-v2/`
+    StopLayout,
+}
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -25,7 +44,9 @@ pub struct Scenario {
     pub tags: Vec<String>,
     /// with `recipe-format`: what is compared against the reference when the
     /// v2 output differs on purpose (FR-031): `code` (exit codes only, also
-    /// with a repository recipe) or `none` (only the pinned `expected-v2/`)
+    /// with a repository recipe) or `none` (only the pinned `expected-v2/`);
+    /// with `stop-layout`, `none` marks a scenario added after the port, which
+    /// has no 0.1.2 recording
     pub compare: Option<CompareMode>,
     #[serde(default)]
     pub world: WorldSpec,
@@ -136,6 +157,26 @@ impl Scenario {
         self.tags.iter().any(|t| t == tag)
     }
 
+    /// How the scenario is compared with its 0.1.2 recording.
+    pub fn strictness(&self) -> Strictness {
+        match self.compare {
+            Some(CompareMode::Code) => return Strictness::CodeOnly,
+            Some(CompareMode::None) => return Strictness::Nothing,
+            None => {}
+        }
+        match (self.has_tag("recipe-format"), self.has_repo_recipe()) {
+            (true, false) => Strictness::CodeOnly,
+            (true, true) => Strictness::RepoRecipe,
+            (false, _) if self.has_tag("stop-layout") => Strictness::StopLayout,
+            (false, _) => Strictness::Full,
+        }
+    }
+
+    /// Whether its full Rust output is pinned in `expected-v2/` too.
+    pub fn pins_v2(&self) -> bool {
+        self.has_tag("recipe-format") || self.has_tag("stop-layout")
+    }
+
     /// Whether any part of the scenario commits a repository recipe.
     pub fn has_repo_recipe(&self) -> bool {
         let repo = |actions: &[Action]| actions.iter().any(|a| matches!(a, Action::RepoRecipe(_)));
@@ -150,8 +191,11 @@ impl Scenario {
         if let Some(tag) = self.tags.iter().find(|t| !TAGS.contains(&t.as_str())) {
             return Err(format!("unknown tag {tag:?} (known: {})", TAGS.join(", ")));
         }
-        if self.compare.is_some() && !self.has_tag("recipe-format") {
-            return Err("compare needs tags = [\"recipe-format\"]".into());
+        if self.compare.is_some() && !self.pins_v2() {
+            return Err("compare needs tags = [\"recipe-format\"] or [\"stop-layout\"]".into());
+        }
+        if self.compare == Some(CompareMode::Code) && !self.has_tag("recipe-format") {
+            return Err("compare = \"code\" needs tags = [\"recipe-format\"]".into());
         }
         if self.has_repo_recipe() && !self.has_tag("recipe-format") {
             return Err("a scenario with a repository recipe must carry tags = [\"recipe-format\"]".into());
@@ -328,6 +372,39 @@ resize = [{ after_event = 3, cols = 80, rows = 24, touch = "held" }]
         let tagged = format!("tags = [\"recipe-format\"]\n{MINIMAL}[repo_recipe]\nv1 = \"x\"\nv2 = \"y\"\n");
         let d = dir(&[("a.toml", &tagged)]);
         assert!(Scenario::load(&d.0.join("a.toml")).unwrap().has_repo_recipe());
+    }
+
+    #[test]
+    fn the_tags_pick_how_strictly_a_scenario_is_compared() {
+        let load = |text: &str| {
+            let d = dir(&[("a.toml", text)]);
+            Scenario::load(&d.0.join("a.toml")).unwrap()
+        };
+        let plain = load(MINIMAL);
+        assert_eq!(plain.strictness(), Strictness::Full);
+        assert!(!plain.pins_v2());
+        let stop = load(&format!("tags = [\"stop-layout\"]\n{MINIMAL}"));
+        assert_eq!(stop.strictness(), Strictness::StopLayout);
+        assert!(stop.pins_v2());
+        let recipe = load(&format!("tags = [\"recipe-format\"]\n{MINIMAL}"));
+        assert_eq!(recipe.strictness(), Strictness::CodeOnly);
+        // The recipe format's allowed difference is the wider one.
+        let both = load(&format!("tags = [\"recipe-format\", \"stop-layout\"]\n{MINIMAL}"));
+        assert_eq!(both.strictness(), Strictness::CodeOnly);
+        let none = load(&format!("tags = [\"recipe-format\"]\ncompare = \"none\"\n{MINIMAL}"));
+        assert_eq!(none.strictness(), Strictness::Nothing);
+        // A stop added after the port has no 0.1.2 recording: expected-v2/ alone pins it.
+        let new = load(&format!("tags = [\"stop-layout\"]\ncompare = \"none\"\n{MINIMAL}"));
+        assert_eq!(new.strictness(), Strictness::Nothing);
+        let d = dir(&[(
+            "a.toml",
+            &format!("tags = [\"stop-layout\"]\ncompare = \"code\"\n{MINIMAL}"),
+        )]);
+        let err = Scenario::load(&d.0.join("a.toml")).unwrap_err();
+        assert!(
+            err.ends_with("compare = \"code\" needs tags = [\"recipe-format\"]"),
+            "{err}"
+        );
     }
 
     #[test]

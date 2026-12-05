@@ -1,0 +1,9 @@
+debaser: running install
+debaser: running typecheck
+a.txt clashes with b.txt
+debaser: typecheck failed; running what failed once more in case it is flaky
+a.txt clashes with b.txt
+debaser: typecheck failed again; trying it on plain upstream
+debaser: asking the harness to fix typecheck (attempt 1 of 3)
+Failed to authenticate: OAuth session expired
+debaser: rejected the harness's fix: it exited 1: Failed to authenticate: OAuth session expired

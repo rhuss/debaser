@@ -10,6 +10,7 @@
 # the world root.
 id = "live-unicode-names"
 title = "CJK, emoji and combining marks in patch and step names are laid out and cut by their width"
+tags = ["stop-layout"]
 
 [world]
 steps = "stub"

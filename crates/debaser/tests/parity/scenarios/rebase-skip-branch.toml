@@ -2,6 +2,7 @@
 # --skip-branch` gives up the branch it stopped at and goes on.
 id = "rebase-skip-branch"
 title = "rebase stops at a conflict, and rebase --skip-branch gives up each stopped branch"
+tags = ["stop-layout"]
 covers = ["contract:20", "contract:102"]
 
 [world]

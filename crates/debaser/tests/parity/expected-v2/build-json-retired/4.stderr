@@ -1,0 +1,26 @@
+debaser: creating the build directory <ROOT>/clone-debaser from upstream/main
+debaser: build directory <ROOT>/clone-debaser; patch list <DIR>/patches.json
+debaser: fetching upstream main
+debaser: fetching feature
+debaser: resetting debaser to upstream/main (d9dfce3)
+debaser: merging feature
+debaser: running install
+debaser: running typecheck
+debaser: running test
+debaser: running build
+debaser: running the acceptance check of feature
+debaser: the acceptance check of feature failed; running it once more in case it is flaky
+debaser stopped: the acceptance check of feature fails
+
+  Fix it in the build directory (or commit the fix), then:
+    debaser continue
+
+  Undo the run: debaser rollback
+
+  Checks       feature
+  Caused by    feature fails alone on upstream
+  Command      sh -c grep -q on feature.txt
+  Log          <DIR>/reports/20261104-100000/acceptance/feature.log
+  Build dir    <ROOT>/clone-debaser
+  Report       <DIR>/reports/20261104-100000/report.md
+  Handoffs     <DIR>/reports/20261104-100000/handoffs/ (1 file)

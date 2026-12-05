@@ -4,6 +4,7 @@
 # without --verbose), and to the previous build.
 id = "live-rollback"
 title = "rollback on a terminal: the task view and its card, and --verbose with the card alone"
+tags = ["stop-layout"]
 covers = ["contract:21", "contract:79"]
 
 [world]

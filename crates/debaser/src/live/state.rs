@@ -15,6 +15,7 @@ use crate::live::events::{
 };
 use crate::plugins::harness::{HarnessKind, Usage};
 use crate::plugins::sources::parse::display;
+use crate::run::stop_view::StopView;
 use crate::timings::{self, Command, Estimate, History};
 
 /// A stage's state in the view.
@@ -164,6 +165,8 @@ pub struct Ended {
     pub brief: Option<Vec<String>>,
     pub handoffs: Option<u32>,
     pub artifact: Option<String>,
+    /// The stop the run ended at (spec 007).
+    pub stop: Option<Box<StopView>>,
 }
 
 /// What the live view shows.
@@ -527,6 +530,7 @@ pub fn apply(state: &LiveState, event: &RunEvent, now_ms: u64) -> LiveState {
             brief,
             handoffs,
             artifact,
+            stop,
         } => {
             next.ended = Some(Ended {
                 ok: *ok,
@@ -538,6 +542,7 @@ pub fn apply(state: &LiveState, event: &RunEvent, now_ms: u64) -> LiveState {
                 brief: brief.clone(),
                 handoffs: *handoffs,
                 artifact: artifact.clone(),
+                stop: stop.clone(),
             });
             next
         }
@@ -1642,6 +1647,7 @@ mod tests {
             brief: None,
             handoffs: None,
             artifact: None,
+            stop: None,
         }
     }
 
@@ -1666,6 +1672,7 @@ mod tests {
                 brief: None,
                 handoffs: None,
                 artifact: None,
+                stop: None,
             })
         );
     }

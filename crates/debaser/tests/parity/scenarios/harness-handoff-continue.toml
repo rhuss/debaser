@@ -2,6 +2,7 @@
 # of handoffs. Rebasing is off, so the conflict reaches the merge.
 id = "harness-handoff-continue"
 title = "a stopped and continued run keeps one set of handoffs"
+tags = ["stop-layout"]
 covers = ["contract:64"]
 
 [world]

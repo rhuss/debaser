@@ -3,8 +3,10 @@
 //! `crates/debaser/tests/parity/expected/<id>/<n>.{code,stdout,stderr,pty,screen,report.md,files}`.
 //!
 //! `cargo xtask parity record --v2 [--filter <id>]` records the Rust binary's
-//! results of the `recipe-format` scenarios into `tests/parity/expected-v2/<id>/`
-//! instead: their full v2 output, which no reference can give.
+//! results of the `recipe-format` and `stop-layout` scenarios into
+//! `tests/parity/expected-v2/<id>/` instead: their full v2 output, which no
+//! reference can give (the recipe format of spec 006, the stop layout of
+//! spec 007).
 //!
 //! The parity runner (`crates/debaser/tests/parity.rs`) does the work in its
 //! record mode, so recording and comparing share one world, one set of masks
@@ -14,7 +16,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const USAGE: &str = "usage: cargo xtask parity record (--reference <binary> | --v2) [--filter <id>]";
+const USAGE: &str = "usage: cargo xtask parity record (--reference <binary> | --v2) [--filter <id>]\n  --v2 records the Rust binary's output of the recipe-format and stop-layout scenarios into expected-v2/";
 
 #[derive(Debug, PartialEq, Eq)]
 struct Plan {
@@ -169,6 +171,26 @@ mod tests {
         );
         let err = plan(&args(&["record", "--v2", "--reference", "Cargo.toml"]), &cwd()).unwrap_err();
         assert!(err.starts_with("--reference and --v2 exclude each other"), "{err}");
+    }
+
+    #[test]
+    fn record_v2_records_stop_layout_scenarios_by_id() {
+        let p = plan(&args(&["record", "--v2", "--filter=stop-conflict-continue"]), &cwd()).unwrap();
+        let (cargo_args, env) = command(&p);
+        assert_eq!(
+            cargo_args,
+            args(&[
+                "test",
+                "--package",
+                "debaser",
+                "--test",
+                "parity",
+                "--",
+                "stop-conflict-continue"
+            ])
+        );
+        assert_eq!(env, [("DEBASER_PARITY_RECORD_V2".to_string(), "1".to_string())]);
+        assert!(USAGE.contains("stop-layout"), "{USAGE}");
     }
 
     #[test]

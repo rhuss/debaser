@@ -1,0 +1,8 @@
+debaser: build directory <ROOT>/clone-debaser; patch list <DIR>/patches.json
+debaser: fetching upstream main
+The project's recipe .debaser/recipe.toml at 444b409 is changed since you trusted it. It runs:
+  test: sh -c echo repo test, changed
+Trust it? [y/N] 
+n
+✗ the project's recipe .debaser/recipe.toml was not trusted; nothing was changed in 0:00
+ fetch 0:00

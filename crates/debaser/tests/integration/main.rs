@@ -27,6 +27,7 @@ mod rebase;
 mod recipes;
 mod rename;
 mod status;
+mod stop_layout;
 mod stops;
 mod tree;
 

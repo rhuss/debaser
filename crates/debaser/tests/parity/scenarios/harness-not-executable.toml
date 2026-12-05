@@ -2,6 +2,7 @@
 # without one.
 id = "harness-not-executable"
 title = "a harness that is not executable is a warning, and the conflict stops with 2"
+tags = ["stop-layout"]
 covers = ["contract:34"]
 
 [world]

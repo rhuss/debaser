@@ -1,6 +1,7 @@
 # T051: rolling back a run whose harness ran out of attempts.
 id = "stop-harness-exhausted-rollback"
 title = "the harness runs out of attempts with 5, and rollback undoes the run"
+tags = ["stop-layout"]
 covers = ["contract:36"]
 
 [world]

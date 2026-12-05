@@ -47,6 +47,7 @@ live-question-trust
 live-rebase-sizes
 live-resize
 live-rollback
+live-stop-narrow
 live-unicode-names
 live-usage-error
 live-verbose

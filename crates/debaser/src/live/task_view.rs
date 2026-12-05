@@ -318,6 +318,7 @@ mod tests {
             brief: None,
             handoffs: None,
             artifact: None,
+            stop: None,
         }
     }
 

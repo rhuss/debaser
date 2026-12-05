@@ -8,6 +8,7 @@
 # there; the stop happens off the terminal.
 id = "live-narrow"
 title = "the live view and the rollback checklist on a 30x10 terminal"
+tags = ["stop-layout"]
 
 [world]
 steps = "stub"

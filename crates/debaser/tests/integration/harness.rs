@@ -836,7 +836,7 @@ fn continue_after_an_interrupted_harness_build_call_that_changed_nothing_stops_w
     assert!(
         resumed
             .out
-            .contains("the interrupted harness fix for typecheck was rejected: it changed nothing"),
+            .contains("the interrupted harness fix for typecheck was rejected\n  it changed nothing\n"),
         "{}",
         resumed.out
     );
@@ -866,9 +866,9 @@ fn continue_after_a_conflict_harness_that_failed_to_run_asks_it_again() {
     let stopped = run(&mut w, &["build"]);
     assert_eq!(stopped.code, 5, "{}", stopped.all());
     assert!(
-        stopped
-            .out
-            .contains("the harness failed to run on the conflict in right: it exited 1: session expired"),
+        stopped.out.contains(
+            "the harness could not resolve the conflict in right\n  the harness exited 1. It said: session expired\n"
+        ),
         "{}",
         stopped.out
     );

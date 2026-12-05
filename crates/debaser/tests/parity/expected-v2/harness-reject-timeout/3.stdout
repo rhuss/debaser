@@ -1,0 +1,15 @@
+debaser stopped: the harness could not resolve the conflict in right in 2 attempts
+  the harness timed out after 1s in every attempt
+
+  To fix it:
+    harness.timeout_seconds in <DIR>/patches.json    raise the time limit
+    debaser continue    ask the harness again
+
+  Or resolve the conflicts yourself in the build directory, git add the files, then:
+    debaser continue
+
+  Undo the run: debaser rollback
+
+  Conflicts    right: base.txt
+  Build dir    <ROOT>/clone-debaser
+  Report       <DIR>/reports/20261104-100000/report.md

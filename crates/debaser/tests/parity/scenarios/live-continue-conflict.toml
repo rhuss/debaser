@@ -3,6 +3,7 @@
 # finishes.
 id = "live-continue-conflict"
 title = "a live build stops at a conflict with its card at 80x24, and continue finishes there"
+tags = ["stop-layout"]
 covers = ["contract:85"]
 
 [world]

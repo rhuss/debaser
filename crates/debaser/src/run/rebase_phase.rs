@@ -16,12 +16,14 @@ use crate::core::context::{Context, signal};
 use crate::core::errors::{Error, Exit, Result};
 use crate::core::patchlist::{RebaseMode, Source};
 use crate::core::runstate::{
-    Phase, PushOutcome, RebaseOutcome, RebaseResult, RebaseStop, RunState, Start, Stop, UpstreamTip, clear_run,
-    load_run,
+    HarnessTask, Phase, PushOutcome, RebaseOutcome, RebaseResult, RebaseStop, RunState, Start, Stop, UpstreamTip,
+    clear_run, load_run,
 };
 use crate::git::git::{current_branch, fetch_remote, head, must, require_version};
 use crate::git::merge::unmerged_files;
-use crate::harness::select::{Task, harness_for};
+use crate::harness::invoke::call_files;
+use crate::harness::select::{Task, configured, harness_for};
+use crate::harness::verify::HARNESS_DOWN;
 use crate::live::events::{BeginCommand, ItemState, RunEvent, Stage, StageState};
 use crate::live::state::{rebase_item, rebase_summary};
 use crate::proc::interrupt::on_interrupt;
@@ -37,7 +39,10 @@ use crate::run::common::{
 };
 use crate::run::end::end_run;
 use crate::run::finish::record_timings;
+use crate::run::harness_common::{Broken, failed_tries, harness_cause, last_call};
 use crate::run::live;
+use crate::run::stop::rerun;
+use crate::run::stop_view::{ByHand, Command as StopCommand, Detail, StopView};
 use crate::run::r#where::in_progress;
 use crate::timings::{self, Command};
 
@@ -420,19 +425,27 @@ fn rebase_stopped(ctx: &Context, mut run: RunState, stop: RebaseStop, exhausted:
         },
         stop.target.branch
     );
-    let mut lines = vec![format!("debaser stopped: {what}")];
-    if let Some(problem) = &stop.problem {
-        lines.push(format!("  problem: {problem}"));
-    }
-    lines.push(format!(
-        "  files: {}",
-        if stop.files.is_empty() {
-            "none unmerged".to_string()
-        } else {
-            stop.files.join(", ")
-        }
+    let mut view = StopView {
+        undo: Some(END_REBASE.into()),
+        details: vec![
+            Detail::new(
+                "Conflicts",
+                if stop.files.is_empty() {
+                    "none unmerged".to_string()
+                } else {
+                    stop.files.join(", ")
+                },
+            ),
+            Detail::new("Worktree", stop.worktree.clone()),
+        ],
+        ..StopView::new(what.clone())
+    };
+    view.by_hand = Some(ByHand::new(
+        "Resolve the conflicts in the worktree, git add the files, then:",
+        vec![StopCommand::resume(None)],
     ));
-    lines.push(format!("  worktree: {}", stop.worktree));
+    view.alternatives.push(skip_branch());
+    rebase_cause(ctx, &run, &stop, exhausted, &mut view);
     let branch = stop.target.branch.clone();
     *rebase_parts(&mut run).2 = Some(Box::new(stop));
     run.stop = Some(Stop {
@@ -441,15 +454,65 @@ fn rebase_stopped(ctx: &Context, mut run: RunState, stop: RebaseStop, exhausted:
     });
     save(ctx, &mut run)?;
     rebase_event(ctx, &branch, ItemState::Failed, Some(what.clone()));
-    write_report(ctx, &mut run, code, std::slice::from_ref(&what), None)?;
-    lines.push(format!(
-        "  report: {}",
-        Path::new(&run.report_dir).join("report.md").display()
+    let handoffs = write_report(ctx, &mut run, code, std::slice::from_ref(&what), None)?;
+    view.details.push(Detail::new(
+        "Report",
+        Path::new(&run.report_dir).join("report.md").display().to_string(),
     ));
-    lines.push("  resolve the conflicts in the worktree and `git add` the files, then: debaser continue".into());
-    lines.push("  skip this branch: debaser continue --skip-branch".into());
-    lines.push("  end the rebase run: debaser rollback".into());
-    Ok(end_run(ctx, &mut run, Outcome::new(code, lines)))
+    if let Some(folder) = handoffs.first().and_then(|h| Path::new(h).parent()) {
+        view.details.push(Detail {
+            count: Some(handoffs.len()),
+            ..Detail::new("Handoffs", format!("{}/", folder.display()))
+        });
+    }
+    view.sort_details();
+    Ok(end_run(ctx, &mut run, Outcome::stopped(code, view)))
+}
+
+const END_REBASE: &str = "End the rebase run: debaser rollback";
+
+/// Giving up the branch a rebase run stopped at.
+fn skip_branch() -> ByHand {
+    ByHand::new(
+        "Or skip this branch:",
+        vec![StopCommand::new("debaser continue --skip-branch")],
+    )
+}
+
+/// Why a rebase stopped (spec 007): what the rebase reported, or what went
+/// wrong with the harness.
+fn rebase_cause(ctx: &Context, run: &RunState, stop: &RebaseStop, exhausted: bool, view: &mut StopView) {
+    let branch = &stop.target.branch;
+    let harness = configured(ctx.list.as_ref().and_then(|l| l.harness.as_ref()), Task::Rebase);
+    // The harness's own reason, as its try recorded it.
+    let down = stop.problem.as_deref().and_then(|p| p.strip_prefix(HARNESS_DOWN));
+    if let Some(problem) = stop.problem.as_deref().filter(|_| down.is_none()) {
+        // Git's own words, on one line.
+        let words: Vec<&str> = problem.split('\n').map(str::trim).filter(|l| !l.is_empty()).collect();
+        view.cause = Some(format!("problem: {}", words.join(" ")));
+        return;
+    }
+    let (Some(h), true) = (harness, exhausted) else {
+        return;
+    };
+    let tries = failed_tries(run, HarnessTask::RebaseConflict, branch);
+    // The last call at this branch: its log holds the harness's whole output.
+    let files =
+        last_call(run, HarnessTask::RebaseConflict, branch).map(|u| call_files(&run.report_dir, u.call, u.kind));
+    let broken = down.map(|reason| Broken {
+        reason: reason.to_string(),
+        log: files.as_ref().map(|f| f.log.display().to_string()).unwrap_or_default(),
+    });
+    let by_hand = files.map(|f| rerun(ctx, Path::new(&stop.worktree), &h, &f.prompt));
+    harness_cause(ctx, view, &h, &tries, broken.as_ref(), by_hand.as_deref());
+    // `continue` doesn't ask the harness again at a rebase conflict: it needs the
+    // files resolved. Fixing the harness is for the next run.
+    if view.fix.pop_if(|c| c.run == "debaser continue").is_some() && !view.fix.is_empty() {
+        view.alternatives.push(ByHand::new(
+            "Fix the harness for the next run:",
+            std::mem::take(&mut view.fix),
+        ));
+    }
 }
 
 /// Continues a stopped rebase run; `skip` gives up the branch it stopped at.
@@ -502,11 +565,20 @@ pub fn resume_rebase(ctx: &mut Context, mut run: RunState, skip: bool) -> Result
                 ItemState::Failed,
                 Some(format!("unmerged files: {}", left.join(", "))),
             );
-            let lines = vec![
-                format!("debaser: {branch} still has unmerged files: {}", left.join(", ")),
-                format!("  resolve them in {} and `git add` them, then continue", stop.worktree),
-            ];
-            return Ok(end_run(ctx, &mut run, Outcome::new(Exit::Conflict, lines)));
+            let view = StopView {
+                by_hand: Some(ByHand::new(
+                    "Resolve them in the worktree, git add the files, then:",
+                    vec![StopCommand::resume(None)],
+                )),
+                alternatives: vec![skip_branch()],
+                undo: Some(END_REBASE.into()),
+                details: vec![
+                    Detail::new("Conflicts", left.join(", ")),
+                    Detail::new("Worktree", stop.worktree.clone()),
+                ],
+                ..StopView::new(format!("{branch} still has unmerged files"))
+            };
+            return Ok(end_run(ctx, &mut run, Outcome::stopped(Exit::Conflict, view)));
         }
         let e = env_of(ctx, &run)?;
         match resume_target(&e, &mut run, &stop)? {

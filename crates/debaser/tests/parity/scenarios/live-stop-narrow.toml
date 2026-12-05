@@ -1,0 +1,30 @@
+# Spec 007 (US2): on a 60-column terminal the stop card of a harness that is
+# not logged in breaks no path and no command; the terminal soft-wraps the
+# long ones. Added after the port, so there is no 0.1.2 recording to compare
+# with: expected-v2/ pins it.
+id = "live-stop-narrow"
+title = "a live build stops at a harness that is not logged in, on a 60x24 terminal"
+tags = ["stop-layout"]
+compare = "none"
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "left", files = { "base.txt" = "one\nLEFT\nthree\n" } }
+[[setup]]
+own_branch = { name = "right", files = { "base.txt" = "one\nRIGHT\nthree\n" } }
+
+[[run]]
+args = ["add", "left", "--description", "about left"]
+expect_code = 0
+
+[[run]]
+args = ["add", "right", "--description", "about right"]
+expect_code = 0
+
+[[run]]
+setup = [{ stub_harness = { body = "echo 'Not logged in · Please run /login' >&2; exit 1", kind = "claude", attempts = 3 } }]
+args = ["build"]
+tty = { cols = 60, rows = 24 }
+expect_code = 5

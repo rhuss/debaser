@@ -13,9 +13,12 @@ use crate::harness::select::{Task, harness_for};
 use crate::harness::verify::{accept_conflict, discard, judge};
 use crate::live::events::{HarnessRef, ItemState, Stage};
 use crate::run::common::{excluded, merge_message, save};
-use crate::run::harness_common::{Broken, activity, harness_end, harness_start, record_use};
+use crate::run::harness_common::{
+    Broken, activity, failed_tries, harness_cause, harness_end, harness_start, record_use,
+};
 use crate::run::mergeloop::{advance, conflict_patch, merge_item, resolved};
-use crate::run::stop::{conflict_hint, conflict_prompt, stop};
+use crate::run::stop::{agent_route, conflict_hint, conflict_prompt, conflict_prompt_file, rerun, stop};
+use crate::run::stop_view::{ByHand, Command, Detail, StopView};
 
 /// What the conflict harness made of a conflict.
 #[derive(Debug)]
@@ -158,19 +161,37 @@ pub fn resolve_conflict(ctx: &Context, run: &mut RunState, index: usize, files: 
     if let Some(b) = &broken {
         lines.push(format!("harness log: {}", b.log));
     }
-    let mut next = vec![if broken.is_some() {
-        "fix the harness, then continue to let it try again; or resolve the conflicts yourself, `git add` the files, then continue"
-    } else {
-        "resolve the conflicts yourself, `git add` the files, then continue"
+    let hint = conflict_hint(ctx, run, &patch, files)?;
+    let mut view = StopView::new(match &broken {
+        Some(_) => format!("the harness could not resolve the conflict in {}", patch.display),
+        None => format!(
+            "the harness could not resolve the conflict in {} in {attempts} attempts",
+            patch.display
+        ),
+    });
+    view.details.push(Detail::new(
+        "Conflicts",
+        format!("{}: {}", patch.display, files.join(", ")),
+    ));
+    let tries = failed_tries(run, HarnessTask::Conflict, &patch.display);
+    let by_hand = rerun(ctx, &repo, &h, &conflict_prompt_file(run));
+    harness_cause(ctx, &mut view, &h, &tries, broken.as_ref(), Some(&by_hand));
+    view.by_hand = Some(ByHand::new(
+        format!(
+            "{} the conflicts yourself in the build directory, git add the files, then:",
+            if view.fix.is_empty() { "Resolve" } else { "Or resolve" }
+        ),
+        vec![Command::resume(None)],
+    ));
+    if view.fix.is_empty() {
+        view.alternatives.push(agent_route(hint));
     }
-    .to_string()];
-    next.extend(conflict_hint(ctx, run, &patch, files)?);
     Ok(Resolution::Stopped(Box::new(stop(
         ctx,
         run,
         Exit::Harness,
+        view,
         &lines,
-        &next,
         None,
     )?)))
 }

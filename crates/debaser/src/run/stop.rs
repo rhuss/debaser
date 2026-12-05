@@ -1,7 +1,7 @@
 //! Stopping a run (port of `src/run/stop.ts`, pulled forward from T070 because
 //! the merge, verify and acceptance loops end in it).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::cli::outcome::Outcome;
 use crate::core::context::Context;
@@ -11,11 +11,13 @@ use crate::core::runstate::{Attribution, AttributionKind, RunState, Stop, StopFa
 use crate::git::git::head;
 use crate::git::snapshot::snapshot;
 use crate::harness::prompts::{Var, fill, template};
+use crate::harness::select::Harness;
 use crate::plugins::parsers::registry::for_step;
 use crate::recipes::format::PromptName;
 use crate::report::report::write_report;
 use crate::run::common::{merged_patches, save, upstream_line};
 use crate::run::end::end_run;
+use crate::run::stop_view::{ByHand, Command, Detail, StopView};
 use crate::steps::attribute::attribute;
 use crate::steps::commands::word;
 
@@ -38,14 +40,17 @@ pub struct ConflictPatch {
     pub pr_body: Option<String>,
 }
 
-/// Stops the run with `code` (FR-014): the reason, the implicated patches, the
-/// log, a ready-to-run agent prompt, and `continue` and `rollback`.
+/// Stops the run with `code` (FR-014). `view` is what the stop prints; this
+/// adds the failing output, what caused it, the build directory, the report
+/// and the handoffs to it, and the agent prompt for a failing step.
+/// `report_reason` is the report's account of the stop, as 0.1.2 worded it,
+/// so `report.md` stays the same (FR-012).
 pub fn stop(
     ctx: &Context,
     run: &mut RunState,
     code: Exit,
-    what: &[String],
-    next: &[String],
+    mut view: StopView,
+    report_reason: &[String],
     failure: Option<&StepFailure>,
 ) -> Result<Outcome> {
     run.stop = Some(Stop {
@@ -66,36 +71,63 @@ pub fn stop(
         Some(b) => summary_of(ctx, &b.step, Path::new(&b.log))?,
         None => None,
     };
-    let mut reason = vec![what.first().cloned().unwrap_or_default()];
-    if let Some(failing) = failing {
+    let mut reason = vec![report_reason.first().cloned().unwrap_or_default()];
+    if let Some(failing) = &failing {
         reason.push(format!("failing: {failing}"));
     }
     if let Some(why) = &why {
         reason.push(format!("caused by: {why}"));
     }
-    reason.extend(what.iter().skip(1).cloned());
+    reason.extend(report_reason.iter().skip(1).cloned());
     let handoffs = write_report(ctx, run, code, &reason, None)?;
     let agent = match (failure, &blamed) {
-        (Some(f), Some(b)) if f.acceptance.is_none() => agent_hint(ctx, run, f, b, why.as_deref())?,
-        _ => Vec::new(),
+        (Some(f), Some(b)) if f.acceptance.is_none() => Some(agent_hint(ctx, run, f, b, why.as_deref())?),
+        _ => None,
     };
-    let mut lines = vec![format!("debaser stopped: {}", reason[0])];
-    lines.extend(reason.iter().skip(1).map(|l| format!("  {l}")));
-    // Where to fix it: the build directory, not the checkout debaser was started from (FR-011).
-    lines.push(format!("  build directory: {}", ctx.repo.display()));
-    lines.push(format!(
-        "  report: {}",
-        Path::new(&run.report_dir).join("report.md").display()
-    ));
-    lines.extend(handoffs.iter().map(|p| format!("  handoff: {p}")));
-    lines.extend(next.iter().map(|l| format!("  {l}")));
-    lines.extend(agent.iter().map(|l| format!("  {l}")));
-    // Upstream breakage isn't fixed by continuing the pinned run.
-    if code != Exit::Upstream {
-        lines.push("  continue: debaser continue".into());
+    if let Some(failing) = failing {
+        match view.cause {
+            None => view.cause = Some(format!("failing: {failing}")),
+            Some(_) => view.details.push(Detail::new("Failing", failing)),
+        }
     }
-    lines.push("  undo the run: debaser rollback".into());
-    Ok(end_run(ctx, run, Outcome::new(code, lines)))
+    if let Some(why) = why {
+        view.details.push(Detail::new("Caused by", why));
+    }
+    add_places(ctx, run, &mut view, &handoffs);
+    // Where the harness has a fix of its own, running an agent by hand is part of it.
+    if view.fix.is_empty()
+        && let Some(agent) = agent
+    {
+        view.alternatives.push(agent_route(agent));
+    }
+    view.sort_details();
+    Ok(end_run(ctx, run, Outcome::stopped(code, view)))
+}
+
+/// The build directory (where to fix it, not the checkout debaser was started
+/// from, FR-011), the report, and the handoffs folder with its file count.
+pub fn add_places(ctx: &Context, run: &RunState, view: &mut StopView, handoffs: &[String]) {
+    view.details
+        .push(Detail::new("Build dir", ctx.repo.display().to_string()));
+    view.details.push(Detail::new(
+        "Report",
+        Path::new(&run.report_dir).join("report.md").display().to_string(),
+    ));
+    if let Some(first) = handoffs.first() {
+        let folder = Path::new(first)
+            .parent()
+            .map(|p| format!("{}/", p.display()))
+            .unwrap_or_default();
+        view.details.push(Detail {
+            count: Some(handoffs.len()),
+            ..Detail::new("Handoffs", folder)
+        });
+    }
+}
+
+/// The route of running an agent by hand on a prompt debaser wrote.
+pub fn agent_route(command: String) -> ByHand {
+    ByHand::new("Or let an agent do it:", vec![Command::new(command)])
 }
 
 /// The failing output in a few words, from the step's parser; `None` when it
@@ -205,15 +237,15 @@ pub fn merged_lines(run: &RunState) -> Vec<String> {
 }
 
 /// Writes a prompt for fixing the failing step with an agent; returns the
-/// lines that name it and the command that runs it in the checkout.
+/// command that runs it in the build directory.
 fn agent_hint(
     ctx: &Context,
     run: &RunState,
     f: &StepFailure,
     stopped: &StopFailure,
     why: Option<&str>,
-) -> Result<Vec<String>> {
-    let path = Path::new(&run.report_dir).join(format!("fix-{}.md", f.step));
+) -> Result<String> {
+    let path = fix_prompt(run, &f.step);
     let recipe = ctx.recipe_of()?;
     let tree = ctx.repo.display().to_string();
     let stopped_log = Path::new(&stopped.log);
@@ -243,25 +275,44 @@ fn agent_hint(
         ],
     );
     std::fs::write(&path, text)?;
-    Ok(hint_lines(ctx, &path))
+    Ok(run_it(ctx, &path))
 }
 
-/// The lines that name a prompt file and the command that runs it.
-fn hint_lines(ctx: &Context, path: &Path) -> Vec<String> {
-    vec![
-        format!("prompt for an agent: {}", path.display()),
-        format!(
-            "run it: cd {} && {}",
-            word(&ctx.repo.display().to_string()),
-            agent_command(ctx, path)
-        ),
-    ]
+/// Where the prompt for fixing `step` by hand goes.
+pub fn fix_prompt(run: &RunState, step: &str) -> PathBuf {
+    Path::new(&run.report_dir).join(format!("fix-{step}.md"))
+}
+
+/// The ready-to-run command for the prompt at `path`: the configured harness
+/// (or claude) on it, in the build directory.
+pub fn run_it(ctx: &Context, path: &Path) -> String {
+    let harness = ctx.list.as_ref().and_then(|l| l.harness.as_ref());
+    format!(
+        "cd {} && {}",
+        word(&ctx.repo.display().to_string()),
+        command_on(ctx, harness.map(|h| h.command.command.as_slice()), path)
+    )
+}
+
+/// The failed harness `h` on the prompt at `path`, in `dir`: what a stop
+/// offers to run by hand to see the harness's whole output (FR-004).
+pub fn rerun(ctx: &Context, dir: &Path, h: &Harness, path: &Path) -> String {
+    format!(
+        "cd {} && {}",
+        word(&dir.display().to_string()),
+        command_on(ctx, Some(&h.command), path)
+    )
+}
+
+/// Where a stop's prompt for resolving the conflict goes.
+pub fn conflict_prompt_file(run: &RunState) -> PathBuf {
+    Path::new(&run.report_dir).join("fix-conflict.md")
 }
 
 /// Writes a prompt for resolving the conflict a run stopped at with an agent
-/// (FR-014); returns the lines that name it and the command that runs it.
-pub fn conflict_hint(ctx: &Context, run: &RunState, p: &ConflictPatch, files: &[String]) -> Result<Vec<String>> {
-    let path = Path::new(&run.report_dir).join("fix-conflict.md");
+/// (FR-014); returns the command that runs it.
+pub fn conflict_hint(ctx: &Context, run: &RunState, p: &ConflictPatch, files: &[String]) -> Result<String> {
+    let path = conflict_prompt_file(run);
     std::fs::create_dir_all(&run.report_dir)?;
     let tree = ctx.repo.display().to_string();
     let text = conflict_prompt(ctx, run, p, files)?
@@ -269,7 +320,7 @@ pub fn conflict_hint(ctx: &Context, run: &RunState, p: &ConflictPatch, files: &[
             "\nYou are working in the build directory {tree}. The run stopped at this conflict: do not run debaser yourself. The user stages your resolution and runs `debaser continue`.\n"
         );
     std::fs::write(&path, text)?;
-    Ok(hint_lines(ctx, &path))
+    Ok(run_it(ctx, &path))
 }
 
 /// The conflict prompt for `p`, as the harness and a stop's hint get it.
@@ -292,10 +343,16 @@ pub fn conflict_prompt(ctx: &Context, run: &RunState, p: &ConflictPatch, files: 
 }
 
 /// The command that runs the configured harness (or claude) on the prompt at `path`.
+#[cfg(test)]
 fn agent_command(ctx: &Context, path: &Path) -> String {
-    let path_text = path.display().to_string();
     let harness = ctx.list.as_ref().and_then(|l| l.harness.as_ref());
-    let command = harness.map(|h| h.command.command.as_slice()).unwrap_or(&[]);
+    command_on(ctx, harness.map(|h| h.command.command.as_slice()), path)
+}
+
+/// The harness `command` (or claude, without one) on the prompt at `path`.
+fn command_on(ctx: &Context, harness: Option<&[String]>, path: &Path) -> String {
+    let path_text = path.display().to_string();
+    let command = harness.unwrap_or(&[]);
     let exe = match command.first().filter(|e| !e.is_empty()) {
         None => "claude".to_string(),
         Some(e) if e.contains('/') => resolve(&ctx.repo, Path::new(e)).display().to_string(),

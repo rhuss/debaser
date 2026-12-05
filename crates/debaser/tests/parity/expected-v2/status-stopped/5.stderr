@@ -1,0 +1,14 @@
+data    <DIR>
+config  <DIR>/patches.json  (local recipe: <DIR>/recipe.toml)
+build   <ROOT>/clone-debaser  (1 modified file)
+  modified: base.txt
+
+debaser · stopped while merging right (2 of 2) · upstream upstream/main @ 881959f
+  started  2026-11-04T10:00:00.000Z
+  report   <DIR>/reports/20261104-100000
+  next     debaser continue, or debaser rollback
+0 upstream commits since the last build
+
+PATCH   UPSTREAM   OWN BRANCH     PR         BEHIND   CHECKS    PATCH CHECK
+left    ✓ clean    ✓ up to date   not a PR   0        unknown   -
+right   ✓ clean    ✓ up to date   not a PR   0        -         -

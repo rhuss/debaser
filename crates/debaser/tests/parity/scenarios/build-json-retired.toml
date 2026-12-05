@@ -4,6 +4,7 @@
 # acceptance fields.
 id = "build-json-retired"
 title = "build --json --rebase off with a retired patch and a failing acceptance check"
+tags = ["stop-layout"]
 
 [world]
 steps = "stub"

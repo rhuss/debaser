@@ -1,0 +1,92 @@
+file fix-prüfe-✅-検査.md 1700
+# Fix a failing step in a patched widget build
+
+debaser rebuilt this checkout (the current directory) from upstream plus a
+list of patches, and a check now fails on it. The same check passes on plain
+upstream, so the failure comes from the patches or from how they combine. All
+merges are committed.
+
+- Step: prüfe-✅-検査
+- Command: `sh -c ! grep -rqs KAPUTT --include=*.txt .`
+- What fails: see the output below
+- Cause: not worked out: no merged patch touches the files the failure names
+- Attempt: by hand, after the run stopped
+- Build directory: <ROOT>/clone-debaser
+
+Patches merged in this run:
+
+- 修复构建脚本中的路径问题并更新相关的文档和测试用例: 修复构建脚本中的路径问题
+- 🚀-launch-👩‍💻: 🚀 faster start for 👩‍💻 developers
+- 壊れた-ブランチ: naïve café breaks the check
+
+The end of the step's output (the full log is <DIR>/reports/20261104-100004-3/steps/prüfe-✅-検査-failed-1.log):
+
+```text
+$ sh -c ! grep -rqs KAPUTT --include=*.txt .
+
+```
+
+## What to do
+
+Find why the step fails and change only what is needed to make it pass. Run
+the command above to check your fix. Prefer the smallest change that keeps
+every patch's intent; this fix applies to this build only, and the patches'
+authors get handoffs for the lasting fix.
+
+## Rules
+
+- Leave your changes in the working tree. Do not commit, amend or rebase.
+- Do not edit any patch branch.
+- You are working in the build directory <ROOT>/clone-debaser. Do not run debaser yourself. When the command passes, stop and say briefly what was wrong and what you changed; the user then runs `debaser continue`, which commits the fix and verifies the build again.
+
+file handoffs/patch.md 988
+# Handoff: 壊れた-ブランチ
+
+- Kind: rebase-checks
+- Patch: naïve café breaks the check (branch 壊れた-ブランチ)
+- Upstream: d9dfce3 upstream moves on
+- Build directory: <ROOT>/clone-debaser
+
+## Problem
+
+Rebased onto upstream main, `sh -c ! grep -rqs KAPUTT --include=*.txt .` (prüfe-✅-検査) fails on 壊れた-ブランチ alone:
+
+```text
+$ sh -c ! grep -rqs KAPUTT --include=*.txt .
+```
+
+## Cause
+
+upstream main moved on
+
+## Fix applied in the patched build
+
+none; 壊れた-ブランチ kept its old tip bd34fb8
+
+## Prompt
+
+Run this in the checkout of branch 壊れた-ブランチ:
+
+> Rebase this branch onto the latest upstream main and make `sh -c ! grep -rqs KAPUTT --include=*.txt .` pass, keeping the change's intent. Check that the project's checks pass.
+>
+> Changes go into this patch's branch, never into the integration branch,
+> which is regenerated on every build. Commit the fix on branch 壊れた-ブランチ and
+> push it so the PR picks it up.
+
+path isolated/upstream-build.log
+path isolated/upstream-install.log
+path isolated/upstream-prüfe-✅-検査.log
+path isolated/upstream-test.log
+path isolated/upstream-typecheck.log
+path rebase/patch-build.log
+path rebase/patch-install.log
+path rebase/patch-prüfe-✅-検査.log
+path rebase/patch-test.log
+path rebase/patch-typecheck.log
+path result.json
+path steps/build.log
+path steps/install.log
+path steps/prüfe-✅-検査-failed-1.log
+path steps/prüfe-✅-検査.log
+path steps/test.log
+path steps/typecheck.log

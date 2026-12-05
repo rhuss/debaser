@@ -213,7 +213,7 @@ fn a_live_run_shows_its_warnings_on_the_card() {
         card.contains("  warning: harness /nonexistent/harness is not executable; continuing without it\n"),
         "{card}"
     );
-    assert!(card.contains("  files: base.txt"), "{card}");
+    assert!(card.contains("  Conflicts    right: base.txt"), "{card}");
 }
 
 // --- the run's events (0.1.x's `sink`) -------------------------------------

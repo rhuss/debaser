@@ -1,0 +1,20 @@
+debaser: creating the build directory <ROOT>/clone-debaser from upstream/main
+debaser: build directory <ROOT>/clone-debaser; patch list <DIR>/patches.json
+debaser: fetching upstream main
+debaser: fetching a
+debaser: fetching b
+debaser: resetting debaser to upstream/main (881959f)
+debaser: merging a
+debaser: merging b
+debaser: running install
+debaser: running typecheck
+a.txt clashes with b.txt
+debaser: typecheck failed; running what failed once more in case it is flaky
+a.txt clashes with b.txt
+debaser: typecheck failed again; trying it on plain upstream
+debaser: asking the harness to fix typecheck (attempt 1 of 3)
+Failed to authenticate: OAuth session expired
+debaser: rejected the harness's fix: it exited 1: Failed to authenticate: OAuth session expired
+debaser: working out which patches typecheck fails on
+debaser: running typecheck with a alone on upstream (1 of 2, 1 left)
+debaser: running typecheck with b alone on upstream (2 of 2, 0 left)

@@ -1,0 +1,14 @@
+debaser stopped: the acceptance check of feature fails
+
+  Fix it in the build directory (or commit the fix), then:
+    debaser continue
+
+  Undo the run: debaser rollback
+
+  Checks       feature
+  Caused by    feature fails alone on upstream
+  Command      sh -c grep -q on feature.txt
+  Log          <DIR>/reports/20261104-100000/acceptance/feature.log
+  Build dir    <ROOT>/clone-debaser
+  Report       <DIR>/reports/20261104-100000/report.md
+  Handoffs     <DIR>/reports/20261104-100000/handoffs/ (1 file)

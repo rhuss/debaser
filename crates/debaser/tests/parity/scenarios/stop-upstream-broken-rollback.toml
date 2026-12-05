@@ -1,6 +1,7 @@
 # T051: rolling back a run stopped because upstream is broken.
 id = "stop-upstream-broken-rollback"
 title = "a step failing on upstream too stops with 4, and rollback undoes the run"
+tags = ["stop-layout"]
 covers = ["contract:24"]
 
 [world]

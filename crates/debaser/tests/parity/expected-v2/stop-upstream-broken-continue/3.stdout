@@ -1,0 +1,4 @@
+debaser: built dist/widget-custom on upstream 04c2a42 with 1 patch
+  merged acme/widget#1 519105d fine
+  user fix 48ad9e8 for typecheck
+  report: <DIR>/reports/20261104-100000/report.md

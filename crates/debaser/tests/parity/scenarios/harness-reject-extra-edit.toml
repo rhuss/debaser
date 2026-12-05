@@ -2,6 +2,7 @@
 # rejected until its attempts run out.
 id = "harness-reject-extra-edit"
 title = "a harness resolution that edits a file outside the conflict is rejected"
+tags = ["stop-layout"]
 covers = ["contract:33"]
 
 [world]

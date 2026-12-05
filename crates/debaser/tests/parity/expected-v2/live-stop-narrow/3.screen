@@ -1,0 +1,17 @@
+    /login
+
+  To fix it:
+    <ROOT>/harness/harness auth status    check the login in this terminal
+    <ROOT>/harness/harness    then /login, if it is not logged in
+    debaser continue    ask the harness again
+
+  Or resolve the conflicts yourself in the build directory,
+    git add the files, then:
+    debaser continue
+
+  Undo the run: debaser rollback
+
+  Conflicts    right: base.txt
+  Build dir    <ROOT>/clone-debaser
+  Report       <DIR>/reports/20261104-100004/report.md
+  Harness log  <DIR>/reports/20261104-100004/prompts/01-conflict.log

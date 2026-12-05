@@ -19,6 +19,7 @@ use crate::live::state::{ItemStatus, ItemView, LiveState, StageStatus, StageView
 use crate::live::term::{self, Tone};
 use crate::live::width::width as text_width;
 use crate::report::report::tokens;
+use crate::run::stop_view::{Row, StopView};
 use crate::timings::HistoryRun;
 
 /// A piece of a line: its plain text and how it is drawn.
@@ -184,6 +185,16 @@ fn cut(line: &[Seg], room: i64) -> Line {
 /// the second), broken after a space or a slash where there is one, the later
 /// lines indented.
 fn wrap(line: &[Seg], room: i64, indent: i64, rest: i64) -> Vec<Line> {
+    wrap_at(line, room, indent, rest, true)
+}
+
+/// [`wrap`] for prose next to paths (spec 007): broken after a space only,
+/// never inside a path.
+fn wrap_prose(line: &[Seg], room: i64, indent: i64, rest: i64) -> Vec<Line> {
+    wrap_at(line, room, indent, rest, false)
+}
+
+fn wrap_at(line: &[Seg], room: i64, indent: i64, rest: i64, slash: bool) -> Vec<Line> {
     let parts = cleaned(line);
     if room <= 0 {
         return Vec::new();
@@ -205,12 +216,15 @@ fn wrap(line: &[Seg], room: i64, indent: i64, rest: i64) -> Vec<Line> {
         let mut used = start;
         let mut end = i;
         let mut space: Option<usize> = None;
+        // Prose doesn't break in the indentation it starts with (spec 007).
+        let mut text = slash;
         while end < chars.len() && used + chars[end].2 <= limit {
             // After a slash only inside a path, not after the one that starts it.
             let g = chars[end].1;
-            if end > i && (g == " " || (g == "/" && chars[end - 1].1 != " ")) {
+            if end > i && text && (g == " " || (slash && g == "/" && chars[end - 1].1 != " ")) {
                 space = Some(end);
             }
+            text |= g != " ";
             used += chars[end].2;
             end += 1;
         }
@@ -223,6 +237,12 @@ fn wrap(line: &[Seg], room: i64, indent: i64, rest: i64) -> Vec<Line> {
             && let Some(space) = space.filter(|&s| s > i)
         {
             end = space + 1;
+        } else if !slash && end < chars.len() && chars[end].1 != " " {
+            // Prose never breaks inside a word: a word wider than the room runs on
+            // to its end, for the terminal to soft-wrap (spec 007).
+            while end < chars.len() && chars[end].1 != " " {
+                end += 1;
+            }
         }
         let mut taken: Line = chars[i..end]
             .iter()
@@ -1265,6 +1285,15 @@ pub fn card(s: &LiveState, width: usize, color: bool) -> Vec<String> {
     let plain_lines = |out: &mut Vec<String>, line: Line, indent: i64| {
         out.extend(drawn(&wrap(&line, width as i64, indent, width as i64), color));
     };
+    let stop = e.stop.as_deref();
+    // In a stop's card, paths in the item and try rows are never broken either (FR-007).
+    let item_lines = |out: &mut Vec<String>, line: Line, indent: i64| {
+        let wrapped = match stop {
+            Some(_) => wrap_prose(&line, width as i64, indent, width as i64),
+            None => wrap(&line, width as i64, indent, width as i64),
+        };
+        out.extend(drawn(&wrapped, color));
+    };
     let failed: Vec<(&StageView, &ItemView)> = s
         .stages
         .iter()
@@ -1290,15 +1319,15 @@ pub fn card(s: &LiveState, width: usize, color: bool) -> Vec<String> {
             .strip_prefix("stopped: ")
             .or_else(|| e.headline.strip_prefix("stopped "))
             .unwrap_or(&e.headline);
-        plain_lines(
-            &mut out,
-            vec![
-                Seg::new("✗").hex(RED),
-                Seg::new(format!(" stopped after {} at {}{at}: ", clock(total), st.name.as_str())).tone(Tone::Bold),
-                Seg::new(headline),
-            ],
-            4,
-        );
+        let head = vec![
+            Seg::new("✗").hex(RED),
+            Seg::new(format!(" stopped after {} at {}{at}: ", clock(total), st.name.as_str())).tone(Tone::Bold),
+            Seg::new(headline),
+        ];
+        match stop {
+            Some(_) => out.extend(drawn(&wrap_prose(&head, width as i64, 4, width as i64), color)),
+            None => plain_lines(&mut out, head, 4),
+        }
         for (_, f) in &failed {
             let mut parts: Vec<String> = Vec::new();
             if !f.files.is_empty() {
@@ -1312,10 +1341,11 @@ pub fn card(s: &LiveState, width: usize, color: bool) -> Vec<String> {
             }
             if f.tries.is_empty()
                 && let Some(d) = f.detail.as_deref().filter(|d| !d.is_empty())
+                && !stop.is_some_and(|v| repeats_stop(v, d))
             {
                 parts.push(d.to_string());
             }
-            plain_lines(
+            item_lines(
                 &mut out,
                 vec![
                     Seg::new(" "),
@@ -1329,11 +1359,16 @@ pub fn card(s: &LiveState, width: usize, color: bool) -> Vec<String> {
                 4,
             );
             for t in &f.tries {
+                // A try that failed the way the stop's cause says shows only its short name (FR-006).
+                let tried = stop.and_then(|v| v.tried.as_ref());
                 let reason = match t.reason.as_deref() {
+                    Some(r) if tried.is_some_and(|tr| tr.reason == r) => {
+                        format!(" {}", tried.map_or("", |tr| tr.short.as_str()))
+                    }
                     Some(r) if !r.is_empty() => format!(" {r}"),
                     _ => String::new(),
                 };
-                plain_lines(
+                item_lines(
                     &mut out,
                     vec![
                         Seg::new(format!("   try {} ", t.attempt)),
@@ -1536,12 +1571,23 @@ pub fn card(s: &LiveState, width: usize, color: bool) -> Vec<String> {
             }
         }
     }
-    let shown = e.brief.as_ref().unwrap_or(&e.lines);
+    let shown: &[String] = match stop {
+        // Lines ahead of the stop's own (warnings) come first, as they would in plain output.
+        Some(v) => &e.lines[..e.lines.len().saturating_sub(v.plain_lines().len() - 1)],
+        None => e.brief.as_ref().unwrap_or(&e.lines),
+    };
     for line in shown {
         plain_lines(&mut out, vec![Seg::new(line.clone())], 4);
     }
+    if let Some(v) = stop {
+        out.extend(stop_card_lines(v, width, color));
+    }
+    let names_report = |report: &str| {
+        shown.iter().any(|line| line.contains(report))
+            || stop.is_some_and(|v| v.details.iter().any(|d| d.value.contains(report)))
+    };
     if let Some(report) = e.report.as_deref().filter(|r| !r.is_empty())
-        && !shown.iter().any(|line| line.contains(report))
+        && !names_report(report)
     {
         let handoffs = match e.handoffs {
             Some(n) if n > 0 => format!("  · {}", plural(n as usize, "handoff", "handoffs")),
@@ -1556,6 +1602,56 @@ pub fn card(s: &LiveState, width: usize, color: bool) -> Vec<String> {
             ],
             4,
         );
+    }
+    out
+}
+
+/// Whether an item's detail says again what the stop says.
+fn repeats_stop(view: &StopView, detail: &str) -> bool {
+    view.headline.contains(detail)
+        || detail.contains(&view.headline)
+        || view
+            .cause
+            .as_deref()
+            .is_some_and(|c| detail.contains(c) || c.contains(detail))
+}
+
+/// A stop's lines below its headline in the end card (contracts/stop-layout.md
+/// "End card"): the plain layout's rows, labels dim and paths linked. Prose
+/// wraps at spaces; a command or path is one line the terminal may soft-wrap,
+/// never broken by debaser (FR-007).
+pub fn stop_card_lines(view: &StopView, width: usize, color: bool) -> Vec<String> {
+    let room = width as i64;
+    let mut out = Vec::new();
+    for row in view.rows() {
+        match row {
+            Row::Blank => out.push(String::new()),
+            Row::Text(text) => out.extend(drawn(
+                &wrap_prose(&[Seg::new(format!("  {text}"))], room, 4, room),
+                color,
+            )),
+            // It ends in a command: one line, like the commands.
+            Row::Undo(text) => out.extend(drawn(&[cleaned(&[Seg::new(format!("  {text}"))])], color)),
+            Row::Command { run, pad, why } => {
+                let mut line = vec![Seg::new(format!("    {run}"))];
+                if let Some(why) = why {
+                    line.push(Seg::new(format!("{}{why}", " ".repeat(pad))));
+                }
+                out.extend(drawn(&[cleaned(&line)], color));
+            }
+            Row::Detail { label, pad, detail } => {
+                let url = detail.is_path().then(|| file_url(&detail.value));
+                let count = detail.text()[detail.value.len()..].to_string();
+                let line = vec![
+                    Seg::new("  "),
+                    Seg::new(label).dim(),
+                    Seg::new(" ".repeat(pad)),
+                    Seg::new(detail.value.clone()).url(url),
+                    Seg::new(count),
+                ];
+                out.extend(drawn(&[cleaned(&line)], color));
+            }
+        }
     }
     out
 }
@@ -2009,6 +2105,7 @@ mod tests {
             brief: None,
             handoffs: None,
             artifact: None,
+            stop: None,
         }
     }
 
@@ -2487,6 +2584,216 @@ mod tests {
         for line in STOP_LINES {
             assert!(lines.contains(&line.to_string()), "{line}");
         }
+    }
+
+    /// A merge stopped at `p` after a try per reason in `tries`, ending in `view`.
+    fn stopped_at(view: &StopView, tries: &[&'static str]) -> LiveState {
+        let mut events = vec![(begin(), 0), (stage(Stage::Merge, SStart), 0), (item("p", Start), s(1))];
+        for (n, reason) in tries.iter().enumerate() {
+            let attempt = Some(n as u32 + 1);
+            events.push((
+                harness(
+                    HStart,
+                    "p",
+                    H {
+                        attempt,
+                        ..H::default()
+                    },
+                ),
+                s(2),
+            ));
+            let end = H {
+                attempt,
+                ok: Some(false),
+                reason: Some(reason),
+                ..H::default()
+            };
+            events.push((harness(HEnd, "p", end), s(3)));
+        }
+        let headline = view.headline.clone();
+        events.push((
+            ev_item(Stage::Merge, "p", Failed, Some("stopped"), Some(&headline), None),
+            s(4),
+        ));
+        let lines = view.plain_lines();
+        events.push((
+            RunEvent::End {
+                ok: false,
+                code: 5,
+                headline: format!("stopped: {headline}"),
+                lines: lines[1..].to_vec(),
+                report: None,
+                active_ms: None,
+                brief: None,
+                handoffs: None,
+                artifact: None,
+                stop: Some(Box::new(view.clone())),
+            },
+            s(4),
+        ));
+        play(events)
+    }
+
+    fn view_of(n: usize) -> StopView {
+        crate::run::stop_view::tests::examples().swap_remove(n).0
+    }
+
+    #[test]
+    fn the_card_shows_the_stop_as_plain_output_does() {
+        for (view, _) in crate::run::stop_view::tests::examples() {
+            let lines = card(&stopped_at(&view, &[]), 200, false);
+            let plain = view.plain_lines();
+            assert!(lines[0].starts_with("✗ stopped after "), "{}", lines[0]);
+            assert!(
+                lines[0].ends_with(&format!(" at merge 9/9: {}", view.headline)),
+                "{}",
+                lines[0]
+            );
+            assert_eq!(lines[2..], plain[1..], "{lines:#?}");
+            let colored: Vec<String> = card(&stopped_at(&view, &[]), 200, true)
+                .iter()
+                .map(|l| plain_text(l))
+                .collect();
+            assert_eq!(colored, lines);
+        }
+    }
+
+    fn plain_text(text: &str) -> String {
+        plain(text)
+    }
+
+    #[test]
+    fn commands_and_paths_are_never_broken_in_the_card() {
+        let view = view_of(0);
+        for width in [60, 100, 200] {
+            let lines = card(&stopped_at(&view, &[]), width, false);
+            for c in &view.fix {
+                assert!(lines.iter().any(|l| l.contains(&c.run)), "{} at {width}", c.run);
+            }
+            for d in view.details.iter().filter(|d| d.is_path()) {
+                assert!(lines.iter().any(|l| l.contains(&d.value)), "{} at {width}", d.value);
+            }
+            // Prose wraps at spaces, never after a slash.
+            for line in lines.iter().filter(|l| !l.starts_with("    ") && !l.contains("  /")) {
+                assert!(!line.ends_with('/'), "{line:?} at {width}");
+            }
+        }
+        let link = card(&stopped_at(&view, &[]), 60, true).join("\n");
+        assert!(link.contains("\x1b]8;;file:///Users/"), "paths are linked");
+    }
+
+    #[test]
+    fn a_cause_that_starts_with_a_long_word_starts_on_its_own_line() {
+        let cmd = format!("/{}/harness", "w".repeat(70));
+        let view = StopView {
+            cause: Some(format!("{cmd} is not logged in")),
+            quote: Some("Not logged in".into()),
+            ..StopView::new("the harness could not resolve the conflict in p")
+        };
+        let lines = card(&stopped_at(&view, &[]), 60, false);
+        assert_eq!(lines[3], format!("  {cmd}"), "{lines:#?}");
+        assert_eq!(lines[4], "    is not logged in. It said: Not logged in");
+    }
+
+    #[test]
+    fn every_command_of_every_stop_is_one_line_at_any_width() {
+        for (view, _) in crate::run::stop_view::tests::examples() {
+            let runs: Vec<&String> = view
+                .fix
+                .iter()
+                .chain(view.by_hand.iter().chain(&view.alternatives).flat_map(|w| &w.commands))
+                .map(|c| &c.run)
+                .collect();
+            for width in [20, 60, 100, 200] {
+                let lines = card(&stopped_at(&view, &[]), width, false);
+                for run in &runs {
+                    assert!(lines.iter().any(|l| l.contains(run.as_str())), "{run} at {width}");
+                }
+                assert!(
+                    lines.contains(&"  Undo the run: debaser rollback".to_string()),
+                    "at {width}"
+                );
+            }
+        }
+        let rebase = StopView {
+            undo: Some("End the rebase run: debaser rollback".into()),
+            ..StopView::new("rebase conflict in p")
+        };
+        let lines = card(&stopped_at(&rebase, &[]), 33, false);
+        assert!(
+            lines.contains(&"  End the rebase run: debaser rollback".to_string()),
+            "{lines:#?}"
+        );
+    }
+
+    #[test]
+    fn warnings_come_first_and_the_stop_shows_once() {
+        let view = view_of(1);
+        let mut state = stopped_at(&view, &[]);
+        let ended = state.ended.as_mut().unwrap();
+        ended.lines.insert(0, "  warning: harness x is not executable".into());
+        let lines = card(&state, 200, false);
+        let warning = lines.iter().position(|l| l.contains("warning: harness x")).unwrap();
+        let first = lines.iter().position(|l| l.contains("Resolve the conflicts")).unwrap();
+        assert!(warning < first, "{lines:#?}");
+        for row in view.plain_lines().iter().skip(1).filter(|l| !l.trim().is_empty()) {
+            // Each row once (example 1 has one `debaser continue`).
+            assert_eq!(lines.iter().filter(|l| *l == row).count(), 1, "{row:?} in {lines:#?}");
+        }
+    }
+
+    #[test]
+    fn a_long_quote_is_shown_whole_in_the_card() {
+        let quote = "q".repeat(300);
+        let view = StopView {
+            cause: Some("the harness exited 1".into()),
+            quote: Some(quote.clone()),
+            ..StopView::new("the harness could not fix test")
+        };
+        let lines = card(&stopped_at(&view, &[]), 60, false);
+        assert!(lines.iter().any(|l| l.contains(&quote)), "{lines:#?}");
+        assert!(!lines.join("\n").contains('…'));
+    }
+
+    #[test]
+    fn a_try_that_failed_as_the_cause_says_shows_its_short_name() {
+        let view = view_of(0);
+        let reason = "it exited 1: Not logged in · Please run /login";
+        let lines = card(
+            &stopped_at(&view, &["conflict markers remain in a.txt", reason]),
+            100,
+            false,
+        );
+        let tries: Vec<&str> = lines
+            .iter()
+            .filter(|l| js_trim_start(l).starts_with("try "))
+            .map(|l| js_trim(l))
+            .collect();
+        assert_eq!(
+            tries,
+            ["try 1 ✗ conflict markers remain in a.txt", "try 2 ✗ not logged in"]
+        );
+        // The harness's words are on the cause line only.
+        assert_eq!(lines.iter().filter(|l| l.contains("Please run /login")).count(), 1);
+        for (reason, short) in [
+            ("it exited 127: agent: not found", "command not found"),
+            ("it timed out after 900s", "timed out"),
+            ("it exited 2: boom", "failed"),
+        ] {
+            let f = crate::harness::failure::from_reason(reason);
+            assert_eq!(f.short(), short);
+        }
+    }
+
+    #[test]
+    fn the_failed_item_does_not_repeat_the_stop() {
+        let view = StopView {
+            cause: Some("conflict markers remain in a.txt".into()),
+            ..StopView::new("the interrupted harness resolution of p was rejected")
+        };
+        let lines = card(&stopped_at(&view, &[]), 100, false);
+        assert_eq!(lines[1], " p");
+        assert_eq!(lines.iter().filter(|l| l.contains("was rejected")).count(), 1);
     }
 
     #[test]
@@ -3164,6 +3471,7 @@ mod tests {
                     report: Some("/r/report.md".into()),
                     active_ms: None,
                     artifact: None,
+                    stop: None,
                 },
                 s(60),
             ),

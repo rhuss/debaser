@@ -1,0 +1,13 @@
+The project's recipe .debaser/recipe.toml at 3570888 is not trusted yet. It runs:
+  test: sh -c echo repo test
+Trust it? [y/N]  y
+Force-push 1 rebased branch to origin (mine)? [y/N]  n
+✓ built debaser on upstream 3570888 with 1 patch in 0:20
+ ▕█████▏▕████████████████▏▕█████████████████████▏▕█████████████████████▏▕█████▏
+ fetch 0:01 · rebase 0:03 · merge 0:04 · verify 0:04 · accept 0:01
+ branches  ■ 1 rebased
+ patches   ■ 1 merged
+  push: git push --force-with-lease=refs/heads/mine: origin
+    c1e761d53df9c24af71a4658b4182522faf2da84:refs/heads/mine
+ report    <DIR>/reports/20261104-100004/
+    report.md

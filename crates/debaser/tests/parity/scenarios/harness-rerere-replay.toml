@@ -2,6 +2,7 @@
 # harness configured afterwards is never called.
 id = "harness-rerere-replay"
 title = "a recorded resolution replays before any harness is called"
+tags = ["stop-layout"]
 covers = ["contract:13", "contract:58"]
 
 [world]

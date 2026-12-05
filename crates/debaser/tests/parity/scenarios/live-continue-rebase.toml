@@ -4,6 +4,7 @@
 # (answered no).
 id = "live-continue-rebase"
 title = "a live rebase stops at a conflict with its card at 60x15, and continue finishes there"
+tags = ["stop-layout"]
 
 [world]
 steps = "stub"

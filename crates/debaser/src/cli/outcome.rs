@@ -3,6 +3,7 @@
 use serde_json::Value;
 
 use crate::core::errors::Exit;
+use crate::run::stop_view::StopView;
 
 /// How a command ended; `lines` are the summary for stdout. `brief` is what a
 /// terminal's card shows of `lines` for a finished run. `json` is printed
@@ -19,6 +20,8 @@ pub struct Outcome {
     pub report: Option<String>,
     /// The run's `result.json`, printed with `--json` (FR-049).
     pub result: Option<Value>,
+    /// The stop a run ended at; `lines` are its plain lines (spec 007).
+    pub stop: Option<Box<StopView>>,
 }
 
 impl Default for Outcome {
@@ -32,6 +35,7 @@ impl Default for Outcome {
             json: None,
             report: None,
             result: None,
+            stop: None,
         }
     }
 }
@@ -42,6 +46,16 @@ impl Outcome {
         Outcome {
             code,
             lines,
+            ..Outcome::default()
+        }
+    }
+
+    /// A stop's outcome: its plain lines, and the view for the live card.
+    pub fn stopped(code: Exit, view: StopView) -> Outcome {
+        Outcome {
+            code,
+            lines: view.plain_lines(),
+            stop: Some(Box::new(view)),
             ..Outcome::default()
         }
     }

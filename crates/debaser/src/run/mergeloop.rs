@@ -11,7 +11,8 @@ use crate::live::events::{ItemState, RunEvent, Stage, StageState};
 use crate::run::common::{end_item, event, merge_message, save, stage, start_item};
 use crate::run::harness_merge::{Resolution, resolve_conflict};
 use crate::run::live::send_estimate;
-use crate::run::stop::{ConflictPatch, conflict_hint, stop};
+use crate::run::stop::{ConflictPatch, agent_route, conflict_hint, stop};
+use crate::run::stop_view::{ByHand, Command, Detail, StopView};
 
 /// The merge phase's cursor: the plan entry merged next.
 fn cursor(run: &RunState) -> usize {
@@ -152,10 +153,18 @@ pub fn merge_loop(ctx: &Context, run: &mut RunState) -> Result<Option<Outcome>> 
             Some("stopped"),
             Some(format!("merge conflict in {files}")),
         );
-        let mut next = vec!["resolve the conflicts, `git add` the files, then continue".to_string()];
-        next.extend(conflict_hint(ctx, run, &conflict_patch(run, i), &unmerged)?);
+        let hint = conflict_hint(ctx, run, &conflict_patch(run, i), &unmerged)?;
         let what = [format!("merge conflict in {display}"), format!("files: {files}")];
-        return stop(ctx, run, Exit::Conflict, &what, &next, None).map(Some);
+        let view = StopView {
+            by_hand: Some(ByHand::new(
+                "Resolve the conflicts in the build directory, git add the files, then:",
+                vec![Command::resume(None)],
+            )),
+            alternatives: vec![agent_route(hint)],
+            details: vec![Detail::new("Conflicts", format!("{display}: {files}"))],
+            ..StopView::new(format!("merge conflict in {display}"))
+        };
+        return stop(ctx, run, Exit::Conflict, view, &what, None).map(Some);
     }
     stage(ctx, Stage::Merge, StageState::Done, None);
     Ok(None)
@@ -316,19 +325,29 @@ pub(crate) mod tests {
             outcome.lines,
             vec![
                 "debaser stopped: merge conflict in clash".to_string(),
-                "  files: a.txt".into(),
-                format!("  build directory: {tree}"),
-                format!("  report: {report}/report.md"),
+                String::new(),
+                "  Resolve the conflicts in the build directory, git add the files, then:".into(),
+                "    debaser continue".into(),
+                String::new(),
+                "  Or let an agent do it:".into(),
+                format!("    cd {tree} && claude \"$(cat {report}/fix-conflict.md)\""),
+                String::new(),
+                "  Undo the run: debaser rollback".into(),
+                String::new(),
+                "  Conflicts    clash: a.txt".into(),
+                format!("  Build dir    {tree}"),
+                format!("  Report       {report}/report.md"),
                 // It conflicts with upstream alone too, so its author gets a handoff.
-                format!("  handoff: {report}/handoffs/clash.md"),
-                "  resolve the conflicts, `git add` the files, then continue".into(),
-                format!("  prompt for an agent: {report}/fix-conflict.md"),
-                format!("  run it: cd {tree} && claude \"$(cat {report}/fix-conflict.md)\""),
-                "  continue: debaser continue".into(),
-                "  undo the run: debaser rollback".into(),
+                format!("  Handoffs     {report}/handoffs/ (1 file)"),
             ]
         );
         assert_eq!(outcome.report, Some(format!("{report}/report.md")));
+        // The report keeps 0.1.2's account of the stop (FR-012).
+        let md = std::fs::read_to_string(format!("{report}/report.md")).unwrap();
+        assert!(
+            md.contains("\nResult: stopped (exit 2): merge conflict in clash; files: a.txt\n"),
+            "{md}"
+        );
         let prompt = std::fs::read_to_string(format!("{report}/fix-conflict.md")).unwrap();
         assert!(prompt.contains("clash"), "{prompt}");
         assert!(prompt.ends_with(&format!(
@@ -404,18 +423,39 @@ pub(crate) mod tests {
         let outcome = merge_loop(&w.ctx, &mut w.run).unwrap().unwrap();
         assert_eq!(outcome.code, Exit::Harness);
         let report = &w.run.report_dir;
+        let tree = w.repo.dir.display().to_string();
+        let lines = &outcome.lines;
         assert_eq!(
-            &outcome.lines[..3],
-            &[
-                "debaser stopped: the harness failed to run on the conflict in clash: it exited 1: cannot start"
-                    .to_string(),
-                "  files: a.txt".into(),
-                format!("  harness log: {report}/prompts/01-conflict.log"),
+            [&lines[..4], &lines[6..9]].concat(),
+            [
+                "debaser stopped: the harness could not resolve the conflict in clash".to_string(),
+                "  the harness exited 1. It said: cannot start".into(),
+                String::new(),
+                "  To fix it:".into(),
+                String::new(),
+                "  Or resolve the conflicts yourself in the build directory, git add the files, then:".into(),
+                "    debaser continue".into(),
             ]
         );
-        assert!(outcome.lines.contains(
-            &"  fix the harness, then continue to let it try again; or resolve the conflicts yourself, `git add` the files, then continue".to_string()
-        ));
+        // The unrecognized failure's fix: the harness by hand, then continue.
+        let by_hand = format!("    cd {tree} && sh -c 'echo cannot start; exit 1' < {report}/fix-conflict.md");
+        assert!(lines[4].starts_with(&by_hand), "{}", lines[4]);
+        assert!(lines[4].ends_with("    run it by hand to see the whole output"));
+        // The long command sets no column: continue's explanation follows it closely.
+        assert_eq!(lines[5], "    debaser continue    ask the harness again");
+        assert!(
+            outcome
+                .lines
+                .contains(&format!("  Harness log  {report}/prompts/01-conflict.log"))
+        );
+        // The harness's words are quoted once (the stub's command holds them too).
+        let prose: Vec<&String> = lines.iter().filter(|l| !l.starts_with("    ")).collect();
+        assert_eq!(prose.iter().filter(|l| l.contains("cannot start")).count(), 1);
+        let md = std::fs::read_to_string(format!("{report}/report.md")).unwrap();
+        assert!(
+            md.contains("Result: stopped (exit 5): the harness failed to run on the conflict in clash: it exited 1: cannot start; files: a.txt; harness log: "),
+            "{md}"
+        );
         assert_eq!(w.run.harness.calls, 1);
         assert_eq!(
             w.run.harness.uses[0].reason.as_deref(),

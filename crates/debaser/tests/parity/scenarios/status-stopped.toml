@@ -2,6 +2,7 @@
 # shows where it stopped and what to run next.
 id = "status-stopped"
 title = "status while a run is stopped shows where and what to run"
+tags = ["stop-layout"]
 covers = ["contract:20"]
 
 [world]

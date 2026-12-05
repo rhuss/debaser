@@ -48,6 +48,31 @@ fn append(file: &mut File, bytes: &[u8]) {
     let _ = file.write_all(bytes);
 }
 
+/// A harness call's files in `<report_dir>/prompts`: its prompt, its readable
+/// log, and the raw stream of a streaming adapter.
+pub struct CallFiles {
+    pub prompt: PathBuf,
+    pub log: PathBuf,
+    pub raw: PathBuf,
+}
+
+/// The files of call `number` of `task`: `prompts/NN-<task>.{md,log,jsonl}`.
+pub fn call_files(report_dir: &str, number: u32, task: HarnessTask) -> CallFiles {
+    let base = Path::new(report_dir)
+        .join("prompts")
+        .join(format!("{number:02}-{}", task.as_str()));
+    let with = |ext: &str| -> PathBuf {
+        let mut p = base.clone().into_os_string();
+        p.push(ext);
+        PathBuf::from(p)
+    };
+    CallFiles {
+        prompt: with(".md"),
+        log: with(".log"),
+        raw: with(".jsonl"),
+    }
+}
+
 /// Runs the harness once on `text` (FR-017, FR-018, FR-021): the prompt goes
 /// to a file named by `{prompt_file}` and by `DEBASER_PROMPT`; stdin is closed.
 /// The adapter adds its streaming flags and turns the stream into readable log
@@ -56,13 +81,7 @@ fn append(file: &mut File, bytes: &[u8]) {
 /// end of the call or an interruption ends as a whole.
 pub fn invoke(h: &Harness, task: HarnessTask, text: &str, o: &Invoke) -> Result<Call> {
     let dir = Path::new(o.report_dir).join("prompts");
-    let base = dir.join(format!("{:02}-{}", o.number, task.as_str()));
-    let with = |ext: &str| -> PathBuf {
-        let mut p = base.clone().into_os_string();
-        p.push(ext);
-        PathBuf::from(p)
-    };
-    let (prompt, log, raw) = (with(".md"), with(".log"), with(".jsonl"));
+    let CallFiles { prompt, log, raw } = call_files(o.report_dir, o.number, task);
     let log_text = log.display().to_string();
     let adapter = registry::get(&h.kind)
         .or_else(|| registry::get("plain"))
@@ -405,6 +424,16 @@ mod tests {
             std::fs::read_to_string(&call.log).unwrap(),
             "$ ./missing-agent -p\nnot executable\n"
         );
+    }
+
+    #[test]
+    fn a_calls_files_are_named_by_its_number_and_task() {
+        let f = call_files("/r", 3, HarnessTask::Acceptance);
+        assert_eq!(f.prompt, PathBuf::from("/r/prompts/03-acceptance.md"));
+        assert_eq!(f.log, PathBuf::from("/r/prompts/03-acceptance.log"));
+        assert_eq!(f.raw, PathBuf::from("/r/prompts/03-acceptance.jsonl"));
+        let f = call_files("/r", 12, HarnessTask::RebaseConflict);
+        assert_eq!(f.log, PathBuf::from("/r/prompts/12-rebase-conflict.log"));
     }
 
     #[test]

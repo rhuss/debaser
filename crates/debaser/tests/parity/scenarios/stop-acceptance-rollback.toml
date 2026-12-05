@@ -2,6 +2,7 @@
 # build stays the last good one.
 id = "stop-acceptance-rollback"
 title = "a failing acceptance check stops with 6, and rollback returns to the last good build"
+tags = ["stop-layout"]
 
 [world]
 steps = "stub"

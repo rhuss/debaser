@@ -2,6 +2,7 @@
 # asks it again with fresh attempts, then finishes once the user fixed it.
 id = "stop-harness-exhausted-continue"
 title = "the harness runs out of attempts with 5, continue asks it again, then commits the user's fix"
+tags = ["stop-layout"]
 covers = ["contract:36"]
 
 [world]

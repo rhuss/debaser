@@ -1,0 +1,5 @@
+debaser: rebased own branches onto upstream 4c5d2f9
+  rebased first: 5de5043 to f51f0a6 (user); undo: git branch -f first refs/debaser/rebase-backup/first
+  second: skipped: skipped with --skip-branch
+  push: git push --force-with-lease=refs/heads/first: origin f51f0a63f38dda429721be09c83d5e611dcc669e:refs/heads/first
+  report: <DIR>/reports/20261104-100000/report.md

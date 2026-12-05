@@ -19,7 +19,7 @@ use crate::core::runstate::{
 use crate::core::text::Utf8Stream;
 use crate::git::git::head;
 use crate::git::snapshot::snapshot;
-use crate::harness::invoke::{Invoke, invoke, since};
+use crate::harness::invoke::{Invoke, call_files, invoke, since};
 use crate::harness::prompts::{Var, fill, template};
 use crate::harness::select::{Task, harness_for};
 use crate::harness::verify::{Verdict, accept_fix, discard, judge};
@@ -29,10 +29,13 @@ use crate::proc::{Cmd, Drain, Stream, spawn_group};
 use crate::recipes::format::PromptName;
 use crate::report::manifest::step_env;
 use crate::run::common::{end_item, event, excluded, save, stage, start_item, step_vars};
-use crate::run::harness_common::{Broken, activity, harness_end, harness_start, record_use};
-use crate::run::harness_fix::{agent_fixes, bound_reached, commit_agent_fix};
+use crate::run::harness_common::{
+    Broken, activity, failed_tries, harness_cause, harness_end, harness_start, last_call, record_use,
+};
+use crate::run::harness_fix::{agent_fixes, bound_reached, commit_agent_fix, fix_by_hand};
 use crate::run::leftover::Leftovers;
-use crate::run::stop::{StepFailure, log_excerpt, stop};
+use crate::run::stop::{StepFailure, log_excerpt, rerun, stop};
+use crate::run::stop_view::{Detail, StopView};
 use crate::steps::commands::expand;
 
 /// One run of an acceptance check: whether it passed, its log, its exit and
@@ -294,7 +297,13 @@ pub fn accept_loop(ctx: &Context, run: &mut RunState) -> Result<Accepted> {
         log: log.clone(),
         acceptance: Some(p.display.clone()),
     };
-    let next = ["fix it in the working tree (or commit the fix), then continue".to_string()];
+    let details = || {
+        vec![
+            Detail::new("Checks", names.clone()),
+            Detail::new("Command", command.clone()),
+            Detail::new("Log", log.clone()),
+        ]
+    };
     let Some(h) = harness_for(ctx, Task::Acceptance)? else {
         let what = [
             format!("the acceptance check of {} fails", p.display),
@@ -302,12 +311,17 @@ pub fn accept_loop(ctx: &Context, run: &mut RunState) -> Result<Accepted> {
             format!("command: {command}"),
             format!("log: {log}"),
         ];
+        let view = StopView {
+            by_hand: Some(fix_by_hand(false)),
+            details: details(),
+            ..StopView::new(what[0].clone())
+        };
         return Ok(Accepted::Stopped(Box::new(stop(
             ctx,
             run,
             Exit::Acceptance,
+            view,
             &what,
-            &next,
             Some(&failure),
         )?)));
     };
@@ -320,12 +334,17 @@ pub fn accept_loop(ctx: &Context, run: &mut RunState) -> Result<Accepted> {
             ),
             format!("log: {log}"),
         ];
+        let view = StopView {
+            by_hand: Some(fix_by_hand(false)),
+            details: details(),
+            ..StopView::new(what[0].clone())
+        };
         return Ok(Accepted::Stopped(Box::new(stop(
             ctx,
             run,
             Exit::Harness,
+            view,
             &what,
-            &next,
             Some(&failure),
         )?)));
     }
@@ -470,12 +489,26 @@ pub fn accept_loop(ctx: &Context, run: &mut RunState) -> Result<Accepted> {
     if let Some(b) = &broken {
         what.push(format!("harness log: {}", b.log));
     }
+    let mut view = StopView::new(match &broken {
+        Some(_) => format!("the harness could not fix the acceptance check of {}", p.display),
+        None => format!(
+            "the harness could not fix the acceptance check of {} in {attempts} attempts",
+            p.display
+        ),
+    });
+    view.details = details();
+    // No fix prompt is written for an acceptance check: the harness's own prompt is run by hand.
+    let by_hand = last_call(run, HarnessTask::Acceptance, &p.display)
+        .map(|u| rerun(ctx, &ctx.repo, &h, &call_files(&run.report_dir, u.call, u.kind).prompt));
+    let tries = failed_tries(run, HarnessTask::Acceptance, &p.display);
+    harness_cause(ctx, &mut view, &h, &tries, broken.as_ref(), by_hand.as_deref());
+    view.by_hand = Some(fix_by_hand(!view.fix.is_empty()));
     Ok(Accepted::Stopped(Box::new(stop(
         ctx,
         run,
         Exit::Harness,
+        view,
         &what,
-        &next,
         Some(&failure),
     )?)))
 }
@@ -594,18 +627,25 @@ mod tests {
         assert_eq!(outcome.code, Exit::Acceptance);
         let log = w.run.acceptance[0].log.clone().unwrap();
         assert_eq!(
-            outcome.lines[..5],
+            outcome.lines[..12],
             [
                 "debaser stopped: the acceptance check of adds-b fails".to_string(),
+                String::new(),
+                "  Fix it in the build directory (or commit the fix), then:".into(),
+                "    debaser continue".into(),
+                String::new(),
+                "  Undo the run: debaser rollback".into(),
+                String::new(),
+                "  Checks       adds-b".into(),
                 // The check is the patch's own: it is what the failure points at.
-                "  caused by: adds-b fails alone on upstream".into(),
-                "  failing acceptance checks: adds-b".into(),
-                "  command: sh -c echo nope".into(),
-                format!("  log: {log}"),
+                "  Caused by    adds-b fails alone on upstream".into(),
+                "  Command      sh -c echo nope".into(),
+                format!("  Log          {log}"),
+                format!("  Build dir    {}", w.repo.dir.display()),
             ]
         );
         // No prompt for an agent for an acceptance stop; the check is the patch's.
-        assert!(!outcome.lines.iter().any(|l| l.contains("prompt for an agent")));
+        assert!(!outcome.lines.iter().any(|l| l.contains("agent")));
         assert!(
             std::fs::read_to_string(&log)
                 .unwrap()

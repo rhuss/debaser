@@ -4,6 +4,7 @@
 # wraps inside the world root (live-long-run shows a step stop card at 80x24).
 id = "live-continue-step"
 title = "continue on a 100x40 terminal shows a stopped build's earlier progress and finishes"
+tags = ["stop-layout"]
 covers = ["contract:84", "contract:85"]
 
 [world]

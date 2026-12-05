@@ -2,6 +2,7 @@
 # out.
 id = "harness-reject-commit"
 title = "a harness resolution that commits is rejected"
+tags = ["stop-layout"]
 covers = ["contract:33"]
 
 [world]

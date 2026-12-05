@@ -190,3 +190,48 @@ Ideas captured from code reviews for future brainstorming.
 - **Summary**: The only CI job is still called `rust (...)`, a name that told it apart from the removed Bun `test` job.
 
 > Renaming it to `test (...)` is cosmetic; `main` has no required checks, so nothing else needs to change.
+
+### clean-plain-stop-quote
+
+- **Source**: deep-review
+- **Date**: 2026-12-05
+- **Reference**: 007-clear-harness-stops
+- **Summary**: The plain stop prints the harness's quote without `clean()`, while the live card cleans it.
+
+> Same exposure as 0.1.2, but the quote is now uncut; cleaning control characters in plain output too would close it.
+
+### cap-or-mask-long-quotes
+
+- **Source**: deep-review
+- **Date**: 2026-12-05
+- **Reference**: 007-clear-harness-stops
+- **Summary**: The uncut harness quote can carry a multi-MB line or secrets in a long error body to stdout.
+
+> A generous cap (a few KB) with a pointer to the Harness log, or masking token shapes, would bound it without cutting real error lines.
+
+### stop-reason-in-notification
+
+- **Source**: deep-review
+- **Date**: 2026-12-05
+- **Reference**: 007-clear-harness-stops
+- **Summary**: The desktop notification of a stop no longer says why the run stopped, since headlines dropped the harness's words.
+
+> Adding the short failure name (`not logged in`) would tell an absent user what to fix.
+
+### stop-view-module-home
+
+- **Source**: deep-review
+- **Date**: 2026-12-05
+- **Reference**: 007-clear-harness-stops
+- **Summary**: `StopView` lives in `run/` but is a model shared by run, live and cli; `harness::failure` imports its `Command` type.
+
+> A top-level module for the stop model would keep the classifier free of display types.
+
+### pin-json-and-frames-for-stops
+
+- **Source**: deep-review
+- **Date**: 2026-12-05
+- **Reference**: 007-clear-harness-stops
+- **Summary**: `--json` byte identity at a stop is pinned against 0.1.2 for a step stop only, and stop-layout frames only by expected-v2.
+
+> Cutting frames from the first `✗ stopped after` on, like the stream cut, would keep comparing the frames before a stop with 0.1.2.

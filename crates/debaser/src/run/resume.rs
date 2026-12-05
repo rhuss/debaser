@@ -25,6 +25,7 @@ use crate::run::live;
 use crate::run::mergeloop::{advance, merge_item, resolved};
 use crate::run::rebase_phase::resume_rebase;
 use crate::run::rollback::rollback;
+use crate::run::stop_view::{ByHand, Command as StopCommand, Detail, StopView};
 use crate::run::verifyloop::attempts;
 use crate::timings::{self, Command};
 
@@ -118,12 +119,18 @@ pub fn resume(ctx: &mut Context, skip_branch: bool) -> Result<Outcome> {
                     Some("stopped"),
                     Some(format!("unmerged files: {}", left.join(", "))),
                 );
-                let lines = vec![
-                    format!("debaser: {} still has unmerged files: {}", p.display, left.join(", ")),
-                    format!("  build directory: {}", repo.display()),
-                    "  resolve them and `git add` them, then continue".into(),
-                ];
-                return Ok(end_run(ctx, &mut run, Outcome::new(Exit::Conflict, lines)));
+                let view = StopView {
+                    by_hand: Some(ByHand::new(
+                        "Resolve them in the build directory, git add the files, then:",
+                        vec![StopCommand::resume(None)],
+                    )),
+                    details: vec![
+                        Detail::new("Conflicts", format!("{}: {}", p.display, left.join(", "))),
+                        Detail::new("Build dir", repo.display().to_string()),
+                    ],
+                    ..StopView::new(format!("{} still has unmerged files", p.display))
+                };
+                return Ok(end_run(ctx, &mut run, Outcome::stopped(Exit::Conflict, view)));
             }
             commit_merge(&repo, &merge_message(&p.display, &p.description))?;
             resolved(&mut run, &p.display, crate::core::runstate::ConflictBy::User);
