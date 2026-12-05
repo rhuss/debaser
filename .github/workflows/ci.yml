@@ -50,8 +50,13 @@ jobs:
       # with `cargo xtask parity record --v2`).
       # --locked here and below: the release builds use --locked, so a stale
       # Cargo.lock must fail CI before a tag exists.
+      # The macOS runner's virtual machine stalls the live view's drawing
+      # thread for about 120 ms at times, past the 200 ms spinner bound of
+      # tests/live_cadence.rs; those two tests run locally and on Linux.
       - name: Test
         run: cargo test --workspace --locked
+        env:
+          DEBASER_SKIP_CADENCE: ${{ runner.os == 'macOS' && '1' || '' }}
 
       - name: Build
         run: cargo build --release --locked
