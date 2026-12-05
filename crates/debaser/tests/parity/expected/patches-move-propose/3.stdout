@@ -1,0 +1,12 @@
+merge order proposal (merge conflicts only; checks were not run)
+
+  CURRENT             PROPOSED
+  1 follow-up         1 groundwork
+  2 groundwork        2 follow-up
+
+  moved:
+    #1 follow-up after #2 groundwork: follow-up builds on groundwork (merged before it, it conflicts in stack.txt)
+
+  conflicts: current order 1, proposed order 0
+
+run debaser move --propose --yes to apply it

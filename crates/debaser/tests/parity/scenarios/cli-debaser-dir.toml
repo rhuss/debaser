@@ -1,0 +1,33 @@
+# T047: DEBASER_DIR moves every read and write; --dir wins over it.
+id = "cli-debaser-dir"
+title = "DEBASER_DIR moves the debaser directory and --dir overrides it"
+covers = ["contract:3", "contract:31"]
+
+[[run]]
+args = ["add", "a-branch", "--description", "A"]
+env = { DEBASER_DIR = "../dots/widget-build" }
+expect_code = 0
+
+[[run]]
+args = ["--dir", "../opt", "add", "b-branch", "--description", "B"]
+env = { DEBASER_DIR = "../dots/widget-build" }
+expect_code = 0
+
+[[run]]
+args = ["list"]
+env = { DEBASER_DIR = "../dots/widget-build" }
+expect_code = 0
+
+[[run]]
+args = ["--dir=../opt", "list"]
+env = { DEBASER_DIR = "../dots/widget-build" }
+expect_code = 0
+
+[[run]]
+args = ["list"]
+expect_code = 1
+
+[[run]]
+args = ["status", "--json"]
+env = { DEBASER_DIR = "../dots/widget-build" }
+expect_code = 0

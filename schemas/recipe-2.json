@@ -1,0 +1,556 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ro14nd.de/debaser/schemas/recipe-2.json",
+  "title": "RecipeFile",
+  "description": "One recipe file: a built-in base or project recipe, `.debaser/recipe.toml`\nin the upstream repository, or the local `recipe.toml` in debaser's directory.",
+  "type": "object",
+  "properties": {
+    "version": {
+      "description": "The recipe format version; must be 2.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "examples": [
+        2
+      ],
+      "const": 2
+    },
+    "name": {
+      "description": "The base recipe's name, which `base` and `base_recipe` refer to. Built-in base recipes only.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "examples": [
+        "bun-ts"
+      ]
+    },
+    "repository": {
+      "description": "The upstream repository (`owner/repo`) this project recipe applies to. Built-in project recipes only.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "examples": [
+        "tals/corgi"
+      ],
+      "pattern": "^[\\w.-]+/[\\w.-]+$"
+    },
+    "detect_files": {
+      "description": "Files at the upstream tip that select this base recipe automatically. Built-in base recipes only.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string"
+      },
+      "examples": [
+        [
+          "bun.lock",
+          "package.json"
+        ]
+      ]
+    },
+    "base": {
+      "description": "The base recipe this file builds on. Project, repository and local recipes.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "examples": [
+        "bun-ts"
+      ]
+    },
+    "project": {
+      "description": "The project's short name used in reports and prompts (default: the repository name).",
+      "type": [
+        "string",
+        "null"
+      ],
+      "examples": [
+        "corgi"
+      ]
+    },
+    "replace_steps": {
+      "description": "Drop all inherited steps and use only this file's. Project, repository and local recipes.",
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "examples": [
+        true
+      ]
+    },
+    "temporary_files": {
+      "description": "Globs of files the build leaves behind that are never part of a fix; combined across layers.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string"
+      },
+      "examples": [
+        [
+          "**/*.bun-build",
+          ".cache/**"
+        ]
+      ]
+    },
+    "dependencies": {
+      "description": "How dependencies are installed; merged key by key across layers.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Dependencies"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "examples": [
+        {
+          "step": "install",
+          "when_changed": [
+            "bun.lock",
+            "package.json"
+          ],
+          "marker": "node_modules"
+        }
+      ]
+    },
+    "artifact": {
+      "description": "What the build produces and where it goes; merged key by key across layers.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Artifact"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "examples": [
+        {
+          "path": "dist/corgi-debaser",
+          "install_to": "dist/corgi-custom",
+          "after_install": [
+            "./dist/corgi-custom",
+            "reload"
+          ]
+        }
+      ]
+    },
+    "steps": {
+      "description": "The checks and the build, in order. Steps merge by name: a step with an\ninherited name replaces it in place, a new one goes where `before` or `after` says.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/$defs/Step"
+      },
+      "examples": [
+        [
+          {
+            "name": "typecheck",
+            "run": [
+              "bun",
+              "typecheck.ts"
+            ],
+            "parser": "tsc"
+          },
+          {
+            "name": "test",
+            "run": [
+              "bun",
+              "test",
+              "{tests}",
+              "--timeout",
+              "60000"
+            ],
+            "parser": "bun-test",
+            "tests": [
+              "src"
+            ]
+          },
+          {
+            "name": "build",
+            "run": [
+              "bun",
+              "build.ts",
+              "--outfile",
+              "{artifact}"
+            ]
+          }
+        ]
+      ]
+    },
+    "prompts": {
+      "description": "Replacements for the harness prompts, by prompt name.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Prompts"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "examples": [
+        {
+          "conflict": {
+            "file": "prompts/conflict.md"
+          },
+          "handoff": {
+            "text": "Write down what you tried."
+          }
+        }
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "version"
+  ],
+  "$defs": {
+    "Dependencies": {
+      "description": "How dependencies are installed.",
+      "type": "object",
+      "properties": {
+        "step": {
+          "description": "The step that installs dependencies; it runs only when needed.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "examples": [
+            "install"
+          ]
+        },
+        "when_changed": {
+          "description": "The step runs again when one of these files changed.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "examples": [
+            [
+              "bun.lock",
+              "package.json"
+            ]
+          ]
+        },
+        "marker": {
+          "description": "The step also runs when this path is missing.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "examples": [
+            "node_modules"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Artifact": {
+      "description": "What the build produces and where it goes.",
+      "type": "object",
+      "properties": {
+        "path": {
+          "description": "Where the build writes the artifact; `{artifact}` in a command stands for it.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "examples": [
+            "dist/corgi-debaser"
+          ]
+        },
+        "install_to": {
+          "description": "Where a successful build installs the artifact.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "examples": [
+            "dist/corgi-custom"
+          ]
+        },
+        "after_install": {
+          "description": "A command (argument array) that runs after the install, for example to\nreload a service; `[]` switches an inherited one off.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "examples": [
+            [
+              "./dist/corgi-custom",
+              "reload"
+            ]
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Step": {
+      "description": "One check or build step.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "The step's name, unique within the merged recipe; a step with an\ninherited name replaces that step in place.",
+          "type": "string",
+          "examples": [
+            "test"
+          ]
+        },
+        "run": {
+          "description": "The command as an argument array; `{artifact}`, `{root}` and `{tests}` are filled in.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "examples": [
+            [
+              "bun",
+              "test",
+              "{tests}",
+              "--timeout",
+              "60000"
+            ]
+          ],
+          "minItems": 1
+        },
+        "parser": {
+          "description": "How failures are read from the step's log (default `generic`).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ParserName"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "examples": [
+            "bun-test"
+          ]
+        },
+        "timeout": {
+          "description": "Seconds after which the step fails; a positive number.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "examples": [
+            600
+          ],
+          "exclusiveMinimum": 0
+        },
+        "before": {
+          "description": "The inherited step this new step goes before (one of `before` and `after`).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "examples": [
+            "test"
+          ]
+        },
+        "after": {
+          "description": "The inherited step this new step goes after (one of `before` and `after`).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "examples": [
+            "typecheck"
+          ]
+        },
+        "tests": {
+          "description": "What `{tests}` stands for on a full run (default: all tests).",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "examples": [
+            [
+              "src"
+            ]
+          ],
+          "minItems": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "run"
+      ]
+    },
+    "ParserName": {
+      "description": "How a step's failures are read from its log.",
+      "oneOf": [
+        {
+          "description": "`bun test` output: failing tests and their files.",
+          "type": "string",
+          "const": "bun-test"
+        },
+        {
+          "description": "TypeScript compiler output: files with type errors.",
+          "type": "string",
+          "const": "tsc"
+        },
+        {
+          "description": "`cargo test` output: failing tests, and compile errors before them.",
+          "type": "string",
+          "const": "cargo-test"
+        },
+        {
+          "description": "Any log: paths it mentions.",
+          "type": "string",
+          "const": "generic"
+        }
+      ]
+    },
+    "Prompts": {
+      "description": "The replaced prompts, by name.",
+      "type": "object",
+      "properties": {
+        "conflict": {
+          "description": "The prompt for resolving a merge conflict.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PromptOverride"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "examples": [
+            {
+              "file": "prompts/conflict.md"
+            }
+          ]
+        },
+        "check": {
+          "description": "The prompt for fixing a failing step.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PromptOverride"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "examples": [
+            {
+              "file": "prompts/check.md"
+            }
+          ]
+        },
+        "acceptance": {
+          "description": "The prompt for fixing a failing acceptance check.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PromptOverride"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "examples": [
+            {
+              "file": "prompts/acceptance.md"
+            }
+          ]
+        },
+        "rebase_conflict": {
+          "description": "The prompt for resolving a conflict while rebasing an own branch.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PromptOverride"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "examples": [
+            {
+              "file": "prompts/rebase_conflict.md"
+            }
+          ]
+        },
+        "rebase_check": {
+          "description": "The prompt for fixing a check that fails on a rebased own branch.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PromptOverride"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "examples": [
+            {
+              "file": "prompts/rebase_check.md"
+            }
+          ]
+        },
+        "handoff": {
+          "description": "The prompt for writing a handoff note when debaser stops.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PromptOverride"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "examples": [
+            {
+              "file": "prompts/handoff.md"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "PromptOverride": {
+      "description": "One replaced prompt: exactly one of `text` and `file`.",
+      "type": "object",
+      "properties": {
+        "text": {
+          "description": "The prompt text.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "examples": [
+            "Resolve the conflict in {files} and keep both changes."
+          ]
+        },
+        "file": {
+          "description": "A Markdown file with the prompt text, relative to the recipe file.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "examples": [
+            "prompts/conflict.md"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "minProperties": 1,
+      "maxProperties": 1
+    }
+  }
+}

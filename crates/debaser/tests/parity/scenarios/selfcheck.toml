@@ -1,0 +1,32 @@
+# The runner's own determinism check (T046): with the TypeScript binary as
+# both reference and subject, two worlds must give identical results.
+id = "selfcheck"
+title = "a PR is added, then built, plainly and on a terminal"
+
+[world]
+gh = "stub"
+steps = "stub"
+
+[[setup]]
+pull_request = { number = 1, file = "pr1.txt", text = "one\n" }
+
+[[setup]]
+stub_gh."acme/widget#1" = { state = "OPEN", title = "add pr1" }
+
+[[run]]
+args = ["add", "#1"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+expect_code = 0
+
+[[run]]
+args = ["status"]
+expect_code = 0
+
+[[run]]
+setup = [{ upstream_moves = { file = "up.txt", text = "moved\n" } }]
+args = ["build"]
+tty = { cols = 100, rows = 40 }
+expect_code = 0

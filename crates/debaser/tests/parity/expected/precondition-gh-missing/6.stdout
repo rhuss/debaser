@@ -1,0 +1,50 @@
+{
+  "config": {
+    "dir": "<DIR>",
+    "patchList": "<DIR>/patches.json",
+    "localRecipe": null,
+    "tree": {
+      "path": "<ROOT>/clone-debaser",
+      "recorded": false,
+      "exists": false,
+      "ours": false,
+      "inPlace": false,
+      "branch": null,
+      "modified": []
+    }
+  },
+  "run": null,
+  "running": null,
+  "upstream": {
+    "name": "upstream/main",
+    "tip": "881959ff1058a44d97980107849036f2894ebdc6",
+    "newCommitsSinceBuild": null
+  },
+  "patches": [
+    {
+      "display": "acme/widget#1",
+      "pr": "UNKNOWN",
+      "pinned": null,
+      "merges": true,
+      "conflicts": [],
+      "rebase": null,
+      "rebaseDetail": null,
+      "behind": 0,
+      "checks": null,
+      "acceptance": "none"
+    },
+    {
+      "display": "acme/widget#2",
+      "pr": "UNKNOWN",
+      "pinned": null,
+      "merges": true,
+      "conflicts": [],
+      "rebase": null,
+      "rebaseDetail": null,
+      "behind": 0,
+      "checks": null,
+      "acceptance": "none"
+    }
+  ],
+  "note": "gh could not tell whose branch acme/widget#1, acme/widget#2 are from (is gh installed and signed in?), so they are not rebased"
+}

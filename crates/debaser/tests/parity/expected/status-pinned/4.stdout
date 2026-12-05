@@ -1,0 +1,52 @@
+{
+  "config": {
+    "dir": "<DIR>",
+    "patchList": "<DIR>/patches.json",
+    "localRecipe": null,
+    "tree": {
+      "path": "<ROOT>/clone-debaser",
+      "recorded": false,
+      "exists": false,
+      "ours": false,
+      "inPlace": false,
+      "branch": null,
+      "modified": []
+    }
+  },
+  "run": null,
+  "running": null,
+  "upstream": {
+    "name": "upstream/main",
+    "tip": "4c5d2f94836d55550a14a1d2722e629c2fadd8db",
+    "newCommitsSinceBuild": null
+  },
+  "patches": [
+    {
+      "display": "pinned",
+      "pr": null,
+      "pinned": "eba2fdaf69893e4bf11d384705813c2162ae6017",
+      "merges": false,
+      "conflicts": [
+        "base.txt"
+      ],
+      "rebase": null,
+      "rebaseDetail": null,
+      "behind": 1,
+      "checks": null,
+      "acceptance": "none"
+    },
+    {
+      "display": "loose",
+      "pr": null,
+      "pinned": "a0850c459c74495ad5b3ec554356e76c5570b611",
+      "merges": true,
+      "conflicts": [],
+      "rebase": null,
+      "rebaseDetail": null,
+      "behind": 1,
+      "checks": null,
+      "acceptance": "none"
+    }
+  ],
+  "note": null
+}

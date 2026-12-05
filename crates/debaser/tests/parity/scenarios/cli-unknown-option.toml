@@ -1,0 +1,32 @@
+# T047: options a verb does not take and extra arguments are usage errors,
+# checked before the command touches anything (no patch list exists here).
+id = "cli-unknown-option"
+title = "unknown options, another verb's options and extra arguments are usage errors"
+
+[[run]]
+args = ["list", "--bogus"]
+expect_code = 1
+
+[[run]]
+args = ["status", "--pin", "abc"]
+expect_code = 1
+
+[[run]]
+args = ["list", "extra"]
+expect_code = 1
+
+[[run]]
+args = ["list", "--version"]
+expect_code = 1
+
+[[run]]
+args = ["add", "mine", "Mine", "third"]
+expect_code = 1
+
+[[run]]
+args = ["status", "--json", "--json"]
+expect_code = 1
+
+[[run]]
+args = ["list"]
+expect_code = 1

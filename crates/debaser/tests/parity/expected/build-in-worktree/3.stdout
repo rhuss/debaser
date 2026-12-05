@@ -1,0 +1,5 @@
+debaser: built dist/widget-custom on upstream d9dfce3 with 1 patch
+  rebased busy: a26ca67 to 1d74103 (clean); undo: git branch -f busy refs/debaser/rebase-backup/busy
+  merged busy 1d74103 about busy
+  report: <DIR>/reports/20261104-100000-2/report.md
+  push: git push --force-with-lease=refs/heads/busy: origin 1d74103babc3bc4ac0ab1bbba53a3093551b8b10:refs/heads/busy

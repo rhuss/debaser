@@ -1,0 +1,4 @@
+# layer: local
+# error: recipe.toml: version 3 is newer than this debaser understands (2); upgrade debaser
+#:schema https://ro14nd.de/debaser/schemas/recipe-2.json
+version = 3

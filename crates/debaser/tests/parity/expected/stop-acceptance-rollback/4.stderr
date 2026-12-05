@@ -1,0 +1,15 @@
+debaser: build directory <ROOT>/clone-debaser; patch list <DIR>/patches.json
+debaser: fetching upstream main
+debaser: fetching good
+debaser: fetching bad
+debaser: resetting debaser to upstream/main (881959f)
+debaser: merging good
+debaser: merging bad
+debaser: running install
+debaser: running typecheck
+debaser: running test
+debaser: running build
+debaser: running the acceptance check of bad
+version 0.9
+debaser: the acceptance check of bad failed; running it once more in case it is flaky
+version 0.9

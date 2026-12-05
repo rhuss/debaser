@@ -1,0 +1,6 @@
+# layer: local
+# error: recipe.toml:6:1: unknown key temporary_file
+# line:   did you mean temporary_files?
+# line:   see debaser recipe schema
+version = 2
+temporary_file = ["*.tmp"]

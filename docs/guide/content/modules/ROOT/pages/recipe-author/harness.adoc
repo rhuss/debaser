@@ -72,7 +72,7 @@ It has these keys:
 |The adapter for the agent's output: `claude`, `codex`, `pi`, `opencode`, or `plain`.
 Without `kind`, the command runs as `plain`; task entries do not inherit it (see <<per-task>>).
 
-|`timeoutSeconds`
+|`timeout_seconds`
 |positive number
 |How long one call of the agent may run, in seconds.
 The default is 900.
@@ -81,7 +81,7 @@ The default is 900.
 |positive number
 |How many attempts the agent gets for one problem.
 The default is 3.
-debaser rounds a fraction down.
+debaser rounds a fraction down; a value that rounds down below 1 is refused.
 
 |`tasks`
 |object
@@ -92,7 +92,7 @@ See <<per-task>>.
 
 debaser reads and checks the patch list when a command starts.
 A key with a wrong value stops the command with exit 1.
-The message names the file and the key, for example `harness.kind must be one of claude, codex, pi, opencode, plain` or `harness.timeoutSeconds must be a positive number`.
+The message names the file and the key, for example `harness.kind must be one of claude, codex, pi, opencode, plain` or `harness.timeout_seconds must be a positive number`.
 
 [#command-and-prompt-file]
 == The command and the prompt file
@@ -167,7 +167,7 @@ debaser's documentation advises granting each agent what it needs and no more.
 These examples come from debaser's own documentation (`docs/harness.md`).
 The examples show only the part of the command you write; debaser adds the flags listed in <<kinds>>.
 Change the granted tools and permissions to what your project needs.
-Each example is the complete `harness` section; add `timeoutSeconds`, `attempts`, or `tasks` as you need them.
+Each example is the complete `harness` section; add `timeout_seconds`, `attempts`, or `tasks` as you need them.
 
 === Claude Code
 
@@ -238,7 +238,7 @@ An absolute path avoids that.
 [#limits]
 == Time and attempt limits
 
-`timeoutSeconds` bounds one call of the agent.
+`timeout_seconds` bounds one call of the agent.
 The agent runs in its own process group.
 When the time runs out, debaser kills the whole group, which also ends every process the agent started.
 The attempt counts as rejected with the reason `it timed out after <n>s`.
@@ -294,7 +294,7 @@ This example runs Claude Code for every task except rebasing, which goes to Code
 "harness": {
   "command": ["claude", "-p", "Follow the instructions in {prompt_file}", "--allowedTools", "Read,Edit,Bash(bun test:*)"],
   "kind": "claude",
-  "timeoutSeconds": 900,
+  "timeout_seconds": 900,
   "attempts": 3,
   "tasks": {
     "rebase": { "command": ["codex", "exec", "--sandbox", "workspace-write", "Follow the instructions in {prompt_file}"], "kind": "codex" }
@@ -311,7 +311,7 @@ Give every task entry the `kind` of its agent.
 
 A task entry needs its own `command`; debaser refuses an entry that has only a `kind`.
 debaser reads only `command` and `kind` from a task entry.
-`timeoutSeconds` and `attempts` always come from the top level of the `harness` section, for every task.
+`timeout_seconds` and `attempts` always come from the top level of the `harness` section, for every task.
 
 == When debaser cannot run the agent
 

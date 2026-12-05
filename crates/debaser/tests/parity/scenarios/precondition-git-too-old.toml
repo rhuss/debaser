@@ -1,0 +1,37 @@
+# T054: a git older than 2.38 is refused by every command that changes
+# something (it takes the lock); list and status still work.
+id = "precondition-git-too-old"
+title = "git 2.37 is refused by locking commands and accepted by read-only ones"
+
+[[run]]
+args = ["add", "mine", "Mine"]
+expect_code = 0
+
+[[run]]
+setup = [{ git_version = { version = "2.37.1" } }]
+args = ["add", "other", "Other"]
+expect_code = 1
+
+[[run]]
+args = ["remove", "mine", "--reason", "x"]
+expect_code = 1
+
+[[run]]
+args = ["move", "1", "--after", "1"]
+expect_code = 1
+
+[[run]]
+args = ["trust"]
+expect_code = 1
+
+[[run]]
+args = ["list"]
+expect_code = 0
+
+[[run]]
+args = ["status"]
+expect_code = 0
+
+[[run]]
+args = ["--version"]
+expect_code = 0

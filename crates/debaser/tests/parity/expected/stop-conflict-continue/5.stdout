@@ -1,0 +1,3 @@
+debaser: right still has unmerged files: base.txt
+  build directory: <ROOT>/clone-debaser
+  resolve them and `git add` them, then continue

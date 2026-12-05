@@ -1,0 +1,27 @@
+# T049: status without a patch list, and with an empty one.
+id = "status-empty"
+title = "status and status --json without a patch list and with an empty one"
+
+[[run]]
+args = ["status"]
+expect_code = 1
+
+[[run]]
+args = ["status", "--json"]
+expect_code = 1
+
+[[run]]
+args = ["add", "mine", "Mine"]
+expect_code = 0
+
+[[run]]
+args = ["remove", "mine", "--reason", "gone"]
+expect_code = 0
+
+[[run]]
+args = ["status"]
+expect_code = 0
+
+[[run]]
+args = ["status", "--json"]
+expect_code = 0

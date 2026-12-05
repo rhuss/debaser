@@ -1,0 +1,47 @@
+# T049: patches that conflict with upstream: an own branch, a PR on one file
+# and a PR on more files than a row lists.
+id = "status-conflict"
+title = "status lists the files each patch conflicts in with upstream"
+
+[[setup]]
+own_branch = { name = "stale", file = "base.txt", text = "one\nSTALE\nthree\n" }
+[[setup]]
+own_branch = { name = "fine", file = "fine.txt" }
+[[setup]]
+pull_request = { number = 7, file = "base.txt", text = "one\nPR\nthree\n" }
+[[setup]]
+pull_request = { number = 8, files = { "a.txt" = "pr a\n", "b.txt" = "pr b\n", "c.txt" = "pr c\n", "d.txt" = "pr d\n", "e.txt" = "pr e\n" } }
+[[setup]]
+stub_gh."acme/widget#7" = { state = "OPEN", title = "seven" }
+[[setup]]
+stub_gh."acme/widget#8" = { state = "OPEN", title = "eight" }
+[[setup]]
+upstream_moves = { files = { "base.txt" = "one\nUPSTREAM\nthree\n", "a.txt" = "up a\n", "b.txt" = "up b\n", "c.txt" = "up c\n", "d.txt" = "up d\n", "e.txt" = "up e\n" } }
+
+[[run]]
+args = ["add", "stale", "Stale"]
+expect_code = 0
+
+[[run]]
+args = ["add", "#7"]
+expect_code = 0
+
+[[run]]
+args = ["add", "#8"]
+expect_code = 0
+
+[[run]]
+args = ["add", "fine", "Fine"]
+expect_code = 0
+
+[[run]]
+args = ["move", "--propose", "--fetch"]
+expect_code = 0
+
+[[run]]
+args = ["status"]
+expect_code = 0
+
+[[run]]
+args = ["status", "--json"]
+expect_code = 0

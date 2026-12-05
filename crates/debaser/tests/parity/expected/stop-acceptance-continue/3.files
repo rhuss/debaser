@@ -1,0 +1,49 @@
+path acceptance/feature-flaky.log
+path acceptance/feature.log
+file handoffs/feature.md 911
+# Handoff: feature
+
+- Kind: acceptance
+- Patch: about feature (branch feature)
+- Upstream: 881959f base
+- Build directory: <ROOT>/clone-debaser
+
+## Problem
+
+The acceptance check `sh -c grep -q on feature.txt` fails on the patched build:
+
+```text
+$ sh -c grep -q on feature.txt
+
+(exit 1, expected 0)
+```
+
+## Cause
+
+the build no longer does what this patch is for
+
+## Fix applied in the patched build
+
+d825000 debaser: fix acceptance feature (user)
+
+```text
+ feature.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+```
+
+## Prompt
+
+Run this in the checkout of branch feature:
+
+> Make `sh -c grep -q on feature.txt` pass again on a build of this branch merged onto the latest upstream main, keeping the change's intent.
+>
+> Changes go into this patch's branch, never into the integration branch,
+> which is regenerated on every build. Commit the fix on branch feature and
+> push it so the PR picks it up.
+
+path result.json
+path steps/acceptance-failed-1.log
+path steps/build.log
+path steps/install.log
+path steps/test.log
+path steps/typecheck.log

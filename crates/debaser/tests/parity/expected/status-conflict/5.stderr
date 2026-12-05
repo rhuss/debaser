@@ -1,0 +1,5 @@
+debaser: fetching upstream main
+debaser: fetching acme/widget#7
+debaser: fetching acme/widget#8
+debaser: testing 4 patches on upstream
+debaser: verifying the current and the proposed order

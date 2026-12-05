@@ -1,0 +1,1018 @@
+//! Reports (port of `src/report/report.ts`): `report.md`, `result.json`, the
+//! handoffs beside them, the `reports/latest` link and the pruning of old
+//! reports, and reading back the results of earlier builds, which `move
+//! --propose` and `status` need.
+//!
+//! `result.json` is the v2 envelope `{version: 2, result: <0.1.2's result
+//! document>}` (data-model.md "Report result"); the inner document is what
+//! `build --json` and `rebase --json` print, in 0.1.2's shape (FR-003).
+
+use std::path::Path;
+
+use serde_json::{Map, Value, json};
+
+use crate::core::context::Context;
+use crate::core::errors::{Exit, Result};
+use crate::core::json::js_number_string;
+use crate::core::json::{JsNumber, value_to_pretty, write_atomic};
+use crate::core::patchlist::Source;
+use crate::core::paths::Paths;
+use crate::core::runstate::{AcceptanceOutcome, FixBy, HarnessTask, HarnessUse, Phase, RebaseOutcome, RunState, Skip};
+use crate::core::text::to_fixed;
+use crate::git::git::{must, rev_parse};
+use crate::git::merge::{files_touched_by_merge, merge_tree_check};
+use crate::plugins::harness::Usage;
+use crate::plugins::sources::parse::{display, source_key};
+use crate::rebase::push::lines as rebase_lines;
+use crate::run::common::{merged_patches, save, short};
+use crate::steps::attribute::attribute;
+use crate::timings::Command;
+
+use crate::report::handoff::write_handoffs;
+pub use crate::report::handoff::{Handoff, MergeCheck};
+
+/// The envelope version this debaser writes and reads.
+pub const RESULT_VERSION: u64 = 2;
+
+/// What a finished build installed: the artifact and its `.prev` copy, each
+/// `None` when there is none (`result.json`'s `artifact`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct InstalledArtifact {
+    pub installed: Option<String>,
+    pub previous: Option<String>,
+}
+
+/// A report section: its heading, its lines (or `empty` without any), a blank line.
+fn section(title: &str, lines: Vec<String>, empty: &str) -> Vec<String> {
+    let mut out = vec![format!("## {title}"), String::new()];
+    if lines.is_empty() {
+        out.push(empty.to_string());
+    } else {
+        out.extend(lines);
+    }
+    out.push(String::new());
+    out
+}
+
+/// Clash notes (FR-026): conflicts during the run on patches that are clean
+/// against upstream alone, naming the patches merged before it that touch the
+/// same files.
+pub fn clashes(repo: &Path, run: &RunState, check: &[MergeCheck]) -> Vec<String> {
+    run.conflicts
+        .iter()
+        .filter(|c| check.iter().find(|r| r.display == c.patch).and_then(|r| r.clean) == Some(true))
+        .map(|c| {
+            let at = run.plan.iter().position(|p| p.display == c.patch).unwrap_or(0);
+            let others: Vec<&str> = run.plan[..at]
+                .iter()
+                .filter(|p| {
+                    p.merge
+                        .as_deref()
+                        .is_some_and(|m| files_touched_by_merge(repo, m).iter().any(|f| c.files.contains(f)))
+                })
+                .map(|p| p.display.as_str())
+                .collect();
+            let files = if c.files.is_empty() {
+                "some files".to_string()
+            } else {
+                c.files.join(", ")
+            };
+            let by = match c.by {
+                Some(crate::core::runstate::ConflictBy::User) => "user",
+                Some(crate::core::runstate::ConflictBy::Harness) => "harness",
+                Some(crate::core::runstate::ConflictBy::Rerere) => "rerere",
+                None => "nobody yet",
+            };
+            format!(
+                "- {} conflicted with {} in {files} (resolved by {by}); it merges cleanly onto upstream alone",
+                c.patch,
+                if others.is_empty() {
+                    "patches merged before it".to_string()
+                } else {
+                    others.join(", ")
+                }
+            )
+        })
+        .collect()
+}
+
+/// A token count: `51.0k` from 1000 on, the plain number below.
+pub fn tokens(n: f64) -> String {
+    if n >= 1000.0 {
+        format!("{}k", to_fixed(n / 1000.0, 1))
+    } else {
+        js_number_string(n)
+    }
+}
+
+fn in_out(u: &Usage) -> String {
+    format!("{} in / {} out", tokens(u.input), tokens(u.output))
+}
+
+fn kind_word(kind: HarnessTask) -> &'static str {
+    match kind {
+        HarnessTask::Conflict => "conflict",
+        HarnessTask::Check => "fix",
+        HarnessTask::Acceptance => "acceptance fix",
+        HarnessTask::RebaseConflict => "rebase conflict",
+        HarnessTask::RebaseCheck => "rebased-branch fix",
+    }
+}
+
+/// The token counts the calls reported, summed; `None` when none did.
+fn known_total(uses: &[HarnessUse]) -> Option<Usage> {
+    let known: Vec<&Usage> = uses.iter().filter_map(|u| u.usage.as_ref()).collect();
+    (!known.is_empty()).then(|| Usage {
+        input: known.iter().map(|u| u.input).sum(),
+        output: known.iter().map(|u| u.output).sum(),
+    })
+}
+
+/// The harness calls: a totals line, then one line per call.
+pub fn harness_lines(uses: &[HarnessUse]) -> Vec<String> {
+    let unknown = uses.iter().filter(|u| u.usage.is_none()).count();
+    let accepted = uses.iter().filter(|u| u.ok).count();
+    let totals = match known_total(uses) {
+        None => "tokens unknown".to_string(),
+        Some(total) => {
+            let note = match unknown {
+                0 => String::new(),
+                1 => " (1 call unknown)".into(),
+                n => format!(" ({n} calls unknown)"),
+            };
+            format!("tokens {}{note}", in_out(&total))
+        }
+    };
+    let calls = if uses.len() == 1 { "call" } else { "calls" };
+    let mut lines = vec![format!("- {} {calls}, {accepted} accepted, {totals}", uses.len())];
+    lines.extend(uses.iter().map(|u| {
+        let what = match u.kind {
+            HarnessTask::Check => u.step.clone().unwrap_or_default(),
+            HarnessTask::RebaseConflict => u.branch.clone().unwrap_or_default(),
+            HarnessTask::RebaseCheck => format!(
+                "{} {}",
+                u.branch.as_deref().unwrap_or_default(),
+                u.step.as_deref().unwrap_or_default()
+            ),
+            _ => u.patch.clone().unwrap_or_default(),
+        };
+        let verdict = if u.ok {
+            "accepted".to_string()
+        } else {
+            format!("rejected: {}", u.reason.as_deref().unwrap_or_default())
+        };
+        let used = u.usage.as_ref().map_or_else(|| "tokens unknown".to_string(), in_out);
+        format!("- {what} {} try {}: {verdict}, {used}", kind_word(u.kind), u.attempt)
+    }));
+    lines
+}
+
+/// The harness calls' totals for `result.json`: `{calls, tokens}`.
+pub fn harness_totals(uses: &[HarnessUse]) -> Value {
+    json!({
+        "calls": uses.len(),
+        "tokens": known_total(uses).map(|t| json!({"input": JsNumber(t.input), "output": JsNumber(t.output)})),
+    })
+}
+
+/// How a recipe step came out in a run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StepResult {
+    Pass,
+    Flaky,
+    Fixed,
+    Fail,
+    Skipped,
+    NotRun,
+    UpstreamBroken,
+}
+
+impl StepResult {
+    /// The result as `result.json` spells it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            StepResult::Pass => "pass",
+            StepResult::Flaky => "flaky",
+            StepResult::Fixed => "fixed",
+            StepResult::Fail => "fail",
+            StepResult::Skipped => "skipped",
+            StepResult::NotRun => "not run",
+            StepResult::UpstreamBroken => "upstream-broken",
+        }
+    }
+
+    /// The result in the report's words.
+    pub fn words(self) -> &'static str {
+        match self {
+            StepResult::Pass | StepResult::Flaky => "passed",
+            StepResult::Fixed => "passed after a fix",
+            StepResult::Fail => "failed",
+            StepResult::Skipped => "not needed",
+            StepResult::NotRun => "not run",
+            StepResult::UpstreamBroken => "fails on plain upstream too",
+        }
+    }
+}
+
+/// One recipe step's result in a run, and its log.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StepRow {
+    pub name: String,
+    pub result: StepResult,
+    pub log: String,
+}
+
+/// Each recipe step's result in this run.
+pub fn step_results(ctx: &Context, run: &RunState, code: Exit) -> Result<Vec<StepRow>> {
+    Ok(ctx
+        .recipe_of()?
+        .steps
+        .iter()
+        .map(|s| {
+            let events: Vec<_> = run
+                .events
+                .iter()
+                .filter(|e| e.step.as_deref() == Some(s.name.as_str()) && e.patch.is_none())
+                .collect();
+            let last = events.last().map(|e| e.kind.as_str());
+            let log = Path::new(&run.report_dir)
+                .join("steps")
+                .join(format!("{}.log", s.name))
+                .display()
+                .to_string();
+            let failing =
+                run.step() == Some(s.name.as_str()) && code != Exit::Ok && matches!(run.phase, Phase::Verify { .. });
+            let result = if last == Some("upstream-broken") {
+                StepResult::UpstreamBroken
+            } else if failing {
+                StepResult::Fail
+            } else if last == Some("passed") {
+                if run.fixes.iter().any(|f| f.step == s.name && f.acceptance.is_none()) {
+                    StepResult::Fixed
+                } else if events.iter().any(|e| e.kind == "flaky") {
+                    StepResult::Flaky
+                } else {
+                    StepResult::Pass
+                }
+            } else if last == Some("not-needed") {
+                StepResult::Skipped
+            } else {
+                StepResult::NotRun
+            };
+            StepRow {
+                name: s.name.clone(),
+                result,
+                log,
+            }
+        })
+        .collect())
+}
+
+/// A commit pulled from upstream since the last build.
+struct Pulled {
+    sha: String,
+    subject: String,
+}
+
+/// Writes `report.md` and `result.json` into the run's directory, the handoffs
+/// beside them, points `latest` at it and prunes old runs; returns the handoff
+/// paths. A fix by the harness that no stop attributed yet is attributed first
+/// (and saved in the run state). `artifact` is what a finished build installed.
+pub fn write_report(
+    ctx: &Context,
+    run: &mut RunState,
+    code: Exit,
+    reason: &[String],
+    artifact: Option<&InstalledArtifact>,
+) -> Result<Vec<String>> {
+    let repo = ctx.repo.clone();
+    // The commits this run built, not the refs: a patch branch may have moved on during a stop.
+    let mut merge_check = Vec::new();
+    for p in run.plan.iter().filter(|p| p.skip.is_none()) {
+        let check = match p.commit.as_deref().filter(|c| rev_parse(&repo, c).is_some()) {
+            None => MergeCheck {
+                display: p.display.clone(),
+                clean: None,
+                files: Vec::new(),
+            },
+            Some(commit) => {
+                let c = merge_tree_check(&repo, &run.upstream.tip, commit)?;
+                MergeCheck {
+                    display: p.display.clone(),
+                    clean: Some(c.clean),
+                    files: c.files,
+                }
+            }
+        };
+        merge_check.push(check);
+    }
+    let pulled: Vec<Pulled> = match &run.start.tip {
+        Some(start) => must(
+            &repo,
+            &[
+                "log",
+                "--no-merges",
+                "--format=%H %s",
+                &format!("{start}..{}", run.upstream.tip),
+            ],
+        )?
+        .split('\n')
+        .filter(|l| !l.is_empty())
+        .map(|line| Pulled {
+            sha: line.chars().take(40).collect(),
+            subject: line.chars().skip(41).collect(),
+        })
+        .collect(),
+        None => Vec::new(),
+    };
+    for i in 0..run.fixes.len() {
+        let fix = &run.fixes[i];
+        if fix.by != FixBy::Agent || fix.attribution.is_some() || fix.acceptance.is_some() {
+            continue;
+        }
+        ctx.progress(&format!("working out which patches the {} fix answered", fix.step));
+        let log = fix.log.clone().unwrap_or_default();
+        let found = attribute(ctx, run, &fix.step, &merged_patches(run), &fix.files, Path::new(&log))?;
+        run.fixes[i].attribution = Some(found);
+        save(ctx, run)?;
+    }
+    let handoffs = if run.command == Command::Rebase || !run.report_dir.is_empty() {
+        write_handoffs(ctx, run, &merge_check)?
+    } else {
+        Vec::new()
+    };
+    let dir = Path::new(&run.report_dir);
+    std::fs::create_dir_all(dir)?;
+    let text = report_text(ctx, run, code, reason, &pulled, &merge_check, &handoffs)?;
+    std::fs::write(dir.join("report.md"), text)?;
+    let result = result(ctx, run, code, pulled.len(), &merge_check, &handoffs, artifact)?;
+    let envelope = json!({ "version": RESULT_VERSION, "result": result });
+    write_atomic(&dir.join("result.json"), value_to_pretty(&envelope).as_bytes())?;
+    let reports = Paths::new(&ctx.dir).reports();
+    link_latest(&reports, dir)?;
+    prune(&reports, 10);
+    Ok(handoffs)
+}
+
+/// The run's outcome word, shared by report.md's result line and result.json:
+/// exit 1 after a finished run (a failed push) is "failed".
+fn outcome_of(code: Exit) -> &'static str {
+    match code {
+        Exit::Ok => "success",
+        Exit::Usage => "failed",
+        _ => "stopped",
+    }
+}
+
+/// The file name of a path, as `basename` gives it.
+fn basename(path: &str) -> String {
+    Path::new(path)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+fn report_text(
+    ctx: &Context,
+    run: &RunState,
+    code: Exit,
+    reason: &[String],
+    pulled: &[Pulled],
+    merge_check: &[MergeCheck],
+    handoffs: &[String],
+) -> Result<String> {
+    let of = |kind: &'static str| run.events.iter().filter(move |e| e.kind == kind);
+    let patch_of = |e: &crate::core::runstate::Event| e.patch.clone().unwrap_or_default();
+    let detail_of = |e: &crate::core::runstate::Event| e.detail.clone().unwrap_or_default();
+    let recipe = ctx.recipe_of()?;
+    let built = recipe
+        .artifact
+        .as_ref()
+        .and_then(|a| a.install_to.clone())
+        .unwrap_or_else(|| ctx.list.as_ref().map(|l| l.branch.clone()).unwrap_or_default());
+    let not_done = format!(
+        "Result: {} (exit {}): {}",
+        outcome_of(code),
+        code.code(),
+        reason.join("; ")
+    );
+    let rebased = match &run.rebased {
+        Some(results) => section(
+            "Rebased branches",
+            rebase_lines(results, true)
+                .into_iter()
+                .map(|l| format!("- {l}"))
+                .collect(),
+            "no own branch needed a rebase",
+        ),
+        None => Vec::new(),
+    };
+    let harness = if run.harness.uses.is_empty() {
+        Vec::new()
+    } else {
+        section("Harness", harness_lines(&run.harness.uses), "none")
+    };
+    let handoff_section = section(
+        "Handoffs",
+        handoffs.iter().map(|p| format!("- handoffs/{}", basename(p))).collect(),
+        "none",
+    );
+    let tip = short(Some(&run.upstream.tip));
+    let mut out: Vec<String> = Vec::new();
+    if run.command == Command::Rebase {
+        out.push(format!("# debaser rebase report, {}", run.started_at));
+        out.push(String::new());
+        out.push(if code == Exit::Ok {
+            format!("Result: rebased own branches onto upstream {tip}.")
+        } else {
+            not_done
+        });
+        out.push(String::new());
+        out.extend(rebased);
+        out.extend(harness);
+        out.extend(section(
+            "Notes",
+            of("rebase-note").map(|e| format!("- {}", detail_of(e))).collect(),
+            "none",
+        ));
+        out.extend(handoff_section);
+        return Ok(out.join("\n"));
+    }
+    let merged: Vec<String> = run
+        .merged
+        .iter()
+        .map(|p| {
+            let how = run
+                .events
+                .iter()
+                .find(|e| {
+                    e.patch.as_deref() == Some(p.source.as_str())
+                        && !matches!(e.kind.as_str(), "note" | "warning" | "closed-warning")
+                })
+                .map(|e| e.kind.as_str());
+            let how = match how {
+                Some(h) if h != "merged" => format!(" ({h})"),
+                _ => String::new(),
+            };
+            format!("- {} {} {}{how}", p.source, short(Some(&p.commit)), p.description)
+        })
+        .collect();
+    // Only patches with an acceptance check are listed; the others have nothing to report.
+    let checked: Vec<(String, String)> = acceptance_rows(run)
+        .into_iter()
+        .filter(|(patch, _)| {
+            run.plan
+                .iter()
+                .find(|p| &p.display == patch)
+                .is_some_and(|p| p.acceptance.is_some())
+        })
+        .collect();
+    out.push(format!("# debaser report, {}", run.started_at));
+    out.push(String::new());
+    out.push(if code == Exit::Ok {
+        let n = run.merged.len();
+        format!(
+            "Result: built {built} with {n} {}.",
+            if n == 1 { "patch" } else { "patches" }
+        )
+    } else {
+        not_done
+    });
+    out.push(String::new());
+    let mut upstream = vec![format!(
+        "Reset to {tip}{}.",
+        if run.start.tip.is_some() {
+            format!("; {} new upstream commits since the last build", pulled.len())
+        } else {
+            String::new()
+        }
+    )];
+    upstream.extend(
+        pulled
+            .iter()
+            .take(20)
+            .map(|c| format!("- {} {}", short(Some(&c.sha)), c.subject)),
+    );
+    if pulled.len() > 20 {
+        upstream.push(format!("- and {} more", pulled.len() - 20));
+    }
+    out.extend(section("Upstream", upstream, "none"));
+    out.extend(rebased);
+    out.extend(section("Merged patches", merged, "none"));
+    let mut skipped: Vec<String> = of("skipped-merged")
+        .map(|e| format!("- {}: merged upstream; remove it from the list", patch_of(e)))
+        .collect();
+    skipped.extend(of("skipped-contained").map(|e| format!("- {}: already contained in the branch", patch_of(e))));
+    out.extend(section("Skipped", skipped, "none"));
+    let mut notes: Vec<String> = of("closed-warning")
+        .map(|e| format!("- {}: {}", patch_of(e), detail_of(e)))
+        .collect();
+    notes.extend(of("warning").map(|e| format!("- warning: {}: {}", patch_of(e), detail_of(e))));
+    notes.extend(of("note").map(|e| format!("- {}: {}", patch_of(e), detail_of(e))));
+    notes.extend(of("rebase-note").map(|e| format!("- {}", detail_of(e))));
+    notes.extend(of("flaky").map(|e| {
+        let what = match &e.patch {
+            Some(patch) => format!("acceptance check of {patch}"),
+            None => e.step.clone().unwrap_or_default(),
+        };
+        format!(
+            "- {what} failed once and passed when run again; it may be flaky (log: {})",
+            basename(&detail_of(e))
+        )
+    }));
+    out.extend(section("Warnings and notes", notes, "none"));
+    out.extend(section(
+        "Agent-resolved merges",
+        of("agent-resolved")
+            .map(|e| {
+                let files = run
+                    .conflicts
+                    .iter()
+                    .rev()
+                    .find(|c| c.patch == patch_of(e))
+                    .map_or_else(|| "undefined".to_string(), |c| c.files.join(", "));
+                format!("- {}: {files}", patch_of(e))
+            })
+            .collect(),
+        "none",
+    ));
+    out.extend(section(
+        "Fix commits",
+        run.fixes
+            .iter()
+            .map(|f| {
+                let what = match &f.acceptance {
+                    Some(patch) => format!("acceptance {patch}"),
+                    None => f.step.clone(),
+                };
+                let by = if f.by == FixBy::Agent { "agent" } else { "user" };
+                let unattributed = f.by == FixBy::Agent && f.attribution.as_ref().is_some_and(|a| a.is_empty());
+                format!(
+                    "- {} {what} ({by}): {}{}",
+                    short(Some(&f.commit)),
+                    f.files.join(", "),
+                    if unattributed {
+                        " (no merged patch touches these files or the files the failure names; no handoff)"
+                    } else {
+                        ""
+                    }
+                )
+            })
+            .collect(),
+        "none",
+    ));
+    out.extend(harness);
+    out.extend(section(
+        "Verification",
+        step_results(ctx, run, code)?
+            .iter()
+            .map(|s| format!("- {}: {}", s.name, s.result.words()))
+            .collect(),
+        "none",
+    ));
+    if !checked.is_empty() {
+        out.extend(section(
+            "Acceptance checks",
+            checked.iter().map(|(p, r)| format!("- {p}: {r}")).collect(),
+            "none",
+        ));
+    }
+    out.extend(section(
+        "Needs a rebase onto upstream",
+        merge_check
+            .iter()
+            .filter(|p| p.clean == Some(false))
+            .map(|p| format!("- {}: {}", p.display, p.files.join(", ")))
+            .collect(),
+        "none",
+    ));
+    out.extend(section(
+        "Clashes between patches",
+        clashes(&ctx.repo, run, merge_check),
+        "none",
+    ));
+    out.extend(handoff_section);
+    out.extend(section(
+        "Rollback",
+        vec![if code == Exit::Ok {
+            "`debaser rollback` returns to the previous build (`<branch>-prev` and the installed artifact's `.prev` copy).".into()
+        } else {
+            "`debaser rollback` returns to the branch and artifact this run started from.".into()
+        }],
+        "none",
+    ));
+    Ok(out.join("\n"))
+}
+
+fn acceptance_word(o: AcceptanceOutcome) -> &'static str {
+    match o {
+        AcceptanceOutcome::Pass => "pass",
+        AcceptanceOutcome::Fail => "fail",
+        AcceptanceOutcome::Flaky => "flaky",
+        AcceptanceOutcome::None => "none",
+        AcceptanceOutcome::Skipped => "skipped",
+        AcceptanceOutcome::Fixed => "fixed",
+    }
+}
+
+/// Each patch's acceptance result: its check's, `none` without one, `skipped`
+/// when not merged, `not run` before its check ran.
+pub fn acceptance_rows(run: &RunState) -> Vec<(String, String)> {
+    run.plan
+        .iter()
+        .map(|p| {
+            let known = run.acceptance.iter().rev().find(|a| a.patch == p.display);
+            let result = if p.skip.is_some() {
+                "skipped"
+            } else if let Some(known) = known {
+                acceptance_word(known.result)
+            } else if p.acceptance.is_some() {
+                "not run"
+            } else {
+                "none"
+            };
+            (p.display.clone(), result.to_string())
+        })
+        .collect()
+}
+
+fn rebase_word(o: RebaseOutcome) -> &'static str {
+    match o {
+        RebaseOutcome::Rebased => "rebased",
+        RebaseOutcome::Current => "current",
+        RebaseOutcome::Skipped => "skipped",
+        RebaseOutcome::Failed => "failed",
+    }
+}
+
+/// The handoff of the patch shown as `shown`: the first whose file name starts
+/// with its slug.
+fn handoff_of<'h>(handoffs: &'h [String], shown: &str) -> Option<&'h String> {
+    let mut slug = String::new();
+    for c in shown.to_lowercase().chars() {
+        if c.is_ascii_lowercase() || c.is_ascii_digit() {
+            slug.push(c);
+        } else if !slug.ends_with('-') || slug.is_empty() {
+            slug.push('-');
+        }
+    }
+    let slug = slug.strip_prefix('-').unwrap_or(&slug);
+    let slug = slug.strip_suffix('-').unwrap_or(slug);
+    handoffs.iter().find(|h| basename(h).starts_with(slug))
+}
+
+/// The result document (`report.ts`'s `result`): what `build --json` and
+/// `rebase --json` print, kept in 0.1.2's shape with its own `version` 1.
+fn result(
+    ctx: &Context,
+    run: &RunState,
+    code: Exit,
+    pulled: usize,
+    merge_check: &[MergeCheck],
+    handoffs: &[String],
+    artifact: Option<&InstalledArtifact>,
+) -> Result<Value> {
+    let list = ctx.list_of()?;
+    let acceptance = acceptance_rows(run);
+    // An acceptance stop comes after every project-wide step passed: no patch fails the checks.
+    let failure = run.stop.as_ref().and(run.stop_failure.as_ref());
+    let acceptance_stop = failure.is_some_and(|f| f.acceptance.is_some());
+    let stopped_on: Vec<&str> = match failure {
+        Some(f) if !acceptance_stop => f.attribution.iter().map(|a| a.patch.as_str()).collect(),
+        _ => Vec::new(),
+    };
+    let mut patches: Vec<Value> = Vec::new();
+    for p in &run.plan {
+        let check = merge_check.iter().find(|c| c.display == p.display);
+        let rebased = run.rebased.iter().flatten().find(|x| x.patch == p.display);
+        let mut o = Map::new();
+        o.insert("source".into(), serde_json::to_value(&p.source).unwrap_or(Value::Null));
+        o.insert("display".into(), json!(p.display));
+        let state = match p.skip {
+            Some(Skip::Merged) => "skipped-merged",
+            Some(Skip::Contained) => "skipped-contained",
+            None if p.merge.is_some() => "merged",
+            None => "not-merged",
+        };
+        o.insert("state".into(), json!(state));
+        if let Some(link) = p.pr_link.as_ref().filter(|l| !l.is_empty()) {
+            if matches!(p.source, Source::Pr { .. }) {
+                let state = p.pr_state.map_or("UNKNOWN", |s| s.as_str());
+                o.insert("pr".into(), json!({ "state": state, "url": link }));
+            } else {
+                o.insert("link".into(), json!(link));
+            }
+        }
+        if let Some(r) = rebased {
+            o.insert("rebase".into(), json!(rebase_word(r.outcome)));
+        }
+        match check.and_then(|c| c.clean) {
+            Some(false) => {
+                o.insert("merges".into(), json!(false));
+            }
+            Some(true) => {
+                o.insert("merges".into(), json!(true));
+            }
+            None => {}
+        }
+        if p.merge.is_some() {
+            let checks = if stopped_on.contains(&p.display.as_str()) {
+                "fail"
+            } else if code == Exit::Ok || acceptance_stop {
+                "pass"
+            } else {
+                "unknown"
+            };
+            o.insert("checks".into(), json!(checks));
+        }
+        let shown = acceptance
+            .iter()
+            .find(|(d, _)| *d == p.display)
+            .map_or("none", |(_, r)| r.as_str());
+        o.insert("acceptance".into(), json!(shown));
+        if let Some(h) = handoff_of(handoffs, &p.display) {
+            o.insert("handoff".into(), json!(h));
+        }
+        patches.push(Value::Object(o));
+    }
+    for p in &list.retired {
+        patches.push(json!({
+            "source": serde_json::to_value(&p.patch.source).unwrap_or(Value::Null),
+            "display": display(&p.patch.source),
+            "state": "retired",
+            "acceptance": "skipped",
+        }));
+    }
+    let build = run.command == Command::Build;
+    let mut doc = Map::new();
+    doc.insert("version".into(), json!(1));
+    doc.insert("command".into(), json!(run.command.as_str()));
+    if build {
+        let tree = run.start.tree.clone().unwrap_or_else(|| ctx.repo.display().to_string());
+        doc.insert("tree".into(), json!(tree));
+    }
+    doc.insert("outcome".into(), json!(outcome_of(code)));
+    doc.insert("exitCode".into(), json!(code.code()));
+    doc.insert(
+        "upstream".into(),
+        json!({ "ref": run.upstream.r#ref, "tip": run.upstream.tip, "newCommits": pulled }),
+    );
+    doc.insert("patches".into(), Value::Array(patches));
+    let steps: Vec<Value> = if build {
+        step_results(ctx, run, code)?
+            .into_iter()
+            .map(|s| json!({ "name": s.name, "result": s.result.as_str(), "log": s.log }))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    doc.insert("steps".into(), Value::Array(steps));
+    doc.insert("harness".into(), harness_totals(&run.harness.uses));
+    if let Some(a) = artifact {
+        doc.insert(
+            "artifact".into(),
+            json!({ "installed": a.installed, "previous": a.previous }),
+        );
+    }
+    doc.insert(
+        "report".into(),
+        json!(Path::new(&run.report_dir).join("report.md").display().to_string()),
+    );
+    Ok(Value::Object(doc))
+}
+
+/// Points `reports/latest` at the newest run: a link made under a temporary
+/// name and renamed over the old one, so `latest` is never missing.
+pub fn link_latest(reports: &Path, run_dir: &Path) -> Result<()> {
+    let link = reports.join("latest");
+    let temporary = reports.join(format!("latest.tmp-{}", std::process::id()));
+    let _ = std::fs::remove_file(&temporary);
+    let target = run_dir.file_name().map(Path::new).unwrap_or(run_dir);
+    std::os::unix::fs::symlink(target, &temporary)?;
+    if let Err(e) = std::fs::rename(&temporary, &link) {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(e.into());
+    }
+    Ok(())
+}
+
+/// Deletes all but the `keep` newest run directories, and all but the `keep`
+/// newest logs of rollbacks made without a stopped run (FR-047).
+pub fn prune(reports: &Path, keep: usize) {
+    for prefix in ["", "rollback-"] {
+        let dirs = report_dirs(reports, prefix);
+        let excess = dirs.len().saturating_sub(keep);
+        for name in &dirs[..excess] {
+            let _ = std::fs::remove_dir_all(reports.join(name));
+        }
+    }
+}
+
+/// Whether `name` is a report directory name: `YYYYMMDD-HHMMSS[-n]` after `prefix`.
+fn report_name(name: &str, prefix: &str) -> bool {
+    let Some(rest) = name.strip_prefix(prefix) else {
+        return false;
+    };
+    let b = rest.as_bytes();
+    let digits = |s: &[u8]| !s.is_empty() && s.iter().all(u8::is_ascii_digit);
+    b.len() >= 15
+        && digits(&b[..8])
+        && b[8] == b'-'
+        && digits(&b[9..15])
+        && (b.len() == 15 || (b[15] == b'-' && digits(&b[16..])))
+}
+
+/// Sorts `20261104-100000-2` after `20261104-100000`.
+fn order(name: &str) -> f64 {
+    let mut parts = name.split('-');
+    let day: f64 = parts.next().and_then(|p| p.parse().ok()).unwrap_or(f64::NAN);
+    let time: f64 = parts.next().and_then(|p| p.parse().ok()).unwrap_or(f64::NAN);
+    let n: f64 = parts.next().map_or(1.0, |p| p.parse().unwrap_or(f64::NAN));
+    day * 1e8 + time * 100.0 + n
+}
+
+/// The run directories under `reports` whose names start with `prefix`, oldest first.
+pub fn report_dirs(reports: &Path, prefix: &str) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(reports) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = entries
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| report_name(n, prefix))
+        .collect();
+    names.sort_by(|a, b| {
+        let (x, y) = (order(&a[prefix.len()..]), order(&b[prefix.len()..]));
+        x.partial_cmp(&y).filter(|o| o.is_ne()).unwrap_or_else(|| a.cmp(b))
+    });
+    names
+}
+
+/// The result document of a run directory's `result.json`, unwrapped from its
+/// envelope; `None` when there is none or it can't be read.
+pub fn result_of(report_dir: &Path) -> Option<Value> {
+    let text = std::fs::read_to_string(report_dir.join("result.json")).ok()?;
+    let mut raw: Value = serde_json::from_str(&text).ok()?;
+    if raw.get("version").and_then(Value::as_u64) != Some(RESULT_VERSION) {
+        return None;
+    }
+    raw.get_mut("result").map(Value::take).filter(Value::is_object)
+}
+
+/// The newest kept build report's result, if any.
+pub fn last_build_result(reports: &Path) -> Option<Value> {
+    last_build_result_where(reports, |_| true)
+}
+
+/// The newest kept build report's result that `accept` takes; an unreadable
+/// report is passed over. "rebuild" is what versions before the rename wrote.
+pub fn last_build_result_where(reports: &Path, accept: impl Fn(&Value) -> bool) -> Option<Value> {
+    report_dirs(reports, "").into_iter().rev().find_map(|name| {
+        let result = result_of(&reports.join(name))?;
+        let command = result.get("command").and_then(Value::as_str);
+        (matches!(command, Some("build" | "rebuild")) && accept(&result)).then_some(result)
+    })
+}
+
+/// The `source_key`s of a build result's patches in `state`, in merge order;
+/// malformed entries (from a hand-edited or foreign report) are left out.
+pub fn result_keys(result: &Value, state: &str) -> Vec<String> {
+    let Some(patches) = result.get("patches").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    patches
+        .iter()
+        .filter(|p| p.get("state").and_then(Value::as_str) == Some(state))
+        .filter_map(|p| serde_json::from_value::<Source>(p.get("source")?.clone()).ok())
+        .map(|s| source_key(&s))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn report_directories_sort_by_time_and_then_by_their_number() {
+        let root = std::env::temp_dir().join(format!("debaser-reports-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for name in [
+            "20261104-100000-2",
+            "20261104-100000",
+            "20261103-235959",
+            "latest",
+            "x20261104-100000",
+        ] {
+            std::fs::create_dir_all(root.join(name)).unwrap();
+        }
+        assert_eq!(
+            report_dirs(&root, ""),
+            ["20261103-235959", "20261104-100000", "20261104-100000-2"]
+        );
+        let write = |name: &str, v: Value| std::fs::write(root.join(name).join("result.json"), v.to_string()).unwrap();
+        write(
+            "20261104-100000",
+            json!({"version": 2, "result": {"command": "build", "outcome": "success", "patches": [
+                {"state": "merged", "source": {"kind": "pr", "repo": "acme/widget", "number": 1}},
+                {"state": "merged", "source": "broken"},
+                {"state": "skipped-merged", "source": {"kind": "branch", "name": "b"}}
+            ]}}),
+        );
+        write("20261104-100000-2", json!({"version": 1, "command": "build"}));
+        let last = last_build_result(&root).unwrap();
+        assert_eq!(last["outcome"], "success");
+        assert_eq!(result_keys(&last, "merged").len(), 1);
+        assert_eq!(result_keys(&last, "skipped-merged").len(), 1);
+        assert!(last_build_result_where(&root, |r| r["outcome"] == "stopped").is_none());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    fn used(kind: HarnessTask, ok: bool, usage: Option<(f64, f64)>) -> HarnessUse {
+        HarnessUse {
+            call: 1,
+            kind,
+            patch: Some("acme/widget#7".into()),
+            step: Some("test".into()),
+            branch: Some("mine".into()),
+            attempt: 2,
+            ok,
+            reason: (!ok).then(|| "it changed nothing".to_string()),
+            seconds: 1.5,
+            usage: usage.map(|(input, output)| Usage { input, output }),
+        }
+    }
+
+    #[test]
+    fn token_counts_show_thousands_with_one_decimal_rounded_as_javascript_does() {
+        assert_eq!(tokens(999.0), "999");
+        assert_eq!(tokens(1000.0), "1.0k");
+        assert_eq!(tokens(1250.0), "1.3k");
+        assert_eq!(tokens(51049.0), "51.0k");
+    }
+
+    #[test]
+    fn the_harness_section_totals_the_calls_and_lists_each_one() {
+        let uses = [
+            used(HarnessTask::Conflict, true, Some((12000.0, 800.0))),
+            used(HarnessTask::Check, false, None),
+            used(HarnessTask::RebaseCheck, true, Some((1000.0, 200.0))),
+        ];
+        assert_eq!(
+            harness_lines(&uses),
+            vec![
+                "- 3 calls, 2 accepted, tokens 13.0k in / 1.0k out (1 call unknown)",
+                "- acme/widget#7 conflict try 2: accepted, 12.0k in / 800 out",
+                "- test fix try 2: rejected: it changed nothing, tokens unknown",
+                "- mine test rebased-branch fix try 2: accepted, 1.0k in / 200 out",
+            ]
+        );
+        assert_eq!(harness_lines(&uses[1..2])[0], "- 1 call, 0 accepted, tokens unknown");
+        assert_eq!(
+            harness_totals(&uses),
+            json!({"calls": 3, "tokens": {"input": 13000, "output": 1000}})
+        );
+        assert_eq!(harness_totals(&[]), json!({"calls": 0, "tokens": null}));
+    }
+
+    #[test]
+    fn latest_points_at_the_newest_run_and_old_runs_are_pruned() {
+        let root = std::env::temp_dir().join(format!("debaser-prune-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for i in 0..12 {
+            std::fs::create_dir_all(root.join(format!("20261104-1000{i:02}"))).unwrap();
+            std::fs::create_dir_all(root.join(format!("rollback-20261104-1000{i:02}"))).unwrap();
+        }
+        link_latest(&root, &root.join("20261104-100011")).unwrap();
+        link_latest(&root, &root.join("20261104-100010")).unwrap();
+        assert_eq!(
+            std::fs::read_link(root.join("latest")).unwrap(),
+            std::path::PathBuf::from("20261104-100010")
+        );
+        prune(&root, 10);
+        let runs = report_dirs(&root, "");
+        assert_eq!(runs.len(), 10);
+        assert_eq!(runs[0], "20261104-100002");
+        assert_eq!(report_dirs(&root, "rollback-").len(), 10);
+        // No temporary link is left behind.
+        assert!(
+            std::fs::read_dir(&root)
+                .unwrap()
+                .flatten()
+                .all(|e| !e.file_name().to_string_lossy().contains(".tmp-"))
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_handoff_is_found_by_the_slug_of_its_patch() {
+        let handoffs = vec![
+            "/r/handoffs/acme-widget-7.md".to_string(),
+            "/r/handoffs/mine.md".to_string(),
+        ];
+        assert_eq!(handoff_of(&handoffs, "acme/widget#7"), Some(&handoffs[0]));
+        assert_eq!(handoff_of(&handoffs, "Mine"), Some(&handoffs[1]));
+        assert_eq!(handoff_of(&handoffs, "other"), None);
+    }
+}

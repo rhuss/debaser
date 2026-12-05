@@ -1,0 +1,13 @@
+data    <DIR>
+config  <DIR>/patches.json  (local recipe: none)
+build   <ROOT>/clone-debaser  (not created yet)
+
+debaser · no run in progress · upstream upstream/main @ 4c5d2f9
+no build yet
+
+PATCH    UPSTREAM       OWN BRANCH   PR         BEHIND   CHECKS   PATCH CHECK
+pinned   ✗ 1 conflict   -            not a PR   1        -        -             pinned eba2fda
+loose    ✓ clean        -            not a PR   1        -        -             pinned a0850c4
+
+Conflicts
+  pinned  base.txt

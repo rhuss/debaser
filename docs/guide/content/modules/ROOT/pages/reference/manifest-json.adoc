@@ -1,0 +1,126 @@
+= `manifest.json`
+
+// Sources:
+// debaser:crates/debaser/src/report/manifest.rs:1-115
+// debaser:crates/debaser/src/core/patchlist.rs:33-71
+
+`manifest.json` describes the build that the recipe steps are working on: the upstream commit, the integration commit, and the patches merged into it.
+A project reads it to stamp its build, for example to show the merged patches in a `--version` output.
+It lives in debaser's xref:overview/concepts.adoc#data-directory[data directory], next to `patches.json`.
+
+== When debaser writes it
+
+debaser writes the file when the recipe steps start in the build directory, and replaces it on every build.
+Each step gets its path in the environment variable `DEBASER_MANIFEST`.
+A step in a throwaway worktree reads the same file, so its `commit` is the build directory's commit, not the worktree's.
+The steps on your own branches after a rebase run before debaser writes the file in that run, so they see the previous build's file or none.
+xref:recipe-author/steps.adoc#environment-variables-for-steps[Environment variables for steps] lists the other variables a step gets.
+
+== Keys
+
+The file has format version 2.
+Its keys are `snake_case`, like those of the other files debaser stores.
+
+[cols="1,1,4",options="header"]
+|===
+|Key |Type |Meaning
+
+|`version`
+|number
+|The format version, `2`.
+
+|`upstream`
+|object
+|The upstream the build is based on: `repo` (`owner/repo`), `branch`, and `commit`, the fetched upstream commit.
+
+|`commit`
+|string
+|The integration commit that was built, the merged result in the build directory.
+
+|`fork_url`
+|string or `null`
+|The push URL of the remote `origin`, or `null` when the clone has no `origin`.
+From a URL with a scheme, such as `https://`, debaser removes the user name and password; an scp-style `user@host:path` stays as it is.
+
+|`patches`
+|array
+|The merged patches in merge order.
+Skipped patches are not listed.
+|===
+
+Each element of `patches` has these keys:
+
+[cols="1,1,4",options="header"]
+|===
+|Key |Type |Meaning
+
+|`source`
+|object
+|Where the patch comes from, in the shape `patches.json` uses (see xref:reference/patches-json.adoc#sources[`source` shapes]).
+
+|`display`
+|string
+|The patch as debaser shows it, such as `example/widget#12`.
+
+|`commit`
+|string
+|The commit of the patch that was merged.
+
+|`pinned`
+|boolean
+|`true` when the patch is held at a `pin` in `patches.json`.
+|===
+
+== Example
+
+[source,json]
+----
+{
+  "version": 2,
+  "upstream": {
+    "repo": "example/widget",
+    "branch": "main",
+    "commit": "9c1e5a7d3b8f2e6a0c4d9b1f7e3a5c8d2b6f0e14"
+  },
+  "commit": "2f7d1b9e4c6a8f0d3e5b7a9c1f2e4d6b8a0c3e57",
+  "fork_url": "https://github.com/me/widget.git",
+  "patches": [
+    {
+      "source": { "kind": "pr", "repo": "example/widget", "number": 12 },
+      "display": "example/widget#12",
+      "commit": "4b6e0f2c9a1d7e3b8c5f0a2d6e9b1c4f7a3d8e05",
+      "pinned": true
+    },
+    {
+      "source": { "kind": "branch", "name": "fix-config-path" },
+      "display": "fix-config-path",
+      "commit": "e81c3f5a7b9d2e4f6a8c0b1d3e5f7a9c2b4d6e80",
+      "pinned": false
+    }
+  ]
+}
+----
+
+The commit IDs are fictional.
+
+== Changes from debaser 0.1.x
+
+The manifest of debaser 0.1.x had version 1.
+A recipe step that reads `DEBASER_MANIFEST` needs these changes for version 2:
+
+[cols="1,1",options="header"]
+|===
+|0.1.x |2
+
+|`upstream.tip`
+|`upstream.commit`
+
+|`fork`
+|`fork_url`
+
+|`pin` in a patch, present only for a pinned patch
+|`pinned`, always present, `true` or `false`
+|===
+
+The variables `DEBASER_PATCHES`, `DEBASER_COMMIT`, and `DEBASER_FORK_URL` keep their 0.1.x values.
+In particular, `DEBASER_PATCHES` still lists `pin` for a pinned patch instead of `pinned`.

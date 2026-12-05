@@ -1,0 +1,5 @@
+path rebase/first-build.log
+path rebase/first-install.log
+path rebase/first-test.log
+path rebase/first-typecheck.log
+path result.json

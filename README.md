@@ -103,18 +103,43 @@ channel.
 
 ### From source
 
-With Bun 1.4 or newer:
+With [rustup](https://rustup.rs), which installs the Rust version that
+`rust-toolchain.toml` pins (1.93.0) on the first build:
 
 ```bash
-bun install
-bun run build          # writes dist/debaser, a single self-contained binary
-cp dist/debaser ~/.local/bin/
+cargo build --release --locked   # writes target/release/debaser, a single self-contained binary
+cp target/release/debaser ~/.local/bin/
 ```
 
 At run time debaser needs only `git` (2.38 or newer). PRs are fetched and
 merged with git; an authenticated `gh` is optional and adds the PR state and
 title, merged-PR detection, and the ownership check that lets own PRs be
 rebased. Agent CLIs are optional.
+
+## Upgrading from 0.1.x
+
+debaser 0.2.0 keeps its state in new file formats and doesn't read the files that 0.1.x left behind. When a command finds a 0.1.x file in debaser's directory, it stops with exit code 1 before changing anything and prints the commands for a fresh start. To upgrade:
+
+1. With debaser 0.1.x, finish (`debaser continue`) or roll back (`debaser rollback`) any stopped run.
+2. Save your patch list for reference: `debaser list --json > patches-0.1.json`.
+3. Upgrade debaser.
+4. Move the old directory aside as debaser's message shows, and add your patches again with `debaser add`.
+5. Rewrite any recipe (`<dir>/recipe.toml`, `.debaser/recipe.toml` in your repository) in the new format. `debaser recipe schema` prints the format.
+6. Recipe steps that read `DEBASER_MANIFEST` must read the v2 manifest (see the [guide](https://ro14nd.de/debaser/)).
+
+The message for a 0.1.x directory looks like this:
+
+```text
+debaser: /home/me/widget/.git/debaser holds state from debaser 0.1.x (patches.json has version 1), which this version does not read
+  finish or roll back any stopped run with debaser 0.1.x before upgrading
+  to start afresh, move the old directory aside and add your patches again:
+    mv /home/me/widget/.git/debaser /home/me/widget/.git/debaser.0.1
+    debaser add <source>
+  then copy your local recipe back and rewrite it in the current recipe format (debaser recipe schema):
+    cp /home/me/widget/.git/debaser.0.1/recipe.toml /home/me/widget/.git/debaser/recipe.toml
+```
+
+The last two lines show up only when the old directory holds a local recipe. debaser leaves the old directory alone and doesn't import a 0.1.x patch list. Going back to 0.1.x is safe: 0.1.x refuses the new files with its own "newer than this debaser understands" message before it touches them.
 
 ## Quick start
 
@@ -329,11 +354,21 @@ Only one command that changes things runs per checkout at a time; `status`,
 ## Development
 
 ```bash
-bun test               # unit and integration tests (a temporary repository "test world")
-bun run typecheck
-bun run build
+cargo test --workspace         # unit, integration and parity tests (temporary "test world" repositories)
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --check
+cargo build --release          # writes target/release/debaser
+cargo xtask size-check target/release/debaser
+cargo xtask inventory check    # the test inventory and the behavior contract
 ```
+
+`cargo xtask` runs the repository's own tooling (`xtask/`): the test
+inventory, the boundary lint (`lint`), the recipe schemas (`schema`), the
+parity recordings (`parity`) and the release helpers (`release`).
+[docs/release.md](docs/release.md) describes the release pipeline.
 
 [docs/behavior-contract.md](docs/behavior-contract.md) lists every scenario of
 the tool debaser replaces as carried over (with its test) or dropped (with
-the reason). [docs/pilots.md](docs/pilots.md) describes the manual pilot runs.
+the reason). [docs/test-inventory.md](docs/test-inventory.md) does the same for
+every test of the TypeScript implementation (0.1.x).
+[docs/pilots.md](docs/pilots.md) describes the manual pilot runs.

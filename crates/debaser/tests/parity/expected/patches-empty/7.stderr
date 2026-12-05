@@ -1,0 +1,7 @@
+data    <DIR>
+config  <DIR>/patches.json  (local recipe: none)
+build   <ROOT>/clone-debaser  (not created yet)
+
+no patches
+
+1 retired patch; list --verbose shows them

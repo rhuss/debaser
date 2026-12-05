@@ -1,0 +1,31 @@
+# T079: rebase on a 60x15 terminal stops at a conflict with upstream and ends
+# in the stop card; once the user resolved it in the run's worktree, continue
+# on the same terminal finishes the rebase run, offering the force-push
+# (answered no).
+id = "live-continue-rebase"
+title = "a live rebase stops at a conflict with its card at 60x15, and continue finishes there"
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "stale", files = { "base.txt" = "one\nSTALE\nthree\n" } }
+[[setup]]
+upstream_moves = { files = { "base.txt" = "one\nUPSTREAM\nthree\n" } }
+
+[[run]]
+args = ["add", "stale", "--description", "about stale"]
+expect_code = 0
+
+[[run]]
+args = ["rebase"]
+tty = { cols = 60, rows = 15 }
+expect_code = 2
+
+[[run]]
+setup = [{ shell = { cwd = "clone/.git/debaser/work/rebase-stale", script = "printf 'one\\nUPSTREAM STALE\\nthree\\n' > base.txt && git add base.txt" } }]
+args = ["continue"]
+tty = { cols = 60, rows = 15 }
+answers = ["n"]
+answer_after = "[y/N]  "
+expect_code = 0

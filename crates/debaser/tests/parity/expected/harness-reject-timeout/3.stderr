@@ -1,0 +1,12 @@
+debaser: creating the build directory <ROOT>/clone-debaser from upstream/main
+debaser: build directory <ROOT>/clone-debaser; patch list <DIR>/patches.json
+debaser: fetching upstream main
+debaser: fetching left
+debaser: fetching right
+debaser: resetting debaser to upstream/main (881959f)
+debaser: merging left
+debaser: merging right
+debaser: asking the harness to resolve right (attempt 1 of 2)
+debaser: rejected the harness's resolution: it timed out after 1s
+debaser: asking the harness to resolve right (attempt 2 of 2)
+debaser: rejected the harness's resolution: it timed out after 1s

@@ -1,0 +1,4 @@
+.debaser/recipe.toml at ffff879 runs:
+  test: sh -c echo repo test
+Trust it? [y/N]  n
+[38;2;247;118;142m✗[0m [38;2;125;207;255md[38;2;135;198;254me[38;2;146;189;252mb[38;2;156;181;251ma[38;2;166;172;250ms[38;2;177;163;248me[38;2;187;154;247mr[0m[1m trust: [0m[1m.debaser/recipe.toml was not trusted[0m

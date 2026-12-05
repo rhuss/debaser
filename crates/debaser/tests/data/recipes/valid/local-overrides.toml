@@ -1,0 +1,23 @@
+#:schema https://ro14nd.de/debaser/schemas/recipe-2.json
+# A local recipe that builds on a base, adds a step, and switches the
+# inherited after-install command off.
+version = 2
+base = "rust-cargo"
+
+[artifact]
+install_to = "/usr/local/bin/tool"
+after_install = []
+
+[dependencies]
+when_changed = ["Cargo.lock", "Cargo.toml"]
+
+[[steps]]
+name = "clippy"
+run = ["cargo", "clippy", "--", "-D", "warnings"]
+before = "test"
+timeout = 900
+
+[prompts.handoff]
+text = """
+Write down what you tried and what is left.
+"""

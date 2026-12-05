@@ -1,0 +1,7 @@
+debaser recipe · repo .debaser/recipe.toml at upstream ffff879
+
+STEP   COMMAND                PARSER   LAYER
+test   sh -c echo repo test   -        repo:.debaser/recipe.toml@ffff879
+
+VALUE          SETTING   LAYER
+project_name   widget    default

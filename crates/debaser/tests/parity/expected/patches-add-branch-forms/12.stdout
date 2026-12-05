@@ -1,0 +1,11 @@
+data    <DIR>
+config  <DIR>/patches.json  (local recipe: none)
+build   <ROOT>/clone-debaser  (not created yet)
+
+debaser · 4 patches, merged in this order onto upstream/main
+
+#  PATCH                                       ADDED       DESCRIPTION
+1  other/widget:topic                          2026-11-04  Topic
+2  other/widget:feature/deep                   2026-11-04  feature/deep
+3  ssh://git@git.example.org/x/widget.git:fix  2026-11-04  fix
+4  mine                                        2026-11-04  mine

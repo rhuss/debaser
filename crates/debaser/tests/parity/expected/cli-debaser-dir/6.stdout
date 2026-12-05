@@ -1,0 +1,41 @@
+{
+  "config": {
+    "dir": "<ROOT>/dots/widget-build",
+    "patchList": "<ROOT>/dots/widget-build/patches.json",
+    "localRecipe": null,
+    "tree": {
+      "path": "<ROOT>/clone-debaser",
+      "recorded": false,
+      "exists": false,
+      "ours": false,
+      "inPlace": false,
+      "branch": null,
+      "modified": []
+    }
+  },
+  "run": null,
+  "running": null,
+  "upstream": {
+    "name": "upstream/main",
+    "tip": "881959ff1058a44d97980107849036f2894ebdc6",
+    "newCommitsSinceBuild": null
+  },
+  "patches": [
+    {
+      "display": "a-branch",
+      "pr": null,
+      "pinned": null,
+      "merges": null,
+      "conflicts": [],
+      "rebase": "other",
+      "rebaseDetail": {
+        "kind": "other",
+        "reason": "no branch a-branch here or on origin"
+      },
+      "behind": null,
+      "checks": null,
+      "acceptance": "none"
+    }
+  ],
+  "note": null
+}

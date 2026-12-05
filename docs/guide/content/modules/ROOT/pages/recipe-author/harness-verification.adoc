@@ -110,7 +110,7 @@ That run stops with exit 4 first, as xref:user/stops.adoc#exit-4[Exit 4: upstrea
 
 debaser ships one Markdown template per task and fills it before each call.
 Each task prompt starts with a title that names the project, for example `# Fix a failing step in a patched <project> build`.
-`<project>` is the recipe's `project_name`, or the repository part of the patch list's `upstream.repo` when the recipe sets none.
+`<project>` is the recipe's `project`, or the repository part of the patch list's `upstream.repo` when the recipe sets none.
 Each of the five task templates ends with rules for the agent: do not commit, and stop with a short account of what changed.
 The fix templates also tell the agent to leave its changes in the working tree.
 The conflict templates also forbid Git commands that change refs or the index, such as `commit`, `merge`, `rebase`, `reset`, `checkout`, `stash`, and `add`, because debaser stages the result itself and then commits the merge or continues the rebase.
@@ -208,7 +208,7 @@ For a rebase conflict, it continues the rebase, as <<rebase-exception>> explains
 The `check`, `acceptance`, and `rebase-check` tasks ask for a fix.
 When the agent made a commit anyway, debaser moves `HEAD` back to where it was and keeps the commit's changes in the working tree.
 It then accepts the fix when at least one file changed.
-Temporary files a build leaves, such as the recipe's `leftovers`, do not count.
+Temporary files a build leaves, such as the recipe's `temporary_files`, do not count.
 When only such temporary files changed, or none did, debaser rejects the fix with `it changed nothing`.
 
 Accepting the fix does not require the failing step to pass.
@@ -254,7 +254,7 @@ The next attempt starts from that commit, with the new failure.
 For a step, debaser keeps the log each fix answered as `steps/<step>-failed-<n>.log` in the report directory.
 
 After an accepted step fix, debaser first runs the steps before the failing step again, and then the failing step itself.
-It skips the install step when the install is not needed, for example because none of its trigger files changed.
+It skips the dependencies step when it is not needed, for example because none of the files in its `dependencies.when_changed` changed.
 When the failing step now passes, debaser runs every recipe step again from the first one, because a fix can break a step that passed before.
 When one of the earlier steps fails instead, debaser also starts over from the first step, and the earlier step that failed gets the same handling as any failing step.
 
@@ -393,13 +393,18 @@ The report instead names the earlier-merged patches that touch the same files.
 == Override a prompt
 
 Override a prompt when the shipped wording does not fit your project, for example to point the agent at the project's contribution rules.
-The `[prompts]` table of a recipe takes the keys `conflict`, `check`, `acceptance`, `rebase_conflict`, `rebase_check`, and `handoff`.
-A value is the template itself, or the path of a Markdown file:
+A recipe replaces a prompt with a `[prompts.<name>]` table, where `<name>` is `conflict`, `check`, `acceptance`, `rebase_conflict`, `rebase_check`, or `handoff`.
+The table holds exactly one of two keys:
 
-* A value on one line that ends in `.md` is a file path.
+`text`::
+The template itself, for example as a TOML multi-line string.
+
+`file`::
+The path of a Markdown file with the template, relative to the recipe file.
 In the local recipe, a relative path starts from the data directory.
 In the project's `.debaser/recipe.toml`, the path is read from the `.debaser` directory at the fetched upstream commit.
-* Any other value is the template text, for example a TOML multi-line string.
+
+A table with both keys, or with neither, stops the command with `<file>:<line>:<col>: prompts.<name> needs exactly one of text and file`.
 
 An override replaces the whole shipped template.
 A higher layer's override replaces a lower one's, as xref:recipe-author/recipes.adoc[Recipes and their layers] explains.
@@ -436,12 +441,16 @@ Use the placeholders of the `check` template from <<prompts>>, and keep the rule
 "${EDITOR:-vi}" "$(git rev-parse --git-common-dir)/debaser/recipe.toml"
 ----
 
-. Add the `[prompts]` table with the path of your template, and save the file.
+. Add a `[prompts.check]` table with the path of your template, and save the file.
+When the file is new, start it with the `#:schema` line and `version = 2`, as below; the `#:schema` line lets your editor check the file against the schema that `debaser recipe schema` prints.
 +
 [source,toml]
 ----
-[prompts]
-check = "prompts/check.md"
+#:schema https://ro14nd.de/debaser/schemas/recipe-2.json
+version = 2
+
+[prompts.check]
+file = "prompts/check.md"
 ----
 
 . Show the effective recipe.

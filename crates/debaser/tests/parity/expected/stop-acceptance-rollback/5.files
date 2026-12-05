@@ -1,0 +1,46 @@
+path acceptance/bad-flaky.log
+path acceptance/bad.log
+file handoffs/bad.md 834
+# Handoff: bad
+
+- Kind: acceptance
+- Patch: about bad (branch bad)
+- Upstream: 881959f base
+- Build directory: <ROOT>/clone-debaser
+
+## Problem
+
+The acceptance check `sh -c echo 'version 0.9'` fails on the patched build:
+
+```text
+$ sh -c echo 'version 0.9'
+version 0.9
+
+(exit 0, expected 0; pattern not found: version 1\.)
+```
+
+## Cause
+
+the build no longer does what this patch is for
+
+## Fix applied in the patched build
+
+none; the patched build stopped on it
+
+## Prompt
+
+Run this in the checkout of branch bad:
+
+> Make `sh -c echo 'version 0.9'` pass again on a build of this branch merged onto the latest upstream main, keeping the change's intent.
+>
+> Changes go into this patch's branch, never into the integration branch,
+> which is regenerated on every build. Commit the fix on branch bad and
+> push it so the PR picks it up.
+
+path result.json
+path steps/acceptance-failed-1.log
+path steps/build.log
+path steps/install.log
+path steps/rollback-install.log
+path steps/test.log
+path steps/typecheck.log

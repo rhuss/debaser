@@ -1,0 +1,26 @@
+# T052: a harness resolution that edits a file outside the conflict is
+# rejected until its attempts run out.
+id = "harness-reject-extra-edit"
+title = "a harness resolution that edits a file outside the conflict is rejected"
+covers = ["contract:33"]
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "left", files = { "base.txt" = "one\nLEFT\nthree\n" } }
+[[setup]]
+own_branch = { name = "right", files = { "base.txt" = "one\nRIGHT\nthree\n" } }
+
+[[run]]
+args = ["add", "left", "--description", "about left"]
+expect_code = 0
+
+[[run]]
+args = ["add", "right", "--description", "about right"]
+expect_code = 0
+
+[[run]]
+setup = [{ stub_harness = { script = ["take_theirs"], body = "echo changed > package.json", attempts = 2 } }]
+args = ["build"]
+expect_code = 5

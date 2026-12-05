@@ -1,0 +1,308 @@
+//! `debaser status` (port of `src/cli/commands/status.ts`; FR-036, FR-037):
+//! read only, no lock, no fetch unless `--fetch`.
+
+use std::collections::BTreeMap;
+
+use serde_json::{Value, json};
+
+use crate::cli::args::Options;
+use crate::cli::outcome::Outcome;
+use crate::core::context::Context;
+use crate::core::errors::{Exit, Result};
+use crate::core::lock::live_holder;
+use crate::core::patchlist::{PatchList, RebaseMode, Source};
+use crate::core::paths::{Env, Paths};
+use crate::core::runstate::{RebaseOutcome, RebaseResult, load_run};
+use crate::core::tree::config_info;
+use crate::git::git::{fetch, git};
+use crate::git::query::RepoSnapshot;
+use crate::git::refs;
+use crate::git::remotes::{Direction, remote_target};
+use crate::github::gh::{ask_ahead, pr_info};
+use crate::live::term::{Tone, paint};
+use crate::rebase::push::push_command;
+use crate::rebase::select::{SelectEnv, SelectOpts, select};
+use crate::report::report::last_build_result;
+use crate::run::fetch::JOBS;
+use crate::run::known::known_commits;
+use crate::run::r#where::where_stopped;
+use crate::views::config::config_header;
+use crate::views::list::patch_link;
+use crate::views::status::{Own, Row, RunInfo, Running, View, render};
+
+/// The commands that can run an in-worktree rebase check.
+const REBASING: [&str; 3] = ["build", "rebase", "continue"];
+
+/// `checking`: a command that can run an in-worktree rebase check holds the lock right now.
+fn own_state(r: &RebaseResult, snap: &RepoSnapshot, checking: bool) -> Own {
+    // An in-worktree rebase still checking the branch: it already moved the branch, which then
+    // looks up to date (never pushed), diverged from origin or push pending until the check passes.
+    // Without a rebasing command the marker is left over from a killed run, and the state as read is real.
+    if checking && snap.ref_sha(&refs::rebase_checking(&r.branch)).is_some() {
+        return Own::Checking;
+    }
+    if r.pending == Some(true) {
+        return Own::Pending {
+            command: push_command(r),
+        };
+    }
+    if r.outcome == RebaseOutcome::Current {
+        return Own::Current {
+            reason: r.reason.clone().filter(|x| !x.is_empty()),
+        };
+    }
+    if let Some(path) = &r.worktree {
+        return Own::Worktree {
+            path: path.clone(),
+            rebasable_there: r.rebasable_there == Some(true),
+        };
+    }
+    if r.diverged == Some(true) {
+        return Own::Diverged;
+    }
+    let outcome = serde_json::to_value(r.outcome)
+        .ok()
+        .and_then(|v| v.as_str().map(String::from))
+        .unwrap_or_default();
+    Own::Other {
+        reason: r.reason.clone().unwrap_or(outcome),
+    }
+}
+
+/// A patch's acceptance result from the last build: `none` without a check,
+/// `None` for a check with no result yet (added since). A result.json from
+/// before `none` says `unverified` for a patch without a check.
+fn last_acceptance(last: Option<&str>, has_check: bool) -> Option<String> {
+    let result = match last {
+        Some("unverified") => Some("none".to_string()),
+        other => other.map(String::from),
+    };
+    if !has_check {
+        return Some(result.unwrap_or_else(|| "none".into()));
+    }
+    result.filter(|r| r != "none")
+}
+
+/// `git rev-list --count --no-merges <from>..<to>`, as JavaScript's `Number(…) || 0`.
+fn count(ctx: &Context, from: &str, to: &str) -> u64 {
+    git(
+        &ctx.repo,
+        &["rev-list", "--count", "--no-merges", &format!("{from}..{to}")],
+    )
+    .stdout_text()
+    .trim()
+    .parse()
+    .unwrap_or(0)
+}
+
+fn merge_base(ctx: &Context, a: &str, b: &str) -> String {
+    git(&ctx.repo, &["merge-base", a, b]).stdout_text().trim().to_string()
+}
+
+/// Asks gh about every PR of the list, as many at once as the fetch pool
+/// fetches, so the rows (and the own-branch selection) read the answers in
+/// list order from `pr_info`'s cache.
+fn ask_gh_ahead(list: &PatchList, env: &Env) {
+    let prs: Vec<(&str, u64)> = list
+        .patches
+        .iter()
+        .filter_map(|p| match &p.source {
+            Source::Pr { repo, number } => Some((repo.as_str(), *number)),
+            _ => None,
+        })
+        .collect();
+    ask_ahead(&prs, env, JOBS, None);
+}
+
+pub fn run(ctx: &Context, o: &Options) -> Result<Outcome> {
+    let list = ctx.list_of()?;
+    let remote = ctx.upstream_remote()?;
+    let name = format!("{remote}/{}", list.upstream.branch);
+    if o.fetch
+        && let Some(failed) = fetch(
+            &ctx.repo,
+            &remote,
+            &format!("+refs/heads/{}:refs/remotes/{name}", list.upstream.branch),
+        )
+    {
+        ctx.progress(&format!("warning: cannot fetch {name}: {failed}"));
+    }
+    // Read only: the command's snapshot answers every question (R16), read
+    // afresh after a `--fetch`.
+    let fetched;
+    let snap = if o.fetch {
+        fetched = ctx.snapshot()?.fresh();
+        &fetched
+    } else {
+        ctx.snapshot()?
+    };
+    let run = load_run(&ctx.dir)?;
+    let upstream = snap.commit(&format!("refs/remotes/{name}"));
+    let built = snap.commit(&format!("refs/heads/{}", list.branch));
+    // The newest build's result.json, if any: a `rebase` run since then moves
+    // `latest` but has no check or acceptance results to show.
+    let last = last_build_result(&Paths::new(&ctx.dir).reports());
+    let mut v = View {
+        run: run.as_ref().map(|run| {
+            let (place, next) = where_stopped(run);
+            RunInfo {
+                place,
+                next,
+                started_at: run.started_at.clone(),
+                report: run.report_dir.clone(),
+            }
+        }),
+        running: live_holder(&ctx.dir).map(|h| Running {
+            command: h.command,
+            pid: h.pid,
+            started_at: h.started_at,
+        }),
+        upstream_name: name.clone(),
+        upstream_tip: upstream.clone(),
+        home: ctx.env.get("HOME").cloned().unwrap_or_default(),
+        ..View::default()
+    };
+    if let Some(upstream) = &upstream {
+        ask_gh_ahead(list, &ctx.env);
+        // Own branches: read the remote state git records (FR-037), never fetching.
+        let own = select(
+            &SelectEnv {
+                repo: &ctx.repo,
+                snap,
+                config: list,
+                env: &ctx.env,
+                upstream,
+                upstream_remote: &remote,
+            },
+            list.rebase.unwrap_or(RebaseMode::All),
+            &SelectOpts::default(),
+        )?;
+        let checking = v
+            .running
+            .as_ref()
+            .is_some_and(|r| REBASING.contains(&r.command.as_str()));
+        let mut owns: BTreeMap<String, Own> = BTreeMap::new();
+        let mut tips: BTreeMap<String, String> = BTreeMap::new();
+        for t in &own.targets {
+            owns.insert(t.patch.clone(), Own::Behind { conflicts: t.conflicts });
+            tips.insert(t.patch.clone(), t.from.clone());
+        }
+        for r in &own.results {
+            owns.insert(r.patch.clone(), own_state(r, snap, checking));
+            let at =
+                r.to.clone()
+                    .filter(|t| !t.is_empty())
+                    .or(Some(r.from.clone()).filter(|f| !f.is_empty()));
+            if let Some(at) = at {
+                tips.insert(r.patch.clone(), at);
+            }
+        }
+        let fork = (ctx.color && snap.has_remote("origin")).then(|| remote_target(snap, "origin", Direction::Push));
+        // Upstream commits since the last build: from where the integration branch meets upstream.
+        let since = built.as_ref().map(|b| merge_base(ctx, b, upstream)).unwrap_or_default();
+        v.since_build = Some((!since.is_empty()).then(|| count(ctx, &since, upstream)));
+        let patches = last.as_ref().and_then(|l| l.get("patches")).and_then(Value::as_array);
+        let known_rows = known_commits(ctx, snap)?;
+        let shas: Vec<Option<String>> = known_rows
+            .iter()
+            .map(|k| {
+                let r#ref = tips.get(&k.display).cloned().or(k.r#ref.clone());
+                r#ref.as_deref().and_then(|r| snap.commit(r))
+            })
+            .collect();
+        // The own branches' checks ran while selecting; the others in one batch (git 2.40+).
+        snap.merge_checks(upstream, &shas.iter().flatten().map(String::as_str).collect::<Vec<_>>());
+        for ((k, p), sha) in known_rows.iter().zip(&list.patches).zip(shas) {
+            let check = match &sha {
+                Some(sha) => Some(snap.merge_check(upstream, sha)?),
+                None => None,
+            };
+            let pr = match &p.source {
+                Source::Pr { repo, number } => Some(
+                    pr_info(repo, *number, &ctx.env).map_or("UNKNOWN".to_string(), |i| i.state.as_str().to_string()),
+                ),
+                _ => None,
+            };
+            let known = patches.and_then(|ps| {
+                ps.iter()
+                    .find(|x| x.get("display").and_then(Value::as_str) == Some(k.display.as_str()))
+            });
+            let field = |name: &str| known.and_then(|x| x.get(name)).and_then(Value::as_str);
+            v.rows.push(Row {
+                patch: k.display.clone(),
+                url: patch_link(&p.source, fork.as_deref()),
+                clean: check.as_ref().map(|c| c.clean),
+                files: check.map(|c| c.files).unwrap_or_default(),
+                own: owns.get(&k.display).cloned(),
+                pr,
+                pinned: p.pin.clone(),
+                checks: field("checks").map(String::from),
+                acceptance: last_acceptance(field("acceptance"), p.acceptance.is_some()),
+                // Upstream commits the patch lacks: with one merge base the
+                // same count as from the merge base, without asking for it.
+                behind: sha.as_ref().map(|s| count(ctx, s, upstream)),
+            });
+        }
+        v.note = own.note;
+    }
+    // Read only: the build directory is described, never checked or created (FR-022).
+    let config = config_info(ctx, snap)?;
+    let dim = |text: &str| paint(text, Some(Tone::Dim), ctx.color);
+    let mut lines = config_header(&config, ctx.color, &list.branch, built.is_some());
+    let modified = &config.tree.modified;
+    lines.extend(modified.iter().take(10).map(|f| format!("  {} {f}", dim("modified:"))));
+    if modified.len() > 10 {
+        lines.push(format!("  {}", dim(&format!("and {} more", modified.len() - 10))));
+    }
+    lines.push(String::new());
+    lines.extend(render(&v, ctx.color));
+    let rows: Vec<Value> = v
+        .rows
+        .iter()
+        .map(|r| {
+            json!({
+                "display": r.patch,
+                "pr": r.pr,
+                "pinned": r.pinned,
+                "merges": r.clean,
+                "conflicts": r.files,
+                "rebase": r.own.as_ref().map(Own::kind),
+                "rebaseDetail": r.own,
+                "behind": r.behind,
+                "checks": r.checks,
+                "acceptance": r.acceptance,
+            })
+        })
+        .collect();
+    let json = json!({
+        "config": config,
+        "run": v.run,
+        "running": v.running,
+        "upstream": {
+            "name": name,
+            "tip": upstream,
+            "newCommitsSinceBuild": v.since_build.flatten(),
+        },
+        "patches": rows,
+        "note": v.note,
+    });
+    Ok(Outcome {
+        json: Some(json),
+        ..Outcome::new(Exit::Ok, lines)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_patch_without_a_check_reads_none_and_one_with_a_check_waits_for_its_result() {
+        assert_eq!(last_acceptance(None, false).as_deref(), Some("none"));
+        assert_eq!(last_acceptance(Some("unverified"), false).as_deref(), Some("none"));
+        assert_eq!(last_acceptance(Some("pass"), false).as_deref(), Some("pass"));
+        assert_eq!(last_acceptance(None, true), None);
+        assert_eq!(last_acceptance(Some("none"), true), None);
+        assert_eq!(last_acceptance(Some("fail"), true).as_deref(), Some("fail"));
+    }
+}

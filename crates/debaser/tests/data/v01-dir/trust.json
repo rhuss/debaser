@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "trusted": {
+    "acme/widget": {
+      "sha256": "45b3ca8fe65986d439134156cc1379ea6fbf00f52cf7774c4dde914a7e7fe2a1",
+      "trustedAt": "2026-11-04T10:00:00.000Z"
+    }
+  }
+}

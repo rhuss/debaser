@@ -1,0 +1,22 @@
+#:schema https://ro14nd.de/debaser/schemas/recipe-2.json
+# Base recipe for Rust projects built with cargo.
+version = 2
+name = "rust-cargo"
+detect_files = ["Cargo.toml"]
+
+[dependencies]
+step = "fetch"
+when_changed = ["Cargo.lock", "Cargo.toml"]
+
+[[steps]]
+name = "fetch"
+run = ["cargo", "fetch", "--locked"]
+
+[[steps]]
+name = "test"
+run = ["cargo", "test"]
+parser = "cargo-test"
+
+[[steps]]
+name = "build"
+run = ["cargo", "build", "--release"]

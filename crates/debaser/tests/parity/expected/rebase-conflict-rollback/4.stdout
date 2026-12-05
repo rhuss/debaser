@@ -1,0 +1,14 @@
+data    <DIR>
+config  <DIR>/patches.json  (local recipe: <DIR>/recipe.toml)
+build   <ROOT>/clone-debaser  (not created yet)
+
+debaser · no run in progress · upstream upstream/main @ 4c5d2f9
+no build yet
+
+PATCH   UPSTREAM       OWN BRANCH            PR         BEHIND   CHECKS   PATCH CHECK
+stale   ✗ 1 conflict   ✗ behind, conflicts   not a PR   1        -        -
+
+Conflicts
+  stale  base.txt
+
+Branches behind upstream: `rebase` updates them.

@@ -1,0 +1,399 @@
+//! Command-line arguments (port of `src/cli/args.ts` and the option reader of
+//! `src/cli/commands/index.ts:63-122`, R4).
+//!
+//! The reader works like 0.1.2's: each option a verb accepts is taken out of the
+//! argument list wherever it stands (`--name value` or `--name=value`, the first
+//! occurrence only), in a fixed order; then up to the verb's number of
+//! positionals is taken from the front; anything left is a usage error.
+
+use crate::core::errors::{Error, Result};
+use crate::core::patchlist::RebaseMode;
+
+/// `--name value` or `--name=value` from `args`, removed; `None` when absent.
+pub fn option(args: &mut Vec<String>, name: &str) -> Result<Option<String>> {
+    let long = format!("--{name}");
+    let prefix = format!("--{name}=");
+    for i in 0..args.len() {
+        if args[i] == long {
+            if i + 1 >= args.len() {
+                return Err(Error::Usage(format!("--{name} needs a value")));
+            }
+            let value = args.remove(i + 1);
+            args.remove(i);
+            return Ok(Some(value));
+        }
+        if let Some(value) = args[i].strip_prefix(&prefix) {
+            let value = value.to_string();
+            args.remove(i);
+            return Ok(Some(value));
+        }
+    }
+    Ok(None)
+}
+
+/// Whether `--name` is in `args`, removing its first occurrence.
+pub fn flag(args: &mut Vec<String>, name: &str) -> bool {
+    let long = format!("--{name}");
+    match args.iter().position(|a| *a == long) {
+        Some(i) => {
+            args.remove(i);
+            true
+        }
+        None => false,
+    }
+}
+
+/// Refuses anything left over.
+pub fn no_more(args: &[String]) -> Result<()> {
+    if args.is_empty() {
+        Ok(())
+    } else {
+        Err(Error::Usage(format!("unexpected {}", args.join(" "))))
+    }
+}
+
+/// The options of every verb (the union of 0.1.2's `Options`). `index` stays
+/// the text given, because `remove` checks it after its other checks.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Options {
+    /// The global `--dir`.
+    pub dir: Option<String>,
+    pub json: bool,
+    pub verbose: bool,
+    pub push: bool,
+    pub rebase: Option<RebaseMode>,
+    pub in_worktree: bool,
+    pub trust_recipe: bool,
+    pub skip_branch: bool,
+    pub fetch: bool,
+    pub retired: bool,
+    pub yes: bool,
+    pub propose: bool,
+    pub index: Option<String>,
+    pub reason: Option<String>,
+    pub description: Option<String>,
+    pub pin: Option<String>,
+    pub upstream: Option<String>,
+    pub after: Option<String>,
+    pub before: Option<String>,
+    pub positionals: Vec<String>,
+}
+
+/// One option a verb may accept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Opt {
+    Push,
+    Rebase,
+    InWorktree,
+    Verbose,
+    Json,
+    TrustRecipe,
+    Fetch,
+    SkipBranch,
+    Retired,
+    Pin,
+    Upstream,
+    Reason,
+    Index,
+    Description,
+    After,
+    Before,
+    Propose,
+    Yes,
+}
+
+/// A command and what it accepts.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Verb {
+    pub name: &'static str,
+    pub accepts: &'static [Opt],
+    /// How many positional arguments it takes at most.
+    pub positionals: usize,
+    /// It changes the checkout or debaser's files, so it takes the run lock (contracts/cli.md).
+    pub locks: bool,
+}
+
+impl Verb {
+    pub fn has(&self, o: Opt) -> bool {
+        self.accepts.contains(&o)
+    }
+}
+
+use Opt::*;
+
+/// Every command, as `src/cli/commands/index.ts:110-122` lists them.
+pub const VERBS: [Verb; 11] = [
+    Verb {
+        name: "add",
+        accepts: &[Pin, Upstream, Description, After, Before],
+        positionals: 2,
+        locks: true,
+    },
+    Verb {
+        name: "remove",
+        accepts: &[Reason, Index],
+        positionals: 1,
+        locks: true,
+    },
+    Verb {
+        name: "move",
+        accepts: &[After, Before, Propose, Yes, Fetch],
+        positionals: 1,
+        locks: true,
+    },
+    Verb {
+        name: "list",
+        accepts: &[Retired, Verbose, Json],
+        positionals: 0,
+        locks: false,
+    },
+    Verb {
+        name: "build",
+        accepts: &[Push, Rebase, InWorktree, TrustRecipe, Verbose, Json],
+        positionals: 0,
+        locks: true,
+    },
+    Verb {
+        name: "rebase",
+        accepts: &[Push, Rebase, InWorktree, TrustRecipe, Verbose, Json, SkipBranch],
+        positionals: 0,
+        locks: true,
+    },
+    Verb {
+        name: "continue",
+        accepts: &[SkipBranch, Verbose, TrustRecipe],
+        positionals: 0,
+        locks: true,
+    },
+    Verb {
+        name: "rollback",
+        accepts: &[Verbose],
+        positionals: 0,
+        locks: true,
+    },
+    Verb {
+        name: "status",
+        accepts: &[Fetch, Json],
+        positionals: 0,
+        locks: false,
+    },
+    Verb {
+        name: "recipe",
+        accepts: &[Json],
+        positionals: 0,
+        locks: false,
+    },
+    Verb {
+        name: "trust",
+        accepts: &[],
+        positionals: 0,
+        locks: true,
+    },
+];
+
+/// The command named `name`.
+pub fn verb(name: &str) -> Option<&'static Verb> {
+    VERBS.iter().find(|v| v.name == name)
+}
+
+/// Reads the options `verb` accepts out of `args`, then its positionals from
+/// the front; what remains is left in `args` for [`no_more`].
+pub fn read(verb: &Verb, args: &mut Vec<String>) -> Result<Options> {
+    let has = |o| verb.has(o);
+    let flag_if = |args: &mut Vec<String>, o, name| has(o) && flag(args, name);
+    let option_if = |args: &mut Vec<String>, o, name| if has(o) { option(args, name) } else { Ok(None) };
+    // The order of 0.1.2's reader, which decides what an ambiguous line means.
+    let mut o = Options {
+        push: flag_if(args, Push, "push"),
+        in_worktree: flag_if(args, InWorktree, "in-worktree"),
+        verbose: flag_if(args, Verbose, "verbose"),
+        json: flag_if(args, Json, "json"),
+        trust_recipe: flag_if(args, TrustRecipe, "trust-recipe"),
+        fetch: flag_if(args, Fetch, "fetch"),
+        skip_branch: flag_if(args, SkipBranch, "skip-branch"),
+        retired: flag_if(args, Retired, "retired"),
+        pin: option_if(args, Pin, "pin")?,
+        upstream: option_if(args, Upstream, "upstream")?,
+        reason: option_if(args, Reason, "reason")?,
+        index: option_if(args, Index, "index")?,
+        description: option_if(args, Description, "description")?,
+        after: option_if(args, After, "after")?,
+        before: option_if(args, Before, "before")?,
+        propose: flag_if(args, Propose, "propose"),
+        yes: flag_if(args, Yes, "yes"),
+        ..Options::default()
+    };
+    if let Some(mode) = option_if(args, Rebase, "rebase")? {
+        let Some(m) = RebaseMode::parse(&mode) else {
+            let modes: Vec<&str> = RebaseMode::ALL.iter().map(|m| m.as_str()).collect();
+            return Err(Error::Usage(format!("--rebase must be one of {}", modes.join(", "))));
+        };
+        o.rebase = Some(m);
+    }
+    while o.positionals.len() < verb.positionals && !args.is_empty() && !args[0].starts_with("--") {
+        o.positionals.push(args.remove(0));
+    }
+    Ok(o)
+}
+
+/// The arguments that end before any command runs: `--version`, help, or none.
+pub fn is_builtin(command: &str) -> bool {
+    matches!(command, "" | "help" | "--help" | "-h" | "--version" | "-V")
+}
+
+/// The command and its options from the whole argument list: the global
+/// `--dir` (anywhere), the command, and the options the command accepts. For
+/// `--version`, `-V`, `help`, `--help`, `-h` and no command, the command is
+/// returned as given (empty for none) and the rest is not read.
+pub fn parse(argv: &[String]) -> Result<(String, Options)> {
+    let mut args = argv.to_vec();
+    let dir = option(&mut args, "dir")?;
+    let command = if args.is_empty() { String::new() } else { args.remove(0) };
+    let mut o = match verb(&command) {
+        Some(v) => {
+            let o = read(v, &mut args)?;
+            no_more(&args)?;
+            o
+        }
+        None if is_builtin(&command) => Options::default(),
+        None => return Err(Error::Usage(format!("unknown command {command}"))),
+    };
+    o.dir = dir;
+    Ok((command, o))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn strings(a: &[&str]) -> Vec<String> {
+        a.iter().map(|s| s.to_string()).collect()
+    }
+
+    fn usage(r: Result<impl std::fmt::Debug>) -> String {
+        match r {
+            Err(Error::Usage(m)) => m,
+            other => panic!("not a usage error: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn an_option_takes_the_next_argument_or_the_text_after_the_equals_sign() {
+        let mut args = strings(&["a", "--dir", "x", "b"]);
+        assert_eq!(option(&mut args, "dir").unwrap().as_deref(), Some("x"));
+        assert_eq!(args, ["a", "b"]);
+        let mut args = strings(&["--dir=x=y", "b"]);
+        assert_eq!(option(&mut args, "dir").unwrap().as_deref(), Some("x=y"));
+        assert_eq!(args, ["b"]);
+        let mut args = strings(&["--dir="]);
+        assert_eq!(option(&mut args, "dir").unwrap().as_deref(), Some(""));
+        let mut args = strings(&["--directory", "x"]);
+        assert_eq!(option(&mut args, "dir").unwrap(), None);
+        assert_eq!(args, ["--directory", "x"]);
+    }
+
+    #[test]
+    fn an_option_at_the_end_needs_a_value() {
+        assert_eq!(
+            usage(option(&mut strings(&["list", "--dir"]), "dir")),
+            "--dir needs a value"
+        );
+        // The next argument is the value even when it looks like an option.
+        let mut args = strings(&["--reason", "--json"]);
+        assert_eq!(option(&mut args, "reason").unwrap().as_deref(), Some("--json"));
+    }
+
+    #[test]
+    fn a_flag_removes_its_first_occurrence_only() {
+        let mut args = strings(&["--json", "x", "--json"]);
+        assert!(flag(&mut args, "json"));
+        assert_eq!(args, ["x", "--json"]);
+        assert!(!flag(&mut strings(&["--json=1"]), "json"));
+        assert_eq!(usage(no_more(&args)), "unexpected x --json");
+        assert!(no_more(&[]).is_ok());
+    }
+
+    #[test]
+    fn a_verb_reads_only_the_options_it_accepts() {
+        let list = verb("list").unwrap();
+        let mut args = strings(&["--json", "--push", "--retired"]);
+        let o = read(list, &mut args).unwrap();
+        assert!(o.json && o.retired && !o.push);
+        assert_eq!(usage(no_more(&args)), "unexpected --push");
+        let mut args = strings(&["--reason", "gone"]);
+        read(verb("trust").unwrap(), &mut args).unwrap();
+        assert_eq!(args, ["--reason", "gone"]);
+    }
+
+    #[test]
+    fn positionals_come_from_the_front_up_to_the_verb_s_count() {
+        let add = verb("add").unwrap();
+        let mut args = strings(&["123", "--pin", "abc", "my fix", "extra"]);
+        let o = read(add, &mut args).unwrap();
+        assert_eq!(o.positionals, ["123", "my fix"]);
+        assert_eq!(o.pin.as_deref(), Some("abc"));
+        assert_eq!(args, ["extra"]);
+        // An unknown option in front stops the positionals.
+        let mut args = strings(&["--bogus", "123"]);
+        assert!(read(add, &mut args).unwrap().positionals.is_empty());
+        assert_eq!(usage(no_more(&args)), "unexpected --bogus 123");
+    }
+
+    #[test]
+    fn rebase_takes_one_of_the_three_modes() {
+        let build = verb("build").unwrap();
+        let o = read(build, &mut strings(&["--rebase=conflicting"])).unwrap();
+        assert_eq!(o.rebase, Some(RebaseMode::Conflicting));
+        assert_eq!(
+            usage(read(build, &mut strings(&["--rebase", "sometimes"]))),
+            "--rebase must be one of all, conflicting, off"
+        );
+        // A verb without --rebase leaves it for the leftover check.
+        let mut args = strings(&["--rebase", "all"]);
+        read(verb("continue").unwrap(), &mut args).unwrap();
+        assert_eq!(args, ["--rebase", "all"]);
+    }
+
+    #[test]
+    fn options_are_read_in_0_1_2_s_order() {
+        // --pin is read before --description, so `--description --pin x` leaves
+        // --description without a value.
+        assert_eq!(
+            usage(read(
+                verb("add").unwrap(),
+                &mut strings(&["1", "--description", "--pin", "x"])
+            )),
+            "--description needs a value"
+        );
+        // --index is text: remove checks it after its other checks.
+        let o = read(
+            verb("remove").unwrap(),
+            &mut strings(&["--index", "x", "--reason", "r"]),
+        )
+        .unwrap();
+        assert_eq!((o.index.as_deref(), o.reason.as_deref()), (Some("x"), Some("r")));
+    }
+
+    #[test]
+    fn the_whole_line_gives_the_command_and_its_options() {
+        let (command, o) = parse(&strings(&["list", "--dir", "d", "--json"])).unwrap();
+        assert_eq!((command.as_str(), o.dir.as_deref(), o.json), ("list", Some("d"), true));
+        let (command, o) = parse(&strings(&["--dir=d", "--version", "ignored"])).unwrap();
+        assert_eq!((command.as_str(), o.dir.as_deref()), ("--version", Some("d")));
+        assert_eq!(parse(&[]).unwrap().0, "");
+        assert_eq!(usage(parse(&strings(&["rebuild"]))), "unknown command rebuild");
+        assert_eq!(usage(parse(&strings(&["status", "--verbose"]))), "unexpected --verbose");
+        assert_eq!(usage(parse(&strings(&["--dir"]))), "--dir needs a value");
+    }
+
+    #[test]
+    fn the_verbs_that_change_something_take_the_lock() {
+        let locking: Vec<&str> = VERBS.iter().filter(|v| v.locks).map(|v| v.name).collect();
+        assert_eq!(
+            locking,
+            [
+                "add", "remove", "move", "build", "rebase", "continue", "rollback", "trust"
+            ]
+        );
+    }
+}

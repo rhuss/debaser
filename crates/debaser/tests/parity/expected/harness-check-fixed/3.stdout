@@ -1,0 +1,6 @@
+debaser: built dist/widget-custom on upstream 881959f with 2 patches
+  merged fine e1c08a8 about fine
+  merged bad 8b72bfc about bad
+  agent fix a469644 for typecheck
+  report: <DIR>/reports/20261104-100000/report.md
+  handoff: <DIR>/reports/20261104-100000/handoffs/bad.md

@@ -1,0 +1,37 @@
+# T053: the user resolves the first branch's rebase conflict in the run's
+# worktree, continue moves on to the next one, and `continue --skip-branch`
+# gives that one up.
+id = "rebase-continue-skip-branch"
+title = "continue finishes a resolved rebase conflict, and continue --skip-branch gives up the next"
+covers = ["contract:102"]
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "first", files = { "base.txt" = "one\nFIRST\nthree\n" } }
+[[setup]]
+own_branch = { name = "second", files = { "base.txt" = "one\nSECOND\nthree\n" } }
+[[setup]]
+upstream_moves = { files = { "base.txt" = "one\nUPSTREAM\nthree\n" } }
+
+[[run]]
+args = ["add", "first", "--description", "about first"]
+expect_code = 0
+
+[[run]]
+args = ["add", "second", "--description", "about second"]
+expect_code = 0
+
+[[run]]
+args = ["rebase"]
+expect_code = 2
+
+[[run]]
+setup = [{ shell = { cwd = "clone/.git/debaser/work/rebase-first", script = "printf 'one\\nUPSTREAM FIRST\\nthree\\n' > base.txt && git add base.txt" } }]
+args = ["continue"]
+expect_code = 2
+
+[[run]]
+args = ["continue", "--skip-branch"]
+expect_code = 0

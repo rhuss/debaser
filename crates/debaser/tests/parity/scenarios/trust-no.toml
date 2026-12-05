@@ -1,0 +1,36 @@
+# trust on a terminal answered n records nothing (needs the terminal error
+# card: the refusal on a terminal ends in a card).
+id = "trust-no"
+title = "trust on a terminal answered n leaves the recipe untrusted"
+tags = ["recipe-format"]
+
+[repo_recipe]
+v1 = """
+steps_replace = true
+
+[[steps]]
+name = "test"
+run = ["sh", "-c", "echo repo test"]
+"""
+v2 = """
+version = 2
+replace_steps = true
+
+[[steps]]
+name = "test"
+run = ["sh", "-c", "echo repo test"]
+"""
+
+[[run]]
+args = ["add", "mine", "Mine"]
+expect_code = 0
+
+[[run]]
+args = ["trust"]
+tty = { cols = 100, rows = 30 }
+answers = ["n"]
+expect_code = 1
+
+[[run]]
+args = ["trust"]
+expect_code = 1

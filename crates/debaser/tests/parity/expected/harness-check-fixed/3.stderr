@@ -1,0 +1,21 @@
+debaser: creating the build directory <ROOT>/clone-debaser from upstream/main
+debaser: build directory <ROOT>/clone-debaser; patch list <DIR>/patches.json
+debaser: fetching upstream main
+debaser: fetching fine
+debaser: fetching bad
+debaser: resetting debaser to upstream/main (881959f)
+debaser: merging fine
+debaser: merging bad
+debaser: running install
+debaser: running typecheck
+debaser: typecheck failed; running what failed once more in case it is flaky
+debaser: typecheck failed again; trying it on plain upstream
+debaser: asking the harness to fix typecheck (attempt 1 of 3)
+debaser: running install again before typecheck
+debaser: running typecheck again
+debaser: running install
+debaser: running typecheck
+debaser: running test
+debaser: running build
+debaser: working out which patches the typecheck fix answered
+debaser: running typecheck with bad alone on upstream (1 of 1, 0 left)

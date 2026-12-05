@@ -1,0 +1,130 @@
+//! debaser's refs (port of `src/git/refs.ts`).
+//!
+//! The refs debaser fetches and its own bookkeeping live under `refs/debaser/`
+//! (data-model.md "Refs"); the integration branch and its `-prev` backup are
+//! ordinary branches under `refs/heads/`.
+
+use std::path::Path;
+
+use crate::git::git::{GitOpts, git_with};
+
+pub const ROOT: &str = "refs/debaser";
+
+pub fn pull(repo: &str, n: u64) -> String {
+    format!("{ROOT}/{repo}/pull/{n}")
+}
+pub fn fork_head(place: &str, branch: &str) -> String {
+    format!("{ROOT}/{place}/heads/{branch}")
+}
+pub fn rebase_backup(b: &str) -> String {
+    format!("{ROOT}/rebase-backup/{b}")
+}
+pub fn rebased(b: &str) -> String {
+    format!("{ROOT}/rebased/{b}")
+}
+pub fn rebase_lease(b: &str) -> String {
+    format!("{ROOT}/rebase-lease/{b}")
+}
+pub fn rebase_checking(b: &str) -> String {
+    format!("{ROOT}/rebase-checking/{b}")
+}
+pub fn fork(b: &str) -> String {
+    format!("{ROOT}/fork/{b}")
+}
+pub fn branch(b: &str) -> String {
+    format!("refs/heads/{b}")
+}
+pub fn prev(b: &str) -> String {
+    format!("refs/heads/{b}-prev")
+}
+
+/// What a ref must hold before an update.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Old {
+    /// Any value, or none.
+    Any,
+    /// The ref must not exist.
+    Absent,
+    /// The ref must point at this commit.
+    Is(String),
+}
+
+/// One ref update of [`update_refs`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RefUpdate {
+    pub name: String,
+    pub value: String,
+    pub old: Old,
+}
+
+const ZERO: &str = "0000000000000000000000000000000000000000";
+
+/// The `update-ref --stdin` script for `updates`.
+fn script(updates: &[RefUpdate]) -> String {
+    let mut lines = vec!["start".to_string()];
+    for u in updates {
+        let old = match &u.old {
+            Old::Any => String::new(),
+            Old::Absent => format!(" {ZERO}"),
+            Old::Is(sha) => format!(" {sha}"),
+        };
+        lines.push(format!("update {} {}{old}", u.name, u.value));
+    }
+    lines.push("commit".into());
+    lines.push(String::new());
+    lines.join("\n")
+}
+
+/// Applies ref updates all or nothing.
+pub fn update_refs(cwd: &Path, updates: &[RefUpdate]) -> bool {
+    let o = GitOpts {
+        stdin: Some(script(updates).into_bytes()),
+        ..GitOpts::default()
+    };
+    git_with(cwd, &["update-ref", "--stdin"], &o).success()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::git::git::tests::Repo;
+
+    #[test]
+    fn ref_names_follow_the_layout() {
+        assert_eq!(pull("acme/widget", 12), "refs/debaser/acme/widget/pull/12");
+        assert_eq!(fork_head("me/widget", "fix"), "refs/debaser/me/widget/heads/fix");
+        assert_eq!(rebase_backup("b"), "refs/debaser/rebase-backup/b");
+        assert_eq!(rebased("b"), "refs/debaser/rebased/b");
+        assert_eq!(rebase_lease("b"), "refs/debaser/rebase-lease/b");
+        assert_eq!(rebase_checking("b"), "refs/debaser/rebase-checking/b");
+        assert_eq!(fork("b"), "refs/debaser/fork/b");
+        assert_eq!(branch("b"), "refs/heads/b");
+        assert_eq!(prev("b"), "refs/heads/b-prev");
+    }
+
+    #[test]
+    fn ref_updates_apply_all_or_nothing() {
+        let r = Repo::new("refs");
+        r.write("a", "a\n");
+        r.run(&["add", "."]);
+        r.run(&["commit", "-q", "-m", "base"]);
+        let tip = r.run(&["rev-parse", "HEAD"]);
+        let up = |name: &str, old: Old| RefUpdate {
+            name: name.into(),
+            value: tip.clone(),
+            old,
+        };
+        assert!(update_refs(
+            &r.dir,
+            &[up("refs/debaser/x", Old::Absent), up("refs/heads/y", Old::Any)]
+        ));
+        assert_eq!(r.run(&["rev-parse", "refs/debaser/x", "y"]), format!("{tip}\n{tip}"));
+        // One failing precondition: neither ref changes.
+        assert!(!update_refs(
+            &r.dir,
+            &[up("refs/debaser/z", Old::Absent), up("refs/debaser/x", Old::Absent)]
+        ));
+        assert!(crate::git::git::rev_parse(&r.dir, "refs/debaser/z").is_none());
+        assert!(update_refs(&r.dir, &[up("refs/debaser/x", Old::Is(tip.clone()))]));
+    }
+}

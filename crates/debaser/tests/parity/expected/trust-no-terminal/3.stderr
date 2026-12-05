@@ -1,0 +1,2 @@
+debaser: trusting a recipe needs a terminal to confirm on
+  or pass --trust-recipe to build

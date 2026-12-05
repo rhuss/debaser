@@ -1,0 +1,12 @@
+✗ stopped after 0:03 at rebase: rebase conflict in stale at
+    d572139 stale: change
+ stale  rebase conflict in stale at d572139 stale: change
+  files: base.txt
+  worktree: <ROOT>/
+    clone/.git/debaser/work/rebase-stale
+  report: <ROOT>/
+    clone/.git/debaser/reports/20261104-100002/report.md
+  resolve the conflicts in the worktree and `git add` the
+    files, then: debaser continue
+  skip this branch: debaser continue --skip-branch
+  end the rebase run: debaser rollback

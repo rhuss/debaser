@@ -1,0 +1,11 @@
+debaser: build directory <ROOT>/clone-debaser; patch list <DIR>/patches.json
+debaser: fetching upstream main
+debaser: trusting .debaser/recipe.toml at ffff879 (--trust-recipe)
+debaser: fetching mine
+debaser: rebasing mine onto upstream (23ce266)
+debaser: running test on mine rebased
+repo test
+debaser: resetting debaser to upstream/main (ffff879)
+debaser: merging mine
+debaser: running test
+repo test

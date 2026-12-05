@@ -1,0 +1,20 @@
+#:schema https://ro14nd.de/debaser/schemas/recipe-2.json
+# Project recipe for rtk-ai/rtk (Rust, cargo).
+version = 2
+repository = "rtk-ai/rtk"
+base = "rust-cargo"
+project = "rtk"
+
+[artifact]
+path = "target/release/rtk"
+install_to = "dist/rtk-custom"
+
+[[steps]]
+name = "fmt"
+run = ["cargo", "fmt", "--check"]
+before = "test"
+
+[[steps]]
+name = "clippy"
+run = ["cargo", "clippy", "--all-targets", "--", "-D", "warnings"]
+before = "test"

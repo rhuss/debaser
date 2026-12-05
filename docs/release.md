@@ -8,9 +8,10 @@ assets directly and needs no automation.
 ## Tag contract
 
 - A release triggers on a tag `v<version>`, for example `v0.1.0`.
-- The version after `v` must be a semantic version and must equal the
-  `version` field in `package.json`. `package.json` is the single source: the
-  binary prints that value for `debaser --version`.
+- The version after `v` must be a semantic version and must equal `version`
+  under `[workspace.package]` in `Cargo.toml`. That field is the single source:
+  the `debaser` crate inherits it, and the binary prints it for
+  `debaser --version` (`CARGO_PKG_VERSION`).
 - A version with a hyphen before any build metadata (`v0.2.0-rc.1`) is a
   pre-release. A hyphen only inside build metadata (`v0.2.0+ci-1`) is stable.
   A pre-release publishes the same four binaries and checksums as a pre-release
@@ -21,9 +22,11 @@ assets directly and needs no automation.
 - A release for a version that already exists is refused. Published assets are
   never replaced or removed.
 
-`scripts/release/version.ts` owns the rules, and `scripts/release/guard.sh`
-applies them in the `guard` job. `bun test scripts/release/version.test.ts`
-covers the pure part without network.
+`cargo xtask release` (`xtask/src/release/`) owns the rules, and
+`scripts/release/guard.sh` applies them in the `guard` job. The guard reads the
+version with `cargo metadata --no-deps --format-version 1` and `jq`.
+`cargo test -p xtask` covers the rules, the templates and the guard's
+refusals without network.
 
 ## What the release publishes
 
@@ -35,10 +38,31 @@ covers the pure part without network.
 | `debaser-<version>-darwin-amd64` | macOS Intel |
 | `SHA256SUMS` | checksums for the four binaries |
 
-Each binary is built on a native runner and must pass
-`tests/smoke/binary.test.ts` there before it is uploaded. A release is
-published only when all four builds and platform checks passed; a partial
-release is never published.
+Each binary is built with Cargo on a native runner:
+
+| Asset | Runner | Rust target |
+|---|---|---|
+| `linux-amd64` | `ubuntu-24.04` | `x86_64-unknown-linux-musl` |
+| `linux-arm64` | `ubuntu-24.04-arm` | `aarch64-unknown-linux-musl` |
+| `darwin-arm64` | `macos-15` | `aarch64-apple-darwin` |
+| `darwin-amd64` | `macos-15-intel` | `x86_64-apple-darwin` |
+
+The toolchain is the one pinned in `rust-toolchain.toml`, and the build is
+`cargo build --release --locked --target <triple>`. The Linux binaries are
+static (musl). Before a binary is uploaded, its runner checks it:
+
+- `cargo xtask size-check` refuses a binary over 10 MB.
+- `cargo test --test smoke` runs `crates/debaser/tests/smoke.rs` against that
+  exact file (`DEBASER_BINARY`). It checks the version against the tag
+  (`DEBASER_EXPECTED_VERSION`), the runner and the binary's own header against
+  the target (`DEBASER_EXPECTED_TARGET`, and no dynamic loader on Linux), add,
+  build and status in a test world, a warm start under 100 ms, the live view
+  under `script`, and the untrusted-recipe refusal.
+- On Linux, the binary must print `debaser <version>` inside `busybox:1.36`.
+
+The job summary shows how long `cargo build --release` took for each target.
+A release is published only when all four builds and platform checks passed;
+a partial release is never published.
 
 ## Required secrets and repositories
 
@@ -67,9 +91,10 @@ stored secret is needed for that.
 The pipeline is not complete until each of these exists. None of them is
 created by the workflows.
 
-- A `LICENSE` file and a `license` field in `package.json`. Package publication
-  is refused while either is missing (FR-019). Which license the project uses
-  is the maintainer's choice; the code does not pick one.
+- A `LICENSE` file and `license` under `[workspace.package]` in `Cargo.toml`
+  (today `MIT`). Package publication is refused while either is missing
+  (FR-019). Which license the project uses is the maintainer's choice; the
+  code does not pick one.
 - The Homebrew tap repository and the token that writes it.
 - The COPR project and its API credentials.
 - The AUR package name and an SSH key registered with AUR.
@@ -77,26 +102,44 @@ created by the workflows.
 
 ## Local validation
 
-`specs/005-release-pipeline/quickstart.md` lists the local checks. The two that
-run without any credential or published release:
+These run without any credential or published release:
 
 ```bash
-bun test scripts/release/
-bun scripts/release/render.ts --version 0.1.0 --sums <dir-with-SHA256SUMS> --out /tmp/packaging
+cargo test -p xtask
+cargo build --release
+cargo xtask size-check target/release/debaser
+DEBASER_BINARY=target/release/debaser DEBASER_EXPECTED_VERSION=0.2.0 cargo test --test smoke
+cargo xtask release render --version 0.2.0 --sums <dir-with-SHA256SUMS> --out /tmp/packaging
 ```
 
-The render call reads `package.json` and `LICENSE` from the current directory
-and refuses when no license is recorded.
+The render call reads `Cargo.toml` and `LICENSE` from the repository root and
+refuses when no license is recorded. Without `DEBASER_BINARY`, the smoke test
+checks `target/release/debaser` when it is at least as new as the test build's
+debug binary, and the debug binary otherwise.
+
+`cargo xtask release` also has `matches-tag`, `compare`, `is-newer` and
+`asset-name`; `cargo xtask release --help` lists them.
 
 ## Dry run
 
 `release.yml` takes two `workflow_dispatch` inputs: `tag` (required) and
-`dry_run` (default `false`). A dry run runs the guard, builds on all four
-platforms and runs each platform check, then stops before `gh release create`.
-It uses the same tag as a real release, so it can also validate a retry.
+`dry_run` (default `false`). The jobs are `guard`, `build` (four platforms),
+`assemble` and `publish`. `assemble` has no write permission: it names the four
+assets, writes and checks `SHA256SUMS`, and renders the channel packaging from
+them. A dry run runs everything up to and including `assemble` and skips
+`publish`, so it produces the release files (artifact `release-files`) without
+creating a release.
+
+In a dry run the guard still refuses a malformed tag, a tag that does not match
+`Cargo.toml` and an existing release. The two checks about where the commit
+comes from (contained in `origin/main`, a green `ci.yml` push run) only print
+`guard: dry run, a release would be refused: ...`, so a branch can be tried
+before it is merged. The tag does not have to exist.
 
 ```bash
-gh workflow run release.yml -f dry_run=true -f tag=v0.1.0
+gh workflow run release.yml -f dry_run=true -f tag=v0.2.0
+# A branch before merge:
+gh workflow run release.yml --ref <branch> -f dry_run=true -f tag=v0.2.0
 gh run watch
 ```
 
@@ -147,6 +190,11 @@ gh workflow run channel-aur.yml -f tag=v0.1.0
 
 A pre-release tag is a no-op for every channel: the job exits without pushing.
 
+A channel run checks out the release's tag and calls `cargo xtask release`
+there. Tags before `v0.2.0` have no `xtask`; retry those with the workflow as
+it was at the tag, for example
+`gh workflow run channel-homebrew.yml --ref v0.1.3 -f tag=v0.1.3`.
+
 ## mise
 
 mise reads the release assets directly, so it needs no workflow and no
@@ -167,33 +215,46 @@ channel, so a pre-release reaches early testers through mise alone.
 
 What was checked locally, and what still needs a published release.
 
-- **Rules and templates**: `bun test scripts/release/` covers tag parsing, the
+- **Rules and templates**: `cargo test -p xtask` covers tag parsing, the
   pre-release rule, asset names, the downgrade comparison, checksum formatting,
-  license refusal and every template's rendered text.
-- **Template rendering**: `bun scripts/release/render.ts --version 0.1.0
+  license refusal, every template's rendered text and the guard's refusals.
+- **Template rendering**: `cargo xtask release render --version 0.1.0
   --sums <dir> --out <dir>` wrote all four files with no placeholder left, and
   `sha256sum -c SHA256SUMS` passed on the synthetic checksum file. Rendering
   again with `--arch arm64` produced `arch: arm64`.
-- **FR-019 guard**: rendering from this repository currently exits 1 with
-  `no license in package.json`, because no license is recorded yet. That is the
-  intended refusal, not a defect.
+- **FR-019 guard**: rendering refuses with `no license in Cargo.toml` when the
+  field is missing. The project records `MIT`, so the rendered
+  formula carries `license "MIT"` and the RPM spec `License: MIT`.
 - **Workflows**: `actionlint` reports no issues on the release and channel
   workflows.
 - **COPR source RPM**: `rpmbuild -bs` ran in an `ubuntu:24.04` container with
   rpm 4.18. The SRPM bundles both Linux assets, `SHA256SUMS` and `LICENSE`, so
   the Fedora buildroot needs no network and both architectures build from the
   one SRPM.
-- **Dry run (SC-002 budget, four platform results)**: not run. The release
-  workflow has to be on the default branch before `gh workflow run release.yml`
-  can dispatch it, and this change is not pushed. After merge, run:
+- **Dry run of the Rust build (spec 006, quickstart step 9)**: run
+  [47390588682](https://github.com/rhuss/debaser/actions/runs/47390588682) on
+  2026-12-04, dispatched from branch `006-rust-port` at commit `5b9a64f` with
+  `dry_run=true` and `tag=v0.2.0` (no tag pushed). Result: success in 10 min
+  47 s, inside the 20-minute budget. The guard warned (dry run) that the commit
+  is not on `origin/main` and has no green `ci.yml` push run, and refused
+  nothing else. `publish` was skipped. The caches were cold, so these are
+  first-run times:
 
-  ```bash
-  gh workflow run release.yml -f dry_run=true -f tag=v0.1.0
-  gh run watch
-  ```
+  | Job | Rust target | `cargo build --release` | Job | Size |
+  |---|---|---|---|---|
+  | `build (linux-amd64)` | `x86_64-unknown-linux-musl` | 51 s | 1 min 50 s | 3.22 MB |
+  | `build (linux-arm64)` | `aarch64-unknown-linux-musl` | 68 s | 2 min 07 s | 2.57 MB |
+  | `build (darwin-arm64)` | `aarch64-apple-darwin` | 112 s | 3 min 32 s | 2.38 MB |
+  | `build (darwin-amd64)` | `x86_64-apple-darwin` | 316 s | 9 min 01 s | 2.90 MB |
 
-  Record the run URL, the duration against the 20-minute budget, and the four
-  `build (<target>)` job results here.
+  `guard` took 46 s and `assemble` 50 s. The macOS Intel build is the
+  critical path. Every size check and smoke test (42 tests) passed, and both
+  Linux binaries printed `debaser 0.2.0` in `busybox:1.36`. `assemble` wrote
+  the four assets `debaser-0.2.0-<os>-<arch>` and a `SHA256SUMS` that passed
+  `sha256sum -c`, and rendered the channel files without a Bun step. Rendering
+  again from the downloaded `release-files` artifact gave `license "MIT"` in
+  the formula, `License: MIT` in the RPM spec and `license=('MIT')` in the
+  PKGBUILD.
 - **Install commands (SC-007)**: not run, because no channel exists yet. AUR
   needs Arch's package build tools, COPR needs a Fedora system, and the Homebrew
   formula needs a Mac or a Linux machine with Homebrew. Check each after the
@@ -219,8 +280,29 @@ sed -n 's/^pkgver=//p' /tmp/aur-check/PKGBUILD
 
 # SC-008: no stable channel may carry a pre-release version. Test each served
 # version rather than looking for a hyphen: build metadata may contain one.
-bun scripts/release/version.ts is-prerelease "<version>"   # must print false
+cargo xtask release is-prerelease "<version>"   # must print false
 ```
 
 Also check the release run's wall time against SC-002's 20-minute budget, and
 that the release page lists exactly four binaries plus `SHA256SUMS`.
+
+## Fixes to 0.1.x during the Rust port
+
+While the Rust port (spec 006) is open, the TypeScript implementation is
+frozen. Only 0.1.x fixes change its behavior (FR-012b). Every 0.1.x fix
+released in that time also adds a parity scenario, so the port cannot lose it:
+
+1. Write `crates/debaser/tests/parity/scenarios/fix-<topic>.toml`, a scenario
+   that fails on the unfixed build and passes on the fixed one.
+2. Record its expected results from the fixed TypeScript build with
+   `cargo xtask parity record --reference <binary> --filter fix-<topic>`.
+   The port branch no longer has the TypeScript tree (T132), and the test
+   hooks the scenarios need exist only on that branch, so build the reference
+   from its last TypeScript commit (`4a26da8`) with the fix applied: check
+   that commit out in a separate worktree, apply the fix, run
+   `bun install --frozen-lockfile && bun run build`, and pass its
+   `dist/debaser`.
+3. Add `fix-<topic>` to `crates/debaser/tests/parity/enabled.txt` once the
+   Rust side passes it.
+
+The pull request template carries the same rule as a checkbox.

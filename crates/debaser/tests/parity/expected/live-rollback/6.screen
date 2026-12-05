@@ -1,0 +1,6 @@
+debaser rollback · debaser
+ ✓ undo       debaser back at c00e07a                               0:00
+ ✓ artifact   dist/widget-custom restored                           0:00
+ ✓ install    dependencies restored                                 0:00
+
+✓ rolled back to debaser at c00e07a, as before the run

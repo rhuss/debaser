@@ -1,0 +1,16 @@
+debaser: running typecheck
+debaser: typecheck failed; running what failed once more in case it is flaky
+debaser: typecheck failed again; trying it on plain upstream
+debaser: working out which patches typecheck fails on
+debaser: no merged patch touches a file the typecheck failure names; not attributed
+debaser stopped: typecheck failed
+  command: sh -c ! grep -rqs BROKEN --include=*.txt .
+  log: <DIR>/reports/20261104-100000-3/steps/typecheck.log
+  build directory: <ROOT>/clone-debaser
+  report: <DIR>/reports/20261104-100000-3/report.md
+  handoff: <DIR>/reports/20261104-100000-3/handoffs/bad.md
+  fix it in the working tree (or commit the fix), then continue
+  prompt for an agent: <DIR>/reports/20261104-100000-3/fix-typecheck.md
+  run it: cd <ROOT>/clone-debaser && claude "$(cat <DIR>/reports/20261104-100000-3/fix-typecheck.md)"
+  continue: debaser continue
+  undo the run: debaser rollback

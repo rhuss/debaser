@@ -96,7 +96,7 @@ You write it into the patch's entry in `patches.json` by hand.
 xref:user/patch-list.adoc#edit-by-hand[Edit `patches.json` by hand] describes the file and which commands rewrite it.
 
 The example uses the fictional project `example/widget`.
-Its patch from pull request 12 adds a `--quiet` option, and its recipe sets `artifact.output` to the binary the build writes.
+Its patch from pull request 12 adds a `--quiet` option, and its recipe sets `artifact.path` to the binary the build writes.
 The acceptance check runs the binary's `status` command with the new option and expects a line that reads `ok`:
 
 [source,json]
@@ -114,7 +114,7 @@ The acceptance check runs the binary's `status` command with the new option and 
 }
 ----
 
-`+{output}+` stands for the build output, as in a recipe step.
+`+{output}+` stands for the build output, as `+{artifact}+` does in a recipe step; an acceptance check accepts `+{artifact}+` as well.
 `"exit": 0` repeats the default and could be left out.
 `"match": "^ok$"` passes when any line of the output is exactly `ok`.
 `"timeout": 60` gives the acceptance check one minute instead of the default five.
@@ -163,22 +163,22 @@ sed -n '/^## Acceptance checks$/,/^## /p' "$(git rev-parse --git-common-dir)/deb
 == When and how a check runs
 
 debaser runs the acceptance checks after every recipe step has passed, and installs nothing until every acceptance check has passed.
-When the acceptance checks run, the build output is the file the recipe steps wrote, and the installed artifact (`artifact.install`) is still the old one.
+When the acceptance checks run, the build output is the file the recipe steps wrote, and the installed artifact (`artifact.install_to`) is still the old one.
 debaser runs them in patch list order, one per merged patch that has a check.
 When the build skips a patch, because upstream merged it or already contains its changes, debaser does not run its acceptance check.
 
 Each acceptance check runs in the build directory.
 debaser fills the placeholders `+{output}+` and `+{root}+` in the arguments of `run`, as it does for steps.
-`+{output}+` becomes the build output resolved against the build directory, and `+{root}+` the build directory itself.
+`+{output}+` (or `+{artifact}+`) becomes the build output resolved against the build directory, and `+{root}+` the build directory itself.
 The check gets no standard input.
 
 The acceptance check's environment is debaser's own environment plus these variables:
 
 * `DEBASER_PATCHES`, `DEBASER_FORK_URL`, `DEBASER_COMMIT`, and `DEBASER_MANIFEST`, the same variables the steps get.
 xref:recipe-author/steps.adoc#environment-variables-for-steps[Environment variables for steps] describes their values.
-* `DEBASER_ARTIFACT`, the absolute path of the build output, `artifact.output` resolved against the build directory.
+* `DEBASER_ARTIFACT`, the absolute path of the build output, `artifact.path` resolved against the build directory.
 
-When the recipe has no `artifact.output`, debaser removes `DEBASER_ARTIFACT` from the environment, even when your shell sets it.
+When the recipe has no `artifact.path`, debaser removes `DEBASER_ARTIFACT` from the environment, even when your shell sets it.
 `+{output}+` still has a value then: `debaser-output` in the build directory.
 
 An acceptance check passes when all of these hold:

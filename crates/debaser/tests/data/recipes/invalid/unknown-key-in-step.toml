@@ -1,0 +1,7 @@
+# layer: local
+# error: recipe.toml:7:1: unknown key steps[0].parsr
+version = 2
+[[steps]]
+name = "test"
+run = ["t"]
+parsr = "tsc"

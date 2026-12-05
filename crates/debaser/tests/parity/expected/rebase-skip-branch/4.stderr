@@ -1,0 +1,4 @@
+debaser: a run is stopped or in progress; resume it with `continue` or undo it with `rollback`
+  stopped: while rebasing first in <DIR>/work/rebase-first, started 0s ago
+  report: <DIR>/reports/20261104-100000
+  next: debaser continue, debaser continue --skip-branch, or debaser rollback

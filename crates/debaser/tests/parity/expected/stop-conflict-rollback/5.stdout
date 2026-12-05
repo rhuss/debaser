@@ -1,0 +1,10 @@
+data    <DIR>
+config  <DIR>/patches.json  (local recipe: <DIR>/recipe.toml)
+build   <ROOT>/clone-debaser
+
+debaser · no run in progress · upstream upstream/main @ 881959f
+no build yet
+
+PATCH   UPSTREAM   OWN BRANCH     PR         BEHIND   CHECKS    PATCH CHECK
+left    ✓ clean    ✓ up to date   not a PR   0        unknown   -
+right   ✓ clean    ✓ up to date   not a PR   0        -         -

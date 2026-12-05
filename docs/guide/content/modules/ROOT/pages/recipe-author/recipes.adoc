@@ -27,33 +27,52 @@
 // debaser:src/cli/commands/recipe.ts:12-41
 // debaser:src/cli/usage.ts:25-26
 // debaser:src/views/recipe.ts:4-54
+// debaser:crates/debaser/src/recipes/format.rs:15-73
+// debaser:crates/debaser/src/recipes/validate.rs:58-74
+// debaser:crates/debaser/src/recipes/validate.rs:169-201
+// debaser:crates/debaser/src/recipes/resolve.rs:79-180
+// debaser:crates/debaser/src/recipes/merge.rs:45-145
+// debaser:crates/debaser/src/recipes/trust.rs:86-120
+// debaser:crates/debaser/src/recipes/trust.rs:142-198
+// debaser:crates/debaser/src/recipes/builtin/bun-ts.toml:1-24
+// debaser:crates/debaser/src/recipes/builtin/rust-cargo.toml:1-22
+// debaser:crates/debaser/src/recipes/builtin/tals-corgi.toml:1-34
+// debaser:crates/debaser/src/recipes/builtin/rtk-ai-rtk.toml:1-20
 // visual:recipe
 
 A recipe tells debaser how to check, build, and install a project.
 It is a TOML file with named recipe steps that debaser runs in order.
-It can name an xref:recipe-author/steps.adoc#the-install-step[install step] and the files that trigger it.
-It can also set the build output, the path of the installed artifact, a command to run after the build, and overrides for the prompts an agent gets.
-Two more keys set the project's name (`project_name`) and globs for temporary files the build leaves behind (`leftovers`).
+It can name a xref:recipe-author/steps.adoc#the-dependencies-step[dependencies step] and the files that make it run.
+It can also set the artifact the build writes, where debaser installs it, a command to run after the install, and replacements for the prompts an agent gets.
+Two more keys set the project's name (`project`) and globs for temporary files the build leaves behind (`temporary_files`).
 debaser never commits those files when it commits a fix.
-debaser rejects a recipe with a key it does not know, and the message names the file and the key.
+
+Every recipe file starts with `version = 2`, the recipe format of this debaser.
+debaser rejects a key it does not know, and the message names the file, the line and column, the key, and the closest known key when there is one.
+`debaser recipe schema` prints the JSON Schema of the format, with a description and an example for every key.
+A recipe file can name that schema in its first line, `#:schema https://ro14nd.de/debaser/schemas/recipe-2.json`, so editors with a TOML language server check the file as you type.
+
+A recipe written for debaser 0.1.x has no `version` key.
+debaser refuses it with `<file> uses the recipe format of debaser 0.1.x` and does not convert it.
+Rewrite such a file in the current format; xref:reference/recipe-toml.adoc[Recipe file] lists every key.
 
 debaser assembles the effective recipe from up to four layers, each extending the one below it.
 To change what a build does, you add a layer: a xref:recipe-author/steps.adoc#write-a-local-recipe[local recipe] for your clone, or a recipe the project commits.
-xref:recipe-author/steps.adoc[Steps, install, and build output] covers the keys of a single step and how you place new steps.
+xref:recipe-author/steps.adoc[Steps, dependencies, and the artifact] covers the keys of a single step and how you place new steps.
 
 [#the-four-layers]
 == The four layers
 
 From the bottom up, the layers are:
 
-generic recipe::
+base recipe::
 A recipe for a type of project, such as Bun and TypeScript or Rust with Cargo.
-debaser picks one, if any, as described in <<generic,How debaser chooses the generic recipe>>.
-In `debaser recipe` output, the `LAYER` column shows it as `generic:<name>`.
+debaser picks one, if any, as described in <<base,How debaser chooses the base recipe>>.
+In `debaser recipe` output, the `LAYER` column shows it as `base:<name>`.
 
 built-in project recipe::
 A recipe for one upstream repository.
-debaser uses it when the patch list's `upstream.repo` matches the recipe's `owner/repo`, regardless of case.
+debaser uses it when the patch list's `upstream.repo` matches the recipe's `repository`, regardless of case.
 In `debaser recipe` output, the `LAYER` column shows it as `project:<owner>/<repo>`.
 
 the project's recipe::
@@ -69,7 +88,12 @@ In `debaser recipe` output, the `LAYER` column shows this layer as `local`.
 
 Any layer can be missing.
 Where two layers set the same key or the same step, the higher layer applies: the project's recipe, once trusted, over a built-in project recipe, and the local recipe over both.
-Only the `leftovers` lists combine across layers.
+Only the `temporary_files` lists combine across layers.
+
+Some keys belong to one kind of layer.
+`name` and `detect_files` appear only in built-in base recipes, and `repository` only in built-in project recipes.
+`base` and `replace_steps` are for the layers above the base recipe.
+A key in the wrong kind of layer stops the command with `<file>:<line>:<col>: <key> is only allowed in <layers>`.
 
 === How a layer extends the one below
 
@@ -81,33 +105,30 @@ The higher layer's step replaces the lower one as a whole, so the lower step's `
 A `before` or `after` key on such a step has no effect.
 A step with a new name goes where its `before` or `after` key places it, or at the end if it sets neither.
 That key must name a step from a lower layer or an earlier step of the same layer.
-Otherwise debaser stops with `step <name> is placed before <other>, which no lower layer has` (or `after`).
-`steps_replace = true` drops the steps of all lower layers first.
-* `install` and `artifact`: each key (`install.step`, `install.triggers`, `install.marker`, `artifact.output`, `artifact.install`) replaces the lower layer's value on its own, and the keys a layer leaves out stay as they were.
-* `project_name`, `after_build`, and each entry under `prompts`: the higher layer's value replaces the lower one.
-* `leftovers`: the lists of all layers combine.
+Otherwise debaser stops with `step <name> is placed before <other>, which is not among the steps so far` (or `after`).
+`replace_steps = true` drops the steps of all lower layers first.
+* `[dependencies]` and `[artifact]`: each key (`dependencies.step`, `dependencies.when_changed`, `dependencies.marker`, `artifact.path`, `artifact.install_to`, `artifact.after_install`) replaces the lower layer's value on its own, and the keys a layer leaves out stay as they were.
+An empty `artifact.after_install = []` switches off a command set in a lower layer.
+* `project` and each table under `[prompts]`: the higher layer's value replaces the lower one.
+* `temporary_files`: the lists of all layers combine.
 
-After the merge, the recipe needs at least one step, and `install.step` must name one of the steps.
-Otherwise debaser stops with `the recipe has no steps` or `the install step <name> is not one of the recipe's steps`.
-An `[install]` table for which no layer sets `step` stops it with `the recipe's [install] table names no step`.
+After the merge, the recipe needs at least one step, and `dependencies.step` must name one of the steps.
+Otherwise debaser stops with `the recipe has no steps` or `the dependencies step <name> is not one of the recipe's steps`.
+A `[dependencies]` table for which no layer sets `step` stops it with `the recipe's [dependencies] table names no step`.
 
-When no layer sets `project_name`, debaser uses the repository part of the patch list's `upstream.repo`.
+When no layer sets `project`, debaser uses the repository part of the patch list's `upstream.repo`.
 
-[#generic]
-== How debaser chooses the generic recipe
+[#base]
+== How debaser chooses the base recipe
 
-debaser takes the first of these that names a generic recipe:
+debaser takes the first of these that names a base recipe:
 
-. `recipe` in `patches.json`.
-. `recipe` in the local `recipe.toml`.
-. `extends` in the lowest non-generic layer present.
-. Detection: each generic recipe lists file names under `detect`, and debaser looks for them at the fetched upstream commit.
+. `base_recipe` in `patches.json`.
+. `base` in the highest layer that sets it: the local recipe, then the project's recipe, then the built-in project recipe.
+. Detection: each base recipe lists files under `detect_files`, and debaser looks for them at the fetched upstream commit.
 If upstream has not been fetched yet, debaser looks in the working tree it runs in.
 
-Only the lowest non-generic layer present may set `extends`.
-In a higher layer, debaser stops with `<layer>: extends is only allowed in the lowest non-generic layer (<lowest layer>)`.
-
-When debaser finds no generic recipe, it still builds as long as another layer exists, and the effective recipe has no generic layer.
+When debaser finds no base recipe, it still builds as long as another layer exists, and the effective recipe has no base layer.
 The following cases stop the command with exit 1.
 In a build, debaser stops before it merges any patch.
 
@@ -115,61 +136,61 @@ In a build, debaser stops before it merges any patch.
 |===
 |Case |Message
 
-|`recipe` or `extends` names a generic recipe debaser does not have
-|`no generic recipe named <name>; debaser has bun-ts, rust-cargo`
+|`base_recipe` or `base` names a base recipe debaser does not have
+|`no base recipe named <name>; debaser has bun-ts, rust-cargo`
 
-|Detection finds more than one generic recipe
-|`several generic recipes match this project: <names>; name one with "recipe" in the patch list`
+|Detection finds more than one base recipe
+|`several base recipes match this project: <names>; name one with "base_recipe" in the patch list`
 
 |Detection finds none, and no other layer exists
-|`no recipe matches this project; debaser has bun-ts, rust-cargo`, followed by `name one with "recipe" in the patch list, or write a local recipe.toml beside it`
+|`no recipe matches this project; debaser has bun-ts, rust-cargo`, followed by `name one with "base_recipe" in the patch list, or write a local recipe.toml beside it`
 |===
 
 == The built-in recipes
 
 The built-in recipes are part of the debaser binary, and debaser never fetches them.
-A built-in recipe whose `name` has the form `owner/repo` is a project recipe; any other is a generic recipe.
+A built-in recipe that sets `name` is a base recipe, and one that sets `repository` is a project recipe.
 
 [cols="1,1,3",options="header"]
 |===
 |Recipe |Kind |What it sets
 
 |`bun-ts`
-|generic, detected by `bun.lock` or `bun.lockb`
+|base, detected by `bun.lock` or `bun.lockb`
 a|
 * Steps:
 ** `install`: `bun install --frozen-lockfile`
 ** `typecheck`: `bunx tsc --noEmit`, parser `tsc`
 ** `test`: `+bun test {tests}+`, parser `bun-test`
-* Install step `install`, triggered by `bun.lock` and `package.json`, with the marker `node_modules`
-* No build output and no install path
+* Dependencies step `install`, run again when `bun.lock` or `package.json` changed, with the marker `node_modules`
+* No artifact
 
 |`rust-cargo`
-|generic, detected by `Cargo.toml`
+|base, detected by `Cargo.toml`
 a|
 * Steps:
 ** `fetch`: `cargo fetch --locked`
 ** `test`: `cargo test`, parser `cargo-test`
 ** `build`: `cargo build --release`
-* Install step `fetch`, triggered by `Cargo.lock` and `Cargo.toml`
-* No build output and no install path
+* Dependencies step `fetch`, run again when `Cargo.lock` or `Cargo.toml` changed
+* No artifact
 
 |`tals/corgi`
-|project, extends `bun-ts`
+|project, `base = "bun-ts"`
 a|
 * Replaces `typecheck` with `bun typecheck.ts`, parser `tsc`
 * Adds `native` (`bun build.ts --native-only`) before `test`, because the unit tests need the native layer built first
 * Replaces `test` with `+bun test {tests} --timeout 60000+`, parser `bun-test`, and limits `+{tests}+` to `src`
-* Adds `build` (`+bun build.ts --outfile {output}+`) at the end
-* Build output `dist/corgi-debaser`, installed at `dist/corgi-custom`
-* After-build command `./dist/corgi-custom reload`
+* Adds `build` (`+bun build.ts --outfile {artifact}+`) at the end
+* Artifact `dist/corgi-debaser`, installed at `dist/corgi-custom`
+* After-install command `./dist/corgi-custom reload`
 * Project name `corgi`
 
 |`rtk-ai/rtk`
-|project, extends `rust-cargo`
+|project, `base = "rust-cargo"`
 a|
 * Adds `fmt` (`cargo fmt --check`) and `clippy` (`cargo clippy --all-targets -- -D warnings`) before `test`
-* Build output `target/release/rtk`, installed at `dist/rtk-custom`
+* Artifact `target/release/rtk`, installed at `dist/rtk-custom`
 * Project name `rtk`
 |===
 
@@ -182,14 +203,18 @@ A recipe runs commands on your machine.
 debaser runs the commands of the project's recipe only after you trust that recipe.
 
 debaser records the trust per upstream repository in `trust.json` in the data directory, together with a SHA-256 fingerprint.
-The fingerprint covers the recipe file and the prompt files it names (`.md` paths, read from `.debaser/` at the same upstream commit).
+The fingerprint covers the recipe file and the prompt files it names (the `file` of each `[prompts.<name>]` table, read from `.debaser/` at the same upstream commit).
 A change to the recipe or to one of those prompt files changes the fingerprint, and debaser asks again.
+
+debaser checks the recipe before it computes the fingerprint or asks anything.
+A `.debaser/recipe.toml` in the 0.1.x format, or one with an error, stops the command right away, with the file named as `.debaser/recipe.toml at <commit>`.
+Nothing is trusted or recorded in that case.
 
 When a run reads the project's recipe and that recipe is not trusted yet or has changed since you trusted it, debaser does one of the following:
 
 * With `--trust-recipe`, it trusts the recipe, records the trust, and prints `trusting .debaser/recipe.toml at <commit> (--trust-recipe)` as a progress line.
 * On a terminal, it lists each step with its command.
-It adds the after-build command, install path, and prompt files when the recipe sets them, then asks `Trust it? [y/N]`.
+It adds the after-install command (`after_install: <command>`), the install path, and the prompt files when the recipe sets them, then asks `Trust it? [y/N]`.
 Control characters and bidirectional text markers in the commands appear as `\u` escapes.
 `y` or `yes` records the trust; any other answer stops the run with `the project's recipe .debaser/recipe.toml was not trusted; nothing was changed`.
 * Without a terminal, it stops with exit 1: `the project's recipe .debaser/recipe.toml at <commit> is not trusted yet` (or `changed since you trusted it`), followed by `+review it, then run `debaser trust`, or pass --trust-recipe+`.
@@ -238,16 +263,21 @@ It leaves an untrusted `.debaser/recipe.toml` out without asking, and adds the n
 The output has three parts:
 
 * A line that names the layers from the bottom up, separated by `<`.
-The layers line shows a built-in layer as its layer ID followed by `(built-in)`, for example `generic:bun-ts (built-in)`.
+The layers line shows a built-in layer as its layer ID followed by `(built-in)`, for example `base:bun-ts (built-in)`.
 It shows the project's recipe as `repo .debaser/recipe.toml at upstream <commit>` and the local recipe as `local <path>`.
 * A table of the steps in order, with the columns `STEP`, `COMMAND`, `PARSER`, and `LAYER`.
 The `COMMAND` column also shows the step's `+{tests}+` list and its timeout when the step sets them.
-* A table with the columns `VALUE`, `SETTING`, and `LAYER` for `project_name`, the `install` and `artifact` keys, `after_build`, `leftovers`, and each overridden prompt.
-For a `project_name` that no layer sets, the `LAYER` column says `default`.
+* A table with the columns `VALUE`, `SETTING`, and `LAYER` for `project`, the `dependencies` and `artifact` keys, `temporary_files`, and each replaced prompt.
+For a `project` that no layer sets, the `LAYER` column says `default`.
 
 `debaser recipe --json` prints the effective recipe as JSON, with the layer of each step and an `untrustedRepoRecipe` field.
+Its keys are camelCase, as in all JSON debaser prints: `base`, `project`, `dependencies` (`step`, `whenChanged`, `marker`), `artifact` (`path`, `installTo`, `afterInstall`), `temporaryFiles`, `prompts`, `layers`, `layerSources`, `steps`, `provenance`, and `config`.
+The keys of `provenance` keep the recipe file's spelling, such as `artifact.install_to`, because they name keys you write.
 
-. Fetch upstream, so that the project's recipe and the generic recipe detection read the latest upstream commit.
+`debaser recipe schema` prints the JSON Schema of recipe files and exits.
+It needs no repository and no data directory, so an agent or an editor can read it anywhere.
+
+. Fetch upstream, so that the project's recipe and the base recipe detection read the latest upstream commit.
 Use the name of your upstream remote if it is not `upstream`.
 +
 [source,bash]
@@ -267,10 +297,10 @@ debaser recipe
 
 The capture shows `debaser recipe` in a clone of the fictional project `example/widget`.
 
-image::visuals/recipe.svg["debaser recipe output for example/widget: the layers line names the project's .debaser/recipe.toml and the local recipe.toml, the steps table lists lint, test, smoke, and build with the layer of each, and the values table shows project_name, artifact.output, and artifact.install",role=expand]
+image::visuals/recipe.svg["debaser recipe output for example/widget: the layers line names the project's .debaser/recipe.toml and the local recipe.toml, the steps table lists lint, test, smoke, and build with the layer of each, and the values table shows project, artifact.path, and artifact.install_to",role=expand]
 
 The layers line names two layers: the project's `.debaser/recipe.toml` at an upstream commit (shown masked as `0000000`) and the local recipe at `/work/widget/.git/debaser/recipe.toml`.
-It names no generic layer.
+It names no base layer.
 The steps `lint`, `test`, and `build` come from the project's recipe, and `smoke` comes from the local recipe, placed between `test` and `build`.
 No step has a parser.
-`artifact.output` (`dist/widget`) and `artifact.install` (`dist/widget-custom`) come from the project's recipe, and `project_name` is `widget` by default.
+`artifact.path` (`dist/widget`) and `artifact.install_to` (`dist/widget-custom`) come from the project's recipe, and `project` is `widget` by default.

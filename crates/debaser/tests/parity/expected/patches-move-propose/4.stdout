@@ -1,0 +1,9 @@
+data    <DIR>
+config  <DIR>/patches.json  (local recipe: none)
+build   <ROOT>/clone-debaser  (not created yet)
+
+debaser · 2 patches, merged in this order onto upstream/main
+
+#  PATCH       ADDED       DESCRIPTION
+1  follow-up   2026-11-04  Follow-up
+2  groundwork  2026-11-04  Groundwork

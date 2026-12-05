@@ -1,0 +1,5 @@
+debaser: built dist/widget-custom on upstream 4c5d2f9 with 1 patch
+  merged stale d572139 about stale
+  agent resolved the conflict in stale
+  report: <DIR>/reports/20261104-100000/report.md
+  handoff: <DIR>/reports/20261104-100000/handoffs/stale.md

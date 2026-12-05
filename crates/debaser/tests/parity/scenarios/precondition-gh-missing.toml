@@ -1,0 +1,36 @@
+# T054: without gh on PATH a PR takes no title and its state is unknown;
+# nothing else changes.
+id = "precondition-gh-missing"
+title = "without gh a PR needs a description and status shows its state as unknown"
+
+[world]
+gh = "missing"
+
+[[setup]]
+pull_request = { number = 1, file = "pr1.txt" }
+[[setup]]
+pull_request = { number = 2, file = "pr2.txt" }
+
+[[run]]
+args = ["add", "#1"]
+expect_code = 1
+
+[[run]]
+args = ["add", "#1", "One"]
+expect_code = 0
+
+[[run]]
+args = ["add", "#2", "Two"]
+expect_code = 0
+
+[[run]]
+args = ["move", "--propose", "--fetch"]
+expect_code = 0
+
+[[run]]
+args = ["status"]
+expect_code = 0
+
+[[run]]
+args = ["status", "--json"]
+expect_code = 0

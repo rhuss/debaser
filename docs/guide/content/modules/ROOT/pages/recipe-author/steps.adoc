@@ -1,4 +1,4 @@
-= Steps, install, and build output
+= Steps, dependencies, and the artifact
 
 // Sources:
 // debaser:src/run/build.ts:113
@@ -53,16 +53,25 @@
 // debaser:README.md:121-125
 // debaser:src/cli/commands/index.ts:101-110
 // debaser:src/run/accept.ts:98-99
+// debaser:crates/debaser/src/recipes/format.rs:75-148
+// debaser:crates/debaser/src/recipes/validate.rs:308-357
+// debaser:crates/debaser/src/recipes/merge.rs:45-145
+// debaser:crates/debaser/src/steps/commands.rs:1-60
+// debaser:crates/debaser/src/steps/install.rs:1-60
+// debaser:crates/debaser/src/run/finish.rs:36-140
+// debaser:crates/debaser/src/run/leftover.rs:1-40
+// debaser:crates/debaser/src/report/manifest.rs:1-115
 
 The steps of a recipe are the commands that test and build the project.
 debaser runs them on the merged result, the integration branch after it merged all patches onto upstream.
 This page covers the keys of a step and where a new step goes among the inherited ones.
 It explains the placeholders and environment a step gets, and how failure parsers shape the rerun of a failing step.
-It also covers the remaining recipe keys: the install step, the build output and the installed artifact, the after-build command, `leftovers`, and `project_name`.
+It also covers the remaining recipe keys: the `[dependencies]` table, the `[artifact]` table with the after-install command, `temporary_files`, and `project`.
 It ends with a local recipe for a small project, written from start to finish.
 
-xref:recipe-author/recipes.adoc[Recipes and their layers] explains the layers a recipe comes from, how they merge, and the keys that choose the generic recipe.
-xref:recipe-author/harness-verification.adoc#override-a-prompt[Override a prompt] covers the `prompts` keys.
+xref:recipe-author/recipes.adoc[Recipes and their layers] explains the layers a recipe comes from, how they merge, and the keys that choose the base recipe.
+xref:recipe-author/harness-verification.adoc#override-a-prompt[Override a prompt] covers the `[prompts]` tables.
+`debaser recipe schema` prints the JSON Schema of the recipe format, with a description and an example for every key on this page.
 
 == Write a step
 
@@ -103,8 +112,10 @@ The array must not be empty.
 |The name of the step a new step goes before or after.
 |===
 
-debaser rejects a misspelled parser when it loads the recipe, with `steps[<index>].parser names no failure parser (known: bun-test, tsc, cargo-test, generic)`.
-A `timeout` of zero, a negative number, or a string stops the load with `steps[<index>].timeout must be a positive number of seconds`.
+A step without `name` or `run` stops the load with `<file>: steps[<index>].name is required` (or `run`).
+debaser rejects a misspelled parser when it loads the recipe, with `<file>:<line>:<col>: steps[<index>].parser must be one of bun-test, tsc, cargo-test, generic`.
+A `timeout` of zero, a negative number, or a string stops the load with `<file>:<line>:<col>: steps[<index>].timeout must be a positive number of seconds`.
+`<index>` counts the steps of the file from 0.
 
 debaser writes each step's output to `steps/<step>.log` in the run's report directory.
 A step that runs past its timeout is killed together with its process group and counts as failing.
@@ -118,20 +129,23 @@ Three rules decide where the steps of your layer go:
 It replaces the whole step, so repeat every key you want to keep, such as `parser` or `tests`.
 `before` and `after` have no effect on such a step.
 * A step with a new name goes before the step that `before` names, after the step that `after` names, or at the end when it sets neither.
-* `steps_replace = true` at the top level of your layer drops the steps of all lower layers before your steps are added.
+* `replace_steps = true` at the top level of your layer drops the steps of all lower layers before your steps are added.
 
 The step that `before` or `after` names must already be in the recipe: a step of a lower layer, or a step earlier in the same file.
-Otherwise debaser stops with `step <name> is placed before <other>, which no lower layer has` (or `after`).
+Otherwise debaser stops with `step <name> is placed before <other>, which is not among the steps so far` (or `after`).
 
-With `steps_replace = true`, check the `[install]` table of the lower layers, which names the step that installs dependencies (see <<the-install-step>>).
-When it names a step your layer no longer has, debaser stops with `the install step <name> is not one of the recipe's steps`.
-Define a step with that name, or set `install.step` to one of yours.
+With `replace_steps = true`, check the `[dependencies]` table of the lower layers, which names the step that installs dependencies (see <<the-dependencies-step>>).
+When it names a step your layer no longer has, debaser stops with `the dependencies step <name> is not one of the recipe's steps`.
+Define a step with that name, or set `dependencies.step` to one of yours.
 
-This layer drops the steps of the generic recipe `bun-ts` and defines its own, keeping the name `install` that `bun-ts` names as its install step:
+This local recipe drops the steps of the base recipe `bun-ts` and defines its own, keeping the name `install` that `bun-ts` names as its dependencies step.
+Its first line names the recipe schema, so an editor with a TOML language server checks the file as you type; `debaser recipe schema` prints the same schema.
 
 [source,toml]
 ----
-steps_replace = true
+#:schema https://ro14nd.de/debaser/schemas/recipe-2.json
+version = 2
+replace_steps = true
 
 [[steps]]
 name = "install"
@@ -153,9 +167,9 @@ debaser fills three placeholders in the arguments of `run` before it starts the 
 |===
 |Placeholder |Becomes
 
-|`+{output}+`
-|The build output path, `artifact.output`, resolved against the tree the step runs in.
-Without `artifact.output`, it is `debaser-output` in that tree.
+|`+{artifact}+`
+|The artifact path, `artifact.path`, resolved against the tree the step runs in.
+Without `artifact.path`, it is `debaser-output` in that tree.
 
 |`+{root}+`
 |The tree the step runs in.
@@ -169,7 +183,7 @@ On the rerun of a failing step, the failing test files, when debaser narrows the
 The tree a step runs in is usually the build directory.
 When debaser reruns a step on plain upstream (the fetched upstream commit without any patches merged), or runs it with one patch alone on upstream to find the patch that broke it, it runs the step in a throwaway worktree.
 When it runs the steps on one of xref:user/own-branches.adoc[your own branches] after rebasing it, it uses the worktree it rebased that branch in.
-`+{root}+` and `+{output}+` follow the tree.
+`+{root}+` and `+{artifact}+` follow the tree.
 
 `+{tests}+` as an argument of its own becomes one argument per entry, and no argument at all when the list is empty.
 Inside a longer argument, such as `+--filter={tests}+`, it becomes the entries as words separated by spaces, with quotes around any entry that needs them.
@@ -195,13 +209,13 @@ From a URL with a scheme, such as `https://`, debaser removes the user name and 
 
 |`DEBASER_MANIFEST`
 |The path of `manifest.json` in the xref:overview/concepts.adoc#data-directory[data directory].
-debaser writes it when the steps start in the build directory, with `version`, `upstream` (`repo`, `branch`, `tip`), `commit`, `fork`, and `patches`.
+debaser writes it when the steps start in the build directory; xref:reference/manifest-json.adoc[manifest.json] lists its keys.
 In a throwaway worktree, its `commit` is still the build directory's commit.
 The steps on your own branches run before debaser writes the file in that run, so they see the previous build's file or none.
 |===
 
 Steps get these variables in the build directory, in a throwaway worktree, and on your own branches after a rebase.
-The install step that `debaser rollback` runs does not get them.
+The dependencies step that `debaser rollback` runs does not get them.
 
 == Failure parsers and the flaky rerun
 
@@ -245,53 +259,57 @@ The log of the first failure stays in the report directory as `steps/<step>-flak
 When the rerun fails too, debaser tries the step on plain upstream to find out whether a patch broke it.
 xref:overview/how-it-works.adoc[How a build works] follows that path to exit 3, 4, or 5.
 
-[#the-install-step]
-== The install step
+[#the-dependencies-step]
+== The dependencies step
 
-The install step installs the project's dependencies, for example `bun install --frozen-lockfile` in the generic recipe `bun-ts`.
-The `[install]` table names the step and says when it runs, so debaser can skip it when the dependencies have not changed:
+The dependencies step installs the project's dependencies, for example `bun install --frozen-lockfile` in the base recipe `bun-ts`.
+The `[dependencies]` table names the step and says when it runs, so debaser can skip it when the dependencies have not changed:
 
-`install.step`::
+`dependencies.step`::
 The name of the step.
 It must be one of the recipe's steps.
 
-`install.triggers`::
+`dependencies.when_changed`::
 Files whose change makes the step run again.
 
-`install.marker`::
+`dependencies.marker`::
 A path in the build directory, such as `node_modules`, whose absence makes the step run.
 
-For the step that `install.step` names, debaser checks these cases in order at each build, and the first that applies decides:
+For the step that `dependencies.step` names, debaser checks these cases in order at each build, and the first that applies decides:
 
-. When `install.marker` is set and that path is missing from the build directory, the step runs.
-. When `install.triggers` is not set or empty, the step runs on every build if `install.marker` is not set either, and is skipped if the marker path exists.
-. When `install.triggers` is set, `install.marker` is not, and the step never passed in this build directory, the step runs.
-debaser records a passed install step in the build directory's own Git directory, as the file `debaser-installed`, so a new or recreated build directory runs it once.
-. When `install.triggers` is set and none of the cases above applies, the step runs if one of the trigger files changed between the commit the build directory had at the start of the run and the merged result, and is skipped if none changed.
+. When `dependencies.marker` is set and that path is missing from the build directory, the step runs.
+. When `dependencies.when_changed` is not set or empty, the step runs on every build if `dependencies.marker` is not set either, and is skipped if the marker path exists.
+. When `dependencies.when_changed` is set, `dependencies.marker` is not, and the step never passed in this build directory, the step runs.
+debaser records a passed dependencies step in the build directory's own Git directory, as the file `debaser-installed`, so a new or recreated build directory runs it once.
+. When `dependencies.when_changed` is set and none of the cases above applies, the step runs if one of those files changed between the commit the build directory had at the start of the run and the merged result, and is skipped if none changed.
 
-A recipe without an `[install]` table runs every step on every build.
+A recipe without a `[dependencies]` table runs every step on every build.
 
-debaser skips the install step only in the build directory.
-When debaser runs the steps on your own branches after a rebase, it runs every step, the install step included.
-When debaser runs a step in a throwaway worktree, it first runs the install step and every step the recipe lists before that step, the install step first even when the recipe lists it later.
-`debaser rollback` runs the install step again after it moves the build directory back, and stops with `dependency restore failed after rollback; see <log>` when the step fails.
+debaser skips the dependencies step only in the build directory.
+When debaser runs the steps on your own branches after a rebase, it runs every step, the dependencies step included.
+When debaser runs a step in a throwaway worktree, it first runs the dependencies step and every step the recipe lists before that step, the dependencies step first even when the recipe lists it later.
+`debaser rollback` runs the dependencies step again after it moves the build directory back, and stops with `dependency restore failed after rollback; see <log>` when the step fails.
 
-== Build output and installed artifact
+[#the-artifact]
+== The artifact
 
-Two keys under `[artifact]` say what the build produces and where debaser installs it:
+The `[artifact]` table says what the build produces, where debaser installs it, and what runs after the install:
 
-`artifact.output`::
-The path where the steps write the build output; steps get it as `+{output}+`.
+`artifact.path`::
+The path where the steps write the artifact, the build output; steps get it as `+{artifact}+`.
 
-`artifact.install`::
+`artifact.install_to`::
 The path of the installed artifact, the copy of the build output that debaser installs.
 
-debaser resolves a relative `artifact.install` against the build directory.
-It resolves a relative `artifact.output` against the build directory when it installs, and against the tree the step runs in for `+{output}+` (see <<placeholders-in-commands>>).
+`artifact.after_install`::
+A command that runs after the install, see <<the-after-install-command>>.
+
+debaser resolves a relative `artifact.install_to` against the build directory.
+It resolves a relative `artifact.path` against the build directory when it installs, and against the tree the step runs in for `+{artifact}+` (see <<placeholders-in-commands>>).
 An absolute path stays as it is.
 The build output and the installed artifact are different files: the steps write the build output, and debaser writes the installed artifact.
 
-debaser installs only when the recipe sets both keys.
+debaser installs only when the recipe sets both `artifact.path` and `artifact.install_to`.
 After every step and every acceptance check has passed, it copies the build output to the install path.
 The installed artifact from the start of the run becomes `<install path>.prev`.
 When there was no installed artifact at the start, debaser removes an old `.prev` file.
@@ -302,39 +320,42 @@ When nothing was installed, the summary names the integration branch instead.
 On a color terminal, the live view ends with `build done · artifact <path>`, with the installed artifact's absolute path, and has no such line when nothing was installed.
 Acceptance checks find the build output through `DEBASER_ARTIFACT`; xref:recipe-author/acceptance-checks.adoc[Acceptance checks] covers them.
 
-== The after-build command
+[#the-after-install-command]
+=== The after-install command
 
-`after_build` is a command that runs once the build has fully succeeded, for example `./dist/corgi-custom reload` in the built-in recipe for `tals/corgi`.
-Like `run`, it is a non-empty array with the command and its arguments.
+`artifact.after_install` is a command that runs once the build has fully succeeded, for example `./dist/corgi-custom reload` in the built-in recipe for `tals/corgi`.
+Like `run`, it is an array with the command and its arguments.
+An empty array, `after_install = []`, switches off a command that a lower layer sets.
 
 debaser runs it after the install and before `--push` pushes the integration branch.
 It runs in the build directory, with debaser's own environment but without the variables in <<environment-variables-for-steps>>.
 debaser fills no placeholders in it and sets no timeout.
-Its output goes to `steps/after-build.log` in the report directory.
+Its output goes to `steps/after-build.log` in the report directory, and the progress line reads `running after-build command: <command>`.
 
-A failing after-build command does not fail the build.
+A failing after-install command does not fail the build.
 The summary says `warning: the after-build command failed; the build itself succeeded`, and the exit code stays as it was.
 
-== Leftovers
+== Temporary files
 
 Build tools can leave temporary files in the build directory while they run.
-`leftovers` lists globs for such files, matched against paths relative to the build directory.
+`temporary_files` lists globs for such files, matched against paths relative to the build directory.
 For a fix on one of your own branches after its rebase, the paths are relative to that branch's working tree.
 debaser never commits a matching file, either in a fix by the agent or in your changes that `debaser continue` commits for you.
 It also treats the `.<hash>.bun-build` files of an interrupted `bun build` this way, without a glob.
 
 [source,toml]
 ----
-leftovers = ["**/*.tmp"]
+temporary_files = ["**/*.tmp"]
 ----
 
-The `leftovers` of all layers combine.
+The `temporary_files` of all layers combine.
 
 == Project name
 
-`project_name` is the name debaser fills into the prompts for the agent, for example `Fix a failing step in a patched <name> build`.
+`project` is the name debaser fills into the prompts for the agent, for example `Fix a failing step in a patched <name> build`.
 Without it, debaser uses the repository part of the patch list's `upstream.repo`, and `debaser recipe` shows `default` as its layer.
 
+[#write-a-local-recipe]
 == Write a local recipe
 
 A local recipe changes how debaser builds your clone without touching the project.
@@ -342,7 +363,7 @@ It lives as `recipe.toml` in the data directory, next to `patches.json`.
 By default the data directory is `debaser` inside your clone's shared Git directory (`.git/debaser` in a plain clone); `--dir` or `DEBASER_DIR` moves it.
 
 The example uses the fictional project `example/gadget`, a Bun and TypeScript command-line tool with a `bun.lock`.
-debaser detects it as `bun-ts`, which brings the steps `install`, `typecheck`, and `test`, and the install step `install` with its triggers and marker.
+debaser detects it as `bun-ts`, which brings the steps `install`, `typecheck`, and `test`, and the dependencies step `install` with its files and marker.
 gadget commits no recipe of its own.
 Its build script `build.ts` writes the binary to the path after `--outfile`, and its `package.json` has a `lint` script.
 
@@ -360,19 +381,21 @@ debaser list
 +
 When the `config` line shows `local recipe:` with a path instead of `none`, a local recipe exists already; edit that file instead.
 
-. Write the recipe to `recipe.toml` in the data directory.
-The command assumes the default data directory; with `--dir` or `DEBASER_DIR`, write to `<data directory>/recipe.toml` instead.
+. Save this recipe as `recipe.toml` in the data directory.
+With the default data directory, that is `$(git rev-parse --git-common-dir)/debaser/recipe.toml`; with `--dir` or `DEBASER_DIR`, it is `<data directory>/recipe.toml`.
+The `#:schema` line lets your editor check the file against the schema that `debaser recipe schema` prints.
 +
-[source,bash]
+[source,toml]
 ----
-cat > "$(git rev-parse --git-common-dir)/debaser/recipe.toml" <<'EOF'
-project_name = "gadget CLI"
-after_build = ["./dist/gadget-custom", "--version"]
-leftovers = ["**/*.tmp"]
+#:schema https://ro14nd.de/debaser/schemas/recipe-2.json
+version = 2
+project = "gadget CLI"
+temporary_files = ["**/*.tmp"]
 
 [artifact]
-output = "dist/gadget"
-install = "dist/gadget-custom"
+path = "dist/gadget"
+install_to = "dist/gadget-custom"
+after_install = ["./dist/gadget-custom", "--version"]
 
 [[steps]]
 name = "lint"
@@ -388,29 +411,30 @@ tests = ["src"]
 
 [[steps]]
 name = "build"
-run = ["bun", "build.ts", "--outfile", "{output}"]
+run = ["bun", "build.ts", "--outfile", "{artifact}"]
 timeout = 300
-EOF
 ----
 +
 --
 What each part does:
 
+* `version = 2` names the recipe format; debaser refuses a file without it.
 * `lint` is a new step, placed after the inherited `typecheck`.
 * `test` replaces the step of `bun-ts`.
 It repeats `run` and `parser`, because a replacement does not inherit them, and adds a timeout of 600 seconds.
 With `tests = ["src"]`, a full run tests only `src`; the narrowed rerun still runs only the failing files.
 * `build` is a new step at the end.
-It writes the binary to `+{output}+`, which is `dist/gadget` in the build directory.
+It writes the binary to `+{artifact}+`, which is `dist/gadget` in the build directory.
 * `[artifact]` makes debaser copy `dist/gadget` to `dist/gadget-custom` after a successful build, keeping the previous installed artifact as `dist/gadget-custom.prev`.
-* `after_build` runs the installed binary with `--version` once the build has succeeded.
-* The install step comes from `bun-ts` unchanged, so the recipe does not mention it.
+Its `after_install` runs the installed binary with `--version` once the build has succeeded.
+* The dependencies step comes from `bun-ts` unchanged, so the recipe does not mention it.
 
 The effective steps are `install`, `typecheck`, `lint`, `test`, and `build`.
 --
 
 . Show the effective recipe.
-debaser reads and checks the new layer, and rejects an unknown key or a wrong type with the file and the key.
+debaser reads and checks the new layer.
+An unknown key or a wrong type stops it with the file, the line and column, and the key.
 +
 Check: the layers line ends with `local` and the path of your file, and the steps table lists `lint` from the layer `local`.
 +

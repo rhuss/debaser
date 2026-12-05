@@ -1,0 +1,102 @@
+{
+  "config": {
+    "dir": "<DIR>",
+    "patchList": "<DIR>/patches.json",
+    "localRecipe": null,
+    "tree": {
+      "path": "<ROOT>/clone-debaser",
+      "recorded": false,
+      "exists": false,
+      "ours": false,
+      "inPlace": false,
+      "branch": null,
+      "modified": []
+    }
+  },
+  "run": null,
+  "running": null,
+  "upstream": {
+    "name": "upstream/main",
+    "tip": "4c5d2f94836d55550a14a1d2722e629c2fadd8db",
+    "newCommitsSinceBuild": null
+  },
+  "patches": [
+    {
+      "display": "clean",
+      "pr": null,
+      "pinned": null,
+      "merges": true,
+      "conflicts": [],
+      "rebase": "behind",
+      "rebaseDetail": {
+        "kind": "behind",
+        "conflicts": false
+      },
+      "behind": 1,
+      "checks": null,
+      "acceptance": "none"
+    },
+    {
+      "display": "stale",
+      "pr": null,
+      "pinned": null,
+      "merges": false,
+      "conflicts": [
+        "base.txt"
+      ],
+      "rebase": "behind",
+      "rebaseDetail": {
+        "kind": "behind",
+        "conflicts": true
+      },
+      "behind": 1,
+      "checks": null,
+      "acceptance": "none"
+    },
+    {
+      "display": "busy",
+      "pr": null,
+      "pinned": null,
+      "merges": true,
+      "conflicts": [],
+      "rebase": "worktree",
+      "rebaseDetail": {
+        "kind": "worktree",
+        "path": "<ROOT>/busy-tree",
+        "rebasableThere": true
+      },
+      "behind": 1,
+      "checks": null,
+      "acceptance": "none"
+    },
+    {
+      "display": "diverged",
+      "pr": null,
+      "pinned": null,
+      "merges": true,
+      "conflicts": [],
+      "rebase": "diverged",
+      "rebaseDetail": {
+        "kind": "diverged"
+      },
+      "behind": 1,
+      "checks": null,
+      "acceptance": "none"
+    },
+    {
+      "display": "current",
+      "pr": null,
+      "pinned": null,
+      "merges": true,
+      "conflicts": [],
+      "rebase": "current",
+      "rebaseDetail": {
+        "kind": "current"
+      },
+      "behind": 0,
+      "checks": null,
+      "acceptance": "none"
+    }
+  ],
+  "note": null
+}

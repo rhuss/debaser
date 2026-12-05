@@ -1,0 +1,5 @@
+debaser: built dist/widget-custom on upstream 881959f with 1 patch
+  merged feature 32d610d about feature
+  user fix d825000 for the acceptance check of feature
+  report: <DIR>/reports/20261104-100000/report.md
+  handoff: <DIR>/reports/20261104-100000/handoffs/feature.md

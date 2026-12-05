@@ -1,0 +1,41 @@
+# T079 (spec edge case): the terminal goes from 100x40 to 80x24 and back
+# during an inline and a pinned (--verbose) live view. The stub steps hold1
+# and hold2 each wait (at most 30 s) for a file in the world root that the
+# runner creates right after its resize (`touch`), so the frames after each
+# resize are drawn at a known point. Each step starts at frame 35 and 40: the
+# view redraws once at the new size before it draws the next event.
+id = "live-resize"
+title = "a resize to 80x24 and back redraws an inline and a pinned live view at the new size"
+
+[world]
+steps = "stub"
+
+[[setup]]
+stub_steps = { add_steps = [
+  { name = "hold1", run = ["sh", "-c", "n=0; while [ ! -e ../hold1 ]; do n=$((n+1)); if [ $n -gt 600 ]; then echo 'hold1: no resize' >&2; exit 1; fi; sleep 0.05; done; rm -f ../hold1"] },
+  { name = "hold2", run = ["sh", "-c", "n=0; while [ ! -e ../hold2 ]; do n=$((n+1)); if [ $n -gt 600 ]; then echo 'hold2: no resize' >&2; exit 1; fi; sleep 0.05; done; rm -f ../hold2"] },
+] }
+[[setup]]
+own_branch = { name = "mine", file = "mine.txt", text = "mine\n" }
+
+[[run]]
+args = ["add", "mine", "--description", "about mine"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+tty = { cols = 100, rows = 40 }
+resize = [
+  { after_event = 35, cols = 80, rows = 24, touch = "hold1" },
+  { after_event = 40, cols = 100, rows = 40, touch = "hold2" },
+]
+expect_code = 0
+
+[[run]]
+args = ["build", "--verbose"]
+tty = { cols = 100, rows = 40 }
+resize = [
+  { after_event = 35, cols = 80, rows = 24, touch = "hold1" },
+  { after_event = 40, cols = 100, rows = 40, touch = "hold2" },
+]
+expect_code = 0

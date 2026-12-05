@@ -1,0 +1,64 @@
+# T079: rollback on a terminal shows its tasks as a checklist and ends in the
+# outcome card; with --verbose it prints the card without the checklist.
+# Covers a rollback with nothing built yet, of a stopped run (with and
+# without --verbose), and to the previous build.
+id = "live-rollback"
+title = "rollback on a terminal: the task view and its card, and --verbose with the card alone"
+covers = ["contract:21", "contract:79"]
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "good", file = "good.txt", text = "good\n" }
+[[setup]]
+own_branch = { name = "bad", file = "bad.txt", text = "BROKEN\n" }
+
+[[run]]
+args = ["add", "good", "--description", "about good"]
+expect_code = 0
+
+[[run]]
+args = ["rollback"]
+tty = { cols = 100, rows = 40 }
+expect_code = 1
+
+[[run]]
+args = ["build"]
+expect_code = 0
+
+[[run]]
+args = ["add", "bad", "--description", "about bad"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+expect_code = 3
+
+[[run]]
+args = ["rollback"]
+tty = { cols = 100, rows = 40 }
+expect_code = 0
+
+[[run]]
+args = ["build"]
+expect_code = 3
+
+[[run]]
+args = ["rollback", "--verbose"]
+tty = { cols = 100, rows = 40 }
+expect_code = 0
+
+[[run]]
+args = ["remove", "bad", "--reason", "broken"]
+expect_code = 0
+
+[[run]]
+setup = [{ upstream_moves = { file = "up.txt", text = "up\n" } }]
+args = ["build"]
+expect_code = 0
+
+[[run]]
+args = ["rollback"]
+tty = { cols = 80, rows = 24 }
+expect_code = 0

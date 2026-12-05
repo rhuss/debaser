@@ -1,0 +1,26 @@
+# T052: a merge conflict the harness resolves is committed with a trailer; a
+# clash between two patches gets a note and no handoff.
+id = "harness-conflict-resolved"
+title = "the harness resolves a conflict between two patches and the build finishes"
+covers = ["contract:32", "contract:43"]
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "left", files = { "base.txt" = "one\nLEFT\nthree\n" } }
+[[setup]]
+own_branch = { name = "right", files = { "base.txt" = "one\nRIGHT\nthree\n" } }
+
+[[run]]
+args = ["add", "left", "--description", "about left"]
+expect_code = 0
+
+[[run]]
+args = ["add", "right", "--description", "about right"]
+expect_code = 0
+
+[[run]]
+setup = [{ stub_harness = { script = ["take_theirs"] } }]
+args = ["build"]
+expect_code = 0

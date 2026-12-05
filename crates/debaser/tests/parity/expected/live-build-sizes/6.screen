@@ -1,0 +1,8 @@
+✓ built debaser on upstream 0163297 with 3 patches in 0:33
+    ▲ 0:00 faster
+ ▕██▏▕██▏▕███████████████████▏▕█████████████████████████▏▕█…
+ fetch 0:01 · rebase 0:01 · merge 0:10 · verify 0:13 · acce…
+ patches   ■■■ 3 merged
+  warning: acme/widget#2 the PR was closed without merging
+ report    <ROOT>/
+    clone/.git/debaser/reports/20261104-100004-3/report.md

@@ -1,0 +1,4 @@
+.debaser/recipe.toml at ffff879 runs:
+  test: sh -c echo repo test
+Trust it? [y/N]  yes
+debaser: trusted .debaser/recipe.toml at ffff879 (sha256 121781a69b75)

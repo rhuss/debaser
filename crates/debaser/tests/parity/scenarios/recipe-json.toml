@@ -1,0 +1,23 @@
+# T109 (US6): `debaser recipe --json` prints every value of the effective recipe with
+# its layer. The v2 output (key names, layer ids) differs from 0.1.2 by
+# design (FR-002a b), so only exit codes are compared with the reference; the
+# Rust output is pinned in expected-v2/.
+id = "recipe-json"
+title = "recipe --json prints the effective recipe in camelCase with v2 key names"
+tags = ["recipe-format"]
+
+[world]
+steps = "stub"
+
+[[setup]]
+stub_steps = { steps.test = { timeout = 90 }, dependencies = { step = "install", when_changed = ["package.json"], marker = "node_modules" }, after_install = ["sh", "-c", "echo reloaded"], prompts.handoff = { text = "Write down what you tried." } }
+[[setup]]
+own_branch = { name = "mine", file = "mine.txt" }
+
+[[run]]
+args = ["add", "mine", "Mine"]
+expect_code = 0
+
+[[run]]
+args = ["recipe", "--json"]
+expect_code = 0

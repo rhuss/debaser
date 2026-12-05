@@ -1,0 +1,4 @@
+# layer: local
+# error: recipe.toml:4:12: artifact must be a table
+version = 2
+artifact = "dist/x"

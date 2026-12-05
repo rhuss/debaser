@@ -1,0 +1,7 @@
+# layer: local
+# error: recipe.toml:7:10: steps[0].parser must be one of bun-test, tsc, cargo-test, generic
+version = 2
+[[steps]]
+name = "test"
+run = ["t"]
+parser = "jest"

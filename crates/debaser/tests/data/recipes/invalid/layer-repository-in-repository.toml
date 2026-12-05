@@ -1,0 +1,5 @@
+# layer: repository
+# schema: passes
+# error: recipe.toml:5:1: repository is only allowed in built-in project recipes
+version = 2
+repository = "acme/widget"

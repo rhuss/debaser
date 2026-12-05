@@ -1,8 +1,8 @@
 name: Release
 
 # A v<version> tag is the only trigger a release needs. workflow_dispatch exists
-# to retry a refused release for the same tag and to run a dry run that stops
-# before publishing.
+# to retry a refused release for the same tag and to run a dry run that builds,
+# names, hashes and renders everything but stops before publishing.
 on:
   push:
     tags: ["v*"]
@@ -55,21 +55,26 @@ jobs:
             git checkout --detach "$TAG"
           fi
 
-      - uses: oven-sh/setup-bun@v2
+      # The release helpers are `cargo xtask release`, built with the toolchain
+      # pinned in rust-toolchain.toml (and cached by the action).
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
-          bun-version: 1.4.4
+          rustflags: ""
 
       - name: Resolve the tagged commit
         id: commit
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       # Refuses a malformed tag, a version mismatch, a commit outside main, a
-      # commit without a green ci.yml run, and an existing release.
+      # commit without a green ci.yml run, and an existing release. A dry run
+      # only warns about the commit's branch and CI run, so it can try a
+      # branch before merge; it publishes nothing.
       - name: Apply the release guard
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
           SHA: ${{ steps.commit.outputs.sha }}
           GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
         run: bash scripts/release/guard.sh
 
       - name: Record the release values
@@ -77,12 +82,12 @@ jobs:
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          version=$(bun scripts/release/version.ts parse-tag "$TAG")
+          version=$(cargo xtask release parse-tag "$TAG")
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "prerelease=$(bun scripts/release/version.ts is-prerelease "$version")" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$(cargo xtask release is-prerelease "$version")" >> "$GITHUB_OUTPUT"
 
   build:
-    name: build (${{ matrix.target }})
+    name: build (${{ matrix.asset }})
     needs: guard
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -93,13 +98,17 @@ jobs:
       fail-fast: true
       matrix:
         include:
-          - target: linux-amd64
+          - asset: linux-amd64
+            target: x86_64-unknown-linux-musl
             os: ubuntu-24.04
-          - target: linux-arm64
+          - asset: linux-arm64
+            target: aarch64-unknown-linux-musl
             os: ubuntu-24.04-arm
-          - target: darwin-arm64
+          - asset: darwin-arm64
+            target: aarch64-apple-darwin
             os: macos-15
-          - target: darwin-amd64
+          - asset: darwin-amd64
+            target: x86_64-apple-darwin
             os: macos-15-intel
     steps:
       # Build the exact commit the guard validated, not whatever the tag points
@@ -109,11 +118,25 @@ jobs:
           ref: ${{ needs.guard.outputs.sha }}
           fetch-depth: 1
 
-      - uses: oven-sh/setup-bun@v2
+      # The toolchain pinned in rust-toolchain.toml, with the four targets.
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
-          bun-version: 1.4.4
+          target: ${{ matrix.target }}
+          cache: false
+          rustflags: ""
 
-      # The compiled binary's checks create temporary git repositories.
+      # Keyed per target and lock file, so a release reuses the dependencies
+      # an earlier release built (research R19, spec 005's 20-minute budget).
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/
+          key: release-${{ matrix.target }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: release-${{ matrix.target }}-
+
+      # The smoke test creates temporary git repositories.
       - name: Configure git
         run: |
           git config --global user.name "CI"
@@ -121,55 +144,81 @@ jobs:
           git config --global init.defaultBranch main
           git config --global commit.gpgsign false
 
-      - name: Install
-        run: bun install --frozen-lockfile
-
       - name: Build
-        run: bun run build
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          started=$(date +%s)
+          cargo build --release --locked --target "$TARGET"
+          seconds=$(( $(date +%s) - started ))
+          echo "::notice::cargo build --release for $TARGET took ${seconds} s"
+          {
+            echo "### build (${{ matrix.asset }})"
+            echo ""
+            echo "| Target | Runner | cargo build --release |"
+            echo "|---|---|---|"
+            echo "| \`$TARGET\` | \`${{ matrix.os }}\` | ${seconds} s |"
+          } >> "$GITHUB_STEP_SUMMARY"
 
-      # The tested file is the published file: no second build here.
+      - name: Size check
+        run: cargo xtask size-check "target/${{ matrix.target }}/release/debaser"
+
+      # The tested file is the published file: no second release build here.
       - name: Check the binary on its own platform
         env:
-          DEBASER_BINARY_PREBUILT: "1"
+          DEBASER_BINARY: target/${{ matrix.target }}/release/debaser
           DEBASER_EXPECTED_VERSION: ${{ needs.guard.outputs.version }}
           DEBASER_EXPECTED_TARGET: ${{ matrix.target }}
-        run: bun test tests/smoke/binary.test.ts
+        run: cargo test --locked --test smoke
+
+      # The static musl binary runs in a minimal container (User Story 5,
+      # scenario 3).
+      - name: Run in a minimal container
+        if: runner.os == 'Linux'
+        env:
+          VERSION: ${{ needs.guard.outputs.version }}
+        run: |
+          set -euo pipefail
+          out=$(docker run --rm -v "$PWD/target/${{ matrix.target }}/release:/b:ro" busybox:1.36 /b/debaser --version)
+          if [ "$out" != "debaser $VERSION" ]; then
+            echo "::error::busybox:1.36 printed '$out', expected 'debaser $VERSION'"
+            exit 1
+          fi
+          echo "busybox:1.36: $out"
 
       - name: Keep the tested binary
         uses: actions/upload-artifact@v4
         with:
-          name: debaser-${{ matrix.target }}
-          path: dist/debaser
+          name: debaser-${{ matrix.asset }}
+          path: target/${{ matrix.target }}/release/debaser
           if-no-files-found: error
           retention-days: 7
 
-  publish:
-    name: publish
+  # Names, hashes and checks the release files, and renders the channel
+  # packaging from them, without any write permission. A dry run ends here.
+  assemble:
+    name: assemble
     needs: [guard, build]
-    # A tag push publishes; on demand only a non-dry run does.
-    if: ${{ github.event_name == 'push' || !inputs.dry_run }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
-      contents: write
-      # Starting the channel workflows after publication (workflow_dispatch).
-      actions: write
+      contents: read
     steps:
-      # Publish from the guarded commit; the tag is checked against it below.
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.guard.outputs.sha }}
           fetch-depth: 1
-          fetch-tags: true
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
-          bun-version: 1.4.4
+          rustflags: ""
 
       - name: Download the four platform builds
         uses: actions/download-artifact@v4
         with:
           path: builds
+          pattern: debaser-*
 
       # Each binary is renamed to its contract asset name before hashing, and a
       # missing platform refuses the whole release.
@@ -187,8 +236,74 @@ jobs:
             fi
             cp "$binary" "assets/debaser-$VERSION-$target"
           done
-          bun scripts/release/version.ts sums assets "$VERSION" > assets/SHA256SUMS
+          cargo xtask release sums assets "$VERSION" > assets/SHA256SUMS
 
+      - name: Verify the checksum file against the assets
+        run: |
+          set -euo pipefail
+          (cd assets && sha256sum -c SHA256SUMS)
+          {
+            echo "### Release files"
+            echo ""
+            echo '```text'
+            ls -l assets
+            echo ""
+            cat assets/SHA256SUMS
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The channel workflows render the same files after publication; doing
+      # it here proves the templates and the license render before anything
+      # is published (FR-019).
+      - name: Render the channel packaging
+        env:
+          VERSION: ${{ needs.guard.outputs.version }}
+        run: |
+          set -euo pipefail
+          cargo xtask release render --version "$VERSION" --sums assets --out packaging-check
+          {
+            echo "### Channel packaging"
+            echo ""
+            echo '```text'
+            grep -H -E '^ *license |^License:|^license=' packaging-check/debaser.rb packaging-check/debaser.spec packaging-check/PKGBUILD
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the release files
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-files
+          path: assets/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: publish
+    needs: [guard, assemble]
+    # A tag push publishes; on demand only a non-dry run does.
+    if: ${{ github.event_name == 'push' || !inputs.dry_run }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      # Starting the channel workflows after publication (workflow_dispatch).
+      actions: write
+    steps:
+      # Publish from the guarded commit; the tag is checked against it below.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.guard.outputs.sha }}
+          fetch-depth: 1
+          fetch-tags: true
+
+      # The files the assemble job named, hashed and checked.
+      - name: Download the release files
+        uses: actions/download-artifact@v4
+        with:
+          name: release-files
+          path: assets
+
+      # Checked again after the transfer: what is published is what was hashed.
       - name: Verify the checksum file against the assets
         run: |
           set -euo pipefail

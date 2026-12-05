@@ -1,0 +1,27 @@
+# T052: a run stopped at a conflict with upstream and continued keeps one set
+# of handoffs. Rebasing is off, so the conflict reaches the merge.
+id = "harness-handoff-continue"
+title = "a stopped and continued run keeps one set of handoffs"
+covers = ["contract:64"]
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "stale", files = { "base.txt" = "one\nSTALE\nthree\n" } }
+[[setup]]
+upstream_moves = { files = { "base.txt" = "one\nUPSTREAM\nthree\n" } }
+
+[[run]]
+args = ["add", "stale", "--description", "about stale"]
+expect_code = 0
+
+[[run]]
+setup = [{ patch_list = { rebase = "off" } }]
+args = ["build"]
+expect_code = 2
+
+[[run]]
+setup = [{ shell = { cwd = "clone-debaser", script = "printf 'one\\nBOTH\\nthree\\n' > base.txt && git add base.txt" } }]
+args = ["continue"]
+expect_code = 0

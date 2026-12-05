@@ -1,0 +1,1 @@
+$ sh -c ! grep -rqs BROKEN --include=*.txt .

@@ -1,0 +1,45 @@
+# T079: a run longer than 60 s of test-clock time (DEBASER_TEST_CLOCK_STEP
+# moves the clock 4 or 5 s per event) ends with an OSC 9 desktop
+# notification: the first build's time, a later one compared with it, and a
+# stop's headline with the error tab progress (at 80x24, where the stop card
+# keeps the world root on one line). The second build rebases the own branch
+# and offers to force-push it (answered no).
+id = "live-long-run"
+title = "runs longer than a minute end with a desktop notification"
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "mine", file = "mine.txt", text = "mine\n" }
+[[setup]]
+own_branch = { name = "bad", file = "bad.txt", text = "BROKEN\n" }
+
+[[run]]
+args = ["add", "mine", "--description", "about mine"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+tty = { cols = 100, rows = 40 }
+env = { DEBASER_TEST_CLOCK_STEP = "5000" }
+expect_code = 0
+
+[[run]]
+setup = [{ upstream_moves = { file = "up.txt", text = "up\n" } }]
+args = ["build"]
+tty = { cols = 100, rows = 40 }
+env = { DEBASER_TEST_CLOCK_STEP = "4000" }
+answers = ["n"]
+answer_after = "[y/N]  "
+expect_code = 0
+
+[[run]]
+args = ["add", "bad", "--description", "about bad"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+tty = { cols = 80, rows = 24 }
+env = { DEBASER_TEST_CLOCK_STEP = "5000" }
+expect_code = 3

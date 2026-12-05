@@ -1,0 +1,476 @@
+//! The verify phase (port of `src/run/verifyloop.ts`).
+
+use std::path::{Path, PathBuf};
+
+use crate::cli::outcome::Outcome;
+use crate::core::context::{Context, signal};
+use crate::core::errors::{Exit, Result};
+use crate::core::runstate::{FixBy, Phase, RunState};
+use crate::git::git::head;
+use crate::live::events::{ItemState, RetryWhy, RunEvent, Stage, StageState};
+use crate::plugins::parsers::registry::for_step;
+use crate::recipes::format::Step;
+use crate::report::manifest::write_manifest;
+use crate::run::common::{end_item, event, save, short, start_item, step_vars};
+use crate::run::harness_fix::{Fixed, fix_step};
+use crate::run::live::{send_estimate, step_links};
+use crate::run::stop::{StepFailure, stop};
+use crate::steps::commands::expand;
+use crate::steps::install::{install_needed, mark_installed};
+use crate::steps::isolated::{Isolated, run_isolated};
+use crate::steps::run::{StepRun, run_with_retry};
+
+/// The command a step runs in the checkout, with the tests to rerun when narrowed.
+pub fn step_command(ctx: &Context, step: &Step, tests: Option<Vec<String>>) -> Result<Vec<String>> {
+    Ok(expand(
+        &step.run,
+        &step_vars(ctx, &ctx.repo, tests)?,
+        step.tests.as_deref(),
+    ))
+}
+
+/// A step's log in the run's report.
+pub fn step_log(run: &RunState, step: &str) -> PathBuf {
+    Path::new(&run.report_dir).join("steps").join(format!("{step}.log"))
+}
+
+/// Sends a verify item's state.
+pub fn verify_item(ctx: &Context, id: &str, state: ItemState, outcome: Option<&str>, detail: Option<String>) {
+    signal(
+        ctx,
+        RunEvent::Item {
+            stage: Stage::Verify,
+            id: id.to_string(),
+            state,
+            outcome: outcome.map(String::from),
+            detail,
+            ms: None,
+        },
+    )
+}
+
+/// The harness tries at the current step (0.1.2's `run.attempts` in the verify phase).
+pub fn attempts(run: &RunState) -> u32 {
+    match run.phase {
+        Phase::Verify { attempts, .. } => attempts,
+        _ => 0,
+    }
+}
+
+/// Sets the harness tries at the current step.
+pub fn set_attempts(run: &mut RunState, n: u32) {
+    if let Phase::Verify { attempts, .. } = &mut run.phase {
+        *attempts = n;
+    }
+}
+
+/// Sets the step the verify phase runs, keeping its tries.
+fn set_step(run: &mut RunState, name: &str) {
+    let attempts = attempts(run);
+    run.phase = Phase::Verify {
+        step: Some(name.to_string()),
+        attempts,
+    };
+}
+
+/// The step environment with the manifest written for the checkout's commit.
+fn manifest_env(ctx: &Context, run: &RunState) -> Result<crate::core::paths::Env> {
+    let mut env = ctx.env.clone();
+    env.extend(write_manifest(ctx, run, &head(&ctx.repo)?)?);
+    Ok(env)
+}
+
+/// Runs the recipe's steps in order on the merged tree (FR-008, FR-012): a
+/// failure reruns once (flaky), then on plain upstream (exit 4 when it fails
+/// there too); a step failing only on the patched tree goes to the check
+/// harness, else stops with exit 3. A fix restarts from the first step.
+pub fn verify_loop(ctx: &Context, run: &mut RunState) -> Result<Option<Outcome>> {
+    let recipe = ctx.recipe_of()?;
+    let steps = &recipe.steps;
+    signal(
+        ctx,
+        RunEvent::Stage {
+            stage: Stage::Verify,
+            state: StageState::Start,
+            summary: None,
+            upstream: None,
+            ms: None,
+            links: Some(step_links(ctx, run)),
+        },
+    );
+    let failed = |step: &str, detail: String| verify_item(ctx, step, ItemState::Failed, Some("failed"), Some(detail));
+    let echo = |b: &[u8]| ctx.echo(b);
+    let mut env = manifest_env(ctx, run)?;
+    let mut i = run
+        .step()
+        .and_then(|name| steps.iter().position(|s| s.name == name))
+        .unwrap_or(0);
+    while i < steps.len() {
+        let step = &steps[i];
+        let name = step.name.as_str();
+        if i == 0 {
+            env = manifest_env(ctx, run)?;
+        }
+        set_step(run, name);
+        save(ctx, run)?;
+        let install = recipe.dependencies.as_ref().is_some_and(|d| d.step == name);
+        if install && !install_needed(&ctx.repo, recipe, &run.start.head)? {
+            event(&mut run.events, "not-needed", None, Some(name), None);
+            verify_item(
+                ctx,
+                name,
+                ItemState::Skipped,
+                Some("skipped"),
+                Some("dependencies unchanged".into()),
+            );
+            i += 1;
+            continue;
+        }
+        ctx.progress(&format!("running {name}"));
+        let log = step_log(run, name);
+        let parser = for_step(step.parser.map(|p| p.as_str()));
+        start_item(run, &format!("step:{name}"));
+        verify_item(ctx, name, ItemState::Start, None, None);
+        // A flaky failure would otherwise cost an upstream run and an agent fix.
+        let flaky_count = run.events.iter().filter(|e| e.kind == "flaky").count();
+        let keep = Path::new(&run.report_dir)
+            .join("steps")
+            .join(format!("{name}-flaky-{}.log", flaky_count + 1));
+        let root = ctx.repo.display().to_string();
+        let again = |failed_log: &str| -> Result<Option<Vec<String>>> {
+            match parser.parse(failed_log, &root).narrowed_args {
+                Some(narrowed) if !narrowed.is_empty() && step.run.iter().any(|a| a == "{tests}") => {
+                    step_command(ctx, step, Some(narrowed)).map(Some)
+                }
+                _ => Ok(None),
+            }
+        };
+        let on_retry = || {
+            ctx.progress(&format!(
+                "{name} failed; running what failed once more in case it is flaky"
+            ));
+            signal(
+                ctx,
+                RunEvent::Retry {
+                    stage: Stage::Verify,
+                    id: name.to_string(),
+                    why: RetryWhy::Flaky,
+                    detail: format!("{name} failed once"),
+                },
+            );
+        };
+        let tried = run_with_retry(
+            &step_command(ctx, step, None)?,
+            &StepRun {
+                cwd: &ctx.repo,
+                log: &log,
+                env: &env,
+                echo: Some(&echo),
+                timeout: step.timeout,
+            },
+            &keep,
+            Some(&on_retry),
+            Some(&again),
+        )?;
+        end_item(run, &format!("step:{name}"), 0);
+        if tried.ok {
+            // This worktree has its dependencies now (FR-010).
+            if install {
+                mark_installed(&ctx.repo)?;
+            }
+            if tried.flaky {
+                event(
+                    &mut run.events,
+                    "flaky",
+                    None,
+                    Some(name),
+                    Some(keep.display().to_string()),
+                );
+            }
+            event(&mut run.events, "passed", None, Some(name), None);
+            save(ctx, run)?;
+            let fixed = run.fixes.iter().any(|f| f.step == name && f.by == FixBy::Agent);
+            let outcome = if tried.flaky {
+                "flaky"
+            } else if fixed {
+                "fixed"
+            } else {
+                "passed"
+            };
+            verify_item(ctx, name, ItemState::Done, Some(outcome), None);
+            send_estimate(ctx, run)?;
+            i += 1;
+            continue;
+        }
+        ctx.progress(&format!("{name} failed again; trying it on plain upstream"));
+        signal(
+            ctx,
+            RunEvent::Retry {
+                stage: Stage::Verify,
+                id: name.to_string(),
+                why: RetryWhy::Upstream,
+                detail: format!("{name} failed twice"),
+            },
+        );
+        let tip = run.upstream.tip.clone();
+        let alone = run_isolated(ctx, run, "upstream", &tip, &[], name)?;
+        let log_text = log.display().to_string();
+        let failure = StepFailure {
+            step: name.to_string(),
+            command: step_command(ctx, step, None)?.join(" "),
+            log: log_text.clone(),
+            acceptance: None,
+        };
+        if alone != Isolated::Passed {
+            event(&mut run.events, "upstream-broken", None, Some(name), None);
+            save(ctx, run)?;
+            let short_tip = short(Some(&tip));
+            failed(name, format!("fails on plain upstream {short_tip} too"));
+            let what = [
+                format!("{name} fails on plain upstream {short_tip} too: upstream is broken"),
+                format!("log: {log_text}"),
+            ];
+            let next = ["roll back, then build once upstream is fixed".to_string()];
+            return stop(ctx, run, Exit::Upstream, &what, &next, None).map(Some);
+        }
+        match fix_step(ctx, run, step, &failure)? {
+            // A fix can break a step that passed before it, so everything runs again.
+            Fixed::Fixed => {
+                i = 0;
+                continue;
+            }
+            Fixed::Stopped(outcome) => return Ok(Some(*outcome)),
+            Fixed::NoHarness => {}
+        }
+        failed(name, "it passes on plain upstream: a patch breaks it".into());
+        let what = [
+            format!("{name} failed"),
+            format!("command: {}", failure.command),
+            format!("log: {log_text}"),
+        ];
+        let next = ["fix it in the working tree (or commit the fix), then continue".to_string()];
+        return stop(ctx, run, Exit::Step, &what, &next, Some(&failure)).map(Some);
+    }
+    signal(
+        ctx,
+        RunEvent::Stage {
+            stage: Stage::Verify,
+            state: StageState::Done,
+            summary: None,
+            upstream: None,
+            ms: None,
+            links: None,
+        },
+    );
+    Ok(None)
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use crate::core::runstate::{AttributionKind, Fix};
+    use crate::recipes::resolve::EffectiveDependencies;
+    use crate::run::mergeloop::merge_loop;
+    use crate::run::mergeloop::tests::{World, plan, world};
+
+    pub(crate) fn step(name: &str, script: &str) -> Step {
+        Step {
+            name: name.into(),
+            run: vec!["sh".into(), "-c".into(), script.into()],
+            parser: None,
+            timeout: None,
+            before: None,
+            after: None,
+            tests: None,
+        }
+    }
+
+    /// The merge world with `adds-b` merged and the given steps.
+    pub(crate) fn merged(tag: &str, harness: Option<&str>, steps: &[(&str, &str)]) -> World {
+        let mut w = world(tag, harness);
+        w.run.plan = vec![plan(&w.repo, "adds-b", None)];
+        assert!(merge_loop(&w.ctx, &mut w.run).unwrap().is_none());
+        w.run.phase = Phase::Verify {
+            step: None,
+            attempts: 0,
+        };
+        w.run.start.head = w.run.upstream.tip.clone();
+        w.ctx.recipe.as_mut().unwrap().steps = steps.iter().map(|(n, s)| step(n, s)).collect();
+        w.out.lock().unwrap().stderr.clear();
+        w
+    }
+
+    fn kinds(run: &RunState) -> Vec<String> {
+        run.events.iter().map(|e| e.kind.clone()).collect()
+    }
+
+    fn err(w: &World) -> String {
+        w.out.lock().unwrap().stderr_text()
+    }
+
+    #[test]
+    fn passing_steps_run_in_order_with_the_manifest_in_their_environment() {
+        let mut w = merged(
+            "verify-pass",
+            None,
+            &[("build", "echo building"), ("test", "echo \"testing $DEBASER_COMMIT\"")],
+        );
+        assert!(verify_loop(&w.ctx, &mut w.run).unwrap().is_none());
+        let head = w.repo.run(&["rev-parse", "HEAD"]);
+        assert_eq!(
+            err(&w),
+            format!("debaser: running build\nbuilding\ndebaser: running test\ntesting {head}\n")
+        );
+        assert_eq!(kinds(&w.run)[1..], ["passed", "passed"]);
+        assert_eq!(w.run.step(), Some("test"));
+        assert!(w.ctx.dir.join("manifest.json").is_file());
+        let log = std::fs::read_to_string(step_log(&w.run, "test")).unwrap();
+        assert_eq!(
+            log,
+            format!("$ sh -c echo \"testing $DEBASER_COMMIT\"\ntesting {head}\n")
+        );
+        assert!(w.run.timing.items.contains_key("step:build"));
+    }
+
+    #[test]
+    fn a_step_that_passes_the_second_time_is_flaky_and_its_first_failure_kept() {
+        let mut w = merged(
+            "verify-flaky",
+            None,
+            &[(
+                "test",
+                "if [ -e .ran ]; then echo second; else touch .ran; echo first; exit 1; fi",
+            )],
+        );
+        assert!(verify_loop(&w.ctx, &mut w.run).unwrap().is_none());
+        assert_eq!(
+            err(&w),
+            "debaser: running test\nfirst\ndebaser: test failed; running what failed once more in case it is flaky\nsecond\n"
+        );
+        let flaky = &w.run.events[1];
+        assert_eq!(flaky.kind, "flaky");
+        let keep = flaky.detail.clone().unwrap();
+        assert!(keep.ends_with("/steps/test-flaky-1.log"));
+        assert!(std::fs::read_to_string(keep).unwrap().ends_with("first\n"));
+    }
+
+    #[test]
+    fn a_step_failing_on_plain_upstream_too_stops_with_exit_4_and_offers_only_rollback() {
+        let mut w = merged("verify-upstream", None, &[("test", "exit 1")]);
+        let outcome = verify_loop(&w.ctx, &mut w.run).unwrap().unwrap();
+        assert_eq!(outcome.code, Exit::Upstream);
+        let tip = short(Some(&w.run.upstream.tip));
+        let log = step_log(&w.run, "test").display().to_string();
+        assert_eq!(
+            outcome.lines[..2],
+            [
+                format!("debaser stopped: test fails on plain upstream {tip} too: upstream is broken"),
+                format!("  log: {log}"),
+            ]
+        );
+        assert_eq!(
+            outcome.lines[outcome.lines.len() - 2..],
+            [
+                "  roll back, then build once upstream is fixed".to_string(),
+                "  undo the run: debaser rollback".into(),
+            ]
+        );
+        assert_eq!(kinds(&w.run).last().unwrap(), "upstream-broken");
+        assert!(err(&w).ends_with("debaser: test failed again; trying it on plain upstream\n"));
+    }
+
+    #[test]
+    fn a_step_failing_only_on_the_patched_tree_stops_with_exit_3_and_names_the_patch() {
+        let mut w = merged(
+            "verify-patched",
+            None,
+            &[("test", "test ! -e b.txt || { echo 'b.txt must not exist'; exit 1; }")],
+        );
+        let outcome = verify_loop(&w.ctx, &mut w.run).unwrap().unwrap();
+        assert_eq!(outcome.code, Exit::Step);
+        assert_eq!(outcome.lines[0], "debaser stopped: test failed");
+        assert!(
+            outcome
+                .lines
+                .contains(&"  caused by: adds-b fails alone on upstream".to_string()),
+            "{:?}",
+            outcome.lines
+        );
+        let report = &w.run.report_dir;
+        assert!(
+            outcome
+                .lines
+                .contains(&format!("  prompt for an agent: {report}/fix-test.md"))
+        );
+        let prompt = std::fs::read_to_string(format!("{report}/fix-test.md")).unwrap();
+        assert!(prompt.contains("- Cause: adds-b fails alone on upstream"), "{prompt}");
+        let stop = w.run.stop.as_ref().unwrap();
+        assert_eq!(stop.code, 3);
+        let failure = w.run.stop_failure.as_ref().unwrap();
+        assert_eq!(failure.attribution[0].kind, AttributionKind::BuildDrift);
+        assert!(failure.log.ends_with("/steps/test-failed-1.log"));
+        assert!(err(&w).contains("debaser: working out which patches test fails on\n"));
+    }
+
+    #[test]
+    fn the_harness_fixes_a_step_and_every_step_runs_again_after_its_fix() {
+        let mut w = merged(
+            "verify-harness",
+            Some("rm b.txt; echo removed it"),
+            &[
+                ("build", "echo building"),
+                ("test", "test ! -e b.txt || { echo 'b.txt must not exist'; exit 1; }"),
+            ],
+        );
+        assert!(verify_loop(&w.ctx, &mut w.run).unwrap().is_none());
+        assert_eq!(w.run.fixes.len(), 1);
+        let Fix {
+            step, by, files, log, ..
+        } = &w.run.fixes[0];
+        assert_eq!(
+            (step.as_str(), *by, files.clone()),
+            ("test", FixBy::Agent, vec!["b.txt".to_string()])
+        );
+        assert!(log.as_deref().unwrap().ends_with("/steps/test-failed-1.log"));
+        assert_eq!(
+            w.repo.run(&["log", "-1", "--format=%B"]),
+            "debaser: fix test (agent)\n\nFixed-By: harness"
+        );
+        assert_eq!(
+            kinds(&w.run)[1..],
+            ["passed", "agent-fix", "passed", "passed", "passed"]
+        );
+        let out = err(&w);
+        assert!(
+            out.contains(
+                "debaser: asking the harness to fix test (attempt 1 of 2)\nremoved it\ndebaser: running build again before test\nbuilding\ndebaser: running test again\n"
+            ),
+            "{out}"
+        );
+        assert!(w.run.harness.current.is_none());
+    }
+
+    #[test]
+    fn the_dependency_step_runs_until_it_passed_once_then_only_when_its_files_change() {
+        let mut w = merged(
+            "verify-install",
+            None,
+            &[("install", "echo installing"), ("test", "true")],
+        );
+        w.ctx.recipe.as_mut().unwrap().dependencies = Some(EffectiveDependencies {
+            step: "install".into(),
+            when_changed: vec!["a.txt".into()],
+            marker: None,
+        });
+        assert!(verify_loop(&w.ctx, &mut w.run).unwrap().is_none());
+        assert!(err(&w).starts_with("debaser: running install\ninstalling\n"));
+        w.run.events.clear();
+        w.run.start.head = w.repo.run(&["rev-parse", "HEAD"]);
+        w.run.phase = Phase::Verify {
+            step: None,
+            attempts: 0,
+        };
+        assert!(verify_loop(&w.ctx, &mut w.run).unwrap().is_none());
+        assert_eq!(kinds(&w.run), ["not-needed", "passed"]);
+    }
+}

@@ -1,0 +1,12 @@
+Force-push 1 rebased branch to origin (mine)? [y/N]  n
+✓ built dist/widget-custom on upstream d9dfce3 with 1 patch in 1:56  ▲ 0:24 faster
+ ▕███▏▕█████████▏▕█████████████▏▕█████████████████████████████████████████▏▕███▏
+ fetch 0:04 · rebase 0:12 · merge 0:16 · verify 0:52 · accept 0:04
+ branches  ■ 1 rebased
+ patches   ■ 1 merged
+  push: git push --force-with-lease=refs/heads/mine: origin
+    cf3c71c6383870ade4e559226d764c734240a813:refs/heads/mine
+ report    <DIR>/reports/20261104-100016/
+    report.md
+✓ build done · artifact <ROOT>/clone-debaser/dist/
+  widget-custom

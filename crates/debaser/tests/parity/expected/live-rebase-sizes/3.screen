@@ -1,0 +1,11 @@
+Force-push 2 rebased branches to origin (first, second)? [y/N]  n
+✓ rebased own branches onto upstream e73c69e in 0:10
+ ▕█████████████▏▕███████████████████████████████████████████████████████████████▏
+ fetch 0:01 · rebase 0:05
+ branches  ■■ 2 rebased
+  push: git push --force-with-lease=refs/heads/first: origin
+    553c6dac103093716f26b874f2f9a68ee67da296:refs/heads/first
+  push: git push --force-with-lease=refs/heads/second: origin
+    aa8e0019b48b307dc2869a9baaf704e5fd5b4ad1:refs/heads/second
+ report    <DIR>/reports/20261104-100002/
+    report.md

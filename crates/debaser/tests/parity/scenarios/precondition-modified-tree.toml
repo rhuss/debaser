@@ -1,0 +1,33 @@
+# T054 (needs build): a build directory with uncommitted changes to tracked
+# files is shown by status and refused by the next build, which changes
+# nothing.
+id = "precondition-modified-tree"
+title = "a modified build directory is shown by status and refused by build"
+covers = ["contract:9"]
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "mine", file = "mine.txt" }
+
+[[run]]
+args = ["add", "mine", "Mine"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+expect_code = 0
+
+[[run]]
+setup = [{ write = { path = "clone-debaser/mine.txt", text = "tinkering\n" } }]
+args = ["status"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+expect_code = 1
+
+[[run]]
+args = ["status", "--json"]
+expect_code = 0

@@ -35,8 +35,8 @@
 
 You build debaser from source on your own machine.
 This guide was verified against one debaser commit, called the verified commit on this page.
-That commit has no release workflow, only a CI workflow that tests and builds, so there is no release binary to download.
-The build compiles debaser into a single executable, `dist/debaser`, which you then copy onto your `PATH`.
+Building that commit gives you exactly the debaser these pages describe.
+Cargo, Rust's build tool, compiles it into a single executable, `target/release/debaser`, which you then copy onto your `PATH`.
 This page installs debaser version {debaser-version}.
 
 == What you need
@@ -46,11 +46,12 @@ debaser needs Git at run time.
 The commands that change something (`add`, `remove`, `build`, `rebase`, `continue`, `rollback`, and `trust`) check the Git version when they start.
 With an older Git, they stop with the message `git {debaser-git-min} or newer is required`, followed by the version they found.
 
-Bun::
-Bun compiles debaser's TypeScript source into the executable (`bun build --compile`).
-You need it only for the build, not to run debaser.
-The project's CI builds and tests debaser with Bun {debaser-bun-tested} on `ubuntu-latest` and `macos-latest` runners (link:{debaser-blob}/.github/workflows/ci.yml#L22-L29[CI workflow]).
-The README at the verified commit asks for a lower minimum, but CI tests only this version.
+Rust {debaser-rust-toolchain}::
+Cargo compiles debaser's Rust source into the executable.
+You need Rust only for the build, not to run debaser.
+The repository pins Rust {debaser-rust-toolchain} in `rust-toolchain.toml`.
+With https://rustup.rs[rustup], Cargo installs that version on the first build in the clone.
+The project's CI builds and tests debaser with it on `ubuntu-latest` and `macos-latest` runners (link:{debaser-blob}/.github/workflows/ci.yml#L52-L101[CI workflow]).
 
 [[gh]]GitHub CLI (`gh`), optional::
 debaser looks for `gh` on your `PATH` and runs it to ask GitHub about a pull request: its state, title, body, merge commit, and head branch.
@@ -73,7 +74,7 @@ xref:overview/how-it-works.adoc[How a build works] lists each stop and its exit 
 
 == Build and install debaser
 
-Install Git and Bun before you start.
+Install Git and rustup (or Rust {debaser-rust-toolchain}) before you start.
 The steps clone debaser at the verified commit, so the executable you build matches these pages.
 
 . Check your Git version.
@@ -105,30 +106,24 @@ git rev-parse HEAD
 ----
 // expect: contains "{debaser-commit}"
 
-. Install the build dependencies.
-+
-[source,bash]
-----
-bun install
-----
-
 . Build the executable.
 +
 [source,bash]
 ----
-bun run build
+cargo build --release --locked
 ----
 +
-The `build` script compiles debaser into one file, `dist/debaser`.
+Cargo downloads the dependencies that `Cargo.lock` pins and compiles debaser into one file, `target/release/debaser`.
+`--locked` stops the build instead of updating `Cargo.lock`.
 
-. Copy `dist/debaser` to a directory on your `PATH`.
+. Copy `target/release/debaser` to a directory on your `PATH`.
 The commands below use `~/.local/bin` and create it if it does not exist.
 If that directory is not on your `PATH`, use a directory that is.
 +
 [source,bash]
 ----
 mkdir -p ~/.local/bin
-cp dist/debaser ~/.local/bin/
+cp target/release/debaser ~/.local/bin/
 ----
 
 . Confirm that your shell finds the new executable.

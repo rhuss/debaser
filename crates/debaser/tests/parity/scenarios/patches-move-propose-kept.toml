@@ -1,0 +1,40 @@
+# T048: two PRs that clash either way keep their order, and a patch that
+# conflicts with upstream alone keeps its place and is reported.
+id = "patches-move-propose-kept"
+title = "move --propose keeps an order no other order improves"
+
+[world]
+gh = "none"
+
+[[setup]]
+pull_request = { number = 130, file = "base.txt", text = "one\nONE\nthree\n" }
+[[setup]]
+pull_request = { number = 131, file = "base.txt", text = "one\nTWO\nthree\n" }
+[[setup]]
+own_branch = { name = "stale", file = "up.txt", text = "stale\n" }
+[[setup]]
+upstream_moves = { file = "up.txt", text = "upstream\n" }
+
+[[run]]
+args = ["add", "#130", "One"]
+expect_code = 0
+
+[[run]]
+args = ["add", "stale", "Stale"]
+expect_code = 0
+
+[[run]]
+args = ["add", "#131", "Two"]
+expect_code = 0
+
+[[run]]
+args = ["move", "--propose", "--fetch"]
+expect_code = 0
+
+[[run]]
+args = ["move", "--propose", "--yes"]
+expect_code = 0
+
+[[run]]
+args = ["list"]
+expect_code = 0

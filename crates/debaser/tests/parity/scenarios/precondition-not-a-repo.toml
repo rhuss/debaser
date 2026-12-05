@@ -1,0 +1,34 @@
+# T054: outside a git repository every command that needs one refuses;
+# --version and help still work.
+id = "precondition-not-a-repo"
+title = "commands outside a git repository are refused"
+
+[[run]]
+args = ["list"]
+cwd = "home"
+expect_code = 1
+
+[[run]]
+args = ["status", "--json"]
+cwd = "home"
+expect_code = 1
+
+[[run]]
+args = ["add", "mine", "Mine"]
+cwd = "home"
+expect_code = 1
+
+[[run]]
+args = ["--dir", "../clone/.git/debaser", "list"]
+cwd = "home"
+expect_code = 1
+
+[[run]]
+args = ["move", "--bogus"]
+cwd = "home"
+expect_code = 1
+
+[[run]]
+args = ["--version"]
+cwd = "home"
+expect_code = 0

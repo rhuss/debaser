@@ -1,0 +1,88 @@
+{
+  "config": {
+    "dir": "<DIR>",
+    "patchList": "<DIR>/patches.json",
+    "localRecipe": null,
+    "tree": {
+      "path": "<ROOT>/clone-debaser",
+      "recorded": false,
+      "exists": false,
+      "ours": false,
+      "inPlace": false,
+      "branch": null,
+      "modified": []
+    }
+  },
+  "upstream": {
+    "repo": "acme/widget",
+    "remote": "upstream",
+    "branch": "main"
+  },
+  "branch": "debaser",
+  "patches": [
+    {
+      "source": {
+        "kind": "pr",
+        "repo": "acme/widget",
+        "number": 109
+      },
+      "description": "jump to blocked agents",
+      "added": "2026-11-04",
+      "display": "acme/widget#109",
+      "hasCheck": false
+    },
+    {
+      "source": {
+        "kind": "branch",
+        "name": "mine"
+      },
+      "description": "My change",
+      "added": "2026-11-04",
+      "pin": "23ce266083483a05c25f08ed7dcc2f660fb96833",
+      "display": "mine",
+      "hasCheck": false
+    },
+    {
+      "source": {
+        "kind": "fork-branch",
+        "repo": "other/widget",
+        "branch": "topic"
+      },
+      "description": "Topic",
+      "added": "2026-11-04",
+      "acceptance": {
+        "run": [
+          "true"
+        ]
+      },
+      "display": "other/widget:topic",
+      "hasCheck": true
+    }
+  ],
+  "retired": [
+    {
+      "source": {
+        "kind": "fork-branch",
+        "repo": "other/widget",
+        "branch": "named"
+      },
+      "description": "named",
+      "added": "2026-11-04",
+      "retired": "2026-11-04",
+      "reason": "x",
+      "display": "other/widget:named"
+    },
+    {
+      "source": {
+        "kind": "pr",
+        "repo": "acme/widget",
+        "number": 7
+      },
+      "description": "Seven",
+      "added": "2026-11-04",
+      "retired": "2026-11-04",
+      "reason": "landed upstream",
+      "display": "acme/widget#7"
+    }
+  ]
+}

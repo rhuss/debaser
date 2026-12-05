@@ -1,0 +1,2 @@
+debaser: no fetched commit for acme/widget#121, acme/widget#120
+  fetch first: debaser move --propose --fetch

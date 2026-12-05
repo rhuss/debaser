@@ -1,0 +1,47 @@
+# T048: move --propose puts a patch after the one it builds on; off a
+# terminal it prints the proposal, --yes applies it. The setup is the
+# TypeScript suite's `stacked`: groundwork was branched from follow-up and
+# repeats a change upstream made since.
+id = "patches-move-propose"
+title = "move --propose proposes an order with fewer conflicts and --yes applies it"
+
+[[setup]]
+upstream_moves = { file = "stack.txt", text = "l1\nl2\nl3\nl4\nl5\nl6\nl7\n" }
+[[setup]]
+shell = { script = "git fetch -q upstream" }
+[[setup]]
+own_branch = { name = "follow-up", file = "stack.txt", text = "l1\nl2\nl3\nl4\nl5\nZ\nl7\n" }
+[[setup]]
+own_branch = { name = "groundwork", from = "follow-up", file = "stack.txt", text = "l1\nl2\nl3\nZ\nl5\nX\nl7\n" }
+[[setup]]
+upstream_moves = { file = "stack.txt", text = "l1\nl2\nl3\nZ\nl5\nl6\nl7\n" }
+[[setup]]
+shell = { script = "git fetch -q upstream" }
+
+[[run]]
+args = ["add", "follow-up", "Follow-up"]
+expect_code = 0
+
+[[run]]
+args = ["add", "groundwork", "Groundwork"]
+expect_code = 0
+
+[[run]]
+args = ["move", "--propose"]
+expect_code = 0
+
+[[run]]
+args = ["list"]
+expect_code = 0
+
+[[run]]
+args = ["move", "--propose", "--yes"]
+expect_code = 0
+
+[[run]]
+args = ["move", "--propose", "--yes"]
+expect_code = 0
+
+[[run]]
+args = ["list"]
+expect_code = 0

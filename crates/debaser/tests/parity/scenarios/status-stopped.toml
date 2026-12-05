@@ -1,0 +1,33 @@
+# T049 (needs build): status while a run is stopped at a merge conflict
+# shows where it stopped and what to run next.
+id = "status-stopped"
+title = "status while a run is stopped shows where and what to run"
+covers = ["contract:20"]
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "left", file = "base.txt", text = "one\nLEFT\nthree\n" }
+[[setup]]
+own_branch = { name = "right", file = "base.txt", text = "one\nRIGHT\nthree\n" }
+
+[[run]]
+args = ["add", "left", "Left"]
+expect_code = 0
+
+[[run]]
+args = ["add", "right", "Right"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+expect_code = 2
+
+[[run]]
+args = ["status"]
+expect_code = 0
+
+[[run]]
+args = ["status", "--json"]
+expect_code = 0

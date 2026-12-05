@@ -1,0 +1,11 @@
+debaser stopped: the acceptance check of bad fails
+  caused by: bad fails alone on upstream
+  failing acceptance checks: bad
+  command: sh -c echo 'version 0.9'
+  log: <DIR>/reports/20261104-100000-2/acceptance/bad.log
+  build directory: <ROOT>/clone-debaser
+  report: <DIR>/reports/20261104-100000-2/report.md
+  handoff: <DIR>/reports/20261104-100000-2/handoffs/bad.md
+  fix it in the working tree (or commit the fix), then continue
+  continue: debaser continue
+  undo the run: debaser rollback

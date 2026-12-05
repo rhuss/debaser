@@ -1,0 +1,45 @@
+# T050: the three kinds of source a patch list holds, merged in list order.
+id = "build-three-sources"
+title = "an own branch, an upstream PR, a fork PR and a fork branch merge and build in list order"
+covers = ["contract:1", "contract:8"]
+
+[world]
+gh = "stub"
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "mine", file = "mine.txt", text = "mine\n" }
+[[setup]]
+pull_request = { number = 1, file = "pr1.txt", text = "one\n" }
+[[setup]]
+pull_request = { repo = "other/widget", number = 2, file = "pr2.txt", text = "two\n" }
+[[setup]]
+fork_branch = { name = "topic", file = "topic.txt", text = "topic\n" }
+[[setup]]
+stub_gh."acme/widget#1" = { state = "OPEN", title = "viewer: one" }
+[[setup]]
+stub_gh."other/widget#2" = { state = "OPEN", title = "two" }
+
+[[run]]
+args = ["add", "mine", "--description", "about mine"]
+expect_code = 0
+
+[[run]]
+args = ["add", "#1"]
+expect_code = 0
+
+[[run]]
+args = ["add", "other/widget#2"]
+expect_code = 0
+
+[[run]]
+args = ["add", "other/widget:topic", "--description", "about topic"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+expect_code = 0
+
+[[run]]
+args = ["list"]
+expect_code = 0

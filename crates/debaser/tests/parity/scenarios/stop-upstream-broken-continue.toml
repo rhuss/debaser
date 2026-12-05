@@ -1,0 +1,27 @@
+# T051: a step that fails on plain upstream too stops with 4.
+id = "stop-upstream-broken-continue"
+title = "a step failing on upstream too stops with 4, then continue after a fix in the build directory"
+covers = ["contract:24"]
+
+[world]
+steps = "stub"
+
+[[setup]]
+pull_request = { number = 1, file = "fine.txt", text = "fine\n" }
+[[setup]]
+stub_gh."acme/widget#1" = { state = "OPEN", title = "fine" }
+[[setup]]
+upstream_moves = { file = "upstream.txt", text = "BROKEN\n", message = "upstream breaks" }
+
+[[run]]
+args = ["add", "#1"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+expect_code = 4
+
+[[run]]
+setup = [{ shell = { cwd = "clone-debaser", script = "rm upstream.txt" } }]
+args = ["continue"]
+expect_code = 0

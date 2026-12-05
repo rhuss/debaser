@@ -1,0 +1,81 @@
+debaser: creating the build directory <ROOT>/clone-debaser from upstream/main
+debaser: build directory <ROOT>/clone-debaser; patch list <DIR>/patches.json
+debaser: fetching upstream main
+debaser: fetching mine
+debaser: resetting debaser to upstream/main (881959f)
+debaser: merging mine
+debaser: running install
+debaser: running typecheck
+debaser: running test
+data    <DIR>
+config  <DIR>/patches.json  (local recipe: <DIR>/recipe.toml)
+build   <ROOT>/clone-debaser
+
+debaser · running: build (pid <PID>) while verifying (test) · upstream upstream/main @ 881959f
+  started  2026-11-04T10:00:00.000Z
+  report   <DIR>/reports/20261104-100000
+0 upstream commits since the last build
+
+PATCH   UPSTREAM   OWN BRANCH     PR         BEHIND   CHECKS   PATCH CHECK
+mine    ✓ clean    ✓ up to date   not a PR   0        -        -
+data    <DIR>
+config  <DIR>/patches.json  (local recipe: <DIR>/recipe.toml)
+build   <ROOT>/clone-debaser
+
+debaser · running: build (pid <PID>) while verifying (test) · upstream upstream/main @ 881959f
+  started  2026-11-04T10:00:00.000Z
+  report   <DIR>/reports/20261104-100000
+0 upstream commits since the last build
+
+PATCH   UPSTREAM   OWN BRANCH     PR         BEHIND   CHECKS   PATCH CHECK
+mine    ✓ clean    ✓ up to date   not a PR   0        -        -
+{
+  "config": {
+    "dir": "<DIR>",
+    "patchList": "<DIR>/patches.json",
+    "localRecipe": "<DIR>/recipe.toml",
+    "tree": {
+      "path": "<ROOT>/clone-debaser",
+      "recorded": true,
+      "exists": true,
+      "ours": true,
+      "inPlace": false,
+      "branch": "debaser",
+      "modified": []
+    }
+  },
+  "run": {
+    "where": "verifying (test)",
+    "next": "debaser continue, or debaser rollback",
+    "startedAt": "2026-11-04T10:00:00.000Z",
+    "report": "<DIR>/reports/20261104-100000"
+  },
+  "running": {
+    "command": "build",
+    "pid": <PID>,
+    "startedAt": "2026-11-04T10:00:00.000Z"
+  },
+  "upstream": {
+    "name": "upstream/main",
+    "tip": "881959ff1058a44d97980107849036f2894ebdc6",
+    "newCommitsSinceBuild": 0
+  },
+  "patches": [
+    {
+      "display": "mine",
+      "pr": null,
+      "pinned": null,
+      "merges": true,
+      "conflicts": [],
+      "rebase": "current",
+      "rebaseDetail": {
+        "kind": "current"
+      },
+      "behind": 0,
+      "checks": null,
+      "acceptance": "none"
+    }
+  ],
+  "note": null
+}
+debaser: running build

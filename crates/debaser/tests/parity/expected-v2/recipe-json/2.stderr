@@ -1,0 +1,17 @@
+debaser recipe · local <DIR>/recipe.toml
+
+STEP        COMMAND                                                                                                                                                                                                                             PARSER   LAYER
+install     true                                                                                                                                                                                                                                -        local
+typecheck   sh -c ! grep -rqs BROKEN --include=*.txt .                                                                                                                                                                                          -        local
+test        true (timeout 90s)                                                                                                                                                                                                                  -        local
+build       sh -c base=$(git rev-parse -q --verify upstream/main || git rev-parse -q --verify origin/main) && mkdir -p "$(dirname "$1")" && git log --merges --first-parent --reverse --format=%P%x09%s "$base..HEAD" > "$1" build {artifact}   -        local
+
+VALUE                       SETTING               LAYER
+project                     widget                default
+dependencies.step           install               local
+dependencies.when_changed   package.json          local
+dependencies.marker         node_modules          local
+artifact.path               out/build             local
+artifact.install_to         dist/widget-custom    local
+artifact.after_install      sh -c echo reloaded   local
+prompts.handoff             overridden            local

@@ -1,0 +1,1 @@
+$ sh -c base=$(git rev-parse -q --verify upstream/main || git rev-parse -q --verify origin/main) && mkdir -p "$(dirname "$1")" && git log --merges --first-parent --reverse --format=%P%x09%s "$base..HEAD" > "$1" build /private/tmp/dbw-23359-1-xxxxxxxxxxxxxxxxxxx/clone/.git/debaser/work/rebase-feature-a/out/build

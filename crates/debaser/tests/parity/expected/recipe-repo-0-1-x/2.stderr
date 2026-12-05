@@ -1,0 +1,5 @@
+debaser: creating the build directory <ROOT>/clone-debaser from upstream/main
+debaser: build directory <ROOT>/clone-debaser; patch list <DIR>/patches.json
+debaser: fetching upstream main
+debaser: the project's recipe .debaser/recipe.toml at ffff879 is not trusted yet
+  review it, then run `debaser trust`, or pass --trust-recipe

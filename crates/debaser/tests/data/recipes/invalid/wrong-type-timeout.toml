@@ -1,0 +1,7 @@
+# layer: local
+# error: recipe.toml:7:11: steps[0].timeout must be a positive number of seconds
+version = 2
+[[steps]]
+name = "test"
+run = ["t"]
+timeout = -1

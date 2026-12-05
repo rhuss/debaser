@@ -1,0 +1,9 @@
+merge order proposal (merge conflicts only; checks were not run)
+
+  CURRENT             PROPOSED
+  1 groundwork        1 groundwork
+  2 follow-up         2 follow-up
+
+  conflicts: current order 0, proposed order 0
+
+the current order is already the best order found

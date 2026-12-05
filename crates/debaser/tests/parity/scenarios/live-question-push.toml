@@ -1,0 +1,37 @@
+# T079: rebase asks before force-pushing a rebased branch while its live view
+# waits: pinned (--verbose at 100x30), answered yes, then inline on a 60x15
+# terminal after upstream moved again, answered no.
+id = "live-question-push"
+title = "the force-push question pauses a pinned and an inline live view"
+covers = ["contract:83"]
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "mine", file = "mine.txt", text = "mine\n", push = true }
+[[setup]]
+upstream_moves = { file = "up1.txt", text = "up one\n" }
+
+[[run]]
+args = ["add", "mine", "--description", "about mine"]
+expect_code = 0
+
+[[run]]
+args = ["rebase", "--verbose"]
+tty = { cols = 100, rows = 30 }
+answers = ["y"]
+answer_after = "[y/N]  "
+expect_code = 0
+
+[[run]]
+setup = [{ upstream_moves = { file = "up2.txt", text = "up two\n" } }]
+args = ["rebase"]
+tty = { cols = 60, rows = 15 }
+answers = ["n"]
+answer_after = "[y/N]  "
+expect_code = 0
+
+[[run]]
+args = ["status"]
+expect_code = 0

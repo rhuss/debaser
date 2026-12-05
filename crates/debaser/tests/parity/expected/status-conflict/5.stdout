@@ -1,0 +1,16 @@
+merge order proposal (merge conflicts only; checks were not run)
+
+  CURRENT                PROPOSED
+  1 stale                1 stale
+  2 acme/widget#7        2 acme/widget#7
+  3 acme/widget#8        3 acme/widget#8
+  4 fine                 4 fine
+
+  conflicts with upstream alone (no order avoids them; rebase or fix the patch):
+    stale: base.txt
+    acme/widget#7: base.txt
+    acme/widget#8: a.txt, b.txt, c.txt, d.txt, e.txt
+
+  conflicts: current order 3, proposed order 3
+
+the current order is already the best order found

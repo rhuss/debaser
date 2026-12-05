@@ -13,8 +13,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
-    name: test (${{ matrix.os }})
+  rust:
+    name: rust (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -24,9 +24,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: oven-sh/setup-bun@v2
+      # Installs the toolchain pinned in rust-toolchain.toml and caches target/.
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
-          bun-version: 1.4.4
+          rustflags: ""
 
       # The integration tests commit in temporary repositories.
       - name: Configure git
@@ -36,15 +37,36 @@ jobs:
           git config --global init.defaultBranch main
           git config --global commit.gpgsign false
 
-      - name: Install
-        run: bun install --frozen-lockfile
+      - name: Format
+        run: cargo fmt --check
 
-      - name: Typecheck
-        run: bun run typecheck
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
-      # One bun process per test file; the suite is mostly waiting on git processes.
+      # Includes the parity suite in check mode (contracts/parity.md): the Rust
+      # binary against the results recorded from the TypeScript build in
+      # crates/debaser/tests/parity/expected/, and for the recipe-format
+      # scenarios against its own pinned v2 output in expected-v2/ (re-recorded
+      # with `cargo xtask parity record --v2`).
+      # --locked here and below: the release builds use --locked, so a stale
+      # Cargo.lock must fail CI before a tag exists.
       - name: Test
-        run: bun run test:parallel
+        run: cargo test --workspace --locked
 
       - name: Build
-        run: bun run build && ./dist/debaser --version
+        run: cargo build --release --locked
+
+      - name: Size check
+        run: cargo xtask size-check target/release/debaser
+
+      - name: Test inventory
+        run: cargo xtask inventory check
+
+      - name: Boundaries
+        run: cargo xtask lint
+
+      - name: Schemas
+        run: cargo xtask schema --check
+
+      - name: Guide recipe examples
+        run: cargo xtask schema check-guide

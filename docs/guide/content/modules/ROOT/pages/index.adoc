@@ -74,9 +74,9 @@ GitHub CLI (`gh`)::
 debaser runs `gh pr view` to ask GitHub for a pull request's title, state, and head branch.
 Without `gh`, pull requests still build, with less information about them.
 
-Bun::
-The toolchain that compiles debaser's TypeScript source into one self-contained executable (`bun build --compile`).
-You need Bun only to build debaser from source.
+Rust::
+The toolchain whose build tool, Cargo, compiles debaser's Rust source into one self-contained executable (`cargo build --release`).
+You need Rust only to build debaser from source.
 
 Coding agents::
 Command-line programs that change code from a written task: Claude Code, Codex, pi, OpenCode, or any command you name.
@@ -135,7 +135,7 @@ xref:user/headless.adoc[Run debaser headless] covers that mode.
 == Status and limits
 
 debaser is at version {debaser-version}.
-The debaser source this guide was checked against has no release workflow, so xref:user/install.adoc[Install debaser] builds it from source with Bun.
+xref:user/install.adoc[Install debaser] builds the debaser source this guide was checked against with Cargo, so the executable matches these pages.
 Pull request sources work with GitHub only.
 Only one debaser command that changes your clone or debaser's files runs at a time per xref:overview/concepts.adoc#data-directory[data directory], which by default means per clone.
 

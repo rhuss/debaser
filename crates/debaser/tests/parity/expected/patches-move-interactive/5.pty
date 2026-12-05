@@ -1,0 +1,18 @@
+[38;2;125;207;255md[38;2;135;198;254me[38;2;146;189;252mb[38;2;156;181;251ma[38;2;166;172;250ms[38;2;177;163;248me[38;2;187;154;247mr[0m · 4 patches, merged in this order onto upstream/main
+
+[2m#[0m  [2mPATCH[0m            [2mADDED[0m       [2mDESCRIPTION[0m
+[2m1[0m  [36m]8;;https://github.com/acme/widget/pull/101\[4macme/widget#101[24m]8;;\[0m  [2m2026-11-04[0m  A
+[2m2[0m  [36m]8;;https://github.com/acme/widget/pull/102\[4macme/widget#102[24m]8;;\[0m  [2m2026-11-04[0m  B
+[2m3[0m  [34mmine[0m             [2m2026-11-04[0m  Mine
+[2m4[0m  [36m]8;;https://github.com/acme/widget/pull/104\[4macme/widget#104[24m]8;;\[0m  [2m2026-11-04[0m  D
+Move which patch? (1-4, Enter to finish) 4
+To which position? (1-4) 1
+[38;2;125;207;255md[38;2;135;198;254me[38;2;146;189;252mb[38;2;156;181;251ma[38;2;166;172;250ms[38;2;177;163;248me[38;2;187;154;247mr[0m · 4 patches, merged in this order onto upstream/main
+
+[2m#[0m   [2mPATCH[0m            [2mADDED[0m       [2mDESCRIPTION[0m
+[1m>1[0m  [36m]8;;https://github.com/acme/widget/pull/104\[4macme/widget#104[24m]8;;\[0m  [2m2026-11-04[0m  D
+[2m2[0m   [36m]8;;https://github.com/acme/widget/pull/101\[4macme/widget#101[24m]8;;\[0m  [2m2026-11-04[0m  A
+[2m3[0m   [36m]8;;https://github.com/acme/widget/pull/102\[4macme/widget#102[24m]8;;\[0m  [2m2026-11-04[0m  B
+[2m4[0m   [34mmine[0m             [2m2026-11-04[0m  Mine
+Move another patch? [y/N] n
+saved the new order

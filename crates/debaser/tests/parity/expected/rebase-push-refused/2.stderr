@@ -1,0 +1,7 @@
+debaser: fetching upstream main
+debaser: rebasing mine onto upstream (9a2b6c2)
+debaser: running install on mine rebased
+debaser: running typecheck on mine rebased
+debaser: running test on mine rebased
+debaser: running build on mine rebased
+debaser: pushing mine to origin

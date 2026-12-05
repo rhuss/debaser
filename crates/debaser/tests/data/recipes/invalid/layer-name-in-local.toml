@@ -1,0 +1,5 @@
+# layer: local
+# schema: passes
+# error: recipe.toml:5:1: name is only allowed in built-in base recipes
+version = 2
+name = "mine"

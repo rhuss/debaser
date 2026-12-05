@@ -1,0 +1,38 @@
+# trust without a terminal is refused and points at build --trust-recipe.
+id = "trust-no-terminal"
+title = "trust without a terminal is refused with the --trust-recipe hint"
+tags = ["recipe-format"]
+
+[repo_recipe]
+v1 = """
+steps_replace = true
+
+[[steps]]
+name = "test"
+run = ["sh", "-c", "echo repo test"]
+"""
+v2 = """
+version = 2
+replace_steps = true
+
+[[steps]]
+name = "test"
+run = ["sh", "-c", "echo repo test"]
+"""
+
+[[run]]
+args = ["trust"]
+expect_code = 1
+
+[[run]]
+args = ["add", "mine", "Mine"]
+expect_code = 0
+
+[[run]]
+args = ["trust"]
+expect_code = 1
+
+[[run]]
+args = ["trust"]
+answers = ["y"]
+expect_code = 1

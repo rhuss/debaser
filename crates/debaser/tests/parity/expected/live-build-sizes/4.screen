@@ -1,0 +1,7 @@
+✓ built debaser on upstream 881959f with 3 patches in 0:33
+ ▕███▏▕███▏▕███████████████████████████▏▕███████████████████████████████████▏▕███▏
+ fetch 0:01 · rebase 0:01 · merge 0:10 · verify 0:13 · accept 0:01
+ patches   ■■■ 3 merged
+  warning: acme/widget#2 the PR was closed without merging
+ report    <DIR>/reports/20261104-100004/
+    report.md

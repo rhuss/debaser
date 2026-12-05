@@ -1,0 +1,33 @@
+# T079: a build on an 80x24 terminal stops at a merge conflict and ends in
+# the stop card; once the user resolved it, continue on the same terminal
+# finishes.
+id = "live-continue-conflict"
+title = "a live build stops at a conflict with its card at 80x24, and continue finishes there"
+covers = ["contract:85"]
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "left", files = { "base.txt" = "one\nLEFT\nthree\n" } }
+[[setup]]
+own_branch = { name = "right", files = { "base.txt" = "one\nRIGHT\nthree\n" } }
+
+[[run]]
+args = ["add", "left", "--description", "about left"]
+expect_code = 0
+
+[[run]]
+args = ["add", "right", "--description", "about right"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+tty = { cols = 80, rows = 24 }
+expect_code = 2
+
+[[run]]
+setup = [{ shell = { cwd = "clone-debaser", script = "printf 'one\\nLEFT and RIGHT\\nthree\\n' > base.txt && git add base.txt" } }]
+args = ["continue"]
+tty = { cols = 80, rows = 24 }
+expect_code = 0

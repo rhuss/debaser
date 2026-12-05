@@ -1,0 +1,5 @@
+debaser: built dist/widget-custom on upstream d9dfce3 with 1 patch
+  rebased good: 95f62fd to bb24c26 (clean); undo: git branch -f good refs/debaser/rebase-backup/good
+  merged good bb24c26 about good
+  report: <DIR>/reports/20261104-100000-4/report.md
+  push: git push --force-with-lease=refs/heads/good: origin bb24c26f73616171b21692bdd97af333b7dbef51:refs/heads/good

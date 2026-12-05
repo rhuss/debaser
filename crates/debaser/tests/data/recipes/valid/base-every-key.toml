@@ -1,0 +1,68 @@
+#:schema https://ro14nd.de/debaser/schemas/recipe-2.json
+# A base recipe with every key a base recipe may set.
+version = 2
+name = "corpus-base"
+detect_files = ["corpus.lock", "corpus.json"]
+project = "corpus"
+temporary_files = ["**/*.tmp", ".cache/**"]
+
+[dependencies]
+step = "install"
+when_changed = ["corpus.lock"]
+marker = "deps"
+
+[artifact]
+path = "dist/corpus"
+install_to = "dist/corpus-installed"
+after_install = ["./dist/corpus-installed", "reload"]
+
+[[steps]]
+name = "install"
+run = ["corpus", "install"]
+
+[[steps]]
+name = "typecheck"
+run = ["corpus", "check"]
+parser = "tsc"
+timeout = 120
+
+[[steps]]
+name = "test"
+run = ["corpus", "test", "{tests}"]
+parser = "bun-test"
+timeout = 1.5
+tests = ["src", "lib"]
+
+[[steps]]
+name = "unit"
+run = ["cargo", "test"]
+parser = "cargo-test"
+after = "typecheck"
+
+[[steps]]
+name = "lint"
+run = ["corpus", "lint", "{root}"]
+parser = "generic"
+before = "test"
+
+[[steps]]
+name = "build"
+run = ["corpus", "build", "--out", "{artifact}"]
+
+[prompts.conflict]
+text = "Resolve the conflict and keep both changes."
+
+[prompts.check]
+file = "prompts/check.md"
+
+[prompts.acceptance]
+text = "Make the acceptance check pass."
+
+[prompts.rebase_conflict]
+file = "prompts/rebase-conflict.md"
+
+[prompts.rebase_check]
+text = "Fix the check on the rebased branch."
+
+[prompts.handoff]
+file = "prompts/handoff.md"

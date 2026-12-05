@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "command": "build",
+  "tree": "<ROOT>/clone-debaser",
+  "outcome": "stopped",
+  "exitCode": 3,
+  "upstream": {
+    "ref": "refs/remotes/upstream/main",
+    "tip": "881959ff1058a44d97980107849036f2894ebdc6",
+    "newCommits": 0
+  },
+  "patches": [
+    {
+      "source": {
+        "kind": "branch",
+        "name": "a"
+      },
+      "display": "a",
+      "state": "merged",
+      "rebase": "current",
+      "merges": true,
+      "checks": "fail",
+      "acceptance": "none",
+      "handoff": "<DIR>/reports/20261104-100000/handoffs/a.md"
+    },
+    {
+      "source": {
+        "kind": "pr",
+        "repo": "acme/widget",
+        "number": 1
+      },
+      "display": "acme/widget#1",
+      "state": "merged",
+      "pr": {
+        "state": "OPEN",
+        "url": "https://github.com/acme/widget/pull/1"
+      },
+      "merges": true,
+      "checks": "unknown",
+      "acceptance": "none"
+    },
+    {
+      "source": {
+        "kind": "fork-branch",
+        "repo": "other/widget",
+        "branch": "topic"
+      },
+      "display": "other/widget:topic",
+      "state": "merged",
+      "link": "https://github.com/other/widget/tree/topic",
+      "merges": true,
+      "checks": "unknown",
+      "acceptance": "none"
+    },
+    {
+      "source": {
+        "kind": "branch",
+        "name": "b"
+      },
+      "display": "b",
+      "state": "merged",
+      "rebase": "current",
+      "merges": true,
+      "checks": "fail",
+      "acceptance": "none",
+      "handoff": "<DIR>/reports/20261104-100000/handoffs/b.md"
+    }
+  ],
+  "steps": [
+    {
+      "name": "install",
+      "result": "pass",
+      "log": "<DIR>/reports/20261104-100000/steps/install.log"
+    },
+    {
+      "name": "typecheck",
+      "result": "fail",
+      "log": "<DIR>/reports/20261104-100000/steps/typecheck.log"
+    },
+    {
+      "name": "test",
+      "result": "not run",
+      "log": "<DIR>/reports/20261104-100000/steps/test.log"
+    },
+    {
+      "name": "build",
+      "result": "not run",
+      "log": "<DIR>/reports/20261104-100000/steps/build.log"
+    }
+  ],
+  "harness": {
+    "calls": 0,
+    "tokens": null
+  },
+  "report": "<DIR>/reports/20261104-100000/report.md"
+}

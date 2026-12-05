@@ -1,0 +1,5 @@
+# layer: local
+# error: recipe.toml:4:1: steps must be an array of tables ([[steps]])
+version = 2
+[steps]
+name = "test"

@@ -1,4 +1,7 @@
 .mcp.json
+# Build output of a debaser 0.1.x reference (Bun, docs/release.md "Fixes to
+# 0.1.x during the Rust port"), and what older checkouts still have on disk.
 node_modules/
 dist/
 *.bun-build
+/target

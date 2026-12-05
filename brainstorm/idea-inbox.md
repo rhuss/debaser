@@ -118,3 +118,75 @@ Ideas captured from code reviews for future brainstorming.
 - **Summary**: docs/release.md keeps a one-time verification status section and research.md still says COPR fetches sources over the network, while the SRPM now embeds them.
 
 > Move one-time verification notes to the PR, and align the research document with the implemented no-network SRPM.
+
+### rebase-parts-hidden-reset
+
+- **Source**: deep-review
+- **Date**: 2026-12-04
+- **Reference**: 006-rust-port
+- **Summary**: `run::rebase_phase::rebase_parts` looks like an accessor but silently replaces any non-rebase phase with an empty `Phase::Rebase`, then relies on `unreachable!()`.
+
+> No reachable path triggers it today, but a future caller would lose the rebase targets and stop without an error; returning `Result` or `Option` would make the precondition explicit.
+
+### group-child-wait-needs-drain
+
+- **Source**: deep-review
+- **Date**: 2026-12-04
+- **Reference**: 006-rust-port
+- **Summary**: With the bounded output channel, `proc::GroupChild::wait()` deadlocks when the caller has not drained the child's output first.
+
+> Only tests call it today; discarding chunks while waiting, making it test-only, or documenting the requirement would keep the next `spawn_group` caller from a hang that shows only with large output.
+
+### cleanup-closure-generic-api
+
+- **Source**: deep-review
+- **Date**: 2026-12-04
+- **Reference**: 006-rust-port
+- **Summary**: Every interrupt cleanup is boxed at the call site (`CleanupFn`) and then converted into an `Arc` by the registry.
+
+> Taking `impl Fn() + Send + Sync + 'static` in `on_interrupt` and `start_registered` would drop the public alias and one allocation per registration.
+
+### drop-c1-controls-in-views
+
+- **Source**: deep-review
+- **Date**: 2026-12-04
+- **Reference**: 006-rust-port
+- **Summary**: C1 control characters (U+0080 to U+009F) in step or agent output reach the live view's frame, cards and OSC 9 notice; only the verbose log drops them, as in 0.1.x.
+
+> Terminals that act on 8-bit controls could be driven by output from code being built; dropping them in `clean` and `notify` is a small, deliberate deviation to list once byte parity with 0.1.x no longer binds.
+
+### panic-runs-interrupt-cleanups
+
+- **Source**: deep-review
+- **Date**: 2026-12-04
+- **Reference**: 006-rust-port
+- **Summary**: A release-build panic (`panic = "abort"`) restores the terminal but skips the interrupt cleanups, so step and harness process groups outlive debaser and worktree cleanups do not run.
+
+> Running the registered cleanups from the panic hook (a `try_lock` snapshot, newest first) would make a rendering bug end the run as cleanly as Ctrl-C does.
+
+### bounded-verbose-log
+
+- **Source**: deep-review
+- **Date**: 2026-12-04
+- **Reference**: 006-rust-port
+- **Summary**: A long `--verbose` run keeps every log line for the final replay, and the channel to the drawing thread is unbounded; a step that floods output can delay the card past the 3 s finish wait.
+
+> Capping the replay with a pointer to the step logs on disk, and joining queued log events on the drawing thread, would bound memory and keep the card visible (0.1.x has the same design).
+
+### pin-actions-to-shas
+
+- **Source**: deep-review
+- **Date**: 2026-12-05
+- **Reference**: 006-rust-port
+- **Summary**: CI and the release workflow use movable action tags (`actions/checkout@v4`, `actions-rust-lang/setup-rust-toolchain@v1`); the release jobs have write permissions.
+
+> Pinning each `uses:` to a commit SHA (tag as a comment) with Dependabot for github-actions would close the supply-chain gap; it predates the port.
+
+### rename-ci-rust-job
+
+- **Source**: deep-review
+- **Date**: 2026-12-05
+- **Reference**: 006-rust-port
+- **Summary**: The only CI job is still called `rust (...)`, a name that told it apart from the removed Bun `test` job.
+
+> Renaming it to `test (...)` is cosmetic; `main` has no required checks, so nothing else needs to change.

@@ -1,0 +1,6 @@
+# layer: project
+# schema: passes
+# error: recipe.toml:6:1: detect_files is only allowed in built-in base recipes
+version = 2
+repository = "acme/widget"
+detect_files = ["x"]

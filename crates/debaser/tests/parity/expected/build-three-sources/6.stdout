@@ -1,0 +1,11 @@
+data    <DIR>
+config  <DIR>/patches.json  (local recipe: <DIR>/recipe.toml)
+build   <ROOT>/clone-debaser
+
+debaser · 4 patches, merged in this order onto upstream/main
+
+#  PATCH               ADDED       DESCRIPTION
+1  mine                2026-11-04  about mine
+2  acme/widget#1       2026-11-04  one
+3  other/widget#2      2026-11-04  two
+4  other/widget:topic  2026-11-04  about topic

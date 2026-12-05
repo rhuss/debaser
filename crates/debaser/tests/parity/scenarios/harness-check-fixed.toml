@@ -1,0 +1,31 @@
+# T052: the harness fixes a failing check; the fix is its own commit, the
+# patch it touches gets a build-drift handoff, and the next build starts
+# from upstream again and asks for a new fix.
+id = "harness-check-fixed"
+title = "the harness fixes a failing check as its own commit, attributed to the patch that fails alone"
+covers = ["contract:35", "contract:44", "contract:70"]
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "fine", file = "fine.txt", text = "fine\n" }
+[[setup]]
+own_branch = { name = "bad", file = "bad.txt", text = "BROKEN\n" }
+
+[[run]]
+args = ["add", "fine", "--description", "about fine"]
+expect_code = 0
+
+[[run]]
+args = ["add", "bad", "--description", "about bad"]
+expect_code = 0
+
+[[run]]
+setup = [{ stub_harness = { script = ["fix_broken"] } }]
+args = ["build"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+expect_code = 0

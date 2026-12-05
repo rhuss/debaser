@@ -1,0 +1,40 @@
+# T109 (US6): a local recipe with a misspelled key is refused with the file,
+# line and column, and the closest known key (FR-030). 0.1.2 refused its own
+# misspelling with its own wording, so only exit codes are compared.
+id = "recipe-local-typo"
+title = "a local recipe with a typo names the spot and suggests the key"
+tags = ["recipe-format"]
+
+[recipe]
+v1 = """
+steps_replace = true
+leftover = ["*.tmp"]
+
+[[steps]]
+name = "test"
+run = ["sh", "-c", "echo test"]
+"""
+v2 = """
+version = 2
+replace_steps = true
+temporary_file = ["*.tmp"]
+
+[[steps]]
+name = "test"
+run = ["sh", "-c", "echo test"]
+"""
+
+[[setup]]
+own_branch = { name = "mine", file = "mine.txt" }
+
+[[run]]
+args = ["add", "mine", "Mine"]
+expect_code = 0
+
+[[run]]
+args = ["recipe"]
+expect_code = 1
+
+[[run]]
+args = ["build"]
+expect_code = 1

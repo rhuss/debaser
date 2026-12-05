@@ -1,0 +1,45 @@
+# T048: move <patch> --after|--before by position or any source spelling,
+# printing the list with the moved patch marked; a move that keeps the order
+# says so.
+id = "patches-move"
+title = "move --after and --before reorder the patch list"
+
+[[run]]
+args = ["add", "#101", "A"]
+expect_code = 0
+
+[[run]]
+args = ["add", "#102", "B"]
+expect_code = 0
+
+[[run]]
+args = ["add", "#103", "C"]
+expect_code = 0
+
+[[run]]
+args = ["add", "#104", "D"]
+expect_code = 0
+
+[[run]]
+args = ["move", "4", "--after", "1"]
+expect_code = 0
+
+[[run]]
+args = ["move", "https://github.com/acme/widget/pull/103", "--before", "#101"]
+expect_code = 0
+
+[[run]]
+args = ["move", "acme/widget#103", "--after", "4"]
+expect_code = 0
+
+[[run]]
+args = ["move", "2", "--after", "1"]
+expect_code = 0
+
+[[run]]
+args = ["move", "1", "--before=3"]
+expect_code = 0
+
+[[run]]
+args = ["list"]
+expect_code = 0

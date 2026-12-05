@@ -1,0 +1,53 @@
+{
+  "config": {
+    "dir": "<DIR>",
+    "patchList": "<DIR>/patches.json",
+    "localRecipe": null,
+    "tree": {
+      "path": "<ROOT>/clone-debaser",
+      "recorded": false,
+      "exists": false,
+      "ours": false,
+      "inPlace": false,
+      "branch": null,
+      "modified": []
+    }
+  },
+  "run": null,
+  "running": null,
+  "upstream": {
+    "name": "upstream/main",
+    "tip": "96238f946b98b59f82f575c90741f4a67e4fe012",
+    "newCommitsSinceBuild": null
+  },
+  "patches": [
+    {
+      "display": "acme/widget#1",
+      "pr": "OPEN",
+      "pinned": null,
+      "merges": true,
+      "conflicts": [],
+      "rebase": null,
+      "rebaseDetail": null,
+      "behind": 2,
+      "checks": null,
+      "acceptance": "none"
+    },
+    {
+      "display": "mine",
+      "pr": null,
+      "pinned": null,
+      "merges": true,
+      "conflicts": [],
+      "rebase": "behind",
+      "rebaseDetail": {
+        "kind": "behind",
+        "conflicts": false
+      },
+      "behind": 2,
+      "checks": null,
+      "acceptance": "none"
+    }
+  ],
+  "note": null
+}

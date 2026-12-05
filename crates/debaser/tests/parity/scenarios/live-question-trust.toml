@@ -1,0 +1,48 @@
+# T079: a build asks to trust the project's repository recipe while its live
+# view waits; yes builds with it (and no answers the force-push offered for
+# the own branch, which the recipe commit left behind upstream). After the
+# recipe changed, a --verbose build on a 100x30 terminal asks again in the
+# pinned view, and no ends the view in the error card.
+id = "live-question-trust"
+title = "the trust question pauses a live build; no ends the pinned view in the error card"
+tags = ["recipe-format"]
+covers = ["contract:79"]
+
+[repo_recipe]
+v1 = """
+steps_replace = true
+
+[[steps]]
+name = "test"
+run = ["sh", "-c", "echo repo test"]
+"""
+v2 = """
+version = 2
+replace_steps = true
+
+[[steps]]
+name = "test"
+run = ["sh", "-c", "echo repo test"]
+"""
+
+[[setup]]
+own_branch = { name = "mine", file = "mine.txt", text = "mine\n" }
+
+[[run]]
+args = ["add", "mine", "Mine"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+tty = { cols = 100, rows = 40 }
+answers = ["y", "n"]
+answer_after = "[y/N]  "
+expect_code = 0
+
+[[run]]
+setup = [{ repo_recipe = { v1 = "steps_replace = true\n\n[[steps]]\nname = \"test\"\nrun = [\"sh\", \"-c\", \"echo repo test, changed\"]\n", v2 = "version = 2\nreplace_steps = true\n\n[[steps]]\nname = \"test\"\nrun = [\"sh\", \"-c\", \"echo repo test, changed\"]\n" } }]
+args = ["build", "--verbose"]
+tty = { cols = 100, rows = 30 }
+answers = ["n"]
+answer_after = "[y/N]  "
+expect_code = 1

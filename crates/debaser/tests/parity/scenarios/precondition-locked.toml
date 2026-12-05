@@ -1,0 +1,26 @@
+# T054 (needs build): every command that changes something is refused while
+# another debaser command holds the lock; list still works. A build holds the
+# lock; its test step runs the commands with the same binary (the step's
+# parent process), and the build echoes their output on standard error.
+id = "precondition-locked"
+title = "locking commands are refused while another command holds the lock"
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "mine", file = "mine.txt" }
+[[setup]]
+stub_steps.steps.test = { run = ["sh", "-c", "bin=$(readlink /proc/$PPID/exe 2>/dev/null || ps -o comm= -p $PPID); for args in 'add other Other' 'remove mine --reason x' 'move 1 --after 1' 'trust' 'list'; do echo \"== $args\"; \"$bin\" $args 2>&1; echo \"== exit $?\"; done; true"] }
+
+[[run]]
+args = ["add", "mine", "Mine"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+expect_code = 0
+
+[[run]]
+args = ["add", "other", "Other"]
+expect_code = 0

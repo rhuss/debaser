@@ -1,0 +1,9 @@
+✓ built dist/widget-custom on upstream 881959f with 1 patch in 0:34
+ ▕███▏▕█████▏▕██████████▏▕█████████████████████████████████████████████████▏▕███▏
+ fetch 0:01 · rebase 0:02 · merge 0:04 · verify 0:19 · accept 0:01
+ branches  ■ 1 current
+ patches   ■ 1 merged
+ report    <DIR>/reports/20261104-100004/
+    report.md
+✓ build done · artifact <ROOT>/clone-debaser/dist/
+  widget-custom

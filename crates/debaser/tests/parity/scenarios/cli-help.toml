@@ -1,0 +1,25 @@
+# T047: the usage text on standard output for each way of asking for help.
+id = "cli-help"
+title = "--help, -h and help print the usage on standard output, also outside a repository"
+covers = ["contract:81"]
+
+[[run]]
+args = ["--help"]
+expect_code = 0
+
+[[run]]
+args = ["help"]
+expect_code = 0
+
+[[run]]
+args = ["-h"]
+expect_code = 0
+
+[[run]]
+args = ["--dir=../elsewhere", "help"]
+expect_code = 0
+
+[[run]]
+args = ["help"]
+cwd = "home"
+expect_code = 0

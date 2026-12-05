@@ -1,0 +1,8 @@
+debaser: built dist/widget-custom on upstream 4c5d2f9 with 2 patches
+  stale: rebased earlier, push pending; undo: git branch -f stale refs/debaser/rebase-backup/stale
+  rebased clean: 2a1bf31 to 63cee70 (clean); undo: git branch -f clean refs/debaser/rebase-backup/clean
+  merged clean 63cee70 about clean
+  merged stale d96927d about stale
+  report: <DIR>/reports/20261104-100000-3/report.md
+  push: git push --force-with-lease=refs/heads/stale: origin d96927d1a620071b7a20214c081da856e8bd1b4c:refs/heads/stale
+  push: git push --force-with-lease=refs/heads/clean: origin 63cee70a29028ea9a5285386e997120349f4e4c6:refs/heads/clean

@@ -1,0 +1,20 @@
+# T050: a step whose output is not valid UTF-8; plain output shows what the
+# binary makes of the bytes, the step log keeps them.
+id = "build-non-utf8"
+title = "a step writes bytes that are not valid UTF-8 during a plain build"
+
+[world]
+steps = "stub"
+
+[[setup]]
+stub_steps = { add_steps = [{ name = "bytes", run = ["sh", "-c", "printf 'caf\\351 \\377\\376 ok\\n'"] }] }
+[[setup]]
+own_branch = { name = "mine", file = "mine.txt", text = "mine\n" }
+
+[[run]]
+args = ["add", "mine", "--description", "about mine"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+expect_code = 0

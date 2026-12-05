@@ -70,11 +70,11 @@ image::where-things-live.svg["Your clone with its shared Git directory, which ho
 The diagram shows the default layout.
 As a linked worktree, the build directory shares your clone's Git directory and its branches.
 In the default layout, the data directory and the patch list live in that shared Git directory too.
-The build directory holds the recipe's build output (`artifact.output`), the installed artifact (`artifact.install`), and the `.prev` copy of the installed artifact from the start of the run.
+The build directory holds the recipe's build output (`artifact.path`), the installed artifact (`artifact.install_to`), and the `.prev` copy of the installed artifact from the start of the run.
 Two settings change that picture:
 
 * With `"tree": "."`, the build directory is your clone itself, and those files land there (see <<the-tree-setting>>).
-* When the recipe gives an absolute `artifact.install` or `artifact.output` path, debaser uses that path as it is, outside the build directory (see xref:recipe-author/steps.adoc#build-output-and-installed-artifact[Build output and installed artifact]).
+* When the recipe gives an absolute `artifact.install_to` or `artifact.path`, debaser uses that path as it is, outside the build directory (see xref:recipe-author/steps.adoc#the-artifact[The artifact]).
 
 [#the-tree-setting]
 === The `tree` setting
@@ -163,14 +163,14 @@ When one of your own branches needs a rebase and is checked out in a worktree, f
 With `--in-worktree`, the build rebases it in that worktree instead.
 xref:user/own-branches.adoc[Rebasing your own branches] covers the details.
 
-When the recipe names an install step, the first build in a new or recreated build directory runs it, because nothing is installed there yet.
-Later builds decide by the recipe's `[install]` table, checking these cases in order:
+When the recipe names a dependencies step, the first build in a new or recreated build directory runs it, because nothing is installed there yet.
+Later builds decide by the recipe's `[dependencies]` table, checking these cases in order:
 
-* When the marker path (`install.marker`, for example `node_modules`) is missing, the step runs.
-* Without trigger files (`install.triggers`), the step runs on every build when the recipe sets no marker, and is skipped otherwise.
-* With trigger files, the step runs when one of them changed, or, without a marker, when it never passed in this build directory.
+* When the marker path (`dependencies.marker`, for example `node_modules`) is missing, the step runs.
+* Without `dependencies.when_changed` files, the step runs on every build when the recipe sets no marker, and is skipped otherwise.
+* With `dependencies.when_changed` files, the step runs when one of them changed, or, without a marker, when it never passed in this build directory.
 
-xref:recipe-author/steps.adoc#the-install-step[The install step] gives the details.
+xref:recipe-author/steps.adoc#the-dependencies-step[The dependencies step] gives the details.
 
 [#move]
 == Move the build directory

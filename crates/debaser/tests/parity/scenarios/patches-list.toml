@@ -1,0 +1,59 @@
+# T048: list, --verbose, --retired and --json with a PR title, a pinned
+# patch, a patch with an acceptance check and retired patches.
+id = "patches-list"
+title = "list shows live patches, pins, checks and retired patches as text and JSON"
+covers = ["contract:29"]
+
+[[setup]]
+stub_gh."acme/widget#109" = { state = "OPEN", title = "viewer: jump to blocked agents" }
+[[setup]]
+own_branch = { name = "mine", file = "mine.txt" }
+
+[[run]]
+args = ["add", "#109"]
+expect_code = 0
+
+[[run]]
+args = ["add", "mine", "My change", "--pin", "mine"]
+expect_code = 0
+
+[[run]]
+args = ["add", "other/widget:topic", "Topic"]
+expect_code = 0
+
+[[run]]
+args = ["add", "other/widget:named"]
+expect_code = 0
+
+[[run]]
+args = ["add", "#7", "Seven"]
+expect_code = 0
+
+[[run]]
+setup = [{ patch = { index = 3, acceptance = { run = ["true"] } } }]
+args = ["remove", "other/widget:named", "--reason", "x"]
+expect_code = 0
+
+[[run]]
+args = ["remove", "#7", "--reason", "landed upstream"]
+expect_code = 0
+
+[[run]]
+args = ["list"]
+expect_code = 0
+
+[[run]]
+args = ["list", "--verbose"]
+expect_code = 0
+
+[[run]]
+args = ["list", "--retired"]
+expect_code = 0
+
+[[run]]
+args = ["list", "--json"]
+expect_code = 0
+
+[[run]]
+args = ["list", "--json", "--retired", "--verbose"]
+expect_code = 0

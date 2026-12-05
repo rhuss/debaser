@@ -1,0 +1,4 @@
+.debaser/recipe.toml at d1bc23a runs:
+  test: sh -c echo changed
+Trust it? [y/N]  Y
+debaser: trusted .debaser/recipe.toml at d1bc23a (sha256 834331b896b3)

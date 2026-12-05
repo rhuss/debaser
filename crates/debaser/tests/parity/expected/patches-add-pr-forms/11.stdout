@@ -1,0 +1,80 @@
+{
+  "config": {
+    "dir": "<DIR>",
+    "patchList": "<DIR>/patches.json",
+    "localRecipe": null,
+    "tree": {
+      "path": "<ROOT>/clone-debaser",
+      "recorded": false,
+      "exists": false,
+      "ours": false,
+      "inPlace": false,
+      "branch": null,
+      "modified": []
+    }
+  },
+  "upstream": {
+    "repo": "acme/widget",
+    "remote": "upstream",
+    "branch": "main"
+  },
+  "branch": "debaser",
+  "patches": [
+    {
+      "source": {
+        "kind": "pr",
+        "repo": "acme/widget",
+        "number": 109
+      },
+      "description": "jump to blocked agents",
+      "added": "2026-11-04",
+      "display": "acme/widget#109",
+      "hasCheck": false
+    },
+    {
+      "source": {
+        "kind": "pr",
+        "repo": "acme/widget",
+        "number": 110
+      },
+      "description": "fix the spacing in titles",
+      "added": "2026-11-04",
+      "display": "acme/widget#110",
+      "hasCheck": false
+    },
+    {
+      "source": {
+        "kind": "pr",
+        "repo": "other/widget",
+        "number": 12
+      },
+      "description": "Another repository's PR",
+      "added": "2026-11-04",
+      "display": "other/widget#12",
+      "hasCheck": false
+    },
+    {
+      "source": {
+        "kind": "pr",
+        "repo": "acme/widget",
+        "number": 7
+      },
+      "description": "Seven",
+      "added": "2026-11-04",
+      "display": "acme/widget#7",
+      "hasCheck": false
+    },
+    {
+      "source": {
+        "kind": "pr",
+        "repo": "other/widget",
+        "number": 13
+      },
+      "description": "spaced out",
+      "added": "2026-11-04",
+      "display": "other/widget#13",
+      "hasCheck": false
+    }
+  ],
+  "retired": []
+}

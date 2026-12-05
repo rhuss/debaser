@@ -1,0 +1,88 @@
+{
+  "config": {
+    "dir": "<DIR>",
+    "patchList": "<DIR>/patches.json",
+    "localRecipe": null,
+    "tree": {
+      "path": "<ROOT>/clone-debaser",
+      "recorded": false,
+      "exists": false,
+      "ours": false,
+      "inPlace": false,
+      "branch": null,
+      "modified": []
+    }
+  },
+  "run": null,
+  "running": null,
+  "upstream": {
+    "name": "upstream/main",
+    "tip": "881959ff1058a44d97980107849036f2894ebdc6",
+    "newCommitsSinceBuild": null
+  },
+  "patches": [
+    {
+      "display": "acme/widget#3",
+      "pr": "OPEN",
+      "pinned": null,
+      "merges": true,
+      "conflicts": [],
+      "rebase": null,
+      "rebaseDetail": null,
+      "behind": 0,
+      "checks": null,
+      "acceptance": "none"
+    },
+    {
+      "display": "acme/widget#4",
+      "pr": "CLOSED",
+      "pinned": null,
+      "merges": true,
+      "conflicts": [],
+      "rebase": null,
+      "rebaseDetail": null,
+      "behind": 0,
+      "checks": null,
+      "acceptance": "none"
+    },
+    {
+      "display": "acme/widget#5",
+      "pr": "MERGED",
+      "pinned": null,
+      "merges": true,
+      "conflicts": [],
+      "rebase": null,
+      "rebaseDetail": null,
+      "behind": 0,
+      "checks": null,
+      "acceptance": "none"
+    },
+    {
+      "display": "acme/widget#6",
+      "pr": "UNKNOWN",
+      "pinned": null,
+      "merges": true,
+      "conflicts": [],
+      "rebase": null,
+      "rebaseDetail": null,
+      "behind": 0,
+      "checks": null,
+      "acceptance": "none"
+    },
+    {
+      "display": "mine",
+      "pr": null,
+      "pinned": null,
+      "merges": true,
+      "conflicts": [],
+      "rebase": "current",
+      "rebaseDetail": {
+        "kind": "current"
+      },
+      "behind": 0,
+      "checks": null,
+      "acceptance": "none"
+    }
+  ],
+  "note": "gh could not tell whose branch acme/widget#6 is from (is gh installed and signed in?), so it is not rebased"
+}

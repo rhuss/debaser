@@ -1,0 +1,39 @@
+# T053: a rebase run stopped at a conflict it can't resolve; `rebase
+# --skip-branch` gives up the branch it stopped at and goes on.
+id = "rebase-skip-branch"
+title = "rebase stops at a conflict, and rebase --skip-branch gives up each stopped branch"
+covers = ["contract:20", "contract:102"]
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "first", files = { "base.txt" = "one\nFIRST\nthree\n" } }
+[[setup]]
+own_branch = { name = "second", files = { "base.txt" = "one\nSECOND\nthree\n" } }
+[[setup]]
+upstream_moves = { files = { "base.txt" = "one\nUPSTREAM\nthree\n" } }
+
+[[run]]
+args = ["add", "first", "--description", "about first"]
+expect_code = 0
+
+[[run]]
+args = ["add", "second", "--description", "about second"]
+expect_code = 0
+
+[[run]]
+args = ["rebase"]
+expect_code = 2
+
+[[run]]
+args = ["build"]
+expect_code = 1
+
+[[run]]
+args = ["rebase", "--skip-branch"]
+expect_code = 2
+
+[[run]]
+args = ["rebase", "--skip-branch"]
+expect_code = 0

@@ -1,0 +1,18 @@
+✗ stopped after 1:40 at verify 2/4: typecheck failed
+ typecheck  it passes on plain upstream: a patch breaks it
+  command: sh -c ! grep -rqs BROKEN --include=*.txt .
+  log: <DIR>/reports/
+    20261104-100020-2/steps/typecheck.log
+  build directory: <ROOT>/clone-debaser
+  report: <DIR>/
+    reports/20261104-100020-2/report.md
+  handoff: <DIR>/
+    reports/20261104-100020-2/handoffs/bad.md
+  fix it in the working tree (or commit the fix), then continue
+  prompt for an agent: <ROOT>/clone/.git/
+    debaser/reports/20261104-100020-2/fix-typecheck.md
+  run it: cd <ROOT>/clone-debaser &&
+    claude "$(cat <ROOT>/clone/.git/
+    debaser/reports/20261104-100020-2/fix-typecheck.md)"
+  continue: debaser continue
+  undo the run: debaser rollback

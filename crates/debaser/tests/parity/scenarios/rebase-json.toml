@@ -1,0 +1,30 @@
+# Review finding 8 (run 9): the result document `rebase --json` prints, for a
+# rebase that keeps the push pending and one that pushes.
+id = "rebase-json"
+title = "rebase --json prints the rebase run's result document, pending and pushed"
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "mine", file = "mine.txt", text = "mine\n", push = true }
+[[setup]]
+own_branch = { name = "local", file = "local.txt", text = "local\n" }
+[[setup]]
+upstream_moves = { file = "up.txt", text = "up\n" }
+
+[[run]]
+args = ["add", "mine", "--description", "about mine"]
+expect_code = 0
+
+[[run]]
+args = ["add", "local", "--description", "about local"]
+expect_code = 0
+
+[[run]]
+args = ["rebase", "--json"]
+expect_code = 0
+
+[[run]]
+args = ["rebase", "--json", "--push"]
+expect_code = 0

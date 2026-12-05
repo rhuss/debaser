@@ -189,7 +189,7 @@ xref:user/own-branches.adoc#conflicts[Conflicts inside a build and in a rebase r
 
 When a recipe step fails, debaser reruns it once, in case it is flaky.
 When it fails again, debaser checks whether the step also fails on plain upstream.
-It runs the install step, the steps before the failing one, and the failing step itself in a throwaway worktree.
+It runs the dependencies step, the steps before the failing one, and the failing step itself in a throwaway worktree.
 When the step passes there, the patches break it.
 With no harness configured for failing steps, the run stops with exit 3.
 
@@ -373,7 +373,7 @@ With a stopped or interrupted run, `debaser rollback` undoes it in the run's bui
 * It checks out the integration branch at the commit it had when the run started.
 When there was no build before the run, it checks out the branch or commit the build directory had at the start and deletes the integration branch.
 * It puts back the installed artifact from the start of the run, or removes the run's installed artifact when there was none before.
-* It runs the recipe's install step again to restore the dependencies.
+* It runs the recipe's dependencies step again to restore the dependencies.
 When that fails, `debaser continue` finishes the rollback after you fix the cause.
 
 [CAUTION]
@@ -396,7 +396,7 @@ With no stopped run, `debaser rollback` restores the previous build:
 
 * It checks out the integration branch at `<branch>-prev`, where `<branch>` is the integration branch, by default `debaser`.
 * It puts back the installed artifact from its `.prev` copy and keeps that copy.
-* When it moved the integration branch, it runs the recipe's install step again to restore the dependencies.
+* When it moved the integration branch, it runs the recipe's dependencies step again to restore the dependencies.
 
 This rollback applies the same refusals as a build, including uncommitted changes in the build directory.
 When the build directory is missing, it creates it.

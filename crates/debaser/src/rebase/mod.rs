@@ -1,0 +1,8 @@
+//! Rebasing own branches onto upstream (port of `src/rebase/`): which
+//! branches to rebase, rebasing one, and pushing them.
+
+pub mod push;
+// `rebase/rebase.rs` mirrors `src/rebase/rebase.ts` (tasks.md path conventions).
+#[allow(clippy::module_inception)]
+pub mod rebase;
+pub mod select;

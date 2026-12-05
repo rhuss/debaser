@@ -1,0 +1,42 @@
+# T109 (US6): a local recipe in the 0.1.x format is refused with exit 1 and a
+# message that names the file and points to `debaser recipe schema` and the
+# guide (FR-031). 0.1.2 read this format, so both texts are the 0.1.x recipe
+# and nothing is compared with the reference (`compare = "none"`): the exit
+# codes differ on purpose. expected-v2/ pins the refusal.
+id = "recipe-local-0-1-x"
+title = "a local recipe in the 0.1.x format is refused"
+tags = ["recipe-format"]
+compare = "none"
+
+[recipe]
+v1 = """
+steps_replace = true
+leftovers = ["*.tmp"]
+
+[[steps]]
+name = "test"
+run = ["sh", "-c", "echo test"]
+"""
+v2 = """
+steps_replace = true
+leftovers = ["*.tmp"]
+
+[[steps]]
+name = "test"
+run = ["sh", "-c", "echo test"]
+"""
+
+[[setup]]
+own_branch = { name = "mine", file = "mine.txt" }
+
+[[run]]
+args = ["add", "mine", "Mine"]
+expect_code = 0
+
+[[run]]
+args = ["recipe"]
+expect_code = 1
+
+[[run]]
+args = ["build"]
+expect_code = 1

@@ -1,0 +1,33 @@
+# T079: after a build stopped at a failing step and the user's fix, continue on
+# a 100x40 terminal shows the earlier progress and finishes with the summary
+# card. The build stops plainly: at 100 columns the stop card's agent command
+# wraps inside the world root (live-long-run shows a step stop card at 80x24).
+id = "live-continue-step"
+title = "continue on a 100x40 terminal shows a stopped build's earlier progress and finishes"
+covers = ["contract:84", "contract:85"]
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "mine", file = "mine.txt", text = "mine\n" }
+[[setup]]
+own_branch = { name = "bad", file = "bad.txt", text = "BROKEN\n" }
+
+[[run]]
+args = ["add", "mine", "--description", "about mine"]
+expect_code = 0
+
+[[run]]
+args = ["add", "bad", "--description", "about bad"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+expect_code = 3
+
+[[run]]
+setup = [{ shell = { cwd = "clone-debaser", script = "rm bad.txt" } }]
+args = ["continue"]
+tty = { cols = 100, rows = 40 }
+expect_code = 0

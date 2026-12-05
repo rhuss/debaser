@@ -141,7 +141,7 @@ debaser runs the recipe's steps in order in the build directory.
 The summary and the diagram call this phase verify.
 A step that fails runs once more, in case it is flaky.
 When it fails a second time, debaser runs it on plain upstream: the fetched upstream commit without any patches merged.
-That run uses a throwaway worktree and first runs the recipe's install step and every step before the failing one.
+That run uses a throwaway worktree and first runs the recipe's dependencies step and every step before the failing one.
 The run on plain upstream tells a broken upstream apart from a breaking patch.
 
 If the step fails on plain upstream too, upstream itself is broken.
@@ -174,8 +174,8 @@ When the build output does not exist, debaser warns and installs nothing.
 When the recipe names no install path, debaser installs nothing.
 The branch `<branch>-prev` moves to where the integration branch was when the run started, so `debaser rollback` finds the previous integration branch next to the previous installed artifact.
 
-When the recipe sets an after-build command, it runs next.
-A failing after-build command is a warning; the build itself succeeded.
+When the recipe sets an after-install command (`artifact.after_install`), it runs next.
+A failing after-install command is a warning; the build itself succeeded.
 After that, when you pass `--push`, debaser pushes the integration branch to `origin` with `--force-with-lease`.
 
 What stops it: nothing, not even a failed push.

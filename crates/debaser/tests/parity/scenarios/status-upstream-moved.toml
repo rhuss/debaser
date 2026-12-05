@@ -1,0 +1,42 @@
+# T049: upstream moves on after the patches were fetched: plain status reads
+# the upstream ref git has and fetches nothing; status --fetch reads the new
+# upstream first.
+id = "status-upstream-moved"
+title = "status counts upstream commits behind each patch, and --fetch reads the newest upstream"
+
+[[setup]]
+pull_request = { number = 1, file = "pr1.txt", text = "one\n" }
+[[setup]]
+stub_gh."acme/widget#1" = { state = "OPEN", title = "add pr1" }
+[[setup]]
+own_branch = { name = "mine", file = "mine.txt", push = true }
+
+[[run]]
+args = ["add", "#1"]
+expect_code = 0
+
+[[run]]
+args = ["add", "mine", "Mine"]
+expect_code = 0
+
+[[run]]
+args = ["move", "--propose", "--fetch"]
+expect_code = 0
+
+[[run]]
+setup = [{ upstream_moves = { file = "up1.txt", text = "1\n" } }, { upstream_moves = { file = "up2.txt", text = "2\n" } }]
+args = ["status"]
+expect_code = 0
+
+[[run]]
+args = ["status", "--fetch"]
+expect_code = 0
+
+[[run]]
+args = ["status", "--json"]
+expect_code = 0
+
+[[run]]
+setup = [{ upstream_moves = { file = "up3.txt", text = "3\n" } }]
+args = ["status", "--json", "--fetch"]
+expect_code = 0

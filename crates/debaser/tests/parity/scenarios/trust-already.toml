@@ -1,0 +1,52 @@
+# trust again after a yes says it is trusted already; a changed recipe at the
+# new upstream tip needs trusting again.
+id = "trust-already"
+title = "trust of an already trusted recipe says so, and a changed one asks again"
+tags = ["recipe-format"]
+
+[repo_recipe]
+v1 = """
+steps_replace = true
+
+[[steps]]
+name = "test"
+run = ["sh", "-c", "echo repo test"]
+"""
+v2 = """
+version = 2
+replace_steps = true
+
+[[steps]]
+name = "test"
+run = ["sh", "-c", "echo repo test"]
+"""
+
+[[run]]
+args = ["add", "mine", "Mine"]
+expect_code = 0
+
+[[run]]
+args = ["trust"]
+tty = { cols = 100, rows = 30 }
+answers = ["yes"]
+expect_code = 0
+
+[[run]]
+args = ["trust"]
+expect_code = 0
+
+[[run]]
+setup = [{ upstream_moves = { file = "up.txt", text = "moved\n" } }]
+args = ["trust"]
+expect_code = 0
+
+[[run]]
+setup = [{ repo_recipe = { v1 = "steps_replace = true\n\n[[steps]]\nname = \"test\"\nrun = [\"sh\", \"-c\", \"echo changed\"]\n", v2 = "version = 2\nreplace_steps = true\n\n[[steps]]\nname = \"test\"\nrun = [\"sh\", \"-c\", \"echo changed\"]\n" } }]
+args = ["trust"]
+expect_code = 1
+
+[[run]]
+args = ["trust"]
+tty = { cols = 100, rows = 30 }
+answers = ["Y"]
+expect_code = 0

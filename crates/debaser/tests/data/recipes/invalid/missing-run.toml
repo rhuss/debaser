@@ -1,0 +1,5 @@
+# layer: local
+# error: recipe.toml: steps[0].run is required
+version = 2
+[[steps]]
+name = "test"

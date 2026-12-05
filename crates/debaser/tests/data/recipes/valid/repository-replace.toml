@@ -1,0 +1,9 @@
+#:schema https://ro14nd.de/debaser/schemas/recipe-2.json
+# A repository recipe (.debaser/recipe.toml) that replaces all steps.
+version = 2
+replace_steps = true
+temporary_files = ["target/**"]
+
+[[steps]]
+name = "test"
+run = ["sh", "-c", "make test"]

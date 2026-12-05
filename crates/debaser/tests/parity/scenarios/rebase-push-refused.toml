@@ -1,0 +1,23 @@
+# T053: the fork refuses the push of a rebased branch (a pre-receive hook);
+# the run fails with 1, keeps the backup and says how to retry.
+id = "rebase-push-refused"
+title = "a refused push of a rebased branch fails the rebase run with 1 and names the retry"
+covers = ["contract:104"]
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "mine", file = "mine.txt", text = "mine\n", push = true }
+[[setup]]
+upstream_moves = { file = "up.txt", text = "up\n" }
+[[setup]]
+shell = { cwd = "github/me/widget.git", script = "printf '#!/bin/sh\\necho refused by the fork >&2\\nexit 1\\n' > hooks/pre-receive && chmod +x hooks/pre-receive" }
+
+[[run]]
+args = ["add", "mine", "--description", "about mine"]
+expect_code = 0
+
+[[run]]
+args = ["rebase", "--push"]
+expect_code = 1

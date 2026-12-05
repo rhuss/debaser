@@ -1,0 +1,166 @@
+//! The checks `build` and `rebase` make before they change anything (port of
+//! `src/run/preflight.ts` and `preflight` of `src/run/build.ts`).
+
+use crate::core::context::Context;
+use crate::core::errors::{Error, Result};
+use crate::core::patchlist::Source;
+use crate::git::remotes::{Direction, remote_target, repository_of, same_repository};
+use crate::plugins::sources::parse::display;
+
+/// Why own branches can't be rebased or pushed: no origin, or origin pushes to
+/// upstream (compared by repository, however the URLs are spelled).
+pub fn fork_problem(ctx: &Context) -> Result<Option<&'static str>> {
+    let list = ctx.list_of()?;
+    let snap = ctx.snapshot()?;
+    if !snap.has_remote("origin") {
+        return Ok(Some("there is no origin remote"));
+    }
+    // `git push origin` pushes to every push URL: none of them may be upstream.
+    let pushes: Vec<String> = snap
+        .remote_urls("origin", true)
+        .iter()
+        .filter(|l| !l.is_empty())
+        .map(|u| repository_of(u))
+        .collect();
+    let remote = ctx.upstream_remote()?;
+    let upstream =
+        (snap.has_remote(&remote) && remote != "origin").then(|| remote_target(snap, &remote, Direction::Fetch));
+    let to_upstream = pushes
+        .iter()
+        .any(|push| upstream.as_ref() == Some(push) || same_repository(&list.upstream.repo, push));
+    Ok(to_upstream.then_some("origin pushes to upstream"))
+}
+
+/// The checks `build` and `rebase` share; returns the upstream remote.
+pub fn preflight(ctx: &Context, push: bool) -> Result<String> {
+    let list = ctx.list_of()?;
+    // The run resets the integration branch and replaces its backup, so neither may be a patch.
+    let owned = [list.branch.clone(), format!("{}-prev", list.branch)];
+    let taken = list
+        .patches
+        .iter()
+        .find(|p| matches!(&p.source, Source::Branch { name } if owned.contains(name)));
+    if let Some(taken) = taken {
+        return Err(Error::explained(
+            format!(
+                "the patch {} is a branch debaser resets ({}); rename it or set another branch",
+                display(&taken.source),
+                owned.join(", ")
+            ),
+            Vec::new(),
+        ));
+    }
+    let remote = ctx.upstream_remote()?;
+    if !ctx.snapshot()?.has_remote(&remote) {
+        return Err(Error::explained(
+            format!("no {remote} remote to fetch upstream from"),
+            vec![format!("  add it: git remote add {remote} <url>")],
+        ));
+    }
+    // The destinations decide, not the names: origin may fetch upstream and push to the fork.
+    if push && fork_problem(ctx)?.is_some() {
+        return Err(Error::explained(
+            "--push needs an origin remote of your own, apart from upstream; nothing was changed",
+            Vec::new(),
+        ));
+    }
+    Ok(remote)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ask::NoTerminalAsker;
+    use crate::cli::output::Output;
+    use crate::core::patchlist::{Patch, Upstream, create};
+    use crate::core::paths::Env;
+    use crate::git::git::tests::Repo;
+    use std::sync::OnceLock;
+
+    fn context(repo: &Repo) -> Context {
+        let mut ctx = Context::new(
+            repo.dir.clone(),
+            repo.dir.join(".git/debaser"),
+            Env::new(),
+            Output::capture().0,
+            Box::new(NoTerminalAsker {
+                offers_trust_recipe: false,
+            }),
+        );
+        ctx.list = Some(create(Upstream {
+            repo: "acme/widget".into(),
+            remote: "upstream".into(),
+            branch: "main".into(),
+        }));
+        ctx
+    }
+
+    fn message(e: Error) -> (String, Vec<String>) {
+        (e.to_string(), e.lines().to_vec())
+    }
+
+    #[test]
+    fn a_run_needs_the_upstream_remote_and_no_patch_on_the_branches_it_resets() {
+        let repo = Repo::new("preflight");
+        let mut ctx = context(&repo);
+        assert_eq!(
+            message(preflight(&ctx, false).unwrap_err()),
+            (
+                "no upstream remote to fetch upstream from".to_string(),
+                vec!["  add it: git remote add upstream <url>".to_string()]
+            )
+        );
+        repo.run(&["remote", "add", "upstream", "https://github.com/acme/widget.git"]);
+        // A new command reads the remotes afresh.
+        ctx.snapshot = OnceLock::new();
+        assert_eq!(preflight(&ctx, false).unwrap(), "upstream");
+        ctx.list.as_mut().unwrap().patches.push(Patch {
+            source: Source::Branch {
+                name: "debaser-prev".into(),
+            },
+            description: String::new(),
+            added: "2026-12-03".into(),
+            pin: None,
+            acceptance: None,
+        });
+        assert_eq!(
+            preflight(&ctx, false).unwrap_err().to_string(),
+            "the patch debaser-prev is a branch debaser resets (debaser, debaser-prev); rename it or set another branch"
+        );
+    }
+
+    #[test]
+    fn push_needs_an_origin_of_ones_own_however_its_urls_are_spelled() {
+        let repo = Repo::new("preflight-push");
+        repo.run(&["remote", "add", "upstream", "https://github.com/acme/widget.git"]);
+        let mut ctx = context(&repo);
+        assert_eq!(fork_problem(&ctx).unwrap(), Some("there is no origin remote"));
+        let refused = "--push needs an origin remote of your own, apart from upstream; nothing was changed";
+        assert_eq!(preflight(&ctx, true).unwrap_err().to_string(), refused);
+        repo.run(&["remote", "add", "origin", "https://github.com/me/widget.git"]);
+        // A new command reads the remotes afresh.
+        ctx.snapshot = OnceLock::new();
+        assert_eq!(fork_problem(&ctx).unwrap(), None);
+        assert_eq!(preflight(&ctx, true).unwrap(), "upstream");
+        // A second push URL that is upstream, spelled the ssh way.
+        repo.run(&[
+            "remote",
+            "set-url",
+            "--add",
+            "--push",
+            "origin",
+            "https://github.com/me/widget.git",
+        ]);
+        repo.run(&[
+            "remote",
+            "set-url",
+            "--add",
+            "--push",
+            "origin",
+            "git@github.com:acme/widget.git",
+        ]);
+        ctx.snapshot = OnceLock::new();
+        assert_eq!(fork_problem(&ctx).unwrap(), Some("origin pushes to upstream"));
+        assert_eq!(preflight(&ctx, true).unwrap_err().to_string(), refused);
+    }
+}

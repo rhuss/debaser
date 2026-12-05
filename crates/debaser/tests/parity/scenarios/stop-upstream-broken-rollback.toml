@@ -1,0 +1,29 @@
+# T051: rolling back a run stopped because upstream is broken.
+id = "stop-upstream-broken-rollback"
+title = "a step failing on upstream too stops with 4, and rollback undoes the run"
+covers = ["contract:24"]
+
+[world]
+steps = "stub"
+
+[[setup]]
+pull_request = { number = 1, file = "fine.txt", text = "fine\n" }
+[[setup]]
+stub_gh."acme/widget#1" = { state = "OPEN", title = "fine" }
+
+[[run]]
+args = ["add", "#1"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+expect_code = 0
+
+[[run]]
+setup = [{ upstream_moves = { file = "upstream.txt", text = "BROKEN\n", message = "upstream breaks" } }]
+args = ["build"]
+expect_code = 4
+
+[[run]]
+args = ["rollback"]
+expect_code = 0

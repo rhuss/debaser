@@ -1,0 +1,64 @@
+# T048: add --after and --before insert at the place named and print the
+# list with the new patch marked; bad references add nothing.
+id = "patches-add-position"
+title = "add --after and --before insert a patch, refusing references that name no patch"
+
+[[run]]
+args = ["add", "#100", "Zero", "--after", "1"]
+expect_code = 1
+
+[[run]]
+args = ["list"]
+expect_code = 1
+
+[[run]]
+args = ["add", "#101", "One"]
+expect_code = 0
+
+[[run]]
+args = ["add", "#102", "Two"]
+expect_code = 0
+
+[[run]]
+args = ["add", "#103", "Three"]
+expect_code = 0
+
+[[run]]
+args = ["add", "#110", "Ten", "--after", "1"]
+expect_code = 0
+
+[[run]]
+args = ["add", "#111", "Eleven", "--before", "#101"]
+expect_code = 0
+
+[[run]]
+args = ["add", "#112", "Twelve"]
+expect_code = 0
+
+[[run]]
+args = ["add", "#113", "X", "--after", "9"]
+expect_code = 1
+
+[[run]]
+args = ["add", "#113", "X", "--before", "0"]
+expect_code = 1
+
+[[run]]
+args = ["add", "#113", "X", "--after", "#999"]
+expect_code = 1
+
+[[run]]
+args = ["add", "#113", "X", "--after", "1", "--before", "2"]
+expect_code = 1
+
+[[run]]
+args = ["add", "#113", "X", "--after"]
+expect_code = 1
+
+[[run]]
+args = ["add", "#113", "Thirteen", "--before=acme/widget#102"]
+expect_code = 0
+
+[[run]]
+args = ["list"]
+expect_code = 0

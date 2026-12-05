@@ -1,0 +1,6 @@
+# layer: local
+# error: recipe.toml:4:10: prompts.check needs exactly one of text and file
+version = 2
+[prompts.check]
+text = "x"
+file = "check.md"

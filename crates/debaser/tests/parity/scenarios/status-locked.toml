@@ -1,0 +1,26 @@
+# T049 (needs build): status while another command holds the lock. A build
+# holds it; its test step runs status with the same binary (the step's parent
+# process), and the build echoes the step's output on standard error. The
+# step masks the lock holder's pid in the JSON (the runner masks `pid <n>`).
+id = "status-locked"
+title = "status while another command holds the lock shows it as running"
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "mine", file = "mine.txt" }
+[[setup]]
+stub_steps.steps.test = { run = ["sh", "-c", "bin=$(readlink /proc/$PPID/exe 2>/dev/null || ps -o comm= -p $PPID); \"$bin\" status 2>&1; \"$bin\" status --json 2>&1 | sed -e 's/\"pid\": [0-9]*/\"pid\": <PID>/'; true"] }
+
+[[run]]
+args = ["add", "mine", "Mine"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+expect_code = 0
+
+[[run]]
+args = ["status"]
+expect_code = 0

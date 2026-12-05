@@ -1,0 +1,10 @@
+debaser stopped: typecheck failed
+  command: sh -c ! grep -rqs BROKEN --include=*.txt .
+  log: <DIR>/reports/20261104-100000-2/steps/typecheck.log
+  build directory: <ROOT>/clone-debaser
+  report: <DIR>/reports/20261104-100000-2/report.md
+  fix it in the working tree (or commit the fix), then continue
+  prompt for an agent: <DIR>/reports/20261104-100000-2/fix-typecheck.md
+  run it: cd <ROOT>/clone-debaser && claude "$(cat <DIR>/reports/20261104-100000-2/fix-typecheck.md)"
+  continue: debaser continue
+  undo the run: debaser rollback

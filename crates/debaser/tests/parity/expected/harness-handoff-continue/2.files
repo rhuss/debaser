@@ -1,0 +1,79 @@
+file fix-conflict.md 1553
+# Resolve a merge conflict in a patched widget build
+
+debaser is building a widget branch from upstream plus a list of
+patches, merged one after another. Merging the next patch conflicted, and the
+merge is in progress in this checkout (the current directory).
+
+- Patch: stale
+- Description: about stale
+- Pull request: none
+- Upstream: 4c5d2f9 upstream moves on
+- Build directory: <ROOT>/clone-debaser
+
+Pull request description:
+
+none
+
+Patches merged before this one:
+
+- none
+
+Conflicted files:
+
+- base.txt
+
+## What to do
+
+Resolve the conflicts in the files listed above. Keep the intent of both
+sides: the code already on the branch (upstream plus the patches merged
+before) and the incoming patch. Remove every conflict marker (`<<<<<<<`,
+`=======`, `>>>>>>>`). Read the surrounding code, the patch's own commits
+(`git log -p MERGE_HEAD --not HEAD`) and the PR description when the right
+combination isn't obvious.
+
+## Rules
+
+- Edit only the listed files. Do not touch any other file; changes the build
+  needs elsewhere are handled in a later step.
+- Do not commit, and do not run git commands that change refs or the index
+  (`commit`, `merge`, `rebase`, `reset`, `checkout`, `stash`, `add`). debaser
+  checks your result, stages it and commits the merge itself.
+- Do not touch any patch branch.
+- When you are done, stop. Say briefly how you resolved each file.
+
+You are working in the build directory <ROOT>/clone-debaser. The run stopped at this conflict: do not run debaser yourself. The user stages your resolution and runs `debaser continue`.
+
+file handoffs/stale.md 700
+# Handoff: stale
+
+- Kind: rebase
+- Patch: about stale (branch stale)
+- Upstream: 4c5d2f9 upstream moves on
+- Build directory: <ROOT>/clone-debaser
+
+## Problem
+
+Merging it alone onto upstream main conflicts in:
+
+- base.txt
+
+## Cause
+
+upstream main moved on
+
+## Fix applied in the patched build
+
+none
+
+## Prompt
+
+Run this in the checkout of branch stale:
+
+> Rebase this branch onto the latest upstream main and resolve the conflicts in base.txt, keeping the change's intent. Check that the project's checks still pass.
+>
+> Changes go into this patch's branch, never into the integration branch,
+> which is regenerated on every build. Commit the fix on branch stale and
+> push it so the PR picks it up.
+
+path result.json

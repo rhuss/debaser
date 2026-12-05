@@ -1,0 +1,21 @@
+# T050: recipe steps get DEBASER_MANIFEST. The manifest's content differs
+# between the binaries by design, so the step only shows that the variable
+# names an existing file.
+id = "build-manifest"
+title = "a recipe step finds the build manifest that DEBASER_MANIFEST names"
+
+[world]
+steps = "stub"
+
+[[setup]]
+stub_steps = { add_steps = [{ name = "stamp", run = ["sh", "-c", "test -f \"$DEBASER_MANIFEST\" && echo stamp: the manifest is a file"] }] }
+[[setup]]
+own_branch = { name = "mine", file = "mine.txt", text = "mine\n" }
+
+[[run]]
+args = ["add", "mine", "--description", "about mine"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+expect_code = 0

@@ -1,0 +1,36 @@
+# T109 (US6): a recipe from a newer debaser (version 3) is refused before any
+# of its keys are read. 0.1.2 refused `version` as an unknown key; only exit
+# codes are compared.
+id = "recipe-version-3"
+title = "a local recipe with version = 3 is refused as newer"
+tags = ["recipe-format"]
+
+[recipe]
+v1 = """
+version = 3
+steps_replace = true
+
+[[steps]]
+name = "test"
+run = ["sh", "-c", "echo test"]
+"""
+v2 = """
+version = 3
+replace_steps = true
+future_key = true
+
+[[steps]]
+name = "test"
+run = ["sh", "-c", "echo test"]
+"""
+
+[[setup]]
+own_branch = { name = "mine", file = "mine.txt" }
+
+[[run]]
+args = ["add", "mine", "Mine"]
+expect_code = 0
+
+[[run]]
+args = ["recipe"]
+expect_code = 1

@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "upstream": {
+    "repo": "acme/widget",
+    "branch": "main",
+    "tip": "41b811cd953c073e83100ce1a192ba772b30e377"
+  },
+  "commit": "25a5394ec7cccc63330be79bee7cf6c5f409c059",
+  "fork": "/private/tmp/dbw-23359-1-xxxxxxxxxxxxxxxxxxx/github/me/widget.git",
+  "patches": [
+    {
+      "source": {
+        "kind": "branch",
+        "name": "feature-a"
+      },
+      "display": "feature-a",
+      "commit": "42eeb46df78a6c2d73d76a166e327f1725f95255"
+    },
+    {
+      "source": {
+        "kind": "branch",
+        "name": "feature-b"
+      },
+      "display": "feature-b",
+      "commit": "7cd5899fd73b64f044b0c3e88c222d2a378b83f8"
+    }
+  ]
+}

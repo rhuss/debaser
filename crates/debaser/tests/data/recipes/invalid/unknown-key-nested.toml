@@ -1,0 +1,5 @@
+# layer: local
+# error: recipe.toml:5:1: unknown key artifact.output
+version = 2
+[artifact]
+output = "dist/x"

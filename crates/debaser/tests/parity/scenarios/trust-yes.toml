@@ -1,0 +1,32 @@
+# trust on a terminal shows what the repository recipe runs and records it
+# after a yes.
+id = "trust-yes"
+title = "trust on a terminal answered y trusts the repository recipe"
+tags = ["recipe-format"]
+
+[repo_recipe]
+v1 = """
+steps_replace = true
+
+[[steps]]
+name = "test"
+run = ["sh", "-c", "echo repo test"]
+"""
+v2 = """
+version = 2
+replace_steps = true
+
+[[steps]]
+name = "test"
+run = ["sh", "-c", "echo repo test"]
+"""
+
+[[run]]
+args = ["add", "mine", "Mine"]
+expect_code = 0
+
+[[run]]
+args = ["trust"]
+tty = { cols = 100, rows = 30 }
+answers = ["y"]
+expect_code = 0

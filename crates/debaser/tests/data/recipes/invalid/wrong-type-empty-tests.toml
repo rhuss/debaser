@@ -1,0 +1,7 @@
+# layer: local
+# error: recipe.toml:7:9: steps[0].tests must be a non-empty array of strings
+version = 2
+[[steps]]
+name = "test"
+run = ["t"]
+tests = []

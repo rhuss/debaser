@@ -1,0 +1,21 @@
+# trust without a patch list, and with a project that has no repository
+# recipe.
+id = "trust-none"
+title = "trust without a repository recipe has nothing to trust"
+
+[[run]]
+args = ["trust"]
+expect_code = 1
+
+[[run]]
+args = ["add", "mine", "Mine"]
+expect_code = 0
+
+[[run]]
+args = ["trust"]
+expect_code = 0
+
+[[run]]
+args = ["trust"]
+tty = { cols = 100, rows = 30 }
+expect_code = 0

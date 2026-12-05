@@ -1,0 +1,9 @@
+path rebase/first-build.log
+path rebase/first-install.log
+path rebase/first-test.log
+path rebase/first-typecheck.log
+path rebase/second-build.log
+path rebase/second-install.log
+path rebase/second-test.log
+path rebase/second-typecheck.log
+path result.json

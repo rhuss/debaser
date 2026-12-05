@@ -1,0 +1,10 @@
+Force-push 1 rebased branch to origin (stale)? [y/N]  n
+✓ rebased own branches onto upstream 4c5d2f9 in 0:13
+ ▕█▏▕██████████████████████████████████████████████████████…
+ fetch 0:00 · rebase 0:03
+ branches  ■ 1 rebased
+  push: git push --force-with-lease=refs/heads/stale:
+    origin 0944854364cf5568d3c538d69cd95ab1aaf012e5:refs/
+    heads/stale
+ report    <ROOT>/
+    clone/.git/debaser/reports/20261104-100002/report.md

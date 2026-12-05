@@ -1,0 +1,713 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ro14nd.de/debaser/schemas/patches-2.json",
+  "title": "PatchList",
+  "description": "The patch list: what to build and how (data-model.md \"Patch list\").",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "description": "The schema of this file.",
+      "type": "string",
+      "examples": [
+        "https://ro14nd.de/debaser/schemas/patches-2.json"
+      ],
+      "default": "https://ro14nd.de/debaser/schemas/patches-2.json"
+    },
+    "version": {
+      "description": "The format version, always 2.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 2,
+      "examples": [
+        2
+      ],
+      "maximum": 2
+    },
+    "upstream": {
+      "description": "The upstream repository.",
+      "$ref": "#/$defs/Upstream",
+      "examples": [
+        {
+          "repo": "acme/widget",
+          "remote": "upstream",
+          "branch": "main"
+        }
+      ]
+    },
+    "branch": {
+      "description": "The integration branch debaser builds; it must differ from `upstream.branch`.",
+      "type": "string",
+      "examples": [
+        "debaser"
+      ]
+    },
+    "base_recipe": {
+      "description": "The built-in base recipe to use, overriding the automatic choice.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "examples": [
+        "bun-ts"
+      ]
+    },
+    "rebase": {
+      "description": "Which own branches the rebase phase rebases.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RebaseMode"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "examples": [
+        "all"
+      ]
+    },
+    "harness": {
+      "description": "The coding agent for conflicts and failures.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/HarnessConfig"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "examples": [
+        {
+          "command": [
+            "claude",
+            "-p"
+          ],
+          "kind": "claude",
+          "attempts": 2,
+          "tasks": {
+            "rebase": {
+              "command": [
+                "pi",
+                "-p"
+              ],
+              "kind": "pi"
+            }
+          }
+        }
+      ]
+    },
+    "tree": {
+      "description": "The build directory: absolute, or relative to the main worktree; kept as written.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "examples": [
+        "../widget-debaser"
+      ]
+    },
+    "patches": {
+      "description": "The patches, in merge order.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Patch"
+      },
+      "examples": [
+        [
+          {
+            "source": {
+              "kind": "pr",
+              "repo": "acme/widget",
+              "number": 109
+            },
+            "description": "Jump to the blocked task",
+            "added": "2026-11-04"
+          }
+        ]
+      ]
+    },
+    "retired": {
+      "description": "Patches taken out of the merge order.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/RetiredPatch"
+      },
+      "examples": [
+        [
+          {
+            "source": {
+              "kind": "branch",
+              "name": "old-fix"
+            },
+            "description": "Old fix",
+            "added": "2026-10-01",
+            "retired": "2026-11-20",
+            "reason": "merged upstream"
+          }
+        ]
+      ]
+    }
+  },
+  "required": [
+    "version",
+    "upstream",
+    "branch",
+    "patches",
+    "retired"
+  ],
+  "$defs": {
+    "Upstream": {
+      "description": "The upstream repository the patches go on top of.",
+      "type": "object",
+      "properties": {
+        "repo": {
+          "description": "The GitHub repository, `owner/repo`.",
+          "type": "string",
+          "examples": [
+            "acme/widget"
+          ],
+          "pattern": "^[\\w.-]+/[\\w.-]+$"
+        },
+        "remote": {
+          "description": "The git remote that fetches upstream (default `upstream`).",
+          "type": "string",
+          "examples": [
+            "upstream"
+          ]
+        },
+        "branch": {
+          "description": "The upstream branch (default `main`).",
+          "type": "string",
+          "examples": [
+            "main"
+          ]
+        }
+      },
+      "required": [
+        "repo",
+        "remote",
+        "branch"
+      ]
+    },
+    "RebaseMode": {
+      "description": "How the rebase phase treats own branches.",
+      "oneOf": [
+        {
+          "description": "Rebase every own branch onto upstream.",
+          "type": "string",
+          "const": "all"
+        },
+        {
+          "description": "Rebase only branches that conflict with upstream.",
+          "type": "string",
+          "const": "conflicting"
+        },
+        {
+          "description": "Never rebase.",
+          "type": "string",
+          "const": "off"
+        }
+      ]
+    },
+    "HarnessConfig": {
+      "description": "The coding agent debaser asks to resolve conflicts and fix failures.",
+      "type": "object",
+      "properties": {
+        "command": {
+          "description": "The command as an argument array; the prompt goes to its standard input.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "examples": [
+            [
+              "claude",
+              "-p"
+            ]
+          ],
+          "minItems": 1
+        },
+        "kind": {
+          "description": "The adapter: `claude`, `codex`, `pi`, `opencode` or `plain`.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "examples": [
+            "claude"
+          ]
+        },
+        "timeout_seconds": {
+          "description": "Seconds after which a harness call is stopped.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "examples": [
+            900
+          ]
+        },
+        "attempts": {
+          "description": "How many harness calls a fix may take (at least 1).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 1,
+          "examples": [
+            2
+          ]
+        },
+        "tasks": {
+          "description": "Commands for single tasks.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HarnessTasks"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "examples": [
+            {
+              "rebase": {
+                "command": [
+                  "pi",
+                  "-p"
+                ],
+                "kind": "pi"
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "command"
+      ]
+    },
+    "HarnessTasks": {
+      "description": "Commands for single harness tasks, in place of the main one.",
+      "type": "object",
+      "properties": {
+        "conflict": {
+          "description": "Resolving a merge conflict.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HarnessCommand"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "examples": [
+            {
+              "command": [
+                "claude",
+                "-p"
+              ],
+              "kind": "claude"
+            }
+          ]
+        },
+        "check": {
+          "description": "Fixing a failing step.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HarnessCommand"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "examples": [
+            {
+              "command": [
+                "claude",
+                "-p"
+              ],
+              "kind": "claude"
+            }
+          ]
+        },
+        "acceptance": {
+          "description": "Fixing a failing acceptance check.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HarnessCommand"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "examples": [
+            {
+              "command": [
+                "claude",
+                "-p"
+              ],
+              "kind": "claude"
+            }
+          ]
+        },
+        "rebase": {
+          "description": "Resolving a rebase conflict or check.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HarnessCommand"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "examples": [
+            {
+              "command": [
+                "pi",
+                "-p"
+              ],
+              "kind": "pi"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "HarnessCommand": {
+      "description": "A harness command, and the adapter that reads its output.",
+      "type": "object",
+      "properties": {
+        "command": {
+          "description": "The command as an argument array; the prompt goes to its standard input.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "examples": [
+            [
+              "claude",
+              "-p"
+            ]
+          ],
+          "minItems": 1
+        },
+        "kind": {
+          "description": "The adapter: `claude`, `codex`, `pi`, `opencode` or `plain`.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "examples": [
+            "claude"
+          ]
+        }
+      },
+      "required": [
+        "command"
+      ]
+    },
+    "Patch": {
+      "description": "One patch in the merge order.",
+      "type": "object",
+      "properties": {
+        "source": {
+          "description": "Where the patch comes from.",
+          "$ref": "#/$defs/Source",
+          "examples": [
+            {
+              "kind": "pr",
+              "repo": "acme/widget",
+              "number": 109
+            }
+          ]
+        },
+        "description": {
+          "description": "One line that says what the patch does.",
+          "type": "string",
+          "examples": [
+            "Jump to the blocked task"
+          ]
+        },
+        "added": {
+          "description": "The day the patch was added, `YYYY-MM-DD`.",
+          "type": "string",
+          "examples": [
+            "2026-11-04"
+          ]
+        },
+        "pin": {
+          "description": "A full commit SHA the patch is held at.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "examples": [
+            "0123456789abcdef0123456789abcdef01234567"
+          ],
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "acceptance": {
+          "description": "A check of the built artifact for this patch.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AcceptanceCheck"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "examples": [
+            {
+              "run": [
+                "{output}",
+                "--version"
+              ],
+              "match": "widget \\d+"
+            }
+          ]
+        }
+      },
+      "required": [
+        "source",
+        "description",
+        "added"
+      ]
+    },
+    "Source": {
+      "description": "Where a patch comes from (data-model.md \"Source\"), tagged by `kind`.",
+      "oneOf": [
+        {
+          "description": "An own branch of this repository.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "branch"
+            },
+            "name": {
+              "description": "The branch name.",
+              "type": "string",
+              "examples": [
+                "fix-jump-to-blocked"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "name"
+          ]
+        },
+        {
+          "description": "A pull request on upstream or any other GitHub repository.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "pr"
+            },
+            "repo": {
+              "description": "The repository the pull request is opened on, `owner/repo`.",
+              "type": "string",
+              "examples": [
+                "acme/widget"
+              ]
+            },
+            "number": {
+              "description": "The pull request number.",
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 1,
+              "examples": [
+                109
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "repo",
+            "number"
+          ]
+        },
+        {
+          "description": "A branch of another repository, by `owner/repo` on GitHub or by any git URL\n(exactly one of `repo` and `url`).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "fork-branch"
+            },
+            "repo": {
+              "description": "The GitHub repository, `owner/repo`.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "examples": [
+                "other/widget"
+              ]
+            },
+            "url": {
+              "description": "Any git URL, without credentials.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "examples": [
+                "https://git.example.org/x/widget.git"
+              ]
+            },
+            "branch": {
+              "description": "The branch in that repository.",
+              "type": "string",
+              "examples": [
+                "voice/dictation"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "branch"
+          ]
+        }
+      ]
+    },
+    "AcceptanceCheck": {
+      "description": "A check run against the built artifact after the build (spec 002).",
+      "type": "object",
+      "properties": {
+        "run": {
+          "description": "The command as an argument array; `{output}` stands for the artifact.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "examples": [
+            [
+              "{output}",
+              "--version"
+            ]
+          ],
+          "minItems": 1
+        },
+        "exit": {
+          "description": "The exit code the check expects (default 0).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "examples": [
+            0
+          ]
+        },
+        "match": {
+          "description": "A regular expression the output must match.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "examples": [
+            "widget \\d+"
+          ]
+        },
+        "timeout": {
+          "description": "Seconds after which the check fails.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "examples": [
+            60
+          ]
+        }
+      },
+      "required": [
+        "run"
+      ]
+    },
+    "RetiredPatch": {
+      "description": "A patch taken out of the merge order, kept for reference.",
+      "type": "object",
+      "properties": {
+        "source": {
+          "description": "Where the patch comes from.",
+          "$ref": "#/$defs/Source",
+          "examples": [
+            {
+              "kind": "pr",
+              "repo": "acme/widget",
+              "number": 109
+            }
+          ]
+        },
+        "description": {
+          "description": "One line that says what the patch does.",
+          "type": "string",
+          "examples": [
+            "Jump to the blocked task"
+          ]
+        },
+        "added": {
+          "description": "The day the patch was added, `YYYY-MM-DD`.",
+          "type": "string",
+          "examples": [
+            "2026-11-04"
+          ]
+        },
+        "pin": {
+          "description": "A full commit SHA the patch is held at.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "examples": [
+            "0123456789abcdef0123456789abcdef01234567"
+          ],
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "acceptance": {
+          "description": "A check of the built artifact for this patch.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AcceptanceCheck"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "examples": [
+            {
+              "run": [
+                "{output}",
+                "--version"
+              ],
+              "match": "widget \\d+"
+            }
+          ]
+        },
+        "retired": {
+          "description": "The day it was retired, `YYYY-MM-DD`.",
+          "type": "string",
+          "examples": [
+            "2026-11-20"
+          ]
+        },
+        "reason": {
+          "description": "Why it was retired.",
+          "type": "string",
+          "examples": [
+            "merged upstream"
+          ]
+        }
+      },
+      "required": [
+        "source",
+        "description",
+        "added",
+        "retired",
+        "reason"
+      ]
+    }
+  }
+}

@@ -1,0 +1,41 @@
+# T050: --rebase off, conflicting and all, and a value that is none of them.
+# clean is behind upstream without conflicting, stale conflicts with it; the
+# harness resolves stale's rebase conflict.
+id = "build-rebase-modes"
+title = "build --rebase off leaves own branches, conflicting rebases only stale, all rebases clean too"
+covers = ["contract:91", "contract:92"]
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "clean", file = "clean.txt", text = "clean\n" }
+[[setup]]
+own_branch = { name = "stale", files = { "base.txt" = "one\nSTALE\nthree\n" } }
+[[setup]]
+upstream_moves = { files = { "base.txt" = "one\nUPSTREAM\nthree\n" } }
+
+[[run]]
+args = ["add", "clean", "--description", "about clean"]
+expect_code = 0
+
+[[run]]
+args = ["add", "stale", "--description", "about stale"]
+expect_code = 0
+
+[[run]]
+setup = [{ stub_harness = { script = ["take_theirs"] } }]
+args = ["build", "--rebase", "sometimes"]
+expect_code = 1
+
+[[run]]
+args = ["build", "--rebase", "off"]
+expect_code = 0
+
+[[run]]
+args = ["build", "--rebase=conflicting"]
+expect_code = 0
+
+[[run]]
+args = ["build", "--rebase=all"]
+expect_code = 0

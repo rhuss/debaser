@@ -36,9 +36,10 @@ jobs:
           # Render from the release's own commit, not from an advanced main.
           ref: ${{ inputs.tag || github.event.release.tag_name }}
 
-      - uses: oven-sh/setup-bun@v2
+      # `cargo xtask release` with the toolchain pinned in rust-toolchain.toml.
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
-          bun-version: 1.4.4
+          rustflags: ""
 
       - name: Resolve the release
         id: release
@@ -47,8 +48,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          version=$(bun scripts/release/version.ts parse-tag "$TAG")
-          prerelease=$(bun scripts/release/version.ts is-prerelease "$version")
+          version=$(cargo xtask release parse-tag "$TAG")
+          prerelease=$(cargo xtask release is-prerelease "$version")
           # A release can be flagged pre-release on GitHub even when its tag has
           # no suffix. Treat either form as a pre-release, and fail closed when
           # the release cannot be read.
@@ -109,7 +110,7 @@ jobs:
             sort -V | tail -1) || {
             echo "::error::cannot parse the COPR build list"; exit 1; }
           if [ -n "$served" ]; then
-            if bun scripts/release/version.ts is-newer "$VERSION" "$served"; then
+            if cargo xtask release is-newer "$VERSION" "$served"; then
               :
             else
               status=$?
@@ -125,7 +126,7 @@ jobs:
 
       - name: Render the RPM spec
         if: steps.release.outputs.prerelease == 'false' && steps.served.outputs.skip != 'true'
-        run: bun scripts/release/render.ts --version "${{ steps.release.outputs.version }}" --sums assets --out package
+        run: cargo xtask release render --version "${{ steps.release.outputs.version }}" --sums assets --out package
 
       - name: Build the source RPM
         if: steps.release.outputs.prerelease == 'false' && steps.served.outputs.skip != 'true'

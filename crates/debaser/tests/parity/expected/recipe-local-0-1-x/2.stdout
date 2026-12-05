@@ -1,0 +1,8 @@
+debaser recipe · local <DIR>/recipe.toml
+
+STEP   COMMAND           PARSER   LAYER
+test   sh -c echo test   -        local
+
+VALUE          SETTING   LAYER
+project_name   widget    default
+leftovers      *.tmp     local

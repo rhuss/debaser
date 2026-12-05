@@ -1,0 +1,32 @@
+# T050: the install step runs while nothing is installed or a trigger file
+# changed, and is skipped otherwise. Rebasing is off, so only the build
+# itself runs the install step.
+id = "build-install-triggers"
+title = "the install step runs first, is skipped while package.json is unchanged, and runs after it changed"
+covers = ["contract:54"]
+
+[world]
+steps = "stub"
+
+[[setup]]
+stub_steps = { steps.install = { run = ["sh", "-c", "touch installed.marker && echo installed"] }, dependencies = { step = "install", when_changed = ["package.json"], marker = "installed.marker" } }
+[[setup]]
+own_branch = { name = "mine", file = "mine.txt", text = "mine\n" }
+
+[[run]]
+args = ["add", "mine", "--description", "about mine"]
+expect_code = 0
+
+[[run]]
+setup = [{ patch_list = { rebase = "off" } }]
+args = ["build"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+expect_code = 0
+
+[[run]]
+setup = [{ upstream_moves = { files = { "package.json" = "{\"name\":\"widget\"}\n" }, message = "deps change" } }]
+args = ["build"]
+expect_code = 0

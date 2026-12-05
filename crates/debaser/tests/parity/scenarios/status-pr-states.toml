@@ -1,0 +1,53 @@
+# T049: the PR column: open, closed and merged as gh reports them, and
+# unknown when gh can't answer for a PR.
+id = "status-pr-states"
+title = "status shows each PR's state: open, closed, merged or unknown"
+
+[[setup]]
+pull_request = { number = 3, file = "pr3.txt" }
+[[setup]]
+pull_request = { number = 4, file = "pr4.txt" }
+[[setup]]
+pull_request = { number = 5, file = "pr5.txt", as = "five" }
+[[setup]]
+pull_request = { number = 6, file = "pr6.txt" }
+[[setup]]
+own_branch = { name = "mine", file = "mine.txt" }
+[[setup]]
+stub_gh."acme/widget#3" = { state = "OPEN", title = "three" }
+[[setup]]
+stub_gh."acme/widget#4" = { state = "CLOSED", title = "four" }
+[[setup]]
+stub_gh."acme/widget#5" = { state = "MERGED", title = "five", merge_commit = "@five" }
+
+[[run]]
+args = ["add", "#3"]
+expect_code = 0
+
+[[run]]
+args = ["add", "#4"]
+expect_code = 0
+
+[[run]]
+args = ["add", "#5"]
+expect_code = 0
+
+[[run]]
+args = ["add", "#6", "Six"]
+expect_code = 0
+
+[[run]]
+args = ["add", "mine", "Mine"]
+expect_code = 0
+
+[[run]]
+args = ["move", "--propose", "--fetch"]
+expect_code = 0
+
+[[run]]
+args = ["status"]
+expect_code = 0
+
+[[run]]
+args = ["status", "--json"]
+expect_code = 0

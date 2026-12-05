@@ -1,0 +1,19 @@
+# T048: --upstream on the first add overrides the upstream remote's repository.
+id = "patches-add-upstream-override"
+title = "add --upstream names another upstream repository than the remote's"
+
+[[run]]
+args = ["add", "mine", "Mine", "--upstream=someone/else"]
+expect_code = 0
+
+[[run]]
+args = ["add", "#5", "Five"]
+expect_code = 0
+
+[[run]]
+args = ["list"]
+expect_code = 0
+
+[[run]]
+args = ["list", "--json"]
+expect_code = 0

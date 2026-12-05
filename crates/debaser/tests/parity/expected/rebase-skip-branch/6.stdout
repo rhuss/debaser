@@ -1,0 +1,4 @@
+debaser: rebased own branches onto upstream 4c5d2f9
+  first: skipped: skipped with --skip-branch
+  second: skipped: skipped with --skip-branch
+  report: <DIR>/reports/20261104-100000/report.md

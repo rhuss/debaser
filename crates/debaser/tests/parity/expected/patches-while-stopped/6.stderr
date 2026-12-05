@@ -1,0 +1,4 @@
+debaser: a run is stopped or in progress; resume it with `continue` or undo it with `rollback`
+  stopped: while merging right (2 of 2), started 0s ago
+  report: <DIR>/reports/20261104-100000
+  next: debaser continue, or debaser rollback

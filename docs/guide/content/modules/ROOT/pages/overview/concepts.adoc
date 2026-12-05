@@ -147,12 +147,12 @@ debaser fetches from `upstream` and `origin` and pushes to `origin`.
 == How debaser checks a build
 
 [[recipe]]recipe::
-The instructions for checking, building, and installing a project: the recipe steps, the build output (`artifact.output`), and the installed artifact (`artifact.install`).
+The instructions for checking, building, and installing a project: the recipe steps, the build output (`artifact.path`), and the installed artifact (`artifact.install_to`).
 debaser resolves relative `artifact` paths against the build directory and uses absolute ones as they are.
 
 [[recipe-layers]]recipe layers::
 debaser assembles the effective recipe from up to four layers, each one extending the one below it.
-From the bottom, they are a generic recipe for the type of project, a built-in recipe for a known upstream, the project's own `.debaser/recipe.toml` at the fetched upstream commit, and the local `recipe.toml` in the data directory.
+From the bottom, they are a base recipe for the type of project, a built-in recipe for a known upstream, the project's own `.debaser/recipe.toml` at the fetched upstream commit, and the local `recipe.toml` in the data directory.
 The project's own recipe takes effect only after you trust it, either at debaser's prompt on the terminal or with `--trust-recipe`.
 xref:recipe-author/recipes.adoc[Recipes and their layers] explains how the layers combine.
 
@@ -163,7 +163,7 @@ debaser runs the steps in order in the build directory; they belong to the recip
 [[plain-upstream]]plain upstream::
 The fetched upstream commit without any patches merged.
 When a recipe step fails on its first run and its rerun, debaser runs it again on plain upstream in a throwaway worktree.
-There it first runs the recipe's install step and every step before the failing one.
+There it first runs the recipe's dependencies step and every step before the failing one.
 A failure there too means upstream itself is broken; a pass means a patch breaks the step.
 
 [[acceptance-check]]acceptance check::

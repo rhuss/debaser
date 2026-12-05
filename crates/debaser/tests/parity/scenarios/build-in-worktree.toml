@@ -1,0 +1,27 @@
+# T050: an own branch checked out in another worktree is left alone by a
+# plain build and rebased in its own worktree with --in-worktree.
+id = "build-in-worktree"
+title = "build skips a checked-out own branch, build --in-worktree rebases it in its worktree"
+covers = ["contract:105", "contract:106"]
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "busy", file = "busy.txt", text = "busy\n" }
+[[setup]]
+shell = { script = "git worktree add -q ../busy-tree busy" }
+[[setup]]
+upstream_moves = { file = "up.txt", text = "up\n" }
+
+[[run]]
+args = ["add", "busy", "--description", "about busy"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+expect_code = 0
+
+[[run]]
+args = ["build", "--in-worktree"]
+expect_code = 0

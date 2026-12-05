@@ -1,0 +1,24 @@
+# T051: a failing acceptance check without a harness stops with 6; the user
+# fixes it in the build directory and continue checks again.
+id = "stop-acceptance-continue"
+title = "a failing acceptance check stops with 6, then continue commits the user's fix and checks again"
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "feature", file = "feature.txt", text = "off\n" }
+
+[[run]]
+args = ["add", "feature", "--description", "about feature"]
+expect_code = 0
+
+[[run]]
+setup = [{ patch = { index = 1, acceptance = { run = ["sh", "-c", "grep -q on feature.txt"] } } }]
+args = ["build"]
+expect_code = 6
+
+[[run]]
+setup = [{ shell = { cwd = "clone-debaser", script = "echo on > feature.txt" } }]
+args = ["continue"]
+expect_code = 0

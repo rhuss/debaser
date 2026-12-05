@@ -1,0 +1,20 @@
+# T047: an unknown command is a usage error, also when it looks like an option.
+id = "cli-unknown-command"
+title = "an unknown command, an unknown leading option and a wrongly cased command are usage errors"
+
+[[run]]
+args = ["frobnicate"]
+expect_code = 1
+
+[[run]]
+args = ["--frob", "list"]
+expect_code = 1
+
+[[run]]
+args = ["List"]
+expect_code = 1
+
+[[run]]
+args = ["frobnicate"]
+cwd = "home"
+expect_code = 1

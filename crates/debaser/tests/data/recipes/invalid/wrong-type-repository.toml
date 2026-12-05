@@ -1,0 +1,4 @@
+# layer: project
+# error: recipe.toml:4:14: repository must be owner/repo
+version = 2
+repository = "not a repo"

@@ -56,6 +56,16 @@ jobs:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
         run: make site
 
+      # The published JSON Schemas (FR-028): recipe files name
+      # https://ro14nd.de/debaser/schemas/recipe-2.json in their #:schema line,
+      # and patches.json names patches-2.json in its $schema key.
+      - name: Publish the schemas
+        run: |
+          mkdir -p build/site/schemas
+          cp ../../schemas/recipe-2.json ../../schemas/patches-2.json build/site/schemas/
+          jq -e '."$id" == "https://ro14nd.de/debaser/schemas/recipe-2.json"' build/site/schemas/recipe-2.json
+          jq -e '."$id" == "https://ro14nd.de/debaser/schemas/patches-2.json"' build/site/schemas/patches-2.json
+
       - name: Leak check
         run: uv run --quiet tools/guide/leakcheck.py build/site
 

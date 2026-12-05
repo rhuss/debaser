@@ -1,0 +1,33 @@
+# T048: --pin takes any revision known here or a full commit id, and list
+# marks pinned patches.
+id = "patches-add-pin"
+title = "add --pin stores the commit and list marks the patch as pinned"
+
+[[setup]]
+own_branch = { name = "mine", file = "mine.txt", text = "1\n" }
+[[setup]]
+shell = { script = "git checkout -q mine && echo 2 > mine.txt && git commit -q -am 'mine: later' && git checkout -q main" }
+
+[[run]]
+args = ["add", "mine", "Mine", "--pin", "mine~1"]
+expect_code = 0
+
+[[run]]
+args = ["add", "other", "Other", "--pin", "nope"]
+expect_code = 1
+
+[[run]]
+args = ["add", "third", "Third", "--pin", "0123456789abcdef0123456789abcdef01234567"]
+expect_code = 0
+
+[[run]]
+args = ["add", "fourth", "Fourth", "--pin=mine"]
+expect_code = 0
+
+[[run]]
+args = ["list"]
+expect_code = 0
+
+[[run]]
+args = ["list", "--json"]
+expect_code = 0

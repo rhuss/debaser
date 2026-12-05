@@ -1,0 +1,14 @@
+✗ stopped after 0:09 at merge 2/2: merge conflict in right
+ right  merge conflict in base.txt
+  files: base.txt
+  build directory: <ROOT>/clone-debaser
+  report: <DIR>/
+    reports/20261104-100004/report.md
+  resolve the conflicts, `git add` the files, then continue
+  prompt for an agent: <ROOT>/clone/.git/
+    debaser/reports/20261104-100004/fix-conflict.md
+  run it: cd <ROOT>/clone-debaser &&
+    claude "$(cat <ROOT>/clone/.git/
+    debaser/reports/20261104-100004/fix-conflict.md)"
+  continue: debaser continue
+  undo the run: debaser rollback

@@ -1,0 +1,27 @@
+# Review after run 11: a usage error raised after the live view started
+# (`rebase --rebase off`, which rebase refuses once it runs) prints no card.
+# 0.1.x printed the usage text, released the lock, and its exit hook put the
+# terminal back last, below the log of a pinned view.
+id = "live-usage-error"
+title = "a usage error after the live view started prints the usage, then restores the terminal"
+covers = ["contract:79"]
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "mine", file = "mine.txt", text = "mine\n" }
+
+[[run]]
+args = ["add", "mine", "--description", "about mine"]
+expect_code = 0
+
+[[run]]
+args = ["rebase", "--rebase", "off"]
+tty = { cols = 100, rows = 40 }
+expect_code = 1
+
+[[run]]
+args = ["rebase", "--rebase", "off", "--verbose"]
+tty = { cols = 100, rows = 40 }
+expect_code = 1

@@ -1,0 +1,9 @@
+debaser · 4 patches, merged in this order onto upstream/main
+
+#  PATCH            ADDED       DESCRIPTION
+1  acme/widget#102  2026-11-04  B
+2  mine             2026-11-04  Mine
+3  acme/widget#101  2026-11-04  A
+4  acme/widget#104  2026-11-04  D
+Move which patch? (1-4, Enter to finish) 
+the order is unchanged

@@ -47,12 +47,57 @@
 // debaser:src/rebase/rebase.ts:697
 // debaser:src/rebase/rebase.ts:725
 // debaser:src/report/handoff.ts:84-85
+// debaser:crates/debaser/src/recipes/format.rs:1-290
+// debaser:crates/debaser/src/recipes/validate.rs:20-74
+// debaser:crates/debaser/src/recipes/validate.rs:149-201
+// debaser:crates/debaser/src/recipes/validate.rs:308-375
+// debaser:crates/debaser/src/recipes/resolve.rs:79-180
+// debaser:crates/debaser/src/recipes/merge.rs:45-164
+// debaser:crates/debaser/src/recipes/builtin/bun-ts.toml:1-24
+// debaser:crates/debaser/src/recipes/builtin/rust-cargo.toml:1-22
+// debaser:crates/debaser/src/recipes/builtin/tals-corgi.toml:1-34
+// debaser:crates/debaser/src/recipes/builtin/rtk-ai-rtk.toml:1-20
 
 A recipe file is a TOML file that tells debaser how to test, build, and install a project.
-This page lists its keys, their merge rule across layers, and the built-in recipes.
+This page lists its keys, their merge rule across layers, the error messages, and the built-in recipes.
 xref:recipe-author/recipes.adoc[Recipes and their layers] explains the layers, trust, and `debaser recipe`.
-xref:recipe-author/steps.adoc[Steps, install, and build output] explains steps, placeholders, the install step, `after_build`, and `leftovers`, plus the build output and the installed artifact.
+xref:recipe-author/steps.adoc[Steps, dependencies, and the artifact] explains steps, placeholders, the dependencies step, the artifact, the after-install command, and `temporary_files`.
 xref:recipe-author/steps.adoc#write-a-local-recipe[Write a local recipe] shows a complete file.
+
+[#format]
+== Format version and schema
+
+Every recipe file sets `version = 2`.
+The keys in this page are the format of debaser 0.2 and later; a file in the format of debaser 0.1.x is refused, not converted.
+
+debaser publishes a JSON Schema of the format, generated from the same definitions debaser checks recipes against:
+
+* `debaser recipe schema` prints it.
+The command needs no repository and no data directory.
+* `https://ro14nd.de/debaser/schemas/recipe-2.json` serves the same file.
+
+A recipe file can name the schema in a comment on its first line.
+Editors with a TOML language server, such as Taplo or Even Better TOML, then check the file and complete its keys as you type:
+
+[source,toml]
+----
+#:schema https://ro14nd.de/debaser/schemas/recipe-2.json
+version = 2
+base = "bun-ts"
+
+[[steps]]
+name = "lint"
+run = ["bun", "run", "lint"]
+after = "typecheck"
+----
+
+debaser itself ignores the comment, so the file works with or without it.
+
+== Naming rule
+
+Files you write and files debaser stores use `snake_case` keys: recipes, `patches.json`, and the state files.
+JSON that debaser prints with `--json` uses `camelCase`, as in `debaser recipe --json`.
+Where debaser names a key of a file in its output, it keeps the file's spelling: error messages say `steps[2].parser`, and the provenance in `debaser recipe --json` says `artifact.install_to`.
 
 [#layers]
 == Layers
@@ -63,10 +108,10 @@ From the lowest to the highest layer:
 |===
 |Layer |File |Name in `debaser recipe` |File name in messages
 
-|generic recipe
+|base recipe
 |Built into debaser
-|`generic:<name>`
-|`<name>`
+|`base:<name>`
+|`<name> recipe`
 
 |built-in project recipe
 |Built into debaser
@@ -86,113 +131,99 @@ From the lowest to the highest layer:
 
 `<commit>` is the first seven characters of the fetched upstream commit's hash.
 xref:recipe-author/recipes.adoc#the-four-layers[The four layers] says when each layer is present.
-The lowest non-generic layer is the lowest present layer above the generic recipe.
 
 == Top-level keys
 
+The column "Allowed in" names the layers that may set a key.
+A key in another layer stops the command with `<file>:<line>:<col>: <key> is only allowed in <layers>`.
+
 [cols="2,2,2,3,4",options="header"]
 |===
-|Key |Type |Default |Merge across layers |Meaning and message
+|Key |Type |Allowed in |Merge across layers |Meaning
+
+|`version`
+|integer `2`, required
+|all
+|Not merged.
+|The recipe format version.
 
 |`name`
 |string
-|none
+|built-in base recipes
 |Not merged.
-debaser reads it only in the built-in recipes.
-|Identifies a built-in recipe: a generic recipe's name, or `owner/repo` for a built-in project recipe.
-`name must be a string`
+|The base recipe's name, which `base` and `base_recipe` refer to.
 
-|`recipe`
-|string
-|none
-|Read only from the local recipe.
-`recipe` in `patches.json` wins over it.
-|Names the generic recipe.
-`recipe must be a string`
+|`repository`
+|string `owner/repo`
+|built-in project recipes
+|Not merged.
+|The upstream repository this project recipe applies to, compared ignoring case.
 
-|`extends`
-|string
-|none
-|Allowed only in the lowest non-generic layer.
-`recipe` in `patches.json` or in the local recipe wins over it.
-|Names the generic recipe the layer builds on.
-`extends must be a string`
-
-|`detect`
+|`detect_files`
 |array of strings
-|none
-|Read only from the generic recipes.
-|Files whose presence selects the generic recipe.
-debaser looks for them at the fetched upstream commit, or in the working tree it runs in when nothing is fetched.
+|built-in base recipes
+|Not merged.
+|Files whose presence at the fetched upstream commit selects this base recipe.
+debaser looks in the working tree it runs in when nothing is fetched.
 One match is enough.
-`detect must be an array of strings`
 
-|`project_name`
+|`base`
 |string
-|The repository part of `upstream.repo` in `patches.json`
+|project, repository, local
+|The highest layer that sets it wins; `base_recipe` in `patches.json` wins over all.
+|The base recipe this file builds on.
+
+|`project`
+|string
+|all
 |A higher layer replaces it.
 |The project's name in the prompts for the agent.
-`project_name must be a string`
+Without it, debaser uses the repository part of `upstream.repo` in `patches.json`.
 
-|`+[[steps]]+`
-|array of tables
-|none
-|By step name, see <<step-keys>>.
-|The steps that test and build the project, in order.
-`+steps must be an array of tables ([[steps]])+`, `steps[<index>] must be a table`, `step <name> appears twice`
-
-|`steps_replace`
+|`replace_steps`
 |boolean
-|not set
+|project, repository, local
 |Applies to its own layer only.
 |`true` drops the steps of all lower layers before the layer's steps are added.
-`steps_replace must be true or false`
 
-|`[install]`
-|table
-|none
-|Per key, see <<install-keys>>.
-|The install step and when it runs.
-`install must be a table`
-
-|`[artifact]`
-|table
-|none
-|Per key, see <<artifact-keys>>.
-|The build output and the installed artifact.
-`artifact must be a table`
-
-|`after_build`
+|`temporary_files`
 |array of strings
-|none
-|A higher layer replaces it.
-An empty array `[]` switches off a command set in a lower layer.
-|A command run in the build directory after the build has fully succeeded.
-A failure only warns.
-`after_build must be an array of strings`
-
-|`[prompts]`
-|table
-|none
-|Per entry, see <<prompt-keys>>.
-|Overrides for the agent's prompt templates.
-`prompts must be a table`
-
-|`leftovers`
-|array of strings
-|none
+|all
 |The lists of all layers combine, without duplicates.
 |Globs of temporary files the build leaves, matched against paths relative to the build directory.
 For a fix on one of your own branches after its rebase, the paths are relative to that branch's working tree.
 debaser never commits a matching file with a fix.
-`leftovers must be an array of strings`
+
+|`[dependencies]`
+|table
+|all
+|Per key, see <<dependencies-keys>>.
+|The step that installs dependencies and when it runs.
+
+|`[artifact]`
+|table
+|all
+|Per key, see <<artifact-keys>>.
+|The artifact the build writes, where debaser installs it, and what runs after the install.
+
+|`+[[steps]]+`
+|array of tables
+|all
+|By step name, see <<step-keys>>.
+|The steps that test and build the project, in order.
+
+|`[prompts.<name>]`
+|table
+|all
+|Per prompt, see <<prompt-keys>>.
+|Replacements for the agent's prompt templates.
 |===
 
 [#step-keys]
 == Step keys
 
 Each `+[[steps]]+` table is one step.
-The step's messages name it by its place, `steps[<index>]`, which counts from 0 within its file.
+Messages name a step key by its place, `steps[<index>].<key>`, where the index counts from 0 within its file.
 
 A step with the same `name` as a step in a lower layer replaces that step as a whole and takes its place in the order.
 debaser ignores the replacing step's `before` and `after`.
@@ -203,203 +234,230 @@ See xref:recipe-author/steps.adoc#place-a-step-among-the-inherited-ones[Place a 
 
 [cols="1,2,2,5",options="header"]
 |===
-|Key |Type |Default |Meaning and message
+|Key |Type |Default |Meaning
 
 |`name`
 |string, required
 |none
 |Names the step; layers merge steps by it.
-`steps[<index>].name must be a string`
+A name may appear only once per file.
 
 |`run`
 |non-empty array of strings, required
 |none
-|The command and its arguments, which can use the placeholders `+{output}+`, `+{root}+`, and `+{tests}+` (see xref:recipe-author/steps.adoc#placeholders-in-commands[Placeholders in commands]).
-`steps[<index>].run must be a non-empty array of strings`
+|The command and its arguments, which can use the placeholders `+{artifact}+`, `+{root}+`, and `+{tests}+` (see xref:recipe-author/steps.adoc#placeholders-in-commands[Placeholders in commands]).
 
 |`parser`
 |`bun-test`, `tsc`, `cargo-test`, or `generic`
 |`generic` (the generic log scan)
 |The failure parser for the step's log.
-`steps[<index>].parser names no failure parser (known: bun-test, tsc, cargo-test, generic)`
 
 |`timeout`
 |positive number of seconds
 |none (no timeout)
 |Seconds before debaser kills the step.
-`steps[<index>].timeout must be a positive number of seconds`
 
 |`before`
 |string
 |none
 |The step a new step goes before.
-`steps[<index>].before must be a string`
 
 |`after`
 |string
 |none
 |The step a new step goes after.
-`steps[<index>].after must be a string`
 
 |`tests`
 |non-empty array of strings
 |none (all tests)
 |What `+{tests}+` stands for on a full run, as opposed to the narrowed rerun of a failing step (see xref:recipe-author/steps.adoc#placeholders-in-commands[Placeholders in commands]).
-`steps[<index>].tests must be a non-empty array of strings`
 |===
 
-[#install-keys]
-== `[install]` keys
+[#dependencies-keys]
+== `[dependencies]` keys
 
 Each key replaces the lower layer's value on its own; keys a layer leaves out stay as they were.
-A recipe without an `[install]` table runs every step on every build.
-xref:recipe-author/steps.adoc#the-install-step[The install step] gives the rules for running or skipping it.
+A recipe without a `[dependencies]` table runs every step on every build.
+xref:recipe-author/steps.adoc#the-dependencies-step[The dependencies step] gives the rules for running or skipping it.
 
 [cols="1,1,1,4",options="header"]
 |===
-|Key |Type |Default |Meaning and message
+|Key |Type |Default |Meaning
 
-|`install.step`
+|`dependencies.step`
 |string
-|none; required once any layer has `[install]`
-|The name of the install step, one of the recipe's steps.
-`install.step must be a string`
+|none; required once any layer has `[dependencies]`
+|The name of the step that installs dependencies, one of the recipe's steps.
 
-|`install.triggers`
+|`dependencies.when_changed`
 |array of strings
-|empty (without `install.marker` either, the install step runs on every build)
-|Files that make the install step run when they changed between the build directory's commit at the run's start and the merged result.
-`install.triggers must be an array of strings`
+|empty (without `dependencies.marker` either, the step runs on every build)
+|Files that make the step run when they changed between the build directory's commit at the run's start and the merged result.
 
-|`install.marker`
+|`dependencies.marker`
 |string
 |none
-|A path in the build directory whose absence makes the install step run.
-`install.marker must be a string`
+|A path in the build directory whose absence makes the step run.
 |===
 
 [#artifact-keys]
 == `[artifact]` keys
 
 Each key replaces the lower layer's value on its own.
-A relative `artifact.install` resolves against the build directory.
-A relative `artifact.output` resolves against the build directory for the install, and against the tree the step runs in for `+{output}+`.
+A relative `artifact.install_to` resolves against the build directory.
+A relative `artifact.path` resolves against the build directory for the install, and against the tree the step runs in for `+{artifact}+`.
 An absolute path stays as it is.
-xref:recipe-author/steps.adoc#build-output-and-installed-artifact[Build output and installed artifact] explains how debaser copies the build output to the installed artifact and keeps the `.prev` file.
+xref:recipe-author/steps.adoc#the-artifact[The artifact] explains how debaser copies the build output to the installed artifact and keeps the `.prev` file.
 
 [cols="1,1,2,3",options="header"]
 |===
-|Key |Type |Default |Meaning and message
+|Key |Type |Default |Meaning
 
-|`artifact.output`
+|`artifact.path`
 |string
-|none (`+{output}+` then stands for `debaser-output` in the tree the step runs in)
-|The path the build writes, given to steps as `+{output}+`.
-`artifact.output must be a string`
+|none (`+{artifact}+` then stands for `debaser-output` in the tree the step runs in)
+|The path the build writes, given to steps as `+{artifact}+`.
 
-|`artifact.install`
+|`artifact.install_to`
 |string
 |none (nothing is installed)
 |Where debaser copies the build output after a successful build, keeping the previous installed artifact as `<path>.prev`.
-debaser installs only when `artifact.output` is set too.
-`artifact.install must be a string`
+debaser installs only when `artifact.path` is set too.
+
+|`artifact.after_install`
+|array of strings
+|none
+|A command run in the build directory after the build has fully succeeded and the artifact is installed.
+A failure only warns.
+A higher layer replaces it; an empty array `[]` switches off a command set in a lower layer.
 |===
 
 [#prompt-keys]
-== `[prompts]` keys
+== `[prompts.<name>]` keys
 
-Each entry replaces the shipped template of the same name; a higher layer's entry replaces a lower one's.
-A single-line value that ends in `.md` is a file path.
+Each `[prompts.<name>]` table replaces the shipped template of that name; a higher layer's table replaces a lower one's.
+The table holds exactly one of two keys:
+
+`text`::
+The template text itself.
+
+`file`::
+A Markdown file with the template text, relative to the recipe file.
 In the local recipe, a relative path resolves against the data directory.
 In the project's recipe, debaser reads the file from `.debaser/` at the fetched upstream commit.
-Any other value is the template text.
-Every entry must be a string: `prompts.<name> must be a string`.
+
 xref:recipe-author/harness-verification.adoc#prompts[What each prompt says] lists the placeholders of each template.
 
 [cols="1,4",options="header"]
 |===
-|Key |Template for
+|Name |Template for
 
-|`prompts.conflict`
+|`conflict`
 |The agent call for a merge conflict, and `fix-conflict.md` when a run stops.
 
-|`prompts.check`
+|`check`
 |The agent call that fixes a failing step, and `fix-<step>.md` when a run stops.
 
-|`prompts.acceptance`
+|`acceptance`
 |The agent call that fixes a failing acceptance check.
 
-|`prompts.rebase_conflict`
+|`rebase_conflict`
 |The agent call for a conflict while rebasing one of your own branches.
 
-|`prompts.rebase_check`
+|`rebase_check`
 |The agent call that fixes a failing step on one of your own branches after its rebase.
 
-|`prompts.handoff`
+|`handoff`
 |The per-patch handoff files in the report.
 |===
 
+[#errors]
 == Reading and checking
 
-debaser reads the recipe files when it merges the present layers into the effective recipe.
-Every error below stops the command with exit 1 and shows the message in the table.
+debaser checks each recipe file when it reads it, before it merges the layers.
+Every error stops the command with exit 1.
+The first line starts with `debaser:`, and explanation lines below it are indented by two spaces.
+`<file>` comes from the column "File name in messages" of the table in <<layers>>, and `<line>:<col>` points at the key or value, counting from 1.
+`<path>` names the key with dots and indices, such as `artifact.install_to` or `steps[2].parser`.
 
 [cols="1,3",options="header"]
 |===
 |Case |Message
 
 |Not valid TOML
-|`<file>: <parser message>`
+|`<file>:<line>:<col>: <parser message>`, then `see debaser recipe schema`
+
+|No `version` key, the format of debaser 0.1.x
+|`<file> uses the recipe format of debaser 0.1.x`, then `rewrite it in the current format: debaser recipe schema prints it,` and `and https://ro14nd.de/debaser/ describes each key`
+
+|`version` above 2
+|`<file>: version <n> is newer than this debaser understands (2); upgrade debaser`
+
+|`version` that is not the integer 2
+|`<file>:<line>:<col>: version must be 2`
 
 |A key debaser does not know
-|`<file>: unknown key <key>`.
-For a nested key, `<key>` carries its place, such as `install.<key>`, `artifact.<key>`, `prompts.<key>`, or `steps[<index>].<key>`.
+|`<file>:<line>:<col>: unknown key <path>`, then `did you mean <closest>?` when a known key is at most two edits away, then `see debaser recipe schema`
 
 |A key with the wrong type
-|`<file>: <message>`, with the message from the tables above.
+|`<file>:<line>:<col>: <path> must be <expected>`, such as `a string`, `an array of strings`, `a non-empty array of strings`, `true or false`, `a table`, `owner/repo`, `one of bun-test, tsc, cargo-test, generic`, or `a positive number of seconds`
+
+|A required key is missing (`version` aside)
+|`<file>: <path> is required`, such as `steps[0].run is required`
+
+|A step name twice in one file
+|`<file>:<line>:<col>: step <name> appears twice`
+
+|`[prompts.<name>]` with both or neither of `text` and `file`
+|`<file>:<line>:<col>: prompts.<name> needs exactly one of text and file`
+
+|A key in a layer where it is not allowed
+|`<file>:<line>:<col>: <key> is only allowed in <layers>`, where `<layers>` is `built-in base recipes`, `built-in project recipes`, or `project, repository and local recipes`
+|===
+
+These errors come from the merged layers:
+
+[cols="1,3",options="header"]
+|===
+|Case |Message
 
 |An effective recipe without steps
 |`the recipe has no steps`
 
-|An `[install]` table of the effective recipe without `step`
-|`the recipe's [install] table names no step`
+|A `[dependencies]` table of the effective recipe without `step`
+|`the recipe's [dependencies] table names no step`
 
-|`install.step` names no step of the effective recipe
-|`the install step <name> is not one of the recipe's steps`
+|`dependencies.step` names no step of the effective recipe
+|`the dependencies step <name> is not one of the recipe's steps`
 
 |`before` or `after` names a step that is neither in a lower layer nor earlier in the same layer
-|`step <name> is placed before <other>, which no lower layer has` (or `after`)
+|`step <name> is placed before <other>, which is not among the steps so far` (or `after`)
 
-|`extends` above the lowest non-generic layer
-|`<layer>: extends is only allowed in the lowest non-generic layer (<lowest layer>)`
-
-|A prompt path that does not exist
-|`<layer>: prompt file <path> does not exist`
+|A prompt file that does not exist
+|`<layer>: prompt file <path> does not exist`, where `<layer>` comes from the column "Name in `debaser recipe`"
 |===
 
-In these messages, `<file>` comes from the column "File name in messages" of the table in <<layers>>, and `<layer>` and `<lowest layer>` come from its column "Name in `debaser recipe`".
-
-The messages for choosing the generic recipe are in xref:recipe-author/recipes.adoc#generic[How debaser chooses the generic recipe].
+The messages for choosing the base recipe are in xref:recipe-author/recipes.adoc#base[How debaser chooses the base recipe].
 
 == Built-in recipes
 
 debaser embeds these recipes in its binary.
-A built-in recipe whose `name` has the form `owner/repo` is a built-in project recipe; any other is a generic recipe.
-The `tals/corgi` and `rtk-ai/rtk` columns show each built-in project recipe merged onto its generic recipe, without the project's recipe or a local recipe.
+A built-in recipe that sets `name` is a base recipe, and one that sets `repository` is a built-in project recipe.
+The `tals/corgi` and `rtk-ai/rtk` columns show each built-in project recipe merged onto its base recipe, without the project's recipe or a local recipe.
 
 [cols="2,3,3,3,3",options="header"]
 |===
 | |`bun-ts` |`rust-cargo` |`tals/corgi` |`rtk-ai/rtk`
 
 |Kind
-|generic
-|generic
-|project, `extends = "bun-ts"`
-|project, `extends = "rust-cargo"`
+|base
+|base
+|project, `base = "bun-ts"`
+|project, `base = "rust-cargo"`
 
 |Selected when
-|Detection finds `bun.lock` or `bun.lockb`, or `recipe` or `extends` names it.
-|Detection finds `Cargo.toml`, or `recipe` or `extends` names it.
+|Detection finds `bun.lock` or `bun.lockb`, or `base_recipe` or `base` names it.
+|Detection finds `Cargo.toml`, or `base_recipe` or `base` names it.
 |`upstream.repo` in `patches.json` is `tals/corgi`, ignoring case.
 |`upstream.repo` in `patches.json` is `rtk-ai/rtk`, ignoring case.
 
@@ -417,7 +475,7 @@ a|
 . `typecheck`: `bun typecheck.ts`, parser `tsc`
 . `native`: `bun build.ts --native-only`
 . `test`: `+bun test {tests} --timeout 60000+`, parser `bun-test`, `tests = ["src"]`
-. `build`: `+bun build.ts --outfile {output}+`
+. `build`: `+bun build.ts --outfile {artifact}+`
 a|
 . `fetch` (from `rust-cargo`)
 . `fmt`: `cargo fmt --check`
@@ -425,57 +483,98 @@ a|
 . `test` (from `rust-cargo`)
 . `build` (from `rust-cargo`)
 
-|`install.step`
+|`dependencies.step`
 |`install`
 |`fetch`
 |`install` (from `bun-ts`)
 |`fetch` (from `rust-cargo`)
 
-|`install.triggers`
+|`dependencies.when_changed`
 |`bun.lock`, `package.json`
 |`Cargo.lock`, `Cargo.toml`
 |`bun.lock`, `package.json` (from `bun-ts`)
 |`Cargo.lock`, `Cargo.toml` (from `rust-cargo`)
 
-|`install.marker`
+|`dependencies.marker`
 |`node_modules`
 |none
 |`node_modules` (from `bun-ts`)
 |none
 
-|`artifact.output`
+|`artifact.path`
 |none
 |none
 |`dist/corgi-debaser`
 |`target/release/rtk`
 
-|`artifact.install`
+|`artifact.install_to`
 |none
 |none
 |`dist/corgi-custom`
 |`dist/rtk-custom`
 
-|`after_build`
+|`artifact.after_install`
 |none
 |none
 |`./dist/corgi-custom reload`
 |none
 
-|`project_name`
+|`project`
 |not set
 |not set
 |`corgi`
 |`rtk`
 
-|`prompts`, `leftovers`
+|`prompts`, `temporary_files`
 |none
 |none
 |none
 |none
 
 |Defined in
-|link:{debaser-blob}/src/recipes/builtin/bun-ts.toml[`bun-ts.toml`]
-|link:{debaser-blob}/src/recipes/builtin/rust-cargo.toml[`rust-cargo.toml`]
-|link:{debaser-blob}/src/recipes/builtin/tals-corgi.toml[`tals-corgi.toml`]
-|link:{debaser-blob}/src/recipes/builtin/rtk-ai-rtk.toml[`rtk-ai-rtk.toml`]
+|link:{debaser-blob}/crates/debaser/src/recipes/builtin/bun-ts.toml[`bun-ts.toml`]
+|link:{debaser-blob}/crates/debaser/src/recipes/builtin/rust-cargo.toml[`rust-cargo.toml`]
+|link:{debaser-blob}/crates/debaser/src/recipes/builtin/tals-corgi.toml[`tals-corgi.toml`]
+|link:{debaser-blob}/crates/debaser/src/recipes/builtin/rtk-ai-rtk.toml[`rtk-ai-rtk.toml`]
 |===
+
+The built-in recipes are written in the same format as yours, each with the `#:schema` line, and CI checks them against the published schema.
+The `tals/corgi` recipe is a complete example of a project recipe:
+
+[source,toml]
+----
+#:schema https://ro14nd.de/debaser/schemas/recipe-2.json
+# Project recipe for tals/corgi (Bun/TypeScript plus Zig).
+version = 2
+repository = "tals/corgi"
+base = "bun-ts"
+project = "corgi"
+
+[artifact]
+path = "dist/corgi-debaser"
+install_to = "dist/corgi-custom"
+after_install = ["./dist/corgi-custom", "reload"]
+
+[[steps]]
+name = "typecheck"
+run = ["bun", "typecheck.ts"]
+parser = "tsc"
+
+# The unit tests need the native layer built first.
+[[steps]]
+name = "native"
+run = ["bun", "build.ts", "--native-only"]
+before = "test"
+
+[[steps]]
+name = "test"
+run = ["bun", "test", "{tests}", "--timeout", "60000"]
+parser = "bun-test"
+tests = ["src"]
+
+[[steps]]
+name = "build"
+run = ["bun", "build.ts", "--outfile", "{artifact}"]
+----
+
+As a local recipe or a project's `.debaser/recipe.toml`, the same file would leave out `repository`, which only built-in project recipes may set.

@@ -1,0 +1,52 @@
+# T109, T113 (US6): a 0.1.x `.debaser/recipe.toml` at the upstream tip is
+# refused (FR-031) before any hash or trust question: `build`, `build
+# --trust-recipe` and `trust` on a terminal all stop at the format, name the
+# file `.debaser/recipe.toml at <sha7>` and record no trust. 0.1.2 read the
+# format, so both texts are the 0.1.x recipe and nothing is compared with the
+# reference (`compare = "none"`); expected-v2/ pins the refusals.
+id = "recipe-repo-0-1-x"
+title = "a 0.1.x repository recipe is refused before any trust question"
+tags = ["recipe-format"]
+compare = "none"
+
+[repo_recipe]
+v1 = """
+steps_replace = true
+
+[[steps]]
+name = "test"
+run = ["sh", "-c", "echo repo test"]
+"""
+v2 = """
+steps_replace = true
+
+[[steps]]
+name = "test"
+run = ["sh", "-c", "echo repo test"]
+"""
+
+[[setup]]
+own_branch = { name = "mine", file = "mine.txt" }
+
+[[run]]
+args = ["add", "mine", "Mine"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+expect_code = 1
+
+[[run]]
+args = ["build", "--trust-recipe"]
+expect_code = 1
+
+[[run]]
+args = ["trust"]
+tty = { cols = 100, rows = 30 }
+# 0.1.2 asks here; the port refuses first, so the answer is never read.
+answers = ["n"]
+expect_code = 1
+
+[[run]]
+args = ["recipe"]
+expect_code = 1

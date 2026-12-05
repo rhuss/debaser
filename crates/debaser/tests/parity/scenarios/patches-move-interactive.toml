@@ -1,0 +1,55 @@
+# T048: plain move on a terminal asks which patch and where with numbered
+# prompts, re-asks invalid answers, prints the list after each move and
+# saves once at the end.
+id = "patches-move-interactive"
+title = "move on a terminal reorders with numbered answers"
+
+# Answers are typed after 400 ms of quiet output. Every list printed after a
+# move asks git for the remotes before the next question; without an origin
+# remote there is less of that work, and few answers follow such a list.
+[[setup]]
+shell = { script = "git remote remove origin" }
+
+[[run]]
+args = ["add", "#101", "A"]
+expect_code = 0
+
+[[run]]
+args = ["add", "#102", "B"]
+expect_code = 0
+
+[[run]]
+args = ["add", "mine", "Mine"]
+expect_code = 0
+
+[[run]]
+args = ["add", "#104", "D"]
+expect_code = 0
+
+[[run]]
+args = ["move"]
+tty = { cols = 100, rows = 30 }
+answers = ["4", "1", "n"]
+expect_code = 0
+
+[[run]]
+args = ["move"]
+tty = { cols = 100, rows = 30 }
+answers = ["1", "4", "YES", "2", "1", "y", ""]
+expect_code = 0
+
+[[run]]
+args = ["move"]
+tty = { cols = 100, rows = 30 }
+answers = ["0", "9", "x", " 2 ", "", "5", "3", "n"]
+expect_code = 0
+
+[[run]]
+args = ["move"]
+tty = { cols = 100, rows = 30 }
+answers = [""]
+expect_code = 0
+
+[[run]]
+args = ["list"]
+expect_code = 0

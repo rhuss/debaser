@@ -1,0 +1,10 @@
+# layer: local
+# schema: passes
+# error: recipe.toml:9:8: step test appears twice
+version = 2
+[[steps]]
+name = "test"
+run = ["a"]
+[[steps]]
+name = "test"
+run = ["b"]

@@ -1,0 +1,10 @@
+debaser: creating the build directory <ROOT>/clone-debaser from upstream/main
+debaser: build directory <ROOT>/clone-debaser; patch list <DIR>/patches.json
+debaser: fetching upstream main
+debaser: fetching acme/widget#1
+debaser: resetting debaser to upstream/main (04c2a42)
+debaser: merging acme/widget#1
+debaser: running install
+debaser: running typecheck
+debaser: typecheck failed; running what failed once more in case it is flaky
+debaser: typecheck failed again; trying it on plain upstream

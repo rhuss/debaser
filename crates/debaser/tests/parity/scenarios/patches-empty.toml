@@ -1,0 +1,56 @@
+# T048: list, list --json and move without a patch list, with an empty one
+# (every patch retired) and with a single patch.
+id = "patches-empty"
+title = "list and move without a patch list, with an empty one and with one patch"
+
+[[run]]
+args = ["list"]
+expect_code = 1
+
+[[run]]
+args = ["list", "--json"]
+expect_code = 1
+
+[[run]]
+args = ["move"]
+expect_code = 1
+
+[[run]]
+args = ["add", "mine", "Mine"]
+expect_code = 0
+
+[[run]]
+args = ["remove", "mine", "--reason", "gone"]
+expect_code = 0
+
+[[run]]
+args = ["list"]
+expect_code = 0
+
+[[run]]
+args = ["list", "--json"]
+expect_code = 0
+
+[[run]]
+args = ["list", "--retired"]
+expect_code = 0
+
+[[run]]
+args = ["move"]
+expect_code = 0
+
+[[run]]
+args = ["move", "--propose"]
+expect_code = 0
+
+[[run]]
+args = ["add", "mine", "Mine again"]
+expect_code = 0
+
+[[run]]
+args = ["move", "1", "--after", "1"]
+expect_code = 0
+
+[[run]]
+args = ["move"]
+expect_code = 0

@@ -1,0 +1,52 @@
+# T048: remove --index retires the patch at a position as list numbers it;
+# a bare number stays a PR.
+id = "patches-remove-index"
+title = "remove --index retires by position and refuses bad positions"
+
+[[run]]
+args = ["add", "#5", "Five"]
+expect_code = 0
+
+[[run]]
+args = ["add", "#7", "Seven"]
+expect_code = 0
+
+[[run]]
+args = ["add", "my-branch", "Mine"]
+expect_code = 0
+
+[[run]]
+args = ["add", "#2", "Two"]
+expect_code = 0
+
+[[run]]
+args = ["remove", "--index", "9", "--reason", "x"]
+expect_code = 1
+
+[[run]]
+args = ["remove", "--index", "0", "--reason", "x"]
+expect_code = 1
+
+[[run]]
+args = ["remove", "--index", "#2", "--reason", "x"]
+expect_code = 1
+
+[[run]]
+args = ["remove", "#5", "--index", "1", "--reason", "x"]
+expect_code = 1
+
+[[run]]
+args = ["remove", "--index", "2", "--reason", "not needed"]
+expect_code = 0
+
+[[run]]
+args = ["remove", "--index=1", "--reason", "also not"]
+expect_code = 0
+
+[[run]]
+args = ["remove", "2", "--reason", "landed"]
+expect_code = 0
+
+[[run]]
+args = ["list", "--verbose"]
+expect_code = 0

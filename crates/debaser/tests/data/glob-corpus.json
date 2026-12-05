@@ -1,0 +1,4562 @@
+[
+ {
+  "pattern": "*.tmp",
+  "path": "a.tmp",
+  "matches": true
+ },
+ {
+  "pattern": "*.tmp",
+  "path": "x.log",
+  "matches": false
+ },
+ {
+  "pattern": "*.tmp",
+  "path": "src/a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "*.tmp",
+  "path": "src/deep/nested/b.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "*.tmp",
+  "path": ".cache/x",
+  "matches": false
+ },
+ {
+  "pattern": "*.tmp",
+  "path": "src/.cache/y/z",
+  "matches": false
+ },
+ {
+  "pattern": "*.tmp",
+  "path": "build/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "*.tmp",
+  "path": "build/sub/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "*.tmp",
+  "path": "build",
+  "matches": false
+ },
+ {
+  "pattern": "*.tmp",
+  "path": "src/main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "*.tmp",
+  "path": "src/a/b/c.orig",
+  "matches": false
+ },
+ {
+  "pattern": "*.tmp",
+  "path": "main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "*.tmp",
+  "path": "a.txt",
+  "matches": false
+ },
+ {
+  "pattern": "*.tmp",
+  "path": "ab.txt",
+  "matches": false
+ },
+ {
+  "pattern": "*.tmp",
+  "path": "b.txt",
+  "matches": false
+ },
+ {
+  "pattern": "*.tmp",
+  "path": "d.txt",
+  "matches": false
+ },
+ {
+  "pattern": "*.tmp",
+  "path": "file1.bak",
+  "matches": false
+ },
+ {
+  "pattern": "*.tmp",
+  "path": "file12.bak",
+  "matches": false
+ },
+ {
+  "pattern": "*.tmp",
+  "path": "abc.txt",
+  "matches": false
+ },
+ {
+  "pattern": "*.tmp",
+  "path": "c-file.txt",
+  "matches": false
+ },
+ {
+  "pattern": "*.tmp",
+  "path": "x.bak",
+  "matches": false
+ },
+ {
+  "pattern": "*.tmp",
+  "path": "dist/app.js",
+  "matches": false
+ },
+ {
+  "pattern": "*.tmp",
+  "path": "out/a/b",
+  "matches": false
+ },
+ {
+  "pattern": "*.tmp",
+  "path": "node_modules/pkg/index.js",
+  "matches": false
+ },
+ {
+  "pattern": "*.tmp",
+  "path": "crates/target/debug/x",
+  "matches": false
+ },
+ {
+  "pattern": "*.tmp",
+  "path": ".env",
+  "matches": false
+ },
+ {
+  "pattern": "*.tmp",
+  "path": ".gitignore",
+  "matches": false
+ },
+ {
+  "pattern": "*.tmp",
+  "path": "src/.main.rs.swp",
+  "matches": false
+ },
+ {
+  "pattern": "*.tmp",
+  "path": "notes.txt~",
+  "matches": false
+ },
+ {
+  "pattern": "*.tmp",
+  "path": "coverage",
+  "matches": false
+ },
+ {
+  "pattern": "*.tmp",
+  "path": "coverage/index.html",
+  "matches": false
+ },
+ {
+  "pattern": "*.tmp",
+  "path": "a/b",
+  "matches": false
+ },
+ {
+  "pattern": "*.tmp",
+  "path": "a/x/b",
+  "matches": false
+ },
+ {
+  "pattern": "*.tmp",
+  "path": "a/x/y/b",
+  "matches": false
+ },
+ {
+  "pattern": "*.tmp",
+  "path": ".abc123.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "*.tmp",
+  "path": "src/.abc.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "*.tmp",
+  "path": "docs/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "*.tmp",
+  "path": "docs/sub/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "*.log",
+  "path": "a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "*.log",
+  "path": "x.log",
+  "matches": true
+ },
+ {
+  "pattern": "*.log",
+  "path": "src/a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "*.log",
+  "path": "src/deep/nested/b.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "*.log",
+  "path": ".cache/x",
+  "matches": false
+ },
+ {
+  "pattern": "*.log",
+  "path": "src/.cache/y/z",
+  "matches": false
+ },
+ {
+  "pattern": "*.log",
+  "path": "build/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "*.log",
+  "path": "build/sub/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "*.log",
+  "path": "build",
+  "matches": false
+ },
+ {
+  "pattern": "*.log",
+  "path": "src/main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "*.log",
+  "path": "src/a/b/c.orig",
+  "matches": false
+ },
+ {
+  "pattern": "*.log",
+  "path": "main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "*.log",
+  "path": "a.txt",
+  "matches": false
+ },
+ {
+  "pattern": "*.log",
+  "path": "ab.txt",
+  "matches": false
+ },
+ {
+  "pattern": "*.log",
+  "path": "b.txt",
+  "matches": false
+ },
+ {
+  "pattern": "*.log",
+  "path": "d.txt",
+  "matches": false
+ },
+ {
+  "pattern": "*.log",
+  "path": "file1.bak",
+  "matches": false
+ },
+ {
+  "pattern": "*.log",
+  "path": "file12.bak",
+  "matches": false
+ },
+ {
+  "pattern": "*.log",
+  "path": "abc.txt",
+  "matches": false
+ },
+ {
+  "pattern": "*.log",
+  "path": "c-file.txt",
+  "matches": false
+ },
+ {
+  "pattern": "*.log",
+  "path": "x.bak",
+  "matches": false
+ },
+ {
+  "pattern": "*.log",
+  "path": "dist/app.js",
+  "matches": false
+ },
+ {
+  "pattern": "*.log",
+  "path": "out/a/b",
+  "matches": false
+ },
+ {
+  "pattern": "*.log",
+  "path": "node_modules/pkg/index.js",
+  "matches": false
+ },
+ {
+  "pattern": "*.log",
+  "path": "crates/target/debug/x",
+  "matches": false
+ },
+ {
+  "pattern": "*.log",
+  "path": ".env",
+  "matches": false
+ },
+ {
+  "pattern": "*.log",
+  "path": ".gitignore",
+  "matches": false
+ },
+ {
+  "pattern": "*.log",
+  "path": "src/.main.rs.swp",
+  "matches": false
+ },
+ {
+  "pattern": "*.log",
+  "path": "notes.txt~",
+  "matches": false
+ },
+ {
+  "pattern": "*.log",
+  "path": "coverage",
+  "matches": false
+ },
+ {
+  "pattern": "*.log",
+  "path": "coverage/index.html",
+  "matches": false
+ },
+ {
+  "pattern": "*.log",
+  "path": "a/b",
+  "matches": false
+ },
+ {
+  "pattern": "*.log",
+  "path": "a/x/b",
+  "matches": false
+ },
+ {
+  "pattern": "*.log",
+  "path": "a/x/y/b",
+  "matches": false
+ },
+ {
+  "pattern": "*.log",
+  "path": ".abc123.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "*.log",
+  "path": "src/.abc.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "*.log",
+  "path": "docs/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "*.log",
+  "path": "docs/sub/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": "a.tmp",
+  "matches": true
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": "x.log",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": "src/a.tmp",
+  "matches": true
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": "src/deep/nested/b.tmp",
+  "matches": true
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": ".cache/x",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": "src/.cache/y/z",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": "build/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": "build/sub/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": "build",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": "src/main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": "src/a/b/c.orig",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": "main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": "a.txt",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": "ab.txt",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": "b.txt",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": "d.txt",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": "file1.bak",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": "file12.bak",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": "abc.txt",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": "c-file.txt",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": "x.bak",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": "dist/app.js",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": "out/a/b",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": "node_modules/pkg/index.js",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": "crates/target/debug/x",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": ".env",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": ".gitignore",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": "src/.main.rs.swp",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": "notes.txt~",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": "coverage",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": "coverage/index.html",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": "a/b",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": "a/x/b",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": "a/x/y/b",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": ".abc123.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": "src/.abc.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": "docs/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.tmp",
+  "path": "docs/sub/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": "a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": "x.log",
+  "matches": false
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": "src/a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": "src/deep/nested/b.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": ".cache/x",
+  "matches": true
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": "src/.cache/y/z",
+  "matches": true
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": "build/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": "build/sub/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": "build",
+  "matches": false
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": "src/main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": "src/a/b/c.orig",
+  "matches": false
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": "main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": "a.txt",
+  "matches": false
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": "ab.txt",
+  "matches": false
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": "b.txt",
+  "matches": false
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": "d.txt",
+  "matches": false
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": "file1.bak",
+  "matches": false
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": "file12.bak",
+  "matches": false
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": "abc.txt",
+  "matches": false
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": "c-file.txt",
+  "matches": false
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": "x.bak",
+  "matches": false
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": "dist/app.js",
+  "matches": false
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": "out/a/b",
+  "matches": false
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": "node_modules/pkg/index.js",
+  "matches": false
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": "crates/target/debug/x",
+  "matches": false
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": ".env",
+  "matches": false
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": ".gitignore",
+  "matches": false
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": "src/.main.rs.swp",
+  "matches": false
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": "notes.txt~",
+  "matches": false
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": "coverage",
+  "matches": false
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": "coverage/index.html",
+  "matches": false
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": "a/b",
+  "matches": false
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": "a/x/b",
+  "matches": false
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": "a/x/y/b",
+  "matches": false
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": ".abc123.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": "src/.abc.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": "docs/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "**/.cache/**",
+  "path": "docs/sub/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "build/**",
+  "path": "a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "build/**",
+  "path": "x.log",
+  "matches": false
+ },
+ {
+  "pattern": "build/**",
+  "path": "src/a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "build/**",
+  "path": "src/deep/nested/b.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "build/**",
+  "path": ".cache/x",
+  "matches": false
+ },
+ {
+  "pattern": "build/**",
+  "path": "src/.cache/y/z",
+  "matches": false
+ },
+ {
+  "pattern": "build/**",
+  "path": "build/out.js",
+  "matches": true
+ },
+ {
+  "pattern": "build/**",
+  "path": "build/sub/out.js",
+  "matches": true
+ },
+ {
+  "pattern": "build/**",
+  "path": "build",
+  "matches": false
+ },
+ {
+  "pattern": "build/**",
+  "path": "src/main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "build/**",
+  "path": "src/a/b/c.orig",
+  "matches": false
+ },
+ {
+  "pattern": "build/**",
+  "path": "main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "build/**",
+  "path": "a.txt",
+  "matches": false
+ },
+ {
+  "pattern": "build/**",
+  "path": "ab.txt",
+  "matches": false
+ },
+ {
+  "pattern": "build/**",
+  "path": "b.txt",
+  "matches": false
+ },
+ {
+  "pattern": "build/**",
+  "path": "d.txt",
+  "matches": false
+ },
+ {
+  "pattern": "build/**",
+  "path": "file1.bak",
+  "matches": false
+ },
+ {
+  "pattern": "build/**",
+  "path": "file12.bak",
+  "matches": false
+ },
+ {
+  "pattern": "build/**",
+  "path": "abc.txt",
+  "matches": false
+ },
+ {
+  "pattern": "build/**",
+  "path": "c-file.txt",
+  "matches": false
+ },
+ {
+  "pattern": "build/**",
+  "path": "x.bak",
+  "matches": false
+ },
+ {
+  "pattern": "build/**",
+  "path": "dist/app.js",
+  "matches": false
+ },
+ {
+  "pattern": "build/**",
+  "path": "out/a/b",
+  "matches": false
+ },
+ {
+  "pattern": "build/**",
+  "path": "node_modules/pkg/index.js",
+  "matches": false
+ },
+ {
+  "pattern": "build/**",
+  "path": "crates/target/debug/x",
+  "matches": false
+ },
+ {
+  "pattern": "build/**",
+  "path": ".env",
+  "matches": false
+ },
+ {
+  "pattern": "build/**",
+  "path": ".gitignore",
+  "matches": false
+ },
+ {
+  "pattern": "build/**",
+  "path": "src/.main.rs.swp",
+  "matches": false
+ },
+ {
+  "pattern": "build/**",
+  "path": "notes.txt~",
+  "matches": false
+ },
+ {
+  "pattern": "build/**",
+  "path": "coverage",
+  "matches": false
+ },
+ {
+  "pattern": "build/**",
+  "path": "coverage/index.html",
+  "matches": false
+ },
+ {
+  "pattern": "build/**",
+  "path": "a/b",
+  "matches": false
+ },
+ {
+  "pattern": "build/**",
+  "path": "a/x/b",
+  "matches": false
+ },
+ {
+  "pattern": "build/**",
+  "path": "a/x/y/b",
+  "matches": false
+ },
+ {
+  "pattern": "build/**",
+  "path": ".abc123.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "build/**",
+  "path": "src/.abc.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "build/**",
+  "path": "docs/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "build/**",
+  "path": "docs/sub/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "build/*",
+  "path": "a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "build/*",
+  "path": "x.log",
+  "matches": false
+ },
+ {
+  "pattern": "build/*",
+  "path": "src/a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "build/*",
+  "path": "src/deep/nested/b.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "build/*",
+  "path": ".cache/x",
+  "matches": false
+ },
+ {
+  "pattern": "build/*",
+  "path": "src/.cache/y/z",
+  "matches": false
+ },
+ {
+  "pattern": "build/*",
+  "path": "build/out.js",
+  "matches": true
+ },
+ {
+  "pattern": "build/*",
+  "path": "build/sub/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "build/*",
+  "path": "build",
+  "matches": false
+ },
+ {
+  "pattern": "build/*",
+  "path": "src/main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "build/*",
+  "path": "src/a/b/c.orig",
+  "matches": false
+ },
+ {
+  "pattern": "build/*",
+  "path": "main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "build/*",
+  "path": "a.txt",
+  "matches": false
+ },
+ {
+  "pattern": "build/*",
+  "path": "ab.txt",
+  "matches": false
+ },
+ {
+  "pattern": "build/*",
+  "path": "b.txt",
+  "matches": false
+ },
+ {
+  "pattern": "build/*",
+  "path": "d.txt",
+  "matches": false
+ },
+ {
+  "pattern": "build/*",
+  "path": "file1.bak",
+  "matches": false
+ },
+ {
+  "pattern": "build/*",
+  "path": "file12.bak",
+  "matches": false
+ },
+ {
+  "pattern": "build/*",
+  "path": "abc.txt",
+  "matches": false
+ },
+ {
+  "pattern": "build/*",
+  "path": "c-file.txt",
+  "matches": false
+ },
+ {
+  "pattern": "build/*",
+  "path": "x.bak",
+  "matches": false
+ },
+ {
+  "pattern": "build/*",
+  "path": "dist/app.js",
+  "matches": false
+ },
+ {
+  "pattern": "build/*",
+  "path": "out/a/b",
+  "matches": false
+ },
+ {
+  "pattern": "build/*",
+  "path": "node_modules/pkg/index.js",
+  "matches": false
+ },
+ {
+  "pattern": "build/*",
+  "path": "crates/target/debug/x",
+  "matches": false
+ },
+ {
+  "pattern": "build/*",
+  "path": ".env",
+  "matches": false
+ },
+ {
+  "pattern": "build/*",
+  "path": ".gitignore",
+  "matches": false
+ },
+ {
+  "pattern": "build/*",
+  "path": "src/.main.rs.swp",
+  "matches": false
+ },
+ {
+  "pattern": "build/*",
+  "path": "notes.txt~",
+  "matches": false
+ },
+ {
+  "pattern": "build/*",
+  "path": "coverage",
+  "matches": false
+ },
+ {
+  "pattern": "build/*",
+  "path": "coverage/index.html",
+  "matches": false
+ },
+ {
+  "pattern": "build/*",
+  "path": "a/b",
+  "matches": false
+ },
+ {
+  "pattern": "build/*",
+  "path": "a/x/b",
+  "matches": false
+ },
+ {
+  "pattern": "build/*",
+  "path": "a/x/y/b",
+  "matches": false
+ },
+ {
+  "pattern": "build/*",
+  "path": ".abc123.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "build/*",
+  "path": "src/.abc.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "build/*",
+  "path": "docs/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "build/*",
+  "path": "docs/sub/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": "a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": "x.log",
+  "matches": false
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": "src/a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": "src/deep/nested/b.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": ".cache/x",
+  "matches": false
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": "src/.cache/y/z",
+  "matches": false
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": "build/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": "build/sub/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": "build",
+  "matches": false
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": "src/main.orig",
+  "matches": true
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": "src/a/b/c.orig",
+  "matches": true
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": "main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": "a.txt",
+  "matches": false
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": "ab.txt",
+  "matches": false
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": "b.txt",
+  "matches": false
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": "d.txt",
+  "matches": false
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": "file1.bak",
+  "matches": false
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": "file12.bak",
+  "matches": false
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": "abc.txt",
+  "matches": false
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": "c-file.txt",
+  "matches": false
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": "x.bak",
+  "matches": false
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": "dist/app.js",
+  "matches": false
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": "out/a/b",
+  "matches": false
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": "node_modules/pkg/index.js",
+  "matches": false
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": "crates/target/debug/x",
+  "matches": false
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": ".env",
+  "matches": false
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": ".gitignore",
+  "matches": false
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": "src/.main.rs.swp",
+  "matches": false
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": "notes.txt~",
+  "matches": false
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": "coverage",
+  "matches": false
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": "coverage/index.html",
+  "matches": false
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": "a/b",
+  "matches": false
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": "a/x/b",
+  "matches": false
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": "a/x/y/b",
+  "matches": false
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": ".abc123.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": "src/.abc.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": "docs/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "src/**/*.orig",
+  "path": "docs/sub/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "?.txt",
+  "path": "a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "?.txt",
+  "path": "x.log",
+  "matches": false
+ },
+ {
+  "pattern": "?.txt",
+  "path": "src/a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "?.txt",
+  "path": "src/deep/nested/b.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "?.txt",
+  "path": ".cache/x",
+  "matches": false
+ },
+ {
+  "pattern": "?.txt",
+  "path": "src/.cache/y/z",
+  "matches": false
+ },
+ {
+  "pattern": "?.txt",
+  "path": "build/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "?.txt",
+  "path": "build/sub/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "?.txt",
+  "path": "build",
+  "matches": false
+ },
+ {
+  "pattern": "?.txt",
+  "path": "src/main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "?.txt",
+  "path": "src/a/b/c.orig",
+  "matches": false
+ },
+ {
+  "pattern": "?.txt",
+  "path": "main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "?.txt",
+  "path": "a.txt",
+  "matches": true
+ },
+ {
+  "pattern": "?.txt",
+  "path": "ab.txt",
+  "matches": false
+ },
+ {
+  "pattern": "?.txt",
+  "path": "b.txt",
+  "matches": true
+ },
+ {
+  "pattern": "?.txt",
+  "path": "d.txt",
+  "matches": true
+ },
+ {
+  "pattern": "?.txt",
+  "path": "file1.bak",
+  "matches": false
+ },
+ {
+  "pattern": "?.txt",
+  "path": "file12.bak",
+  "matches": false
+ },
+ {
+  "pattern": "?.txt",
+  "path": "abc.txt",
+  "matches": false
+ },
+ {
+  "pattern": "?.txt",
+  "path": "c-file.txt",
+  "matches": false
+ },
+ {
+  "pattern": "?.txt",
+  "path": "x.bak",
+  "matches": false
+ },
+ {
+  "pattern": "?.txt",
+  "path": "dist/app.js",
+  "matches": false
+ },
+ {
+  "pattern": "?.txt",
+  "path": "out/a/b",
+  "matches": false
+ },
+ {
+  "pattern": "?.txt",
+  "path": "node_modules/pkg/index.js",
+  "matches": false
+ },
+ {
+  "pattern": "?.txt",
+  "path": "crates/target/debug/x",
+  "matches": false
+ },
+ {
+  "pattern": "?.txt",
+  "path": ".env",
+  "matches": false
+ },
+ {
+  "pattern": "?.txt",
+  "path": ".gitignore",
+  "matches": false
+ },
+ {
+  "pattern": "?.txt",
+  "path": "src/.main.rs.swp",
+  "matches": false
+ },
+ {
+  "pattern": "?.txt",
+  "path": "notes.txt~",
+  "matches": false
+ },
+ {
+  "pattern": "?.txt",
+  "path": "coverage",
+  "matches": false
+ },
+ {
+  "pattern": "?.txt",
+  "path": "coverage/index.html",
+  "matches": false
+ },
+ {
+  "pattern": "?.txt",
+  "path": "a/b",
+  "matches": false
+ },
+ {
+  "pattern": "?.txt",
+  "path": "a/x/b",
+  "matches": false
+ },
+ {
+  "pattern": "?.txt",
+  "path": "a/x/y/b",
+  "matches": false
+ },
+ {
+  "pattern": "?.txt",
+  "path": ".abc123.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "?.txt",
+  "path": "src/.abc.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "?.txt",
+  "path": "docs/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "?.txt",
+  "path": "docs/sub/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "file?.bak",
+  "path": "a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "file?.bak",
+  "path": "x.log",
+  "matches": false
+ },
+ {
+  "pattern": "file?.bak",
+  "path": "src/a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "file?.bak",
+  "path": "src/deep/nested/b.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "file?.bak",
+  "path": ".cache/x",
+  "matches": false
+ },
+ {
+  "pattern": "file?.bak",
+  "path": "src/.cache/y/z",
+  "matches": false
+ },
+ {
+  "pattern": "file?.bak",
+  "path": "build/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "file?.bak",
+  "path": "build/sub/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "file?.bak",
+  "path": "build",
+  "matches": false
+ },
+ {
+  "pattern": "file?.bak",
+  "path": "src/main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "file?.bak",
+  "path": "src/a/b/c.orig",
+  "matches": false
+ },
+ {
+  "pattern": "file?.bak",
+  "path": "main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "file?.bak",
+  "path": "a.txt",
+  "matches": false
+ },
+ {
+  "pattern": "file?.bak",
+  "path": "ab.txt",
+  "matches": false
+ },
+ {
+  "pattern": "file?.bak",
+  "path": "b.txt",
+  "matches": false
+ },
+ {
+  "pattern": "file?.bak",
+  "path": "d.txt",
+  "matches": false
+ },
+ {
+  "pattern": "file?.bak",
+  "path": "file1.bak",
+  "matches": true
+ },
+ {
+  "pattern": "file?.bak",
+  "path": "file12.bak",
+  "matches": false
+ },
+ {
+  "pattern": "file?.bak",
+  "path": "abc.txt",
+  "matches": false
+ },
+ {
+  "pattern": "file?.bak",
+  "path": "c-file.txt",
+  "matches": false
+ },
+ {
+  "pattern": "file?.bak",
+  "path": "x.bak",
+  "matches": false
+ },
+ {
+  "pattern": "file?.bak",
+  "path": "dist/app.js",
+  "matches": false
+ },
+ {
+  "pattern": "file?.bak",
+  "path": "out/a/b",
+  "matches": false
+ },
+ {
+  "pattern": "file?.bak",
+  "path": "node_modules/pkg/index.js",
+  "matches": false
+ },
+ {
+  "pattern": "file?.bak",
+  "path": "crates/target/debug/x",
+  "matches": false
+ },
+ {
+  "pattern": "file?.bak",
+  "path": ".env",
+  "matches": false
+ },
+ {
+  "pattern": "file?.bak",
+  "path": ".gitignore",
+  "matches": false
+ },
+ {
+  "pattern": "file?.bak",
+  "path": "src/.main.rs.swp",
+  "matches": false
+ },
+ {
+  "pattern": "file?.bak",
+  "path": "notes.txt~",
+  "matches": false
+ },
+ {
+  "pattern": "file?.bak",
+  "path": "coverage",
+  "matches": false
+ },
+ {
+  "pattern": "file?.bak",
+  "path": "coverage/index.html",
+  "matches": false
+ },
+ {
+  "pattern": "file?.bak",
+  "path": "a/b",
+  "matches": false
+ },
+ {
+  "pattern": "file?.bak",
+  "path": "a/x/b",
+  "matches": false
+ },
+ {
+  "pattern": "file?.bak",
+  "path": "a/x/y/b",
+  "matches": false
+ },
+ {
+  "pattern": "file?.bak",
+  "path": ".abc123.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "file?.bak",
+  "path": "src/.abc.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "file?.bak",
+  "path": "docs/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "file?.bak",
+  "path": "docs/sub/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": "a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": "x.log",
+  "matches": false
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": "src/a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": "src/deep/nested/b.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": ".cache/x",
+  "matches": false
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": "src/.cache/y/z",
+  "matches": false
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": "build/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": "build/sub/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": "build",
+  "matches": false
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": "src/main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": "src/a/b/c.orig",
+  "matches": false
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": "main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": "a.txt",
+  "matches": true
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": "ab.txt",
+  "matches": false
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": "b.txt",
+  "matches": true
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": "d.txt",
+  "matches": false
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": "file1.bak",
+  "matches": false
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": "file12.bak",
+  "matches": false
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": "abc.txt",
+  "matches": false
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": "c-file.txt",
+  "matches": false
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": "x.bak",
+  "matches": false
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": "dist/app.js",
+  "matches": false
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": "out/a/b",
+  "matches": false
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": "node_modules/pkg/index.js",
+  "matches": false
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": "crates/target/debug/x",
+  "matches": false
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": ".env",
+  "matches": false
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": ".gitignore",
+  "matches": false
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": "src/.main.rs.swp",
+  "matches": false
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": "notes.txt~",
+  "matches": false
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": "coverage",
+  "matches": false
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": "coverage/index.html",
+  "matches": false
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": "a/b",
+  "matches": false
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": "a/x/b",
+  "matches": false
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": "a/x/y/b",
+  "matches": false
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": ".abc123.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": "src/.abc.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": "docs/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "[abc].txt",
+  "path": "docs/sub/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": "a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": "x.log",
+  "matches": false
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": "src/a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": "src/deep/nested/b.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": ".cache/x",
+  "matches": false
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": "src/.cache/y/z",
+  "matches": false
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": "build/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": "build/sub/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": "build",
+  "matches": false
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": "src/main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": "src/a/b/c.orig",
+  "matches": false
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": "main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": "a.txt",
+  "matches": true
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": "ab.txt",
+  "matches": true
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": "b.txt",
+  "matches": true
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": "d.txt",
+  "matches": false
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": "file1.bak",
+  "matches": false
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": "file12.bak",
+  "matches": false
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": "abc.txt",
+  "matches": true
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": "c-file.txt",
+  "matches": true
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": "x.bak",
+  "matches": false
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": "dist/app.js",
+  "matches": false
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": "out/a/b",
+  "matches": false
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": "node_modules/pkg/index.js",
+  "matches": false
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": "crates/target/debug/x",
+  "matches": false
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": ".env",
+  "matches": false
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": ".gitignore",
+  "matches": false
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": "src/.main.rs.swp",
+  "matches": false
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": "notes.txt~",
+  "matches": false
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": "coverage",
+  "matches": false
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": "coverage/index.html",
+  "matches": false
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": "a/b",
+  "matches": false
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": "a/x/b",
+  "matches": false
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": "a/x/y/b",
+  "matches": false
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": ".abc123.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": "src/.abc.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": "docs/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "[a-c]*.txt",
+  "path": "docs/sub/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": "a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": "x.log",
+  "matches": false
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": "src/a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": "src/deep/nested/b.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": ".cache/x",
+  "matches": false
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": "src/.cache/y/z",
+  "matches": false
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": "build/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": "build/sub/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": "build",
+  "matches": false
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": "src/main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": "src/a/b/c.orig",
+  "matches": false
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": "main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": "a.txt",
+  "matches": false
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": "ab.txt",
+  "matches": false
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": "b.txt",
+  "matches": true
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": "d.txt",
+  "matches": true
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": "file1.bak",
+  "matches": false
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": "file12.bak",
+  "matches": false
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": "abc.txt",
+  "matches": false
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": "c-file.txt",
+  "matches": true
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": "x.bak",
+  "matches": false
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": "dist/app.js",
+  "matches": false
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": "out/a/b",
+  "matches": false
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": "node_modules/pkg/index.js",
+  "matches": false
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": "crates/target/debug/x",
+  "matches": false
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": ".env",
+  "matches": false
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": ".gitignore",
+  "matches": false
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": "src/.main.rs.swp",
+  "matches": false
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": "notes.txt~",
+  "matches": false
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": "coverage",
+  "matches": false
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": "coverage/index.html",
+  "matches": false
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": "a/b",
+  "matches": false
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": "a/x/b",
+  "matches": false
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": "a/x/y/b",
+  "matches": false
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": ".abc123.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": "src/.abc.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": "docs/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "[!a]*.txt",
+  "path": "docs/sub/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": "a.tmp",
+  "matches": true
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": "x.log",
+  "matches": false
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": "src/a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": "src/deep/nested/b.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": ".cache/x",
+  "matches": false
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": "src/.cache/y/z",
+  "matches": false
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": "build/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": "build/sub/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": "build",
+  "matches": false
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": "src/main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": "src/a/b/c.orig",
+  "matches": false
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": "main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": "a.txt",
+  "matches": false
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": "ab.txt",
+  "matches": false
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": "b.txt",
+  "matches": false
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": "d.txt",
+  "matches": false
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": "file1.bak",
+  "matches": true
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": "file12.bak",
+  "matches": true
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": "abc.txt",
+  "matches": false
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": "c-file.txt",
+  "matches": false
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": "x.bak",
+  "matches": true
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": "dist/app.js",
+  "matches": false
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": "out/a/b",
+  "matches": false
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": "node_modules/pkg/index.js",
+  "matches": false
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": "crates/target/debug/x",
+  "matches": false
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": ".env",
+  "matches": false
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": ".gitignore",
+  "matches": false
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": "src/.main.rs.swp",
+  "matches": false
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": "notes.txt~",
+  "matches": false
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": "coverage",
+  "matches": false
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": "coverage/index.html",
+  "matches": false
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": "a/b",
+  "matches": false
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": "a/x/b",
+  "matches": false
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": "a/x/y/b",
+  "matches": false
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": ".abc123.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": "src/.abc.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": "docs/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "*.{tmp,bak}",
+  "path": "docs/sub/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": "a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": "x.log",
+  "matches": false
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": "src/a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": "src/deep/nested/b.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": ".cache/x",
+  "matches": false
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": "src/.cache/y/z",
+  "matches": false
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": "build/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": "build/sub/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": "build",
+  "matches": false
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": "src/main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": "src/a/b/c.orig",
+  "matches": false
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": "main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": "a.txt",
+  "matches": false
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": "ab.txt",
+  "matches": false
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": "b.txt",
+  "matches": false
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": "d.txt",
+  "matches": false
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": "file1.bak",
+  "matches": false
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": "file12.bak",
+  "matches": false
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": "abc.txt",
+  "matches": false
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": "c-file.txt",
+  "matches": false
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": "x.bak",
+  "matches": false
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": "dist/app.js",
+  "matches": true
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": "out/a/b",
+  "matches": true
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": "node_modules/pkg/index.js",
+  "matches": false
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": "crates/target/debug/x",
+  "matches": false
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": ".env",
+  "matches": false
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": ".gitignore",
+  "matches": false
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": "src/.main.rs.swp",
+  "matches": false
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": "notes.txt~",
+  "matches": false
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": "coverage",
+  "matches": false
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": "coverage/index.html",
+  "matches": false
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": "a/b",
+  "matches": false
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": "a/x/b",
+  "matches": false
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": "a/x/y/b",
+  "matches": false
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": ".abc123.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": "src/.abc.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": "docs/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "{dist,out}/**",
+  "path": "docs/sub/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": "a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": "x.log",
+  "matches": false
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": "src/a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": "src/deep/nested/b.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": ".cache/x",
+  "matches": false
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": "src/.cache/y/z",
+  "matches": false
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": "build/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": "build/sub/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": "build",
+  "matches": false
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": "src/main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": "src/a/b/c.orig",
+  "matches": false
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": "main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": "a.txt",
+  "matches": false
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": "ab.txt",
+  "matches": false
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": "b.txt",
+  "matches": false
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": "d.txt",
+  "matches": false
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": "file1.bak",
+  "matches": false
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": "file12.bak",
+  "matches": false
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": "abc.txt",
+  "matches": false
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": "c-file.txt",
+  "matches": false
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": "x.bak",
+  "matches": false
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": "dist/app.js",
+  "matches": false
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": "out/a/b",
+  "matches": false
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": "node_modules/pkg/index.js",
+  "matches": true
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": "crates/target/debug/x",
+  "matches": true
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": ".env",
+  "matches": false
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": ".gitignore",
+  "matches": false
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": "src/.main.rs.swp",
+  "matches": false
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": "notes.txt~",
+  "matches": false
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": "coverage",
+  "matches": false
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": "coverage/index.html",
+  "matches": false
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": "a/b",
+  "matches": false
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": "a/x/b",
+  "matches": false
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": "a/x/y/b",
+  "matches": false
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": ".abc123.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": "src/.abc.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": "docs/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "**/{node_modules,target}/**",
+  "path": "docs/sub/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": ".*",
+  "path": "a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": ".*",
+  "path": "x.log",
+  "matches": false
+ },
+ {
+  "pattern": ".*",
+  "path": "src/a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": ".*",
+  "path": "src/deep/nested/b.tmp",
+  "matches": false
+ },
+ {
+  "pattern": ".*",
+  "path": ".cache/x",
+  "matches": false
+ },
+ {
+  "pattern": ".*",
+  "path": "src/.cache/y/z",
+  "matches": false
+ },
+ {
+  "pattern": ".*",
+  "path": "build/out.js",
+  "matches": false
+ },
+ {
+  "pattern": ".*",
+  "path": "build/sub/out.js",
+  "matches": false
+ },
+ {
+  "pattern": ".*",
+  "path": "build",
+  "matches": false
+ },
+ {
+  "pattern": ".*",
+  "path": "src/main.orig",
+  "matches": false
+ },
+ {
+  "pattern": ".*",
+  "path": "src/a/b/c.orig",
+  "matches": false
+ },
+ {
+  "pattern": ".*",
+  "path": "main.orig",
+  "matches": false
+ },
+ {
+  "pattern": ".*",
+  "path": "a.txt",
+  "matches": false
+ },
+ {
+  "pattern": ".*",
+  "path": "ab.txt",
+  "matches": false
+ },
+ {
+  "pattern": ".*",
+  "path": "b.txt",
+  "matches": false
+ },
+ {
+  "pattern": ".*",
+  "path": "d.txt",
+  "matches": false
+ },
+ {
+  "pattern": ".*",
+  "path": "file1.bak",
+  "matches": false
+ },
+ {
+  "pattern": ".*",
+  "path": "file12.bak",
+  "matches": false
+ },
+ {
+  "pattern": ".*",
+  "path": "abc.txt",
+  "matches": false
+ },
+ {
+  "pattern": ".*",
+  "path": "c-file.txt",
+  "matches": false
+ },
+ {
+  "pattern": ".*",
+  "path": "x.bak",
+  "matches": false
+ },
+ {
+  "pattern": ".*",
+  "path": "dist/app.js",
+  "matches": false
+ },
+ {
+  "pattern": ".*",
+  "path": "out/a/b",
+  "matches": false
+ },
+ {
+  "pattern": ".*",
+  "path": "node_modules/pkg/index.js",
+  "matches": false
+ },
+ {
+  "pattern": ".*",
+  "path": "crates/target/debug/x",
+  "matches": false
+ },
+ {
+  "pattern": ".*",
+  "path": ".env",
+  "matches": true
+ },
+ {
+  "pattern": ".*",
+  "path": ".gitignore",
+  "matches": true
+ },
+ {
+  "pattern": ".*",
+  "path": "src/.main.rs.swp",
+  "matches": false
+ },
+ {
+  "pattern": ".*",
+  "path": "notes.txt~",
+  "matches": false
+ },
+ {
+  "pattern": ".*",
+  "path": "coverage",
+  "matches": false
+ },
+ {
+  "pattern": ".*",
+  "path": "coverage/index.html",
+  "matches": false
+ },
+ {
+  "pattern": ".*",
+  "path": "a/b",
+  "matches": false
+ },
+ {
+  "pattern": ".*",
+  "path": "a/x/b",
+  "matches": false
+ },
+ {
+  "pattern": ".*",
+  "path": "a/x/y/b",
+  "matches": false
+ },
+ {
+  "pattern": ".*",
+  "path": ".abc123.bun-build",
+  "matches": true
+ },
+ {
+  "pattern": ".*",
+  "path": "src/.abc.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": ".*",
+  "path": "docs/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": ".*",
+  "path": "docs/sub/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": "a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": "x.log",
+  "matches": false
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": "src/a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": "src/deep/nested/b.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": ".cache/x",
+  "matches": false
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": "src/.cache/y/z",
+  "matches": false
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": "build/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": "build/sub/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": "build",
+  "matches": false
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": "src/main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": "src/a/b/c.orig",
+  "matches": false
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": "main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": "a.txt",
+  "matches": false
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": "ab.txt",
+  "matches": false
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": "b.txt",
+  "matches": false
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": "d.txt",
+  "matches": false
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": "file1.bak",
+  "matches": false
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": "file12.bak",
+  "matches": false
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": "abc.txt",
+  "matches": false
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": "c-file.txt",
+  "matches": false
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": "x.bak",
+  "matches": false
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": "dist/app.js",
+  "matches": false
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": "out/a/b",
+  "matches": false
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": "node_modules/pkg/index.js",
+  "matches": false
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": "crates/target/debug/x",
+  "matches": false
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": ".env",
+  "matches": false
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": ".gitignore",
+  "matches": false
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": "src/.main.rs.swp",
+  "matches": true
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": "notes.txt~",
+  "matches": false
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": "coverage",
+  "matches": false
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": "coverage/index.html",
+  "matches": false
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": "a/b",
+  "matches": false
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": "a/x/b",
+  "matches": false
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": "a/x/y/b",
+  "matches": false
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": ".abc123.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": "src/.abc.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": "docs/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "**/.*.swp",
+  "path": "docs/sub/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "*~",
+  "path": "a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "*~",
+  "path": "x.log",
+  "matches": false
+ },
+ {
+  "pattern": "*~",
+  "path": "src/a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "*~",
+  "path": "src/deep/nested/b.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "*~",
+  "path": ".cache/x",
+  "matches": false
+ },
+ {
+  "pattern": "*~",
+  "path": "src/.cache/y/z",
+  "matches": false
+ },
+ {
+  "pattern": "*~",
+  "path": "build/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "*~",
+  "path": "build/sub/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "*~",
+  "path": "build",
+  "matches": false
+ },
+ {
+  "pattern": "*~",
+  "path": "src/main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "*~",
+  "path": "src/a/b/c.orig",
+  "matches": false
+ },
+ {
+  "pattern": "*~",
+  "path": "main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "*~",
+  "path": "a.txt",
+  "matches": false
+ },
+ {
+  "pattern": "*~",
+  "path": "ab.txt",
+  "matches": false
+ },
+ {
+  "pattern": "*~",
+  "path": "b.txt",
+  "matches": false
+ },
+ {
+  "pattern": "*~",
+  "path": "d.txt",
+  "matches": false
+ },
+ {
+  "pattern": "*~",
+  "path": "file1.bak",
+  "matches": false
+ },
+ {
+  "pattern": "*~",
+  "path": "file12.bak",
+  "matches": false
+ },
+ {
+  "pattern": "*~",
+  "path": "abc.txt",
+  "matches": false
+ },
+ {
+  "pattern": "*~",
+  "path": "c-file.txt",
+  "matches": false
+ },
+ {
+  "pattern": "*~",
+  "path": "x.bak",
+  "matches": false
+ },
+ {
+  "pattern": "*~",
+  "path": "dist/app.js",
+  "matches": false
+ },
+ {
+  "pattern": "*~",
+  "path": "out/a/b",
+  "matches": false
+ },
+ {
+  "pattern": "*~",
+  "path": "node_modules/pkg/index.js",
+  "matches": false
+ },
+ {
+  "pattern": "*~",
+  "path": "crates/target/debug/x",
+  "matches": false
+ },
+ {
+  "pattern": "*~",
+  "path": ".env",
+  "matches": false
+ },
+ {
+  "pattern": "*~",
+  "path": ".gitignore",
+  "matches": false
+ },
+ {
+  "pattern": "*~",
+  "path": "src/.main.rs.swp",
+  "matches": false
+ },
+ {
+  "pattern": "*~",
+  "path": "notes.txt~",
+  "matches": true
+ },
+ {
+  "pattern": "*~",
+  "path": "coverage",
+  "matches": false
+ },
+ {
+  "pattern": "*~",
+  "path": "coverage/index.html",
+  "matches": false
+ },
+ {
+  "pattern": "*~",
+  "path": "a/b",
+  "matches": false
+ },
+ {
+  "pattern": "*~",
+  "path": "a/x/b",
+  "matches": false
+ },
+ {
+  "pattern": "*~",
+  "path": "a/x/y/b",
+  "matches": false
+ },
+ {
+  "pattern": "*~",
+  "path": ".abc123.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "*~",
+  "path": "src/.abc.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "*~",
+  "path": "docs/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "*~",
+  "path": "docs/sub/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "coverage",
+  "path": "a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "coverage",
+  "path": "x.log",
+  "matches": false
+ },
+ {
+  "pattern": "coverage",
+  "path": "src/a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "coverage",
+  "path": "src/deep/nested/b.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "coverage",
+  "path": ".cache/x",
+  "matches": false
+ },
+ {
+  "pattern": "coverage",
+  "path": "src/.cache/y/z",
+  "matches": false
+ },
+ {
+  "pattern": "coverage",
+  "path": "build/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "coverage",
+  "path": "build/sub/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "coverage",
+  "path": "build",
+  "matches": false
+ },
+ {
+  "pattern": "coverage",
+  "path": "src/main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "coverage",
+  "path": "src/a/b/c.orig",
+  "matches": false
+ },
+ {
+  "pattern": "coverage",
+  "path": "main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "coverage",
+  "path": "a.txt",
+  "matches": false
+ },
+ {
+  "pattern": "coverage",
+  "path": "ab.txt",
+  "matches": false
+ },
+ {
+  "pattern": "coverage",
+  "path": "b.txt",
+  "matches": false
+ },
+ {
+  "pattern": "coverage",
+  "path": "d.txt",
+  "matches": false
+ },
+ {
+  "pattern": "coverage",
+  "path": "file1.bak",
+  "matches": false
+ },
+ {
+  "pattern": "coverage",
+  "path": "file12.bak",
+  "matches": false
+ },
+ {
+  "pattern": "coverage",
+  "path": "abc.txt",
+  "matches": false
+ },
+ {
+  "pattern": "coverage",
+  "path": "c-file.txt",
+  "matches": false
+ },
+ {
+  "pattern": "coverage",
+  "path": "x.bak",
+  "matches": false
+ },
+ {
+  "pattern": "coverage",
+  "path": "dist/app.js",
+  "matches": false
+ },
+ {
+  "pattern": "coverage",
+  "path": "out/a/b",
+  "matches": false
+ },
+ {
+  "pattern": "coverage",
+  "path": "node_modules/pkg/index.js",
+  "matches": false
+ },
+ {
+  "pattern": "coverage",
+  "path": "crates/target/debug/x",
+  "matches": false
+ },
+ {
+  "pattern": "coverage",
+  "path": ".env",
+  "matches": false
+ },
+ {
+  "pattern": "coverage",
+  "path": ".gitignore",
+  "matches": false
+ },
+ {
+  "pattern": "coverage",
+  "path": "src/.main.rs.swp",
+  "matches": false
+ },
+ {
+  "pattern": "coverage",
+  "path": "notes.txt~",
+  "matches": false
+ },
+ {
+  "pattern": "coverage",
+  "path": "coverage",
+  "matches": true
+ },
+ {
+  "pattern": "coverage",
+  "path": "coverage/index.html",
+  "matches": false
+ },
+ {
+  "pattern": "coverage",
+  "path": "a/b",
+  "matches": false
+ },
+ {
+  "pattern": "coverage",
+  "path": "a/x/b",
+  "matches": false
+ },
+ {
+  "pattern": "coverage",
+  "path": "a/x/y/b",
+  "matches": false
+ },
+ {
+  "pattern": "coverage",
+  "path": ".abc123.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "coverage",
+  "path": "src/.abc.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "coverage",
+  "path": "docs/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "coverage",
+  "path": "docs/sub/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "**",
+  "path": "a.tmp",
+  "matches": true
+ },
+ {
+  "pattern": "**",
+  "path": "x.log",
+  "matches": true
+ },
+ {
+  "pattern": "**",
+  "path": "src/a.tmp",
+  "matches": true
+ },
+ {
+  "pattern": "**",
+  "path": "src/deep/nested/b.tmp",
+  "matches": true
+ },
+ {
+  "pattern": "**",
+  "path": ".cache/x",
+  "matches": true
+ },
+ {
+  "pattern": "**",
+  "path": "src/.cache/y/z",
+  "matches": true
+ },
+ {
+  "pattern": "**",
+  "path": "build/out.js",
+  "matches": true
+ },
+ {
+  "pattern": "**",
+  "path": "build/sub/out.js",
+  "matches": true
+ },
+ {
+  "pattern": "**",
+  "path": "build",
+  "matches": true
+ },
+ {
+  "pattern": "**",
+  "path": "src/main.orig",
+  "matches": true
+ },
+ {
+  "pattern": "**",
+  "path": "src/a/b/c.orig",
+  "matches": true
+ },
+ {
+  "pattern": "**",
+  "path": "main.orig",
+  "matches": true
+ },
+ {
+  "pattern": "**",
+  "path": "a.txt",
+  "matches": true
+ },
+ {
+  "pattern": "**",
+  "path": "ab.txt",
+  "matches": true
+ },
+ {
+  "pattern": "**",
+  "path": "b.txt",
+  "matches": true
+ },
+ {
+  "pattern": "**",
+  "path": "d.txt",
+  "matches": true
+ },
+ {
+  "pattern": "**",
+  "path": "file1.bak",
+  "matches": true
+ },
+ {
+  "pattern": "**",
+  "path": "file12.bak",
+  "matches": true
+ },
+ {
+  "pattern": "**",
+  "path": "abc.txt",
+  "matches": true
+ },
+ {
+  "pattern": "**",
+  "path": "c-file.txt",
+  "matches": true
+ },
+ {
+  "pattern": "**",
+  "path": "x.bak",
+  "matches": true
+ },
+ {
+  "pattern": "**",
+  "path": "dist/app.js",
+  "matches": true
+ },
+ {
+  "pattern": "**",
+  "path": "out/a/b",
+  "matches": true
+ },
+ {
+  "pattern": "**",
+  "path": "node_modules/pkg/index.js",
+  "matches": true
+ },
+ {
+  "pattern": "**",
+  "path": "crates/target/debug/x",
+  "matches": true
+ },
+ {
+  "pattern": "**",
+  "path": ".env",
+  "matches": true
+ },
+ {
+  "pattern": "**",
+  "path": ".gitignore",
+  "matches": true
+ },
+ {
+  "pattern": "**",
+  "path": "src/.main.rs.swp",
+  "matches": true
+ },
+ {
+  "pattern": "**",
+  "path": "notes.txt~",
+  "matches": true
+ },
+ {
+  "pattern": "**",
+  "path": "coverage",
+  "matches": true
+ },
+ {
+  "pattern": "**",
+  "path": "coverage/index.html",
+  "matches": true
+ },
+ {
+  "pattern": "**",
+  "path": "a/b",
+  "matches": true
+ },
+ {
+  "pattern": "**",
+  "path": "a/x/b",
+  "matches": true
+ },
+ {
+  "pattern": "**",
+  "path": "a/x/y/b",
+  "matches": true
+ },
+ {
+  "pattern": "**",
+  "path": ".abc123.bun-build",
+  "matches": true
+ },
+ {
+  "pattern": "**",
+  "path": "src/.abc.bun-build",
+  "matches": true
+ },
+ {
+  "pattern": "**",
+  "path": "docs/readme.md",
+  "matches": true
+ },
+ {
+  "pattern": "**",
+  "path": "docs/sub/readme.md",
+  "matches": true
+ },
+ {
+  "pattern": "*",
+  "path": "a.tmp",
+  "matches": true
+ },
+ {
+  "pattern": "*",
+  "path": "x.log",
+  "matches": true
+ },
+ {
+  "pattern": "*",
+  "path": "src/a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "*",
+  "path": "src/deep/nested/b.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "*",
+  "path": ".cache/x",
+  "matches": false
+ },
+ {
+  "pattern": "*",
+  "path": "src/.cache/y/z",
+  "matches": false
+ },
+ {
+  "pattern": "*",
+  "path": "build/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "*",
+  "path": "build/sub/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "*",
+  "path": "build",
+  "matches": true
+ },
+ {
+  "pattern": "*",
+  "path": "src/main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "*",
+  "path": "src/a/b/c.orig",
+  "matches": false
+ },
+ {
+  "pattern": "*",
+  "path": "main.orig",
+  "matches": true
+ },
+ {
+  "pattern": "*",
+  "path": "a.txt",
+  "matches": true
+ },
+ {
+  "pattern": "*",
+  "path": "ab.txt",
+  "matches": true
+ },
+ {
+  "pattern": "*",
+  "path": "b.txt",
+  "matches": true
+ },
+ {
+  "pattern": "*",
+  "path": "d.txt",
+  "matches": true
+ },
+ {
+  "pattern": "*",
+  "path": "file1.bak",
+  "matches": true
+ },
+ {
+  "pattern": "*",
+  "path": "file12.bak",
+  "matches": true
+ },
+ {
+  "pattern": "*",
+  "path": "abc.txt",
+  "matches": true
+ },
+ {
+  "pattern": "*",
+  "path": "c-file.txt",
+  "matches": true
+ },
+ {
+  "pattern": "*",
+  "path": "x.bak",
+  "matches": true
+ },
+ {
+  "pattern": "*",
+  "path": "dist/app.js",
+  "matches": false
+ },
+ {
+  "pattern": "*",
+  "path": "out/a/b",
+  "matches": false
+ },
+ {
+  "pattern": "*",
+  "path": "node_modules/pkg/index.js",
+  "matches": false
+ },
+ {
+  "pattern": "*",
+  "path": "crates/target/debug/x",
+  "matches": false
+ },
+ {
+  "pattern": "*",
+  "path": ".env",
+  "matches": true
+ },
+ {
+  "pattern": "*",
+  "path": ".gitignore",
+  "matches": true
+ },
+ {
+  "pattern": "*",
+  "path": "src/.main.rs.swp",
+  "matches": false
+ },
+ {
+  "pattern": "*",
+  "path": "notes.txt~",
+  "matches": true
+ },
+ {
+  "pattern": "*",
+  "path": "coverage",
+  "matches": true
+ },
+ {
+  "pattern": "*",
+  "path": "coverage/index.html",
+  "matches": false
+ },
+ {
+  "pattern": "*",
+  "path": "a/b",
+  "matches": false
+ },
+ {
+  "pattern": "*",
+  "path": "a/x/b",
+  "matches": false
+ },
+ {
+  "pattern": "*",
+  "path": "a/x/y/b",
+  "matches": false
+ },
+ {
+  "pattern": "*",
+  "path": ".abc123.bun-build",
+  "matches": true
+ },
+ {
+  "pattern": "*",
+  "path": "src/.abc.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "*",
+  "path": "docs/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "*",
+  "path": "docs/sub/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "a/**/b",
+  "path": "a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "a/**/b",
+  "path": "x.log",
+  "matches": false
+ },
+ {
+  "pattern": "a/**/b",
+  "path": "src/a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "a/**/b",
+  "path": "src/deep/nested/b.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "a/**/b",
+  "path": ".cache/x",
+  "matches": false
+ },
+ {
+  "pattern": "a/**/b",
+  "path": "src/.cache/y/z",
+  "matches": false
+ },
+ {
+  "pattern": "a/**/b",
+  "path": "build/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "a/**/b",
+  "path": "build/sub/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "a/**/b",
+  "path": "build",
+  "matches": false
+ },
+ {
+  "pattern": "a/**/b",
+  "path": "src/main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "a/**/b",
+  "path": "src/a/b/c.orig",
+  "matches": false
+ },
+ {
+  "pattern": "a/**/b",
+  "path": "main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "a/**/b",
+  "path": "a.txt",
+  "matches": false
+ },
+ {
+  "pattern": "a/**/b",
+  "path": "ab.txt",
+  "matches": false
+ },
+ {
+  "pattern": "a/**/b",
+  "path": "b.txt",
+  "matches": false
+ },
+ {
+  "pattern": "a/**/b",
+  "path": "d.txt",
+  "matches": false
+ },
+ {
+  "pattern": "a/**/b",
+  "path": "file1.bak",
+  "matches": false
+ },
+ {
+  "pattern": "a/**/b",
+  "path": "file12.bak",
+  "matches": false
+ },
+ {
+  "pattern": "a/**/b",
+  "path": "abc.txt",
+  "matches": false
+ },
+ {
+  "pattern": "a/**/b",
+  "path": "c-file.txt",
+  "matches": false
+ },
+ {
+  "pattern": "a/**/b",
+  "path": "x.bak",
+  "matches": false
+ },
+ {
+  "pattern": "a/**/b",
+  "path": "dist/app.js",
+  "matches": false
+ },
+ {
+  "pattern": "a/**/b",
+  "path": "out/a/b",
+  "matches": false
+ },
+ {
+  "pattern": "a/**/b",
+  "path": "node_modules/pkg/index.js",
+  "matches": false
+ },
+ {
+  "pattern": "a/**/b",
+  "path": "crates/target/debug/x",
+  "matches": false
+ },
+ {
+  "pattern": "a/**/b",
+  "path": ".env",
+  "matches": false
+ },
+ {
+  "pattern": "a/**/b",
+  "path": ".gitignore",
+  "matches": false
+ },
+ {
+  "pattern": "a/**/b",
+  "path": "src/.main.rs.swp",
+  "matches": false
+ },
+ {
+  "pattern": "a/**/b",
+  "path": "notes.txt~",
+  "matches": false
+ },
+ {
+  "pattern": "a/**/b",
+  "path": "coverage",
+  "matches": false
+ },
+ {
+  "pattern": "a/**/b",
+  "path": "coverage/index.html",
+  "matches": false
+ },
+ {
+  "pattern": "a/**/b",
+  "path": "a/b",
+  "matches": true
+ },
+ {
+  "pattern": "a/**/b",
+  "path": "a/x/b",
+  "matches": true
+ },
+ {
+  "pattern": "a/**/b",
+  "path": "a/x/y/b",
+  "matches": true
+ },
+ {
+  "pattern": "a/**/b",
+  "path": ".abc123.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "a/**/b",
+  "path": "src/.abc.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "a/**/b",
+  "path": "docs/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "a/**/b",
+  "path": "docs/sub/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": "a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": "x.log",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": "src/a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": "src/deep/nested/b.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": ".cache/x",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": "src/.cache/y/z",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": "build/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": "build/sub/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": "build",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": "src/main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": "src/a/b/c.orig",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": "main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": "a.txt",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": "ab.txt",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": "b.txt",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": "d.txt",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": "file1.bak",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": "file12.bak",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": "abc.txt",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": "c-file.txt",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": "x.bak",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": "dist/app.js",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": "out/a/b",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": "node_modules/pkg/index.js",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": "crates/target/debug/x",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": ".env",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": ".gitignore",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": "src/.main.rs.swp",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": "notes.txt~",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": "coverage",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": "coverage/index.html",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": "a/b",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": "a/x/b",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": "a/x/y/b",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": ".abc123.bun-build",
+  "matches": true
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": "src/.abc.bun-build",
+  "matches": true
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": "docs/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "**/*.bun-build",
+  "path": "docs/sub/readme.md",
+  "matches": false
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": "a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": "x.log",
+  "matches": false
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": "src/a.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": "src/deep/nested/b.tmp",
+  "matches": false
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": ".cache/x",
+  "matches": false
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": "src/.cache/y/z",
+  "matches": false
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": "build/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": "build/sub/out.js",
+  "matches": false
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": "build",
+  "matches": false
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": "src/main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": "src/a/b/c.orig",
+  "matches": false
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": "main.orig",
+  "matches": false
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": "a.txt",
+  "matches": false
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": "ab.txt",
+  "matches": false
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": "b.txt",
+  "matches": false
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": "d.txt",
+  "matches": false
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": "file1.bak",
+  "matches": false
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": "file12.bak",
+  "matches": false
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": "abc.txt",
+  "matches": false
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": "c-file.txt",
+  "matches": false
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": "x.bak",
+  "matches": false
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": "dist/app.js",
+  "matches": false
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": "out/a/b",
+  "matches": false
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": "node_modules/pkg/index.js",
+  "matches": false
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": "crates/target/debug/x",
+  "matches": false
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": ".env",
+  "matches": false
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": ".gitignore",
+  "matches": false
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": "src/.main.rs.swp",
+  "matches": false
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": "notes.txt~",
+  "matches": false
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": "coverage",
+  "matches": false
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": "coverage/index.html",
+  "matches": false
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": "a/b",
+  "matches": false
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": "a/x/b",
+  "matches": false
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": "a/x/y/b",
+  "matches": false
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": ".abc123.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": "src/.abc.bun-build",
+  "matches": false
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": "docs/readme.md",
+  "matches": true
+ },
+ {
+  "pattern": "docs/*.md",
+  "path": "docs/sub/readme.md",
+  "matches": false
+ }
+]

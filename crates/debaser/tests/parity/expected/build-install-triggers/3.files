@@ -1,0 +1,4 @@
+path result.json
+path steps/build.log
+path steps/test.log
+path steps/typecheck.log

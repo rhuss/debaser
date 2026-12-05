@@ -1,0 +1,42 @@
+{
+  "config": {
+    "dir": "<DIR>",
+    "patchList": "<DIR>/patches.json",
+    "localRecipe": "<DIR>/recipe.toml",
+    "tree": {
+      "path": "<ROOT>/clone-debaser",
+      "recorded": true,
+      "exists": true,
+      "ours": true,
+      "inPlace": false,
+      "branch": "debaser",
+      "modified": [
+        "mine.txt"
+      ]
+    }
+  },
+  "run": null,
+  "running": null,
+  "upstream": {
+    "name": "upstream/main",
+    "tip": "881959ff1058a44d97980107849036f2894ebdc6",
+    "newCommitsSinceBuild": 0
+  },
+  "patches": [
+    {
+      "display": "mine",
+      "pr": null,
+      "pinned": null,
+      "merges": true,
+      "conflicts": [],
+      "rebase": "current",
+      "rebaseDetail": {
+        "kind": "current"
+      },
+      "behind": 0,
+      "checks": "pass",
+      "acceptance": "none"
+    }
+  ],
+  "note": null
+}

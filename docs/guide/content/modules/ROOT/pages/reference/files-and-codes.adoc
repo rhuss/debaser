@@ -85,7 +85,7 @@ The next command takes over a lock whose process no longer runs.
 |The durations of the last 20 finished runs, which debaser's time estimates read.
 
 |`manifest.json`
-|The build's identity, written when the recipe steps start in the build directory, see xref:recipe-author/steps.adoc[Steps, install, and build output] for its fields.
+|The build's identity, written when the recipe steps start in the build directory, see xref:reference/manifest-json.adoc[`manifest.json`] for its fields.
 
 |`work/`
 |Scratch space of a run, see <<work>>.
@@ -148,7 +148,7 @@ At the start of a rebase phase (the part of a build or of `debaser rebase` that 
 
 |`rollback-<YYYYMMDD>-<HHMMSS>`
 |The directory of a rollback that reset the integration branch to the previous build (`debaser-prev` by default) because there was no stopped run to undo.
-It holds the install step's log in `steps/install.log` when the recipe has an install step.
+It holds the dependencies step's log in `steps/install.log` when the recipe has a dependencies step.
 |===
 
 Each time debaser writes a report, it keeps the ten newest run directories and the ten newest `rollback-*` directories and deletes older ones.
@@ -181,10 +181,10 @@ When a failing acceptance check stops the run, `<step>` is `acceptance`.
 |The failed first run of a recipe step that passed on its rerun.
 
 |`steps/after-build.log`
-|The output of the after-build command.
+|The output of the after-install command (`artifact.after_install`).
 
 |`steps/rollback-install.log`
-|The output of the install step that a rollback of this stopped run ran.
+|The output of the dependencies step that a rollback of this stopped run ran.
 
 |`acceptance/<patch>.log`
 |The output of a patch's acceptance check.
@@ -509,12 +509,12 @@ The run keeps its state, and debaser releases the lock.
 
 |`DEBASER_PATCHES`, `DEBASER_FORK_URL`, `DEBASER_COMMIT`, `DEBASER_MANIFEST`
 |Recipe steps and acceptance checks
-|The build's identity, see xref:recipe-author/steps.adoc[Steps, install, and build output]
+|The build's identity, see xref:recipe-author/steps.adoc[Steps, dependencies, and the artifact]
 
 |`DEBASER_ARTIFACT`
 |Acceptance checks
-|The build output path (`artifact.output`) resolved against the build directory.
-Unset when the recipe has no `artifact.output`, see xref:recipe-author/acceptance-checks.adoc[Acceptance checks].
+|The build output path (`artifact.path`) resolved against the build directory.
+Unset when the recipe has no `artifact.path`, see xref:recipe-author/acceptance-checks.adoc[Acceptance checks].
 
 |`DEBASER_PROMPT`, `DEBASER_TASK`
 |The harness command

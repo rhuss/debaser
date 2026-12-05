@@ -55,8 +55,8 @@
 // debaser:src/views/list.ts:48
 
 debaser needs a recipe to know how to check, build, and install your project.
-Its generic recipes cover Bun and TypeScript projects (`bun-ts`) and Rust projects built with Cargo (`rust-cargo`).
-When neither generic recipe matches your project and no other recipe is in place, a build stops with `no recipe matches this project; debaser has bun-ts, rust-cargo`.
+Its base recipes cover Bun and TypeScript projects (`bun-ts`) and Rust projects built with Cargo (`rust-cargo`).
+When neither base recipe matches your project and no other recipe is in place, a build stops with `no recipe matches this project; debaser has bun-ts, rust-cargo`.
 On this page, you write a local `recipe.toml` for an example project, check it with `debaser recipe`, build with `debaser build`, and hand the recipe to the project.
 
 You need a clone with a patch list.
@@ -68,7 +68,7 @@ The example is `example/notes`, a fictional Python command-line tool; every deta
 It manages its dependencies with `uv` (`pyproject.toml` and `uv.lock`).
 Its tests live in the `tests` directory and run with `python -m pytest`.
 Its build script `build.py` writes the tool as a single file to the path after `--output`.
-The project has no `bun.lock`, `bun.lockb`, or `Cargo.toml`, so neither generic recipe detects it, and it commits no recipe of its own.
+The project has no `bun.lock`, `bun.lockb`, or `Cargo.toml`, so neither base recipe detects it, and it commits no recipe of its own.
 
 Replace the commands below with the ones your project uses.
 
@@ -91,31 +91,32 @@ debaser list
 // expect: contains "local recipe: none"
 +
 When the `config` line names a path instead of `none`, a local recipe exists already.
-Edit that file instead, and skip the `cat` command in <<step-2-write-the-recipe,Step 2>>, which would overwrite it.
+Edit that file instead of creating a new one in <<step-2-write-the-recipe,Step 2>>.
 
 [#step-2-write-the-recipe]
 == Step 2: write the recipe
 
 The recipe for notes defines three recipe steps: `install`, `test`, and `build`.
-It also marks `install` as the install step, sets the build output and the installed artifact, and lists one glob for temporary files.
+It also marks `install` as the dependencies step, sets the artifact and where debaser installs it, and lists one glob for temporary files.
 
-. Write the recipe to `recipe.toml` in the data directory.
+. Save this recipe as `recipe.toml` in the data directory, `$(git rev-parse --git-common-dir)/debaser/recipe.toml` with the default data directory.
 With a data directory other than the default (<<step-1-find-the-place-for-the-local-recipe,Step 1>>), adjust the path.
 +
-[source,bash]
+[source,toml]
 ----
-cat > "$(git rev-parse --git-common-dir)/debaser/recipe.toml" <<'EOF'
-project_name = "notes CLI"
-leftovers = ["**/__pycache__/**"]
+#:schema https://ro14nd.de/debaser/schemas/recipe-2.json
+version = 2
+project = "notes CLI"
+temporary_files = ["**/__pycache__/**"]
 
-[install]
+[dependencies]
 step = "install"
-triggers = ["uv.lock", "pyproject.toml"]
+when_changed = ["uv.lock", "pyproject.toml"]
 marker = ".venv"
 
 [artifact]
-output = "dist/notes.pyz"
-install = "dist/notes-custom.pyz"
+path = "dist/notes.pyz"
+install_to = "dist/notes-custom.pyz"
 
 [[steps]]
 name = "install"
@@ -129,21 +130,24 @@ timeout = 600
 
 [[steps]]
 name = "build"
-run = ["uv", "run", "python", "build.py", "--output", "{output}"]
-EOF
+run = ["uv", "run", "python", "build.py", "--output", "{artifact}"]
 ----
 
 What each part does:
 
-* `project_name` is the name debaser puts into the prompts for a coding agent.
-* `leftovers` lists globs of temporary files that debaser never commits with a fix.
-* `[install]` names the step that installs the dependencies.
+* The `#:schema` line names the JSON Schema of the recipe format.
+An editor with a TOML language server, such as Taplo, checks the file and completes its keys as you type.
+`debaser recipe schema` prints the same schema, with a description and an example for every key.
+* `version = 2` names the recipe format; debaser refuses a recipe without it.
+* `project` is the name debaser puts into the prompts for a coding agent.
+* `temporary_files` lists globs of temporary files that debaser never commits with a fix.
+* `[dependencies]` names the step that installs the dependencies.
 debaser runs that step when the `marker` path (`.venv`) is missing from the build directory.
-It also runs the step when one of the `triggers` files (`uv.lock` or `pyproject.toml`) differs between the merged result and the commit the build directory started the run on.
-Otherwise it skips the install step.
+It also runs the step when one of the `when_changed` files (`uv.lock` or `pyproject.toml`) differs between the merged result and the commit the build directory started the run on.
+Otherwise it skips the dependencies step.
 * `[artifact]` sets two different paths.
-`output` is where the build step writes, and steps get it as `+{output}+`.
-`install` is where debaser copies that file once every step and every acceptance check has passed (<<step-5-optional-add-an-acceptance-check,Step 5>> adds one).
+`path` is where the build step writes, and steps get it as `+{artifact}+`.
+`install_to` is where debaser copies that file once every step and every acceptance check has passed (<<step-5-optional-add-an-acceptance-check,Step 5>> adds one).
 Both paths are relative to the build directory, and debaser installs only when both keys are set.
 * Each `+[[steps]]+` table is a step, and debaser runs them in this order.
 `run` is the command with one argument per array element.
@@ -153,12 +157,13 @@ Only the `bun-test` parser narrows that rerun to the failing files, so here a fa
 * `+{tests}+` becomes the step's `tests` list, here `tests`, on every run that is not narrowed.
 * `timeout = 600` makes debaser kill the `test` step after 600 seconds and count it as failed.
 
-xref:recipe-author/steps.adoc[Steps, install, and build output] explains every one of these keys.
+xref:recipe-author/steps.adoc[Steps, dependencies, and the artifact] explains every one of these keys.
 
 == Step 3: check the recipe
 
 `debaser recipe` reads every recipe layer, checks it, and prints the effective recipe with the layer each value comes from.
-It rejects an unknown key or a value of the wrong type, and the error names the file and the key.
+It rejects an unknown key or a value of the wrong type, and the error names the file, the line and column, and the key.
+For a misspelled key, it suggests the closest known one, as in `did you mean artifact.install_to?`.
 
 . Show the effective recipe.
 +
@@ -170,9 +175,9 @@ debaser recipe
 ----
 // expect: exit 0 and contains "recipe · local" and contains "pytest"
 +
-The first line names no generic layer, because detection found none for notes.
+The first line names no base layer, because detection found none for notes.
 The `test` row shows `+({tests} = tests) (timeout 600s)+` after the command, and the `PARSER` column shows `-` for all three steps.
-The second table lists `project_name`, the three `install` keys, both `artifact` keys, and `leftovers`.
+The second table lists `project`, the three `dependencies` keys, both `artifact` keys, and `temporary_files`.
 
 xref:recipe-author/recipes.adoc#see-the-effective-recipe[See the effective recipe] explains the output.
 
@@ -213,7 +218,7 @@ The `acceptance` object for that patch looks like this:
 }
 ----
 
-`+{output}+` is the build output, `dist/notes.pyz` in the build directory.
+`+{output}+` is the build output, `dist/notes.pyz` in the build directory, as `+{artifact}+` is in a recipe step; `+{artifact}+` works here too.
 The acceptance check passes when the command exits with 0 and `match` is found in its output.
 
 . Open the patch list and add the `acceptance` key with this object to your patch's entry, next to `source`, `description`, and `added`.
@@ -285,7 +290,7 @@ debaser trust
 The next `debaser build` then asks the same question on a terminal, and without a terminal it stops with exit 1 unless you pass `--trust-recipe`.
 
 . Optional: remove your local recipe.
-Your local recipe stays the top layer: its steps and keys replace those of the same name in the project's recipe, and its `leftovers` add to them.
+Your local recipe stays the top layer: its steps and keys replace those of the same name in the project's recipe, and its `temporary_files` add to them.
 Remove it when you want the project's recipe to apply as committed.
 +
 [source,bash]
@@ -308,6 +313,6 @@ xref:recipe-author/recipes.adoc#trust[Trust the project's recipe] explains the f
 
 == Where to go next
 
-* xref:recipe-author/steps.adoc[Steps, install, and build output]: placeholders, failure parsers, the flaky rerun, and the environment a step gets.
-* xref:recipe-author/recipes.adoc[Recipes and their layers]: how a local recipe extends the generic recipe, a built-in project recipe, or the project's recipe below it.
+* xref:recipe-author/steps.adoc[Steps, dependencies, and the artifact]: placeholders, failure parsers, the flaky rerun, and the environment a step gets.
+* xref:recipe-author/recipes.adoc[Recipes and their layers]: how a local recipe extends the base recipe, a built-in project recipe, or the project's recipe below it.
 * xref:recipe-author/harness.adoc[Setting up the harness]: let a coding agent fix a failing step or a merge conflict.

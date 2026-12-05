@@ -1,0 +1,29 @@
+# T053: rollback ends a rebase run stopped at a conflict and leaves the
+# branch where it was.
+id = "rebase-conflict-rollback"
+title = "rebase stops at a conflict, and rollback ends the run"
+covers = ["contract:102"]
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "stale", files = { "base.txt" = "one\nSTALE\nthree\n" } }
+[[setup]]
+upstream_moves = { files = { "base.txt" = "one\nUPSTREAM\nthree\n" } }
+
+[[run]]
+args = ["add", "stale", "--description", "about stale"]
+expect_code = 0
+
+[[run]]
+args = ["rebase"]
+expect_code = 2
+
+[[run]]
+args = ["rollback"]
+expect_code = 0
+
+[[run]]
+args = ["status"]
+expect_code = 0

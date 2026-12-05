@@ -1,0 +1,36 @@
+# T048: a bare number that is no PR in the list but a valid position hints
+# at --index; out of range or on an empty list it does not.
+id = "patches-remove-hint"
+title = "remove with a bare number hints at --index when it is a position"
+
+[[run]]
+args = ["add", "#5", "Five"]
+expect_code = 0
+
+[[run]]
+args = ["add", "#7", "Seven"]
+expect_code = 0
+
+[[run]]
+args = ["remove", "2", "--reason", "x"]
+expect_code = 1
+
+[[run]]
+args = ["remove", "9", "--reason", "x"]
+expect_code = 1
+
+[[run]]
+args = ["remove", "--index", "1", "--reason", "x"]
+expect_code = 0
+
+[[run]]
+args = ["remove", "--index", "1", "--reason", "x"]
+expect_code = 0
+
+[[run]]
+args = ["remove", "1", "--reason", "x"]
+expect_code = 1
+
+[[run]]
+args = ["remove", "--index", "1", "--reason", "x"]
+expect_code = 1

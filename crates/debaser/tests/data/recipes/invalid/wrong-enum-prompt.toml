@@ -1,0 +1,5 @@
+# layer: local
+# error: recipe.toml:4:10: unknown key prompts.review
+version = 2
+[prompts.review]
+text = "x"

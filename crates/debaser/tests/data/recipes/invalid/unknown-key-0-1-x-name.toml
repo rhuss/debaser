@@ -1,0 +1,5 @@
+# layer: local
+# error: recipe.toml:5:1: unknown key leftovers
+# line:   see debaser recipe schema
+version = 2
+leftovers = ["*.tmp"]

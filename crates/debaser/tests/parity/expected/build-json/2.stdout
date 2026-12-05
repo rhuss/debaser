@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "command": "build",
+  "tree": "<ROOT>/clone-debaser",
+  "outcome": "success",
+  "exitCode": 0,
+  "upstream": {
+    "ref": "refs/remotes/upstream/main",
+    "tip": "881959ff1058a44d97980107849036f2894ebdc6",
+    "newCommits": 0
+  },
+  "patches": [
+    {
+      "source": {
+        "kind": "branch",
+        "name": "mine"
+      },
+      "display": "mine",
+      "state": "merged",
+      "rebase": "current",
+      "merges": true,
+      "checks": "pass",
+      "acceptance": "none"
+    }
+  ],
+  "steps": [
+    {
+      "name": "install",
+      "result": "pass",
+      "log": "<DIR>/reports/20261104-100000/steps/install.log"
+    },
+    {
+      "name": "typecheck",
+      "result": "pass",
+      "log": "<DIR>/reports/20261104-100000/steps/typecheck.log"
+    },
+    {
+      "name": "test",
+      "result": "pass",
+      "log": "<DIR>/reports/20261104-100000/steps/test.log"
+    },
+    {
+      "name": "build",
+      "result": "pass",
+      "log": "<DIR>/reports/20261104-100000/steps/build.log"
+    }
+  ],
+  "harness": {
+    "calls": 0,
+    "tokens": null
+  },
+  "artifact": {
+    "installed": "<ROOT>/clone-debaser/dist/widget-custom",
+    "previous": null
+  },
+  "report": "<DIR>/reports/20261104-100000/report.md"
+}

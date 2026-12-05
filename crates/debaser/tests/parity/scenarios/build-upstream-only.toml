@@ -1,0 +1,21 @@
+# T050: a patch list whose only patch was removed builds plain upstream.
+id = "build-upstream-only"
+title = "a build with no live patches builds plain upstream"
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "mine", file = "mine.txt", text = "mine\n" }
+
+[[run]]
+args = ["add", "mine", "--description", "about mine"]
+expect_code = 0
+
+[[run]]
+args = ["remove", "mine", "--reason", "landed upstream"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+expect_code = 0

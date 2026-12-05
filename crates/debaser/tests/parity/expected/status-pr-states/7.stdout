@@ -1,0 +1,15 @@
+data    <DIR>
+config  <DIR>/patches.json  (local recipe: none)
+build   <ROOT>/clone-debaser  (not created yet)
+
+debaser · no run in progress · upstream upstream/main @ 881959f
+no build yet
+
+PATCH           UPSTREAM   OWN BRANCH     PR         BEHIND   CHECKS   PATCH CHECK
+acme/widget#3   ✓ clean    -              open       0        -        -
+acme/widget#4   ✓ clean    -              closed     0        -        -
+acme/widget#5   ✓ clean    -              merged     0        -        -
+acme/widget#6   ✓ clean    -              unknown    0        -        -
+mine            ✓ clean    ✓ up to date   not a PR   0        -        -
+
+Own branches: gh could not tell whose branch acme/widget#6 is from (is gh installed and signed in?), so it is not rebased

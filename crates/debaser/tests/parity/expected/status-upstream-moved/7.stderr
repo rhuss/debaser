@@ -1,0 +1,12 @@
+data    <DIR>
+config  <DIR>/patches.json  (local recipe: none)
+build   <ROOT>/clone-debaser  (not created yet)
+
+debaser · no run in progress · upstream upstream/main @ d6feafb
+no build yet
+
+PATCH           UPSTREAM   OWN BRANCH          PR         BEHIND   CHECKS   PATCH CHECK
+acme/widget#1   ✓ clean    -                   open       3        -        -
+mine            ✓ clean    ! behind upstream   not a PR   3        -        -
+
+Branches behind upstream: `rebase` updates them.

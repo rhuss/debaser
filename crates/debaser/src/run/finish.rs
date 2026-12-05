@@ -1,0 +1,264 @@
+//! Finishing a successful run (port of `src/run/finish.ts`; FR-008a, FR-010,
+//! FR-011): installing the artifact with its `.prev` copy, the
+//! `<branch>-prev` backup, the after-install command, the pushes, the report,
+//! the timings and the summary.
+
+use std::path::Path;
+
+use crate::cli::outcome::Outcome;
+use crate::core::clock::now_iso;
+use crate::core::context::Context;
+use crate::core::errors::{Exit, Result};
+use crate::core::paths::{relative, resolve};
+use crate::core::runstate::{FixBy, RunState, clear_run};
+use crate::git::git::{branch_exists, git, must};
+use crate::live::events::{Stage, StageState};
+use crate::report::report::{InstalledArtifact, write_report};
+use crate::run::common::{end_item, install_path, ms, replace_file, short, stage, start_item};
+use crate::run::end::end_run;
+use crate::run::rebase_phase::offer_push;
+use crate::steps::run::{StepRun, run_step};
+use crate::timings::{self, history_run};
+
+/// Adds a finished run to the timings history; a history that can't be
+/// written is a warning, the run's outcome stands (FR-048).
+pub fn record_timings(ctx: &Context, run: &mut RunState) {
+    timings::tick(&mut run.timing, ms());
+    let finished = history_run(&run.timing, run.command, false, now_iso());
+    if let Err(e) = timings::record(&ctx.dir, finished) {
+        ctx.progress(&format!("warning: could not record timings: {e}"));
+    }
+}
+
+/// Ends a fully successful run (FR-008a, FR-010, FR-011): installs the build
+/// output with the replaced copy kept as `.prev`, moves `<branch>-prev` to the
+/// run's start, runs the after-install command and pushes when asked.
+pub fn finish(ctx: &Context, run: &mut RunState) -> Result<Outcome> {
+    let repo = ctx.repo.clone();
+    let list = ctx.list_of()?.clone();
+    let recipe = ctx.recipe_of()?;
+    let target = install_path(ctx, &repo)?;
+    let output = recipe
+        .artifact
+        .as_ref()
+        .and_then(|a| a.path.as_deref())
+        .filter(|p| !p.is_empty())
+        .map(|p| resolve(&repo, Path::new(p)));
+    let after_install = recipe.after_install().map(<[String]>::to_vec);
+    let mut warnings: Vec<String> = Vec::new();
+    let pushed = offer_push(ctx, run)?;
+    // The installed copy changes only now, after every check passed.
+    let mut installed: Option<String> = None;
+    let mut previous: Option<String> = None;
+    if let (Some(target), Some(output)) = (&target, &output) {
+        if output.exists() {
+            replace_file(output, target)?;
+            installed = Some(target.display().to_string());
+            let prev = format!("{}.prev", target.display());
+            match run.start.artifact.as_deref().filter(|a| Path::new(a).exists()) {
+                Some(start) => {
+                    replace_file(Path::new(start), Path::new(&prev))?;
+                    previous = Some(prev);
+                }
+                None => {
+                    let _ = std::fs::remove_file(&prev);
+                }
+            }
+        } else {
+            warnings.push(format!(
+                "warning: the build output {} does not exist; nothing was installed",
+                relative(&repo, output)
+            ));
+        }
+    }
+    for w in &warnings {
+        ctx.progress(w);
+    }
+    // The backups are the run's start, both halves, so a rollback never mixes builds.
+    let prev_branch = format!("{}-prev", list.branch);
+    match &run.start.tip {
+        Some(tip) => {
+            must(&repo, &["branch", "-f", &prev_branch, tip])?;
+        }
+        None if branch_exists(&repo, &prev_branch) => {
+            must(&repo, &["branch", "-D", &prev_branch])?;
+        }
+        None => {}
+    }
+    let built = match &installed {
+        Some(path) => relative(&repo, Path::new(path)),
+        None => list.branch.clone(),
+    };
+    let mut lines = summary(run, &built);
+    lines.extend(warnings.iter().map(|w| format!("  {w}")));
+    lines.extend(pushed.lines.iter().cloned());
+    let mut brief = attention(run);
+    brief.extend(pushed.lines.iter().filter(|l| l.starts_with("  push: ")).cloned());
+    brief.extend(warnings.iter().map(|w| format!("  {w}")));
+    let mut reason: Vec<String> = Vec::new();
+    let mut code = if pushed.refused { Exit::Usage } else { Exit::Ok };
+    if pushed.refused {
+        reason.push("a push of a rebased branch was refused".into());
+    }
+    if let Some(command) = &after_install {
+        start_item(run, "after-build");
+        stage(ctx, Stage::AfterBuild, StageState::Start, None);
+        ctx.progress(&format!("running after-build command: {}", command.join(" ")));
+        let echo = |b: &[u8]| ctx.echo(b);
+        let log = Path::new(&run.report_dir).join("steps").join("after-build.log");
+        let ok = run_step(
+            command,
+            &StepRun {
+                cwd: &repo,
+                log: &log,
+                env: &ctx.env,
+                echo: Some(&echo),
+                timeout: None,
+            },
+        )?;
+        end_item(run, "after-build", 0);
+        stage(
+            ctx,
+            Stage::AfterBuild,
+            StageState::Done,
+            Some(if ok { "passed" } else { "failed" }),
+        );
+        lines.push(if ok {
+            "after-build command: passed".into()
+        } else {
+            "warning: the after-build command failed; the build itself succeeded".into()
+        });
+        if !ok {
+            brief.push("  warning: the after-build command failed; the build itself succeeded".into());
+        }
+    }
+    if run.push {
+        start_item(run, "push");
+        stage(ctx, Stage::Push, StageState::Start, None);
+        ctx.progress(&format!("pushing {} to origin", list.branch));
+        let refspec = format!("{0}:{0}", list.branch);
+        let out = git(&repo, &["push", "--force-with-lease", "origin", &refspec]);
+        end_item(run, "push", 0);
+        let done = if out.success() {
+            format!("pushed {}", list.branch)
+        } else {
+            format!("push of {} failed", list.branch)
+        };
+        stage(ctx, Stage::Push, StageState::Done, Some(&done));
+        if out.success() {
+            lines.push(format!("pushed {} to origin", list.branch));
+        } else {
+            let stderr = out.stderr_text();
+            let why = if stderr.is_empty() { out.stdout_text() } else { stderr };
+            let why = why.trim();
+            lines.push(format!("push to origin failed: {why}"));
+            brief.push(format!("  warning: push to origin failed: {why}"));
+            reason.push(format!("the push of {} to origin failed", list.branch));
+            code = Exit::Usage;
+        }
+    }
+    // The report and result.json carry the final exit code, push included.
+    let artifact = InstalledArtifact {
+        installed: installed.clone(),
+        previous,
+    };
+    let handoffs = write_report(ctx, run, code, &reason, Some(&artifact))?;
+    lines.extend(handoffs.iter().map(|p| format!("  handoff: {p}")));
+    clear_run(&ctx.dir)?;
+    if let Some(start) = &run.start.artifact {
+        let _ = std::fs::remove_file(start);
+    }
+    record_timings(ctx, run);
+    let outcome = Outcome {
+        brief: Some(brief),
+        handoffs: Some(handoffs.len() as u32),
+        artifact: installed,
+        ..Outcome::new(code, lines)
+    };
+    Ok(end_run(ctx, run, outcome))
+}
+
+/// The events of `kind`, as `(patch, detail)`.
+fn of<'r>(run: &'r RunState, kind: &'r str) -> impl Iterator<Item = (&'r str, &'r str)> + 'r {
+    run.events.iter().filter(move |e| e.kind == kind).map(|e| {
+        (
+            e.patch.as_deref().unwrap_or("undefined"),
+            e.detail.as_deref().unwrap_or("undefined"),
+        )
+    })
+}
+
+/// What of a finished run needs the user on a short summary.
+fn attention(run: &RunState) -> Vec<String> {
+    let mut out = crate::rebase::push::attention(run.rebased.as_deref().unwrap_or_default());
+    out.extend(of(run, "rebase-note").map(|(_, d)| format!("  note: {d}")));
+    out.extend(
+        of(run, "skipped-merged").map(|(p, _)| format!("  note: {p} is merged upstream; remove it from the list")),
+    );
+    out.extend(of(run, "closed-warning").map(|(p, d)| format!("  warning: {p} {d}")));
+    out.extend(of(run, "warning").map(|(p, d)| format!("  warning: {p}: {d}")));
+    out.extend(of(run, "note").map(|(p, d)| format!("  note: {p}: {d}")));
+    out
+}
+
+/// The summary of a finished build: what was built, rebased, merged, skipped
+/// and fixed, warnings and notes, and the report.
+fn summary(run: &RunState, built: &str) -> Vec<String> {
+    let n = run.merged.len();
+    let mut out = vec![format!(
+        "debaser: built {built} on upstream {} with {n} {}",
+        short(Some(&run.upstream.tip)),
+        if n == 1 { "patch" } else { "patches" }
+    )];
+    out.extend(
+        crate::rebase::push::lines(run.rebased.as_deref().unwrap_or_default(), false)
+            .iter()
+            .map(|l| format!("  {l}")),
+    );
+    out.extend(of(run, "rebase-note").map(|(_, d)| format!("  note: {d}")));
+    out.extend(
+        run.merged
+            .iter()
+            .map(|p| format!("  merged {} {} {}", p.source, short(Some(&p.commit)), p.description)),
+    );
+    let named = |kind: &'static str| {
+        run.events
+            .iter()
+            .filter(move |e| e.kind == kind)
+            .map(|e| e.patch.clone().or_else(|| e.step.clone()).unwrap_or_default())
+    };
+    out.extend(
+        named("skipped-merged").map(|p| format!("  skipped {p}: merged upstream, it can be removed from the list")),
+    );
+    out.extend(named("skipped-contained").map(|p| format!("  skipped {p}: already contained")));
+    out.extend(named("agent-resolved").map(|p| format!("  agent resolved the conflict in {p}")));
+    out.extend(run.fixes.iter().map(|f| {
+        format!(
+            "  {} fix {} for {}",
+            if f.by == FixBy::Agent { "agent" } else { "user" },
+            short(Some(&f.commit)),
+            match &f.acceptance {
+                Some(patch) => format!("the acceptance check of {patch}"),
+                None => f.step.clone(),
+            }
+        )
+    }));
+    out.extend(run.events.iter().filter(|e| e.kind == "flaky").map(|e| {
+        let what = match &e.patch {
+            Some(patch) => format!("the acceptance check of {patch}"),
+            None => e.step.clone().unwrap_or_else(|| "undefined".into()),
+        };
+        format!(
+            "  warning: {what} failed once and passed when run again; it may be flaky ({})",
+            e.detail.as_deref().unwrap_or("undefined")
+        )
+    }));
+    out.extend(of(run, "closed-warning").map(|(p, d)| format!("  warning: {p} {d}")));
+    out.extend(of(run, "warning").map(|(p, d)| format!("  warning: {p}: {d}")));
+    out.extend(of(run, "note").map(|(p, d)| format!("  note: {p}: {d}")));
+    out.push(format!(
+        "  report: {}",
+        Path::new(&run.report_dir).join("report.md").display()
+    ));
+    out
+}

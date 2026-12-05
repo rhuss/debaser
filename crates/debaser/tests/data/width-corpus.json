@@ -1,0 +1,12082 @@
+[
+ {
+  "text": "",
+  "width": 0
+ },
+ {
+  "text": "a",
+  "width": 1
+ },
+ {
+  "text": "hello world",
+  "width": 11
+ },
+ {
+  "text": "fix: handle the empty patch list",
+  "width": 32
+ },
+ {
+  "text": "  indented  ",
+  "width": 12
+ },
+ {
+  "text": "tab\there",
+  "width": 7
+ },
+ {
+  "text": "line\nbreak",
+  "width": 9
+ },
+ {
+  "text": "~!@#$%^&*()_+-=[]{}|;':\",./<>?`",
+  "width": 31
+ },
+ {
+  "text": "café",
+  "width": 4
+ },
+ {
+  "text": "café",
+  "width": 4
+ },
+ {
+  "text": "Ångström",
+  "width": 8
+ },
+ {
+  "text": "Å",
+  "width": 1
+ },
+ {
+  "text": "naïve résumé",
+  "width": 12
+ },
+ {
+  "text": "z̵̡a̷̢l̶̨g̴o",
+  "width": 5
+ },
+ {
+  "text": "́",
+  "width": 0
+ },
+ {
+  "text": "é̂̃",
+  "width": 1
+ },
+ {
+  "text": "日本語",
+  "width": 6
+ },
+ {
+  "text": "中文测试",
+  "width": 8
+ },
+ {
+  "text": "한국어",
+  "width": 6
+ },
+ {
+  "text": "ｆｕｌｌｗｉｄｔｈ",
+  "width": 18
+ },
+ {
+  "text": "ﾊﾝｶｸ",
+  "width": 4
+ },
+ {
+  "text": "混合 mixed テキスト",
+  "width": 19
+ },
+ {
+  "text": "「引用」",
+  "width": 8
+ },
+ {
+  "text": "±§¶×÷°",
+  "width": 6
+ },
+ {
+  "text": "Ω α β γ",
+  "width": 7
+ },
+ {
+  "text": "①②③",
+  "width": 3
+ },
+ {
+  "text": "→ ← ↑ ↓",
+  "width": 7
+ },
+ {
+  "text": "…",
+  "width": 1
+ },
+ {
+  "text": "·",
+  "width": 1
+ },
+ {
+  "text": "✓ ✗ ✔ ✘",
+  "width": 7
+ },
+ {
+  "text": "● ○ ◐ ◆",
+  "width": 7
+ },
+ {
+  "text": "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏",
+  "width": 10
+ },
+ {
+  "text": "│ ├ └ ─",
+  "width": 7
+ },
+ {
+  "text": "😀",
+  "width": 2
+ },
+ {
+  "text": "🎉 done",
+  "width": 7
+ },
+ {
+  "text": "🚀🚀🚀",
+  "width": 6
+ },
+ {
+  "text": "❤",
+  "width": 1
+ },
+ {
+  "text": "❤️",
+  "width": 2
+ },
+ {
+  "text": "☺",
+  "width": 1
+ },
+ {
+  "text": "☺️",
+  "width": 2
+ },
+ {
+  "text": "#️⃣",
+  "width": 2
+ },
+ {
+  "text": "1️⃣",
+  "width": 2
+ },
+ {
+  "text": "✈︎",
+  "width": 1
+ },
+ {
+  "text": "✈️",
+  "width": 2
+ },
+ {
+  "text": "👍🏽",
+  "width": 2
+ },
+ {
+  "text": "🇩🇪",
+  "width": 2
+ },
+ {
+  "text": "🇺🇸🇯🇵",
+  "width": 4
+ },
+ {
+  "text": "🏳️‍🌈",
+  "width": 2
+ },
+ {
+  "text": "👨‍👩‍👧‍👦",
+  "width": 2
+ },
+ {
+  "text": "👩‍💻 coding",
+  "width": 9
+ },
+ {
+  "text": "🧑‍🤝‍🧑",
+  "width": 2
+ },
+ {
+  "text": "👁‍🗨",
+  "width": 2
+ },
+ {
+  "text": "a​b",
+  "width": 2
+ },
+ {
+  "text": "a‌b",
+  "width": 2
+ },
+ {
+  "text": "a‍b",
+  "width": 2
+ },
+ {
+  "text": "﻿bom",
+  "width": 3
+ },
+ {
+  "text": "soft­hyphen",
+  "width": 10
+ },
+ {
+  "text": "a⁠b",
+  "width": 2
+ },
+ {
+  "text": "bell\u0007",
+  "width": 4
+ },
+ {
+  "text": "nul\u0000char",
+  "width": 7
+ },
+ {
+  "text": "del",
+  "width": 3
+ },
+ {
+  "text": "\u001b[1mbold\u001b[0m",
+  "width": 4
+ },
+ {
+  "text": "\u001b[31mred text\u001b[0m",
+  "width": 8
+ },
+ {
+  "text": "\u001b[2mdim · grey\u001b[0m",
+  "width": 10
+ },
+ {
+  "text": "\u001b[38;5;208m256 colors\u001b[0m",
+  "width": 10
+ },
+ {
+  "text": "\u001b[38;2;255;128;0mtrue color\u001b[0m",
+  "width": 10
+ },
+ {
+  "text": "\u001b[4munder\u001b[24mline",
+  "width": 9
+ },
+ {
+  "text": "\u001b[32m✓\u001b[0m \u001b[1m日本\u001b[0m",
+  "width": 6
+ },
+ {
+  "text": "\u001b[0m",
+  "width": 0
+ },
+ {
+  "text": "\u001b]8;;https://github.com/acme/widget/pull/1\u001b\\#1\u001b]8;;\u001b\\",
+  "width": 2
+ },
+ {
+  "text": "\u001b]8;;https://example.com\u001b\\\u001b[4mlinked\u001b[24m\u001b]8;;\u001b\\",
+  "width": 6
+ },
+ {
+  "text": "\u001b]8;;https://example.com/日本\u001b\\日本 link\u001b]8;;\u001b\\",
+  "width": 9
+ },
+ {
+  "text": "before \u001b]8;;https://example.com\u001b\\link\u001b]8;;\u001b\\ after",
+  "width": 17
+ },
+ {
+  "text": "#12 fix(live): wrap 日本語 titles 🎉",
+  "width": 36
+ },
+ {
+  "text": "acme/widget#7 ✨ feature: sparkles",
+  "width": 34
+ },
+ {
+  "text": "\u001b[2mfork:alice/feature\u001b[0m \u001b]8;;https://example.com\u001b\\🚀 launch\u001b]8;;\u001b\\",
+  "width": 28
+ },
+ {
+  "text": " ",
+  "width": 1
+ },
+ {
+  "text": "!",
+  "width": 1
+ },
+ {
+  "text": "\"",
+  "width": 1
+ },
+ {
+  "text": "#",
+  "width": 1
+ },
+ {
+  "text": "$",
+  "width": 1
+ },
+ {
+  "text": "%",
+  "width": 1
+ },
+ {
+  "text": "&",
+  "width": 1
+ },
+ {
+  "text": "'",
+  "width": 1
+ },
+ {
+  "text": "(",
+  "width": 1
+ },
+ {
+  "text": ")",
+  "width": 1
+ },
+ {
+  "text": "*",
+  "width": 1
+ },
+ {
+  "text": "+",
+  "width": 1
+ },
+ {
+  "text": ",",
+  "width": 1
+ },
+ {
+  "text": "-",
+  "width": 1
+ },
+ {
+  "text": ".",
+  "width": 1
+ },
+ {
+  "text": "/",
+  "width": 1
+ },
+ {
+  "text": "0",
+  "width": 1
+ },
+ {
+  "text": "1",
+  "width": 1
+ },
+ {
+  "text": "2",
+  "width": 1
+ },
+ {
+  "text": "3",
+  "width": 1
+ },
+ {
+  "text": "4",
+  "width": 1
+ },
+ {
+  "text": "5",
+  "width": 1
+ },
+ {
+  "text": "6",
+  "width": 1
+ },
+ {
+  "text": "7",
+  "width": 1
+ },
+ {
+  "text": "8",
+  "width": 1
+ },
+ {
+  "text": "9",
+  "width": 1
+ },
+ {
+  "text": ":",
+  "width": 1
+ },
+ {
+  "text": ";",
+  "width": 1
+ },
+ {
+  "text": "<",
+  "width": 1
+ },
+ {
+  "text": "=",
+  "width": 1
+ },
+ {
+  "text": ">",
+  "width": 1
+ },
+ {
+  "text": "?",
+  "width": 1
+ },
+ {
+  "text": "@",
+  "width": 1
+ },
+ {
+  "text": "A",
+  "width": 1
+ },
+ {
+  "text": "B",
+  "width": 1
+ },
+ {
+  "text": "C",
+  "width": 1
+ },
+ {
+  "text": "D",
+  "width": 1
+ },
+ {
+  "text": "E",
+  "width": 1
+ },
+ {
+  "text": "F",
+  "width": 1
+ },
+ {
+  "text": "G",
+  "width": 1
+ },
+ {
+  "text": "H",
+  "width": 1
+ },
+ {
+  "text": "I",
+  "width": 1
+ },
+ {
+  "text": "J",
+  "width": 1
+ },
+ {
+  "text": "K",
+  "width": 1
+ },
+ {
+  "text": "L",
+  "width": 1
+ },
+ {
+  "text": "M",
+  "width": 1
+ },
+ {
+  "text": "N",
+  "width": 1
+ },
+ {
+  "text": "O",
+  "width": 1
+ },
+ {
+  "text": "P",
+  "width": 1
+ },
+ {
+  "text": "Q",
+  "width": 1
+ },
+ {
+  "text": "R",
+  "width": 1
+ },
+ {
+  "text": "S",
+  "width": 1
+ },
+ {
+  "text": "T",
+  "width": 1
+ },
+ {
+  "text": "U",
+  "width": 1
+ },
+ {
+  "text": "V",
+  "width": 1
+ },
+ {
+  "text": "W",
+  "width": 1
+ },
+ {
+  "text": "X",
+  "width": 1
+ },
+ {
+  "text": "Y",
+  "width": 1
+ },
+ {
+  "text": "Z",
+  "width": 1
+ },
+ {
+  "text": "[",
+  "width": 1
+ },
+ {
+  "text": "\\",
+  "width": 1
+ },
+ {
+  "text": "]",
+  "width": 1
+ },
+ {
+  "text": "^",
+  "width": 1
+ },
+ {
+  "text": "_",
+  "width": 1
+ },
+ {
+  "text": "`",
+  "width": 1
+ },
+ {
+  "text": "a",
+  "width": 1
+ },
+ {
+  "text": "b",
+  "width": 1
+ },
+ {
+  "text": "c",
+  "width": 1
+ },
+ {
+  "text": "d",
+  "width": 1
+ },
+ {
+  "text": "e",
+  "width": 1
+ },
+ {
+  "text": "f",
+  "width": 1
+ },
+ {
+  "text": "g",
+  "width": 1
+ },
+ {
+  "text": "h",
+  "width": 1
+ },
+ {
+  "text": "i",
+  "width": 1
+ },
+ {
+  "text": "j",
+  "width": 1
+ },
+ {
+  "text": "k",
+  "width": 1
+ },
+ {
+  "text": "l",
+  "width": 1
+ },
+ {
+  "text": "m",
+  "width": 1
+ },
+ {
+  "text": "n",
+  "width": 1
+ },
+ {
+  "text": "o",
+  "width": 1
+ },
+ {
+  "text": "p",
+  "width": 1
+ },
+ {
+  "text": "q",
+  "width": 1
+ },
+ {
+  "text": "r",
+  "width": 1
+ },
+ {
+  "text": "s",
+  "width": 1
+ },
+ {
+  "text": "t",
+  "width": 1
+ },
+ {
+  "text": "u",
+  "width": 1
+ },
+ {
+  "text": "v",
+  "width": 1
+ },
+ {
+  "text": "w",
+  "width": 1
+ },
+ {
+  "text": "x",
+  "width": 1
+ },
+ {
+  "text": "y",
+  "width": 1
+ },
+ {
+  "text": "z",
+  "width": 1
+ },
+ {
+  "text": "{",
+  "width": 1
+ },
+ {
+  "text": "|",
+  "width": 1
+ },
+ {
+  "text": "}",
+  "width": 1
+ },
+ {
+  "text": "~",
+  "width": 1
+ },
+ {
+  "text": " ",
+  "width": 1
+ },
+ {
+  "text": "¡",
+  "width": 1
+ },
+ {
+  "text": "¢",
+  "width": 1
+ },
+ {
+  "text": "£",
+  "width": 1
+ },
+ {
+  "text": "¤",
+  "width": 1
+ },
+ {
+  "text": "¥",
+  "width": 1
+ },
+ {
+  "text": "¦",
+  "width": 1
+ },
+ {
+  "text": "§",
+  "width": 1
+ },
+ {
+  "text": "¨",
+  "width": 1
+ },
+ {
+  "text": "©",
+  "width": 1
+ },
+ {
+  "text": "ª",
+  "width": 1
+ },
+ {
+  "text": "«",
+  "width": 1
+ },
+ {
+  "text": "¬",
+  "width": 1
+ },
+ {
+  "text": "­",
+  "width": 0
+ },
+ {
+  "text": "®",
+  "width": 1
+ },
+ {
+  "text": "¯",
+  "width": 1
+ },
+ {
+  "text": "°",
+  "width": 1
+ },
+ {
+  "text": "±",
+  "width": 1
+ },
+ {
+  "text": "²",
+  "width": 1
+ },
+ {
+  "text": "³",
+  "width": 1
+ },
+ {
+  "text": "´",
+  "width": 1
+ },
+ {
+  "text": "µ",
+  "width": 1
+ },
+ {
+  "text": "¶",
+  "width": 1
+ },
+ {
+  "text": "·",
+  "width": 1
+ },
+ {
+  "text": "¸",
+  "width": 1
+ },
+ {
+  "text": "¹",
+  "width": 1
+ },
+ {
+  "text": "º",
+  "width": 1
+ },
+ {
+  "text": "»",
+  "width": 1
+ },
+ {
+  "text": "¼",
+  "width": 1
+ },
+ {
+  "text": "½",
+  "width": 1
+ },
+ {
+  "text": "¾",
+  "width": 1
+ },
+ {
+  "text": "¿",
+  "width": 1
+ },
+ {
+  "text": "À",
+  "width": 1
+ },
+ {
+  "text": "Á",
+  "width": 1
+ },
+ {
+  "text": "Â",
+  "width": 1
+ },
+ {
+  "text": "Ã",
+  "width": 1
+ },
+ {
+  "text": "Ä",
+  "width": 1
+ },
+ {
+  "text": "Å",
+  "width": 1
+ },
+ {
+  "text": "Æ",
+  "width": 1
+ },
+ {
+  "text": "Ç",
+  "width": 1
+ },
+ {
+  "text": "È",
+  "width": 1
+ },
+ {
+  "text": "É",
+  "width": 1
+ },
+ {
+  "text": "Ê",
+  "width": 1
+ },
+ {
+  "text": "Ë",
+  "width": 1
+ },
+ {
+  "text": "Ì",
+  "width": 1
+ },
+ {
+  "text": "Í",
+  "width": 1
+ },
+ {
+  "text": "Î",
+  "width": 1
+ },
+ {
+  "text": "Ï",
+  "width": 1
+ },
+ {
+  "text": "Ð",
+  "width": 1
+ },
+ {
+  "text": "Ñ",
+  "width": 1
+ },
+ {
+  "text": "Ò",
+  "width": 1
+ },
+ {
+  "text": "Ó",
+  "width": 1
+ },
+ {
+  "text": "Ô",
+  "width": 1
+ },
+ {
+  "text": "Õ",
+  "width": 1
+ },
+ {
+  "text": "Ö",
+  "width": 1
+ },
+ {
+  "text": "×",
+  "width": 1
+ },
+ {
+  "text": "Ø",
+  "width": 1
+ },
+ {
+  "text": "Ù",
+  "width": 1
+ },
+ {
+  "text": "Ú",
+  "width": 1
+ },
+ {
+  "text": "Û",
+  "width": 1
+ },
+ {
+  "text": "Ü",
+  "width": 1
+ },
+ {
+  "text": "Ý",
+  "width": 1
+ },
+ {
+  "text": "Þ",
+  "width": 1
+ },
+ {
+  "text": "ß",
+  "width": 1
+ },
+ {
+  "text": "à",
+  "width": 1
+ },
+ {
+  "text": "á",
+  "width": 1
+ },
+ {
+  "text": "â",
+  "width": 1
+ },
+ {
+  "text": "ã",
+  "width": 1
+ },
+ {
+  "text": "ä",
+  "width": 1
+ },
+ {
+  "text": "å",
+  "width": 1
+ },
+ {
+  "text": "æ",
+  "width": 1
+ },
+ {
+  "text": "ç",
+  "width": 1
+ },
+ {
+  "text": "è",
+  "width": 1
+ },
+ {
+  "text": "é",
+  "width": 1
+ },
+ {
+  "text": "ê",
+  "width": 1
+ },
+ {
+  "text": "ë",
+  "width": 1
+ },
+ {
+  "text": "ì",
+  "width": 1
+ },
+ {
+  "text": "í",
+  "width": 1
+ },
+ {
+  "text": "î",
+  "width": 1
+ },
+ {
+  "text": "ï",
+  "width": 1
+ },
+ {
+  "text": "ð",
+  "width": 1
+ },
+ {
+  "text": "ñ",
+  "width": 1
+ },
+ {
+  "text": "ò",
+  "width": 1
+ },
+ {
+  "text": "ó",
+  "width": 1
+ },
+ {
+  "text": "ô",
+  "width": 1
+ },
+ {
+  "text": "õ",
+  "width": 1
+ },
+ {
+  "text": "ö",
+  "width": 1
+ },
+ {
+  "text": "÷",
+  "width": 1
+ },
+ {
+  "text": "ø",
+  "width": 1
+ },
+ {
+  "text": "ù",
+  "width": 1
+ },
+ {
+  "text": "ú",
+  "width": 1
+ },
+ {
+  "text": "û",
+  "width": 1
+ },
+ {
+  "text": "ü",
+  "width": 1
+ },
+ {
+  "text": "ý",
+  "width": 1
+ },
+ {
+  "text": "þ",
+  "width": 1
+ },
+ {
+  "text": "ÿ",
+  "width": 1
+ },
+ {
+  "text": "Ā",
+  "width": 1
+ },
+ {
+  "text": "ā",
+  "width": 1
+ },
+ {
+  "text": "Ă",
+  "width": 1
+ },
+ {
+  "text": "ă",
+  "width": 1
+ },
+ {
+  "text": "Ą",
+  "width": 1
+ },
+ {
+  "text": "ą",
+  "width": 1
+ },
+ {
+  "text": "Ć",
+  "width": 1
+ },
+ {
+  "text": "ć",
+  "width": 1
+ },
+ {
+  "text": "Ĉ",
+  "width": 1
+ },
+ {
+  "text": "ĉ",
+  "width": 1
+ },
+ {
+  "text": "Ċ",
+  "width": 1
+ },
+ {
+  "text": "ċ",
+  "width": 1
+ },
+ {
+  "text": "Č",
+  "width": 1
+ },
+ {
+  "text": "č",
+  "width": 1
+ },
+ {
+  "text": "Ď",
+  "width": 1
+ },
+ {
+  "text": "ď",
+  "width": 1
+ },
+ {
+  "text": "Đ",
+  "width": 1
+ },
+ {
+  "text": "đ",
+  "width": 1
+ },
+ {
+  "text": "Ē",
+  "width": 1
+ },
+ {
+  "text": "ē",
+  "width": 1
+ },
+ {
+  "text": "Ĕ",
+  "width": 1
+ },
+ {
+  "text": "ĕ",
+  "width": 1
+ },
+ {
+  "text": "Ė",
+  "width": 1
+ },
+ {
+  "text": "ė",
+  "width": 1
+ },
+ {
+  "text": "Ę",
+  "width": 1
+ },
+ {
+  "text": "ę",
+  "width": 1
+ },
+ {
+  "text": "Ě",
+  "width": 1
+ },
+ {
+  "text": "ě",
+  "width": 1
+ },
+ {
+  "text": "Ĝ",
+  "width": 1
+ },
+ {
+  "text": "ĝ",
+  "width": 1
+ },
+ {
+  "text": "Ğ",
+  "width": 1
+ },
+ {
+  "text": "ğ",
+  "width": 1
+ },
+ {
+  "text": "Ġ",
+  "width": 1
+ },
+ {
+  "text": "ġ",
+  "width": 1
+ },
+ {
+  "text": "Ģ",
+  "width": 1
+ },
+ {
+  "text": "ģ",
+  "width": 1
+ },
+ {
+  "text": "Ĥ",
+  "width": 1
+ },
+ {
+  "text": "ĥ",
+  "width": 1
+ },
+ {
+  "text": "Ħ",
+  "width": 1
+ },
+ {
+  "text": "ħ",
+  "width": 1
+ },
+ {
+  "text": "Ĩ",
+  "width": 1
+ },
+ {
+  "text": "ĩ",
+  "width": 1
+ },
+ {
+  "text": "Ī",
+  "width": 1
+ },
+ {
+  "text": "ī",
+  "width": 1
+ },
+ {
+  "text": "Ĭ",
+  "width": 1
+ },
+ {
+  "text": "ĭ",
+  "width": 1
+ },
+ {
+  "text": "Į",
+  "width": 1
+ },
+ {
+  "text": "į",
+  "width": 1
+ },
+ {
+  "text": "İ",
+  "width": 1
+ },
+ {
+  "text": "ı",
+  "width": 1
+ },
+ {
+  "text": "Ĳ",
+  "width": 1
+ },
+ {
+  "text": "ĳ",
+  "width": 1
+ },
+ {
+  "text": "Ĵ",
+  "width": 1
+ },
+ {
+  "text": "ĵ",
+  "width": 1
+ },
+ {
+  "text": "Ķ",
+  "width": 1
+ },
+ {
+  "text": "ķ",
+  "width": 1
+ },
+ {
+  "text": "ĸ",
+  "width": 1
+ },
+ {
+  "text": "Ĺ",
+  "width": 1
+ },
+ {
+  "text": "ĺ",
+  "width": 1
+ },
+ {
+  "text": "Ļ",
+  "width": 1
+ },
+ {
+  "text": "ļ",
+  "width": 1
+ },
+ {
+  "text": "Ľ",
+  "width": 1
+ },
+ {
+  "text": "ľ",
+  "width": 1
+ },
+ {
+  "text": "Ŀ",
+  "width": 1
+ },
+ {
+  "text": "ŀ",
+  "width": 1
+ },
+ {
+  "text": "Ł",
+  "width": 1
+ },
+ {
+  "text": "ł",
+  "width": 1
+ },
+ {
+  "text": "Ń",
+  "width": 1
+ },
+ {
+  "text": "ń",
+  "width": 1
+ },
+ {
+  "text": "Ņ",
+  "width": 1
+ },
+ {
+  "text": "ņ",
+  "width": 1
+ },
+ {
+  "text": "Ň",
+  "width": 1
+ },
+ {
+  "text": "ň",
+  "width": 1
+ },
+ {
+  "text": "ŉ",
+  "width": 1
+ },
+ {
+  "text": "Ŋ",
+  "width": 1
+ },
+ {
+  "text": "ŋ",
+  "width": 1
+ },
+ {
+  "text": "Ō",
+  "width": 1
+ },
+ {
+  "text": "ō",
+  "width": 1
+ },
+ {
+  "text": "Ŏ",
+  "width": 1
+ },
+ {
+  "text": "ŏ",
+  "width": 1
+ },
+ {
+  "text": "Ő",
+  "width": 1
+ },
+ {
+  "text": "ő",
+  "width": 1
+ },
+ {
+  "text": "Œ",
+  "width": 1
+ },
+ {
+  "text": "œ",
+  "width": 1
+ },
+ {
+  "text": "Ŕ",
+  "width": 1
+ },
+ {
+  "text": "ŕ",
+  "width": 1
+ },
+ {
+  "text": "Ŗ",
+  "width": 1
+ },
+ {
+  "text": "ŗ",
+  "width": 1
+ },
+ {
+  "text": "Ř",
+  "width": 1
+ },
+ {
+  "text": "ř",
+  "width": 1
+ },
+ {
+  "text": "Ś",
+  "width": 1
+ },
+ {
+  "text": "ś",
+  "width": 1
+ },
+ {
+  "text": "Ŝ",
+  "width": 1
+ },
+ {
+  "text": "ŝ",
+  "width": 1
+ },
+ {
+  "text": "Ş",
+  "width": 1
+ },
+ {
+  "text": "ş",
+  "width": 1
+ },
+ {
+  "text": "Š",
+  "width": 1
+ },
+ {
+  "text": "š",
+  "width": 1
+ },
+ {
+  "text": "Ţ",
+  "width": 1
+ },
+ {
+  "text": "ţ",
+  "width": 1
+ },
+ {
+  "text": "Ť",
+  "width": 1
+ },
+ {
+  "text": "ť",
+  "width": 1
+ },
+ {
+  "text": "Ŧ",
+  "width": 1
+ },
+ {
+  "text": "ŧ",
+  "width": 1
+ },
+ {
+  "text": "Ũ",
+  "width": 1
+ },
+ {
+  "text": "ũ",
+  "width": 1
+ },
+ {
+  "text": "Ū",
+  "width": 1
+ },
+ {
+  "text": "ū",
+  "width": 1
+ },
+ {
+  "text": "Ŭ",
+  "width": 1
+ },
+ {
+  "text": "ŭ",
+  "width": 1
+ },
+ {
+  "text": "Ů",
+  "width": 1
+ },
+ {
+  "text": "ů",
+  "width": 1
+ },
+ {
+  "text": "Ű",
+  "width": 1
+ },
+ {
+  "text": "ű",
+  "width": 1
+ },
+ {
+  "text": "Ų",
+  "width": 1
+ },
+ {
+  "text": "ų",
+  "width": 1
+ },
+ {
+  "text": "Ŵ",
+  "width": 1
+ },
+ {
+  "text": "ŵ",
+  "width": 1
+ },
+ {
+  "text": "Ŷ",
+  "width": 1
+ },
+ {
+  "text": "ŷ",
+  "width": 1
+ },
+ {
+  "text": "Ÿ",
+  "width": 1
+ },
+ {
+  "text": "Ź",
+  "width": 1
+ },
+ {
+  "text": "ź",
+  "width": 1
+ },
+ {
+  "text": "Ż",
+  "width": 1
+ },
+ {
+  "text": "ż",
+  "width": 1
+ },
+ {
+  "text": "Ž",
+  "width": 1
+ },
+ {
+  "text": "ž",
+  "width": 1
+ },
+ {
+  "text": "ſ",
+  "width": 1
+ },
+ {
+  "text": "̀",
+  "width": 0
+ },
+ {
+  "text": "́",
+  "width": 0
+ },
+ {
+  "text": "̂",
+  "width": 0
+ },
+ {
+  "text": "̃",
+  "width": 0
+ },
+ {
+  "text": "̄",
+  "width": 0
+ },
+ {
+  "text": "̅",
+  "width": 0
+ },
+ {
+  "text": "̆",
+  "width": 0
+ },
+ {
+  "text": "̇",
+  "width": 0
+ },
+ {
+  "text": "̈",
+  "width": 0
+ },
+ {
+  "text": "̉",
+  "width": 0
+ },
+ {
+  "text": "̊",
+  "width": 0
+ },
+ {
+  "text": "̋",
+  "width": 0
+ },
+ {
+  "text": "̌",
+  "width": 0
+ },
+ {
+  "text": "̍",
+  "width": 0
+ },
+ {
+  "text": "̎",
+  "width": 0
+ },
+ {
+  "text": "̏",
+  "width": 0
+ },
+ {
+  "text": "̐",
+  "width": 0
+ },
+ {
+  "text": "̑",
+  "width": 0
+ },
+ {
+  "text": "̒",
+  "width": 0
+ },
+ {
+  "text": "̓",
+  "width": 0
+ },
+ {
+  "text": "̔",
+  "width": 0
+ },
+ {
+  "text": "̕",
+  "width": 0
+ },
+ {
+  "text": "̖",
+  "width": 0
+ },
+ {
+  "text": "̗",
+  "width": 0
+ },
+ {
+  "text": "̘",
+  "width": 0
+ },
+ {
+  "text": "̙",
+  "width": 0
+ },
+ {
+  "text": "̚",
+  "width": 0
+ },
+ {
+  "text": "̛",
+  "width": 0
+ },
+ {
+  "text": "̜",
+  "width": 0
+ },
+ {
+  "text": "̝",
+  "width": 0
+ },
+ {
+  "text": "̞",
+  "width": 0
+ },
+ {
+  "text": "̟",
+  "width": 0
+ },
+ {
+  "text": "̠",
+  "width": 0
+ },
+ {
+  "text": "̡",
+  "width": 0
+ },
+ {
+  "text": "̢",
+  "width": 0
+ },
+ {
+  "text": "̣",
+  "width": 0
+ },
+ {
+  "text": "̤",
+  "width": 0
+ },
+ {
+  "text": "̥",
+  "width": 0
+ },
+ {
+  "text": "̦",
+  "width": 0
+ },
+ {
+  "text": "̧",
+  "width": 0
+ },
+ {
+  "text": "̨",
+  "width": 0
+ },
+ {
+  "text": "̩",
+  "width": 0
+ },
+ {
+  "text": "̪",
+  "width": 0
+ },
+ {
+  "text": "̫",
+  "width": 0
+ },
+ {
+  "text": "̬",
+  "width": 0
+ },
+ {
+  "text": "̭",
+  "width": 0
+ },
+ {
+  "text": "̮",
+  "width": 0
+ },
+ {
+  "text": "̯",
+  "width": 0
+ },
+ {
+  "text": "̰",
+  "width": 0
+ },
+ {
+  "text": "̱",
+  "width": 0
+ },
+ {
+  "text": "̲",
+  "width": 0
+ },
+ {
+  "text": "̳",
+  "width": 0
+ },
+ {
+  "text": "̴",
+  "width": 0
+ },
+ {
+  "text": "̵",
+  "width": 0
+ },
+ {
+  "text": "̶",
+  "width": 0
+ },
+ {
+  "text": "̷",
+  "width": 0
+ },
+ {
+  "text": "̸",
+  "width": 0
+ },
+ {
+  "text": "̹",
+  "width": 0
+ },
+ {
+  "text": "̺",
+  "width": 0
+ },
+ {
+  "text": "̻",
+  "width": 0
+ },
+ {
+  "text": "̼",
+  "width": 0
+ },
+ {
+  "text": "̽",
+  "width": 0
+ },
+ {
+  "text": "̾",
+  "width": 0
+ },
+ {
+  "text": "̿",
+  "width": 0
+ },
+ {
+  "text": "̀",
+  "width": 0
+ },
+ {
+  "text": "́",
+  "width": 0
+ },
+ {
+  "text": "͂",
+  "width": 0
+ },
+ {
+  "text": "̓",
+  "width": 0
+ },
+ {
+  "text": "̈́",
+  "width": 0
+ },
+ {
+  "text": "ͅ",
+  "width": 0
+ },
+ {
+  "text": "͆",
+  "width": 0
+ },
+ {
+  "text": "͇",
+  "width": 0
+ },
+ {
+  "text": "͈",
+  "width": 0
+ },
+ {
+  "text": "͉",
+  "width": 0
+ },
+ {
+  "text": "͊",
+  "width": 0
+ },
+ {
+  "text": "͋",
+  "width": 0
+ },
+ {
+  "text": "͌",
+  "width": 0
+ },
+ {
+  "text": "͍",
+  "width": 0
+ },
+ {
+  "text": "͎",
+  "width": 0
+ },
+ {
+  "text": "͏",
+  "width": 0
+ },
+ {
+  "text": "͐",
+  "width": 0
+ },
+ {
+  "text": "͑",
+  "width": 0
+ },
+ {
+  "text": "͒",
+  "width": 0
+ },
+ {
+  "text": "͓",
+  "width": 0
+ },
+ {
+  "text": "͔",
+  "width": 0
+ },
+ {
+  "text": "͕",
+  "width": 0
+ },
+ {
+  "text": "͖",
+  "width": 0
+ },
+ {
+  "text": "͗",
+  "width": 0
+ },
+ {
+  "text": "͘",
+  "width": 0
+ },
+ {
+  "text": "͙",
+  "width": 0
+ },
+ {
+  "text": "͚",
+  "width": 0
+ },
+ {
+  "text": "͛",
+  "width": 0
+ },
+ {
+  "text": "͜",
+  "width": 0
+ },
+ {
+  "text": "͝",
+  "width": 0
+ },
+ {
+  "text": "͞",
+  "width": 0
+ },
+ {
+  "text": "͟",
+  "width": 0
+ },
+ {
+  "text": "͠",
+  "width": 0
+ },
+ {
+  "text": "͡",
+  "width": 0
+ },
+ {
+  "text": "͢",
+  "width": 0
+ },
+ {
+  "text": "ͣ",
+  "width": 0
+ },
+ {
+  "text": "ͤ",
+  "width": 0
+ },
+ {
+  "text": "ͥ",
+  "width": 0
+ },
+ {
+  "text": "ͦ",
+  "width": 0
+ },
+ {
+  "text": "ͧ",
+  "width": 0
+ },
+ {
+  "text": "ͨ",
+  "width": 0
+ },
+ {
+  "text": "ͩ",
+  "width": 0
+ },
+ {
+  "text": "ͪ",
+  "width": 0
+ },
+ {
+  "text": "ͫ",
+  "width": 0
+ },
+ {
+  "text": "ͬ",
+  "width": 0
+ },
+ {
+  "text": "ͭ",
+  "width": 0
+ },
+ {
+  "text": "ͮ",
+  "width": 0
+ },
+ {
+  "text": "ͯ",
+  "width": 0
+ },
+ {
+  "text": " ",
+  "width": 1
+ },
+ {
+  "text": " ",
+  "width": 1
+ },
+ {
+  "text": " ",
+  "width": 1
+ },
+ {
+  "text": " ",
+  "width": 1
+ },
+ {
+  "text": " ",
+  "width": 1
+ },
+ {
+  "text": " ",
+  "width": 1
+ },
+ {
+  "text": " ",
+  "width": 1
+ },
+ {
+  "text": " ",
+  "width": 1
+ },
+ {
+  "text": " ",
+  "width": 1
+ },
+ {
+  "text": " ",
+  "width": 1
+ },
+ {
+  "text": " ",
+  "width": 1
+ },
+ {
+  "text": "​",
+  "width": 0
+ },
+ {
+  "text": "‌",
+  "width": 0
+ },
+ {
+  "text": "‍",
+  "width": 0
+ },
+ {
+  "text": "‎",
+  "width": 0
+ },
+ {
+  "text": "‏",
+  "width": 0
+ },
+ {
+  "text": "‐",
+  "width": 1
+ },
+ {
+  "text": "‑",
+  "width": 1
+ },
+ {
+  "text": "‒",
+  "width": 1
+ },
+ {
+  "text": "–",
+  "width": 1
+ },
+ {
+  "text": "—",
+  "width": 1
+ },
+ {
+  "text": "―",
+  "width": 1
+ },
+ {
+  "text": "‖",
+  "width": 1
+ },
+ {
+  "text": "‗",
+  "width": 1
+ },
+ {
+  "text": "‘",
+  "width": 1
+ },
+ {
+  "text": "’",
+  "width": 1
+ },
+ {
+  "text": "‚",
+  "width": 1
+ },
+ {
+  "text": "‛",
+  "width": 1
+ },
+ {
+  "text": "“",
+  "width": 1
+ },
+ {
+  "text": "”",
+  "width": 1
+ },
+ {
+  "text": "„",
+  "width": 1
+ },
+ {
+  "text": "‟",
+  "width": 1
+ },
+ {
+  "text": "†",
+  "width": 1
+ },
+ {
+  "text": "‡",
+  "width": 1
+ },
+ {
+  "text": "•",
+  "width": 1
+ },
+ {
+  "text": "‣",
+  "width": 1
+ },
+ {
+  "text": "․",
+  "width": 1
+ },
+ {
+  "text": "‥",
+  "width": 1
+ },
+ {
+  "text": "…",
+  "width": 1
+ },
+ {
+  "text": "‧",
+  "width": 1
+ },
+ {
+  "text": " ",
+  "width": 1
+ },
+ {
+  "text": " ",
+  "width": 1
+ },
+ {
+  "text": "‪",
+  "width": 0
+ },
+ {
+  "text": "‫",
+  "width": 0
+ },
+ {
+  "text": "‬",
+  "width": 0
+ },
+ {
+  "text": "‭",
+  "width": 0
+ },
+ {
+  "text": "‮",
+  "width": 0
+ },
+ {
+  "text": " ",
+  "width": 1
+ },
+ {
+  "text": "‰",
+  "width": 1
+ },
+ {
+  "text": "‱",
+  "width": 1
+ },
+ {
+  "text": "′",
+  "width": 1
+ },
+ {
+  "text": "″",
+  "width": 1
+ },
+ {
+  "text": "‴",
+  "width": 1
+ },
+ {
+  "text": "‵",
+  "width": 1
+ },
+ {
+  "text": "‶",
+  "width": 1
+ },
+ {
+  "text": "‷",
+  "width": 1
+ },
+ {
+  "text": "‸",
+  "width": 1
+ },
+ {
+  "text": "‹",
+  "width": 1
+ },
+ {
+  "text": "›",
+  "width": 1
+ },
+ {
+  "text": "※",
+  "width": 1
+ },
+ {
+  "text": "‼",
+  "width": 1
+ },
+ {
+  "text": "‽",
+  "width": 1
+ },
+ {
+  "text": "‾",
+  "width": 1
+ },
+ {
+  "text": "‿",
+  "width": 1
+ },
+ {
+  "text": "⁀",
+  "width": 1
+ },
+ {
+  "text": "⁁",
+  "width": 1
+ },
+ {
+  "text": "⁂",
+  "width": 1
+ },
+ {
+  "text": "⁃",
+  "width": 1
+ },
+ {
+  "text": "⁄",
+  "width": 1
+ },
+ {
+  "text": "⁅",
+  "width": 1
+ },
+ {
+  "text": "⁆",
+  "width": 1
+ },
+ {
+  "text": "⁇",
+  "width": 1
+ },
+ {
+  "text": "⁈",
+  "width": 1
+ },
+ {
+  "text": "⁉",
+  "width": 1
+ },
+ {
+  "text": "⁊",
+  "width": 1
+ },
+ {
+  "text": "⁋",
+  "width": 1
+ },
+ {
+  "text": "⁌",
+  "width": 1
+ },
+ {
+  "text": "⁍",
+  "width": 1
+ },
+ {
+  "text": "⁎",
+  "width": 1
+ },
+ {
+  "text": "⁏",
+  "width": 1
+ },
+ {
+  "text": "⁐",
+  "width": 1
+ },
+ {
+  "text": "⁑",
+  "width": 1
+ },
+ {
+  "text": "⁒",
+  "width": 1
+ },
+ {
+  "text": "⁓",
+  "width": 1
+ },
+ {
+  "text": "⁔",
+  "width": 1
+ },
+ {
+  "text": "⁕",
+  "width": 1
+ },
+ {
+  "text": "⁖",
+  "width": 1
+ },
+ {
+  "text": "⁗",
+  "width": 1
+ },
+ {
+  "text": "⁘",
+  "width": 1
+ },
+ {
+  "text": "⁙",
+  "width": 1
+ },
+ {
+  "text": "⁚",
+  "width": 1
+ },
+ {
+  "text": "⁛",
+  "width": 1
+ },
+ {
+  "text": "⁜",
+  "width": 1
+ },
+ {
+  "text": "⁝",
+  "width": 1
+ },
+ {
+  "text": "⁞",
+  "width": 1
+ },
+ {
+  "text": " ",
+  "width": 1
+ },
+ {
+  "text": "⁠",
+  "width": 0
+ },
+ {
+  "text": "⁡",
+  "width": 0
+ },
+ {
+  "text": "⁢",
+  "width": 0
+ },
+ {
+  "text": "⁣",
+  "width": 0
+ },
+ {
+  "text": "⁤",
+  "width": 0
+ },
+ {
+  "text": "⁥",
+  "width": 0
+ },
+ {
+  "text": "⁦",
+  "width": 0
+ },
+ {
+  "text": "⁧",
+  "width": 0
+ },
+ {
+  "text": "⁨",
+  "width": 0
+ },
+ {
+  "text": "⁩",
+  "width": 0
+ },
+ {
+  "text": "⁪",
+  "width": 0
+ },
+ {
+  "text": "⁫",
+  "width": 0
+ },
+ {
+  "text": "⁬",
+  "width": 0
+ },
+ {
+  "text": "⁭",
+  "width": 0
+ },
+ {
+  "text": "⁮",
+  "width": 0
+ },
+ {
+  "text": "⁯",
+  "width": 0
+ },
+ {
+  "text": "←",
+  "width": 1
+ },
+ {
+  "text": "↑",
+  "width": 1
+ },
+ {
+  "text": "→",
+  "width": 1
+ },
+ {
+  "text": "↓",
+  "width": 1
+ },
+ {
+  "text": "↔",
+  "width": 1
+ },
+ {
+  "text": "↕",
+  "width": 1
+ },
+ {
+  "text": "↖",
+  "width": 1
+ },
+ {
+  "text": "↗",
+  "width": 1
+ },
+ {
+  "text": "↘",
+  "width": 1
+ },
+ {
+  "text": "↙",
+  "width": 1
+ },
+ {
+  "text": "↚",
+  "width": 1
+ },
+ {
+  "text": "↛",
+  "width": 1
+ },
+ {
+  "text": "↜",
+  "width": 1
+ },
+ {
+  "text": "↝",
+  "width": 1
+ },
+ {
+  "text": "↞",
+  "width": 1
+ },
+ {
+  "text": "↟",
+  "width": 1
+ },
+ {
+  "text": "↠",
+  "width": 1
+ },
+ {
+  "text": "↡",
+  "width": 1
+ },
+ {
+  "text": "↢",
+  "width": 1
+ },
+ {
+  "text": "↣",
+  "width": 1
+ },
+ {
+  "text": "↤",
+  "width": 1
+ },
+ {
+  "text": "↥",
+  "width": 1
+ },
+ {
+  "text": "↦",
+  "width": 1
+ },
+ {
+  "text": "↧",
+  "width": 1
+ },
+ {
+  "text": "↨",
+  "width": 1
+ },
+ {
+  "text": "↩",
+  "width": 1
+ },
+ {
+  "text": "↪",
+  "width": 1
+ },
+ {
+  "text": "↫",
+  "width": 1
+ },
+ {
+  "text": "↬",
+  "width": 1
+ },
+ {
+  "text": "↭",
+  "width": 1
+ },
+ {
+  "text": "↮",
+  "width": 1
+ },
+ {
+  "text": "↯",
+  "width": 1
+ },
+ {
+  "text": "↰",
+  "width": 1
+ },
+ {
+  "text": "↱",
+  "width": 1
+ },
+ {
+  "text": "↲",
+  "width": 1
+ },
+ {
+  "text": "↳",
+  "width": 1
+ },
+ {
+  "text": "↴",
+  "width": 1
+ },
+ {
+  "text": "↵",
+  "width": 1
+ },
+ {
+  "text": "↶",
+  "width": 1
+ },
+ {
+  "text": "↷",
+  "width": 1
+ },
+ {
+  "text": "↸",
+  "width": 1
+ },
+ {
+  "text": "↹",
+  "width": 1
+ },
+ {
+  "text": "↺",
+  "width": 1
+ },
+ {
+  "text": "↻",
+  "width": 1
+ },
+ {
+  "text": "↼",
+  "width": 1
+ },
+ {
+  "text": "↽",
+  "width": 1
+ },
+ {
+  "text": "↾",
+  "width": 1
+ },
+ {
+  "text": "↿",
+  "width": 1
+ },
+ {
+  "text": "⇀",
+  "width": 1
+ },
+ {
+  "text": "⇁",
+  "width": 1
+ },
+ {
+  "text": "⇂",
+  "width": 1
+ },
+ {
+  "text": "⇃",
+  "width": 1
+ },
+ {
+  "text": "⇄",
+  "width": 1
+ },
+ {
+  "text": "⇅",
+  "width": 1
+ },
+ {
+  "text": "⇆",
+  "width": 1
+ },
+ {
+  "text": "⇇",
+  "width": 1
+ },
+ {
+  "text": "⇈",
+  "width": 1
+ },
+ {
+  "text": "⇉",
+  "width": 1
+ },
+ {
+  "text": "⇊",
+  "width": 1
+ },
+ {
+  "text": "⇋",
+  "width": 1
+ },
+ {
+  "text": "⇌",
+  "width": 1
+ },
+ {
+  "text": "⇍",
+  "width": 1
+ },
+ {
+  "text": "⇎",
+  "width": 1
+ },
+ {
+  "text": "⇏",
+  "width": 1
+ },
+ {
+  "text": "⇐",
+  "width": 1
+ },
+ {
+  "text": "⇑",
+  "width": 1
+ },
+ {
+  "text": "⇒",
+  "width": 1
+ },
+ {
+  "text": "⇓",
+  "width": 1
+ },
+ {
+  "text": "⇔",
+  "width": 1
+ },
+ {
+  "text": "⇕",
+  "width": 1
+ },
+ {
+  "text": "⇖",
+  "width": 1
+ },
+ {
+  "text": "⇗",
+  "width": 1
+ },
+ {
+  "text": "⇘",
+  "width": 1
+ },
+ {
+  "text": "⇙",
+  "width": 1
+ },
+ {
+  "text": "⇚",
+  "width": 1
+ },
+ {
+  "text": "⇛",
+  "width": 1
+ },
+ {
+  "text": "⇜",
+  "width": 1
+ },
+ {
+  "text": "⇝",
+  "width": 1
+ },
+ {
+  "text": "⇞",
+  "width": 1
+ },
+ {
+  "text": "⇟",
+  "width": 1
+ },
+ {
+  "text": "⇠",
+  "width": 1
+ },
+ {
+  "text": "⇡",
+  "width": 1
+ },
+ {
+  "text": "⇢",
+  "width": 1
+ },
+ {
+  "text": "⇣",
+  "width": 1
+ },
+ {
+  "text": "⇤",
+  "width": 1
+ },
+ {
+  "text": "⇥",
+  "width": 1
+ },
+ {
+  "text": "⇦",
+  "width": 1
+ },
+ {
+  "text": "⇧",
+  "width": 1
+ },
+ {
+  "text": "⇨",
+  "width": 1
+ },
+ {
+  "text": "⇩",
+  "width": 1
+ },
+ {
+  "text": "⇪",
+  "width": 1
+ },
+ {
+  "text": "⇫",
+  "width": 1
+ },
+ {
+  "text": "⇬",
+  "width": 1
+ },
+ {
+  "text": "⇭",
+  "width": 1
+ },
+ {
+  "text": "⇮",
+  "width": 1
+ },
+ {
+  "text": "⇯",
+  "width": 1
+ },
+ {
+  "text": "⇰",
+  "width": 1
+ },
+ {
+  "text": "⇱",
+  "width": 1
+ },
+ {
+  "text": "⇲",
+  "width": 1
+ },
+ {
+  "text": "⇳",
+  "width": 1
+ },
+ {
+  "text": "⇴",
+  "width": 1
+ },
+ {
+  "text": "⇵",
+  "width": 1
+ },
+ {
+  "text": "⇶",
+  "width": 1
+ },
+ {
+  "text": "⇷",
+  "width": 1
+ },
+ {
+  "text": "⇸",
+  "width": 1
+ },
+ {
+  "text": "⇹",
+  "width": 1
+ },
+ {
+  "text": "⇺",
+  "width": 1
+ },
+ {
+  "text": "⇻",
+  "width": 1
+ },
+ {
+  "text": "⇼",
+  "width": 1
+ },
+ {
+  "text": "⇽",
+  "width": 1
+ },
+ {
+  "text": "⇾",
+  "width": 1
+ },
+ {
+  "text": "⇿",
+  "width": 1
+ },
+ {
+  "text": "─",
+  "width": 1
+ },
+ {
+  "text": "━",
+  "width": 1
+ },
+ {
+  "text": "│",
+  "width": 1
+ },
+ {
+  "text": "┃",
+  "width": 1
+ },
+ {
+  "text": "┄",
+  "width": 1
+ },
+ {
+  "text": "┅",
+  "width": 1
+ },
+ {
+  "text": "┆",
+  "width": 1
+ },
+ {
+  "text": "┇",
+  "width": 1
+ },
+ {
+  "text": "┈",
+  "width": 1
+ },
+ {
+  "text": "┉",
+  "width": 1
+ },
+ {
+  "text": "┊",
+  "width": 1
+ },
+ {
+  "text": "┋",
+  "width": 1
+ },
+ {
+  "text": "┌",
+  "width": 1
+ },
+ {
+  "text": "┍",
+  "width": 1
+ },
+ {
+  "text": "┎",
+  "width": 1
+ },
+ {
+  "text": "┏",
+  "width": 1
+ },
+ {
+  "text": "┐",
+  "width": 1
+ },
+ {
+  "text": "┑",
+  "width": 1
+ },
+ {
+  "text": "┒",
+  "width": 1
+ },
+ {
+  "text": "┓",
+  "width": 1
+ },
+ {
+  "text": "└",
+  "width": 1
+ },
+ {
+  "text": "┕",
+  "width": 1
+ },
+ {
+  "text": "┖",
+  "width": 1
+ },
+ {
+  "text": "┗",
+  "width": 1
+ },
+ {
+  "text": "┘",
+  "width": 1
+ },
+ {
+  "text": "┙",
+  "width": 1
+ },
+ {
+  "text": "┚",
+  "width": 1
+ },
+ {
+  "text": "┛",
+  "width": 1
+ },
+ {
+  "text": "├",
+  "width": 1
+ },
+ {
+  "text": "┝",
+  "width": 1
+ },
+ {
+  "text": "┞",
+  "width": 1
+ },
+ {
+  "text": "┟",
+  "width": 1
+ },
+ {
+  "text": "┠",
+  "width": 1
+ },
+ {
+  "text": "┡",
+  "width": 1
+ },
+ {
+  "text": "┢",
+  "width": 1
+ },
+ {
+  "text": "┣",
+  "width": 1
+ },
+ {
+  "text": "┤",
+  "width": 1
+ },
+ {
+  "text": "┥",
+  "width": 1
+ },
+ {
+  "text": "┦",
+  "width": 1
+ },
+ {
+  "text": "┧",
+  "width": 1
+ },
+ {
+  "text": "┨",
+  "width": 1
+ },
+ {
+  "text": "┩",
+  "width": 1
+ },
+ {
+  "text": "┪",
+  "width": 1
+ },
+ {
+  "text": "┫",
+  "width": 1
+ },
+ {
+  "text": "┬",
+  "width": 1
+ },
+ {
+  "text": "┭",
+  "width": 1
+ },
+ {
+  "text": "┮",
+  "width": 1
+ },
+ {
+  "text": "┯",
+  "width": 1
+ },
+ {
+  "text": "┰",
+  "width": 1
+ },
+ {
+  "text": "┱",
+  "width": 1
+ },
+ {
+  "text": "┲",
+  "width": 1
+ },
+ {
+  "text": "┳",
+  "width": 1
+ },
+ {
+  "text": "┴",
+  "width": 1
+ },
+ {
+  "text": "┵",
+  "width": 1
+ },
+ {
+  "text": "┶",
+  "width": 1
+ },
+ {
+  "text": "┷",
+  "width": 1
+ },
+ {
+  "text": "┸",
+  "width": 1
+ },
+ {
+  "text": "┹",
+  "width": 1
+ },
+ {
+  "text": "┺",
+  "width": 1
+ },
+ {
+  "text": "┻",
+  "width": 1
+ },
+ {
+  "text": "┼",
+  "width": 1
+ },
+ {
+  "text": "┽",
+  "width": 1
+ },
+ {
+  "text": "┾",
+  "width": 1
+ },
+ {
+  "text": "┿",
+  "width": 1
+ },
+ {
+  "text": "╀",
+  "width": 1
+ },
+ {
+  "text": "╁",
+  "width": 1
+ },
+ {
+  "text": "╂",
+  "width": 1
+ },
+ {
+  "text": "╃",
+  "width": 1
+ },
+ {
+  "text": "╄",
+  "width": 1
+ },
+ {
+  "text": "╅",
+  "width": 1
+ },
+ {
+  "text": "╆",
+  "width": 1
+ },
+ {
+  "text": "╇",
+  "width": 1
+ },
+ {
+  "text": "╈",
+  "width": 1
+ },
+ {
+  "text": "╉",
+  "width": 1
+ },
+ {
+  "text": "╊",
+  "width": 1
+ },
+ {
+  "text": "╋",
+  "width": 1
+ },
+ {
+  "text": "╌",
+  "width": 1
+ },
+ {
+  "text": "╍",
+  "width": 1
+ },
+ {
+  "text": "╎",
+  "width": 1
+ },
+ {
+  "text": "╏",
+  "width": 1
+ },
+ {
+  "text": "═",
+  "width": 1
+ },
+ {
+  "text": "║",
+  "width": 1
+ },
+ {
+  "text": "╒",
+  "width": 1
+ },
+ {
+  "text": "╓",
+  "width": 1
+ },
+ {
+  "text": "╔",
+  "width": 1
+ },
+ {
+  "text": "╕",
+  "width": 1
+ },
+ {
+  "text": "╖",
+  "width": 1
+ },
+ {
+  "text": "╗",
+  "width": 1
+ },
+ {
+  "text": "╘",
+  "width": 1
+ },
+ {
+  "text": "╙",
+  "width": 1
+ },
+ {
+  "text": "╚",
+  "width": 1
+ },
+ {
+  "text": "╛",
+  "width": 1
+ },
+ {
+  "text": "╜",
+  "width": 1
+ },
+ {
+  "text": "╝",
+  "width": 1
+ },
+ {
+  "text": "╞",
+  "width": 1
+ },
+ {
+  "text": "╟",
+  "width": 1
+ },
+ {
+  "text": "╠",
+  "width": 1
+ },
+ {
+  "text": "╡",
+  "width": 1
+ },
+ {
+  "text": "╢",
+  "width": 1
+ },
+ {
+  "text": "╣",
+  "width": 1
+ },
+ {
+  "text": "╤",
+  "width": 1
+ },
+ {
+  "text": "╥",
+  "width": 1
+ },
+ {
+  "text": "╦",
+  "width": 1
+ },
+ {
+  "text": "╧",
+  "width": 1
+ },
+ {
+  "text": "╨",
+  "width": 1
+ },
+ {
+  "text": "╩",
+  "width": 1
+ },
+ {
+  "text": "╪",
+  "width": 1
+ },
+ {
+  "text": "╫",
+  "width": 1
+ },
+ {
+  "text": "╬",
+  "width": 1
+ },
+ {
+  "text": "╭",
+  "width": 1
+ },
+ {
+  "text": "╮",
+  "width": 1
+ },
+ {
+  "text": "╯",
+  "width": 1
+ },
+ {
+  "text": "╰",
+  "width": 1
+ },
+ {
+  "text": "╱",
+  "width": 1
+ },
+ {
+  "text": "╲",
+  "width": 1
+ },
+ {
+  "text": "╳",
+  "width": 1
+ },
+ {
+  "text": "╴",
+  "width": 1
+ },
+ {
+  "text": "╵",
+  "width": 1
+ },
+ {
+  "text": "╶",
+  "width": 1
+ },
+ {
+  "text": "╷",
+  "width": 1
+ },
+ {
+  "text": "╸",
+  "width": 1
+ },
+ {
+  "text": "╹",
+  "width": 1
+ },
+ {
+  "text": "╺",
+  "width": 1
+ },
+ {
+  "text": "╻",
+  "width": 1
+ },
+ {
+  "text": "╼",
+  "width": 1
+ },
+ {
+  "text": "╽",
+  "width": 1
+ },
+ {
+  "text": "╾",
+  "width": 1
+ },
+ {
+  "text": "╿",
+  "width": 1
+ },
+ {
+  "text": "▀",
+  "width": 1
+ },
+ {
+  "text": "▁",
+  "width": 1
+ },
+ {
+  "text": "▂",
+  "width": 1
+ },
+ {
+  "text": "▃",
+  "width": 1
+ },
+ {
+  "text": "▄",
+  "width": 1
+ },
+ {
+  "text": "▅",
+  "width": 1
+ },
+ {
+  "text": "▆",
+  "width": 1
+ },
+ {
+  "text": "▇",
+  "width": 1
+ },
+ {
+  "text": "█",
+  "width": 1
+ },
+ {
+  "text": "▉",
+  "width": 1
+ },
+ {
+  "text": "▊",
+  "width": 1
+ },
+ {
+  "text": "▋",
+  "width": 1
+ },
+ {
+  "text": "▌",
+  "width": 1
+ },
+ {
+  "text": "▍",
+  "width": 1
+ },
+ {
+  "text": "▎",
+  "width": 1
+ },
+ {
+  "text": "▏",
+  "width": 1
+ },
+ {
+  "text": "▐",
+  "width": 1
+ },
+ {
+  "text": "░",
+  "width": 1
+ },
+ {
+  "text": "▒",
+  "width": 1
+ },
+ {
+  "text": "▓",
+  "width": 1
+ },
+ {
+  "text": "▔",
+  "width": 1
+ },
+ {
+  "text": "▕",
+  "width": 1
+ },
+ {
+  "text": "▖",
+  "width": 1
+ },
+ {
+  "text": "▗",
+  "width": 1
+ },
+ {
+  "text": "▘",
+  "width": 1
+ },
+ {
+  "text": "▙",
+  "width": 1
+ },
+ {
+  "text": "▚",
+  "width": 1
+ },
+ {
+  "text": "▛",
+  "width": 1
+ },
+ {
+  "text": "▜",
+  "width": 1
+ },
+ {
+  "text": "▝",
+  "width": 1
+ },
+ {
+  "text": "▞",
+  "width": 1
+ },
+ {
+  "text": "▟",
+  "width": 1
+ },
+ {
+  "text": "■",
+  "width": 1
+ },
+ {
+  "text": "□",
+  "width": 1
+ },
+ {
+  "text": "▢",
+  "width": 1
+ },
+ {
+  "text": "▣",
+  "width": 1
+ },
+ {
+  "text": "▤",
+  "width": 1
+ },
+ {
+  "text": "▥",
+  "width": 1
+ },
+ {
+  "text": "▦",
+  "width": 1
+ },
+ {
+  "text": "▧",
+  "width": 1
+ },
+ {
+  "text": "▨",
+  "width": 1
+ },
+ {
+  "text": "▩",
+  "width": 1
+ },
+ {
+  "text": "▪",
+  "width": 1
+ },
+ {
+  "text": "▫",
+  "width": 1
+ },
+ {
+  "text": "▬",
+  "width": 1
+ },
+ {
+  "text": "▭",
+  "width": 1
+ },
+ {
+  "text": "▮",
+  "width": 1
+ },
+ {
+  "text": "▯",
+  "width": 1
+ },
+ {
+  "text": "▰",
+  "width": 1
+ },
+ {
+  "text": "▱",
+  "width": 1
+ },
+ {
+  "text": "▲",
+  "width": 1
+ },
+ {
+  "text": "△",
+  "width": 1
+ },
+ {
+  "text": "▴",
+  "width": 1
+ },
+ {
+  "text": "▵",
+  "width": 1
+ },
+ {
+  "text": "▶",
+  "width": 1
+ },
+ {
+  "text": "▷",
+  "width": 1
+ },
+ {
+  "text": "▸",
+  "width": 1
+ },
+ {
+  "text": "▹",
+  "width": 1
+ },
+ {
+  "text": "►",
+  "width": 1
+ },
+ {
+  "text": "▻",
+  "width": 1
+ },
+ {
+  "text": "▼",
+  "width": 1
+ },
+ {
+  "text": "▽",
+  "width": 1
+ },
+ {
+  "text": "▾",
+  "width": 1
+ },
+ {
+  "text": "▿",
+  "width": 1
+ },
+ {
+  "text": "◀",
+  "width": 1
+ },
+ {
+  "text": "◁",
+  "width": 1
+ },
+ {
+  "text": "◂",
+  "width": 1
+ },
+ {
+  "text": "◃",
+  "width": 1
+ },
+ {
+  "text": "◄",
+  "width": 1
+ },
+ {
+  "text": "◅",
+  "width": 1
+ },
+ {
+  "text": "◆",
+  "width": 1
+ },
+ {
+  "text": "◇",
+  "width": 1
+ },
+ {
+  "text": "◈",
+  "width": 1
+ },
+ {
+  "text": "◉",
+  "width": 1
+ },
+ {
+  "text": "◊",
+  "width": 1
+ },
+ {
+  "text": "○",
+  "width": 1
+ },
+ {
+  "text": "◌",
+  "width": 1
+ },
+ {
+  "text": "◍",
+  "width": 1
+ },
+ {
+  "text": "◎",
+  "width": 1
+ },
+ {
+  "text": "●",
+  "width": 1
+ },
+ {
+  "text": "◐",
+  "width": 1
+ },
+ {
+  "text": "◑",
+  "width": 1
+ },
+ {
+  "text": "◒",
+  "width": 1
+ },
+ {
+  "text": "◓",
+  "width": 1
+ },
+ {
+  "text": "◔",
+  "width": 1
+ },
+ {
+  "text": "◕",
+  "width": 1
+ },
+ {
+  "text": "◖",
+  "width": 1
+ },
+ {
+  "text": "◗",
+  "width": 1
+ },
+ {
+  "text": "◘",
+  "width": 1
+ },
+ {
+  "text": "◙",
+  "width": 1
+ },
+ {
+  "text": "◚",
+  "width": 1
+ },
+ {
+  "text": "◛",
+  "width": 1
+ },
+ {
+  "text": "◜",
+  "width": 1
+ },
+ {
+  "text": "◝",
+  "width": 1
+ },
+ {
+  "text": "◞",
+  "width": 1
+ },
+ {
+  "text": "◟",
+  "width": 1
+ },
+ {
+  "text": "◠",
+  "width": 1
+ },
+ {
+  "text": "◡",
+  "width": 1
+ },
+ {
+  "text": "◢",
+  "width": 1
+ },
+ {
+  "text": "◣",
+  "width": 1
+ },
+ {
+  "text": "◤",
+  "width": 1
+ },
+ {
+  "text": "◥",
+  "width": 1
+ },
+ {
+  "text": "◦",
+  "width": 1
+ },
+ {
+  "text": "◧",
+  "width": 1
+ },
+ {
+  "text": "◨",
+  "width": 1
+ },
+ {
+  "text": "◩",
+  "width": 1
+ },
+ {
+  "text": "◪",
+  "width": 1
+ },
+ {
+  "text": "◫",
+  "width": 1
+ },
+ {
+  "text": "◬",
+  "width": 1
+ },
+ {
+  "text": "◭",
+  "width": 1
+ },
+ {
+  "text": "◮",
+  "width": 1
+ },
+ {
+  "text": "◯",
+  "width": 1
+ },
+ {
+  "text": "◰",
+  "width": 1
+ },
+ {
+  "text": "◱",
+  "width": 1
+ },
+ {
+  "text": "◲",
+  "width": 1
+ },
+ {
+  "text": "◳",
+  "width": 1
+ },
+ {
+  "text": "◴",
+  "width": 1
+ },
+ {
+  "text": "◵",
+  "width": 1
+ },
+ {
+  "text": "◶",
+  "width": 1
+ },
+ {
+  "text": "◷",
+  "width": 1
+ },
+ {
+  "text": "◸",
+  "width": 1
+ },
+ {
+  "text": "◹",
+  "width": 1
+ },
+ {
+  "text": "◺",
+  "width": 1
+ },
+ {
+  "text": "◻",
+  "width": 1
+ },
+ {
+  "text": "◼",
+  "width": 1
+ },
+ {
+  "text": "◽",
+  "width": 2
+ },
+ {
+  "text": "◾",
+  "width": 2
+ },
+ {
+  "text": "◿",
+  "width": 1
+ },
+ {
+  "text": "☀",
+  "width": 1
+ },
+ {
+  "text": "☁",
+  "width": 1
+ },
+ {
+  "text": "☂",
+  "width": 1
+ },
+ {
+  "text": "☃",
+  "width": 1
+ },
+ {
+  "text": "☄",
+  "width": 1
+ },
+ {
+  "text": "★",
+  "width": 1
+ },
+ {
+  "text": "☆",
+  "width": 1
+ },
+ {
+  "text": "☇",
+  "width": 1
+ },
+ {
+  "text": "☈",
+  "width": 1
+ },
+ {
+  "text": "☉",
+  "width": 1
+ },
+ {
+  "text": "☊",
+  "width": 1
+ },
+ {
+  "text": "☋",
+  "width": 1
+ },
+ {
+  "text": "☌",
+  "width": 1
+ },
+ {
+  "text": "☍",
+  "width": 1
+ },
+ {
+  "text": "☎",
+  "width": 1
+ },
+ {
+  "text": "☏",
+  "width": 1
+ },
+ {
+  "text": "☐",
+  "width": 1
+ },
+ {
+  "text": "☑",
+  "width": 1
+ },
+ {
+  "text": "☒",
+  "width": 1
+ },
+ {
+  "text": "☓",
+  "width": 1
+ },
+ {
+  "text": "☔",
+  "width": 2
+ },
+ {
+  "text": "☕",
+  "width": 2
+ },
+ {
+  "text": "☖",
+  "width": 1
+ },
+ {
+  "text": "☗",
+  "width": 1
+ },
+ {
+  "text": "☘",
+  "width": 1
+ },
+ {
+  "text": "☙",
+  "width": 1
+ },
+ {
+  "text": "☚",
+  "width": 1
+ },
+ {
+  "text": "☛",
+  "width": 1
+ },
+ {
+  "text": "☜",
+  "width": 1
+ },
+ {
+  "text": "☝",
+  "width": 1
+ },
+ {
+  "text": "☞",
+  "width": 1
+ },
+ {
+  "text": "☟",
+  "width": 1
+ },
+ {
+  "text": "☠",
+  "width": 1
+ },
+ {
+  "text": "☡",
+  "width": 1
+ },
+ {
+  "text": "☢",
+  "width": 1
+ },
+ {
+  "text": "☣",
+  "width": 1
+ },
+ {
+  "text": "☤",
+  "width": 1
+ },
+ {
+  "text": "☥",
+  "width": 1
+ },
+ {
+  "text": "☦",
+  "width": 1
+ },
+ {
+  "text": "☧",
+  "width": 1
+ },
+ {
+  "text": "☨",
+  "width": 1
+ },
+ {
+  "text": "☩",
+  "width": 1
+ },
+ {
+  "text": "☪",
+  "width": 1
+ },
+ {
+  "text": "☫",
+  "width": 1
+ },
+ {
+  "text": "☬",
+  "width": 1
+ },
+ {
+  "text": "☭",
+  "width": 1
+ },
+ {
+  "text": "☮",
+  "width": 1
+ },
+ {
+  "text": "☯",
+  "width": 1
+ },
+ {
+  "text": "☰",
+  "width": 2
+ },
+ {
+  "text": "☱",
+  "width": 2
+ },
+ {
+  "text": "☲",
+  "width": 2
+ },
+ {
+  "text": "☳",
+  "width": 2
+ },
+ {
+  "text": "☴",
+  "width": 2
+ },
+ {
+  "text": "☵",
+  "width": 2
+ },
+ {
+  "text": "☶",
+  "width": 2
+ },
+ {
+  "text": "☷",
+  "width": 2
+ },
+ {
+  "text": "☸",
+  "width": 1
+ },
+ {
+  "text": "☹",
+  "width": 1
+ },
+ {
+  "text": "☺",
+  "width": 1
+ },
+ {
+  "text": "☻",
+  "width": 1
+ },
+ {
+  "text": "☼",
+  "width": 1
+ },
+ {
+  "text": "☽",
+  "width": 1
+ },
+ {
+  "text": "☾",
+  "width": 1
+ },
+ {
+  "text": "☿",
+  "width": 1
+ },
+ {
+  "text": "♀",
+  "width": 1
+ },
+ {
+  "text": "♁",
+  "width": 1
+ },
+ {
+  "text": "♂",
+  "width": 1
+ },
+ {
+  "text": "♃",
+  "width": 1
+ },
+ {
+  "text": "♄",
+  "width": 1
+ },
+ {
+  "text": "♅",
+  "width": 1
+ },
+ {
+  "text": "♆",
+  "width": 1
+ },
+ {
+  "text": "♇",
+  "width": 1
+ },
+ {
+  "text": "♈",
+  "width": 2
+ },
+ {
+  "text": "♉",
+  "width": 2
+ },
+ {
+  "text": "♊",
+  "width": 2
+ },
+ {
+  "text": "♋",
+  "width": 2
+ },
+ {
+  "text": "♌",
+  "width": 2
+ },
+ {
+  "text": "♍",
+  "width": 2
+ },
+ {
+  "text": "♎",
+  "width": 2
+ },
+ {
+  "text": "♏",
+  "width": 2
+ },
+ {
+  "text": "♐",
+  "width": 2
+ },
+ {
+  "text": "♑",
+  "width": 2
+ },
+ {
+  "text": "♒",
+  "width": 2
+ },
+ {
+  "text": "♓",
+  "width": 2
+ },
+ {
+  "text": "♔",
+  "width": 1
+ },
+ {
+  "text": "♕",
+  "width": 1
+ },
+ {
+  "text": "♖",
+  "width": 1
+ },
+ {
+  "text": "♗",
+  "width": 1
+ },
+ {
+  "text": "♘",
+  "width": 1
+ },
+ {
+  "text": "♙",
+  "width": 1
+ },
+ {
+  "text": "♚",
+  "width": 1
+ },
+ {
+  "text": "♛",
+  "width": 1
+ },
+ {
+  "text": "♜",
+  "width": 1
+ },
+ {
+  "text": "♝",
+  "width": 1
+ },
+ {
+  "text": "♞",
+  "width": 1
+ },
+ {
+  "text": "♟",
+  "width": 1
+ },
+ {
+  "text": "♠",
+  "width": 1
+ },
+ {
+  "text": "♡",
+  "width": 1
+ },
+ {
+  "text": "♢",
+  "width": 1
+ },
+ {
+  "text": "♣",
+  "width": 1
+ },
+ {
+  "text": "♤",
+  "width": 1
+ },
+ {
+  "text": "♥",
+  "width": 1
+ },
+ {
+  "text": "♦",
+  "width": 1
+ },
+ {
+  "text": "♧",
+  "width": 1
+ },
+ {
+  "text": "♨",
+  "width": 1
+ },
+ {
+  "text": "♩",
+  "width": 1
+ },
+ {
+  "text": "♪",
+  "width": 1
+ },
+ {
+  "text": "♫",
+  "width": 1
+ },
+ {
+  "text": "♬",
+  "width": 1
+ },
+ {
+  "text": "♭",
+  "width": 1
+ },
+ {
+  "text": "♮",
+  "width": 1
+ },
+ {
+  "text": "♯",
+  "width": 1
+ },
+ {
+  "text": "♰",
+  "width": 1
+ },
+ {
+  "text": "♱",
+  "width": 1
+ },
+ {
+  "text": "♲",
+  "width": 1
+ },
+ {
+  "text": "♳",
+  "width": 1
+ },
+ {
+  "text": "♴",
+  "width": 1
+ },
+ {
+  "text": "♵",
+  "width": 1
+ },
+ {
+  "text": "♶",
+  "width": 1
+ },
+ {
+  "text": "♷",
+  "width": 1
+ },
+ {
+  "text": "♸",
+  "width": 1
+ },
+ {
+  "text": "♹",
+  "width": 1
+ },
+ {
+  "text": "♺",
+  "width": 1
+ },
+ {
+  "text": "♻",
+  "width": 1
+ },
+ {
+  "text": "♼",
+  "width": 1
+ },
+ {
+  "text": "♽",
+  "width": 1
+ },
+ {
+  "text": "♾",
+  "width": 1
+ },
+ {
+  "text": "♿",
+  "width": 2
+ },
+ {
+  "text": "⚀",
+  "width": 1
+ },
+ {
+  "text": "⚁",
+  "width": 1
+ },
+ {
+  "text": "⚂",
+  "width": 1
+ },
+ {
+  "text": "⚃",
+  "width": 1
+ },
+ {
+  "text": "⚄",
+  "width": 1
+ },
+ {
+  "text": "⚅",
+  "width": 1
+ },
+ {
+  "text": "⚆",
+  "width": 1
+ },
+ {
+  "text": "⚇",
+  "width": 1
+ },
+ {
+  "text": "⚈",
+  "width": 1
+ },
+ {
+  "text": "⚉",
+  "width": 1
+ },
+ {
+  "text": "⚊",
+  "width": 2
+ },
+ {
+  "text": "⚋",
+  "width": 2
+ },
+ {
+  "text": "⚌",
+  "width": 2
+ },
+ {
+  "text": "⚍",
+  "width": 2
+ },
+ {
+  "text": "⚎",
+  "width": 2
+ },
+ {
+  "text": "⚏",
+  "width": 2
+ },
+ {
+  "text": "⚐",
+  "width": 1
+ },
+ {
+  "text": "⚑",
+  "width": 1
+ },
+ {
+  "text": "⚒",
+  "width": 1
+ },
+ {
+  "text": "⚓",
+  "width": 2
+ },
+ {
+  "text": "⚔",
+  "width": 1
+ },
+ {
+  "text": "⚕",
+  "width": 1
+ },
+ {
+  "text": "⚖",
+  "width": 1
+ },
+ {
+  "text": "⚗",
+  "width": 1
+ },
+ {
+  "text": "⚘",
+  "width": 1
+ },
+ {
+  "text": "⚙",
+  "width": 1
+ },
+ {
+  "text": "⚚",
+  "width": 1
+ },
+ {
+  "text": "⚛",
+  "width": 1
+ },
+ {
+  "text": "⚜",
+  "width": 1
+ },
+ {
+  "text": "⚝",
+  "width": 1
+ },
+ {
+  "text": "⚞",
+  "width": 1
+ },
+ {
+  "text": "⚟",
+  "width": 1
+ },
+ {
+  "text": "⚠",
+  "width": 1
+ },
+ {
+  "text": "⚡",
+  "width": 2
+ },
+ {
+  "text": "⚢",
+  "width": 1
+ },
+ {
+  "text": "⚣",
+  "width": 1
+ },
+ {
+  "text": "⚤",
+  "width": 1
+ },
+ {
+  "text": "⚥",
+  "width": 1
+ },
+ {
+  "text": "⚦",
+  "width": 1
+ },
+ {
+  "text": "⚧",
+  "width": 1
+ },
+ {
+  "text": "⚨",
+  "width": 1
+ },
+ {
+  "text": "⚩",
+  "width": 1
+ },
+ {
+  "text": "⚪",
+  "width": 2
+ },
+ {
+  "text": "⚫",
+  "width": 2
+ },
+ {
+  "text": "⚬",
+  "width": 1
+ },
+ {
+  "text": "⚭",
+  "width": 1
+ },
+ {
+  "text": "⚮",
+  "width": 1
+ },
+ {
+  "text": "⚯",
+  "width": 1
+ },
+ {
+  "text": "⚰",
+  "width": 1
+ },
+ {
+  "text": "⚱",
+  "width": 1
+ },
+ {
+  "text": "⚲",
+  "width": 1
+ },
+ {
+  "text": "⚳",
+  "width": 1
+ },
+ {
+  "text": "⚴",
+  "width": 1
+ },
+ {
+  "text": "⚵",
+  "width": 1
+ },
+ {
+  "text": "⚶",
+  "width": 1
+ },
+ {
+  "text": "⚷",
+  "width": 1
+ },
+ {
+  "text": "⚸",
+  "width": 1
+ },
+ {
+  "text": "⚹",
+  "width": 1
+ },
+ {
+  "text": "⚺",
+  "width": 1
+ },
+ {
+  "text": "⚻",
+  "width": 1
+ },
+ {
+  "text": "⚼",
+  "width": 1
+ },
+ {
+  "text": "⚽",
+  "width": 2
+ },
+ {
+  "text": "⚾",
+  "width": 2
+ },
+ {
+  "text": "⚿",
+  "width": 1
+ },
+ {
+  "text": "⛀",
+  "width": 1
+ },
+ {
+  "text": "⛁",
+  "width": 1
+ },
+ {
+  "text": "⛂",
+  "width": 1
+ },
+ {
+  "text": "⛃",
+  "width": 1
+ },
+ {
+  "text": "⛄",
+  "width": 2
+ },
+ {
+  "text": "⛅",
+  "width": 2
+ },
+ {
+  "text": "⛆",
+  "width": 1
+ },
+ {
+  "text": "⛇",
+  "width": 1
+ },
+ {
+  "text": "⛈",
+  "width": 1
+ },
+ {
+  "text": "⛉",
+  "width": 1
+ },
+ {
+  "text": "⛊",
+  "width": 1
+ },
+ {
+  "text": "⛋",
+  "width": 1
+ },
+ {
+  "text": "⛌",
+  "width": 1
+ },
+ {
+  "text": "⛍",
+  "width": 1
+ },
+ {
+  "text": "⛎",
+  "width": 2
+ },
+ {
+  "text": "⛏",
+  "width": 1
+ },
+ {
+  "text": "⛐",
+  "width": 1
+ },
+ {
+  "text": "⛑",
+  "width": 1
+ },
+ {
+  "text": "⛒",
+  "width": 1
+ },
+ {
+  "text": "⛓",
+  "width": 1
+ },
+ {
+  "text": "⛔",
+  "width": 2
+ },
+ {
+  "text": "⛕",
+  "width": 1
+ },
+ {
+  "text": "⛖",
+  "width": 1
+ },
+ {
+  "text": "⛗",
+  "width": 1
+ },
+ {
+  "text": "⛘",
+  "width": 1
+ },
+ {
+  "text": "⛙",
+  "width": 1
+ },
+ {
+  "text": "⛚",
+  "width": 1
+ },
+ {
+  "text": "⛛",
+  "width": 1
+ },
+ {
+  "text": "⛜",
+  "width": 1
+ },
+ {
+  "text": "⛝",
+  "width": 1
+ },
+ {
+  "text": "⛞",
+  "width": 1
+ },
+ {
+  "text": "⛟",
+  "width": 1
+ },
+ {
+  "text": "⛠",
+  "width": 1
+ },
+ {
+  "text": "⛡",
+  "width": 1
+ },
+ {
+  "text": "⛢",
+  "width": 1
+ },
+ {
+  "text": "⛣",
+  "width": 1
+ },
+ {
+  "text": "⛤",
+  "width": 1
+ },
+ {
+  "text": "⛥",
+  "width": 1
+ },
+ {
+  "text": "⛦",
+  "width": 1
+ },
+ {
+  "text": "⛧",
+  "width": 1
+ },
+ {
+  "text": "⛨",
+  "width": 1
+ },
+ {
+  "text": "⛩",
+  "width": 1
+ },
+ {
+  "text": "⛪",
+  "width": 2
+ },
+ {
+  "text": "⛫",
+  "width": 1
+ },
+ {
+  "text": "⛬",
+  "width": 1
+ },
+ {
+  "text": "⛭",
+  "width": 1
+ },
+ {
+  "text": "⛮",
+  "width": 1
+ },
+ {
+  "text": "⛯",
+  "width": 1
+ },
+ {
+  "text": "⛰",
+  "width": 1
+ },
+ {
+  "text": "⛱",
+  "width": 1
+ },
+ {
+  "text": "⛲",
+  "width": 2
+ },
+ {
+  "text": "⛳",
+  "width": 2
+ },
+ {
+  "text": "⛴",
+  "width": 1
+ },
+ {
+  "text": "⛵",
+  "width": 2
+ },
+ {
+  "text": "⛶",
+  "width": 1
+ },
+ {
+  "text": "⛷",
+  "width": 1
+ },
+ {
+  "text": "⛸",
+  "width": 1
+ },
+ {
+  "text": "⛹",
+  "width": 1
+ },
+ {
+  "text": "⛺",
+  "width": 2
+ },
+ {
+  "text": "⛻",
+  "width": 1
+ },
+ {
+  "text": "⛼",
+  "width": 1
+ },
+ {
+  "text": "⛽",
+  "width": 2
+ },
+ {
+  "text": "⛾",
+  "width": 1
+ },
+ {
+  "text": "⛿",
+  "width": 1
+ },
+ {
+  "text": "✀",
+  "width": 1
+ },
+ {
+  "text": "✁",
+  "width": 1
+ },
+ {
+  "text": "✂",
+  "width": 1
+ },
+ {
+  "text": "✃",
+  "width": 1
+ },
+ {
+  "text": "✄",
+  "width": 1
+ },
+ {
+  "text": "✅",
+  "width": 2
+ },
+ {
+  "text": "✆",
+  "width": 1
+ },
+ {
+  "text": "✇",
+  "width": 1
+ },
+ {
+  "text": "✈",
+  "width": 1
+ },
+ {
+  "text": "✉",
+  "width": 1
+ },
+ {
+  "text": "✊",
+  "width": 2
+ },
+ {
+  "text": "✋",
+  "width": 2
+ },
+ {
+  "text": "✌",
+  "width": 1
+ },
+ {
+  "text": "✍",
+  "width": 1
+ },
+ {
+  "text": "✎",
+  "width": 1
+ },
+ {
+  "text": "✏",
+  "width": 1
+ },
+ {
+  "text": "✐",
+  "width": 1
+ },
+ {
+  "text": "✑",
+  "width": 1
+ },
+ {
+  "text": "✒",
+  "width": 1
+ },
+ {
+  "text": "✓",
+  "width": 1
+ },
+ {
+  "text": "✔",
+  "width": 1
+ },
+ {
+  "text": "✕",
+  "width": 1
+ },
+ {
+  "text": "✖",
+  "width": 1
+ },
+ {
+  "text": "✗",
+  "width": 1
+ },
+ {
+  "text": "✘",
+  "width": 1
+ },
+ {
+  "text": "✙",
+  "width": 1
+ },
+ {
+  "text": "✚",
+  "width": 1
+ },
+ {
+  "text": "✛",
+  "width": 1
+ },
+ {
+  "text": "✜",
+  "width": 1
+ },
+ {
+  "text": "✝",
+  "width": 1
+ },
+ {
+  "text": "✞",
+  "width": 1
+ },
+ {
+  "text": "✟",
+  "width": 1
+ },
+ {
+  "text": "✠",
+  "width": 1
+ },
+ {
+  "text": "✡",
+  "width": 1
+ },
+ {
+  "text": "✢",
+  "width": 1
+ },
+ {
+  "text": "✣",
+  "width": 1
+ },
+ {
+  "text": "✤",
+  "width": 1
+ },
+ {
+  "text": "✥",
+  "width": 1
+ },
+ {
+  "text": "✦",
+  "width": 1
+ },
+ {
+  "text": "✧",
+  "width": 1
+ },
+ {
+  "text": "✨",
+  "width": 2
+ },
+ {
+  "text": "✩",
+  "width": 1
+ },
+ {
+  "text": "✪",
+  "width": 1
+ },
+ {
+  "text": "✫",
+  "width": 1
+ },
+ {
+  "text": "✬",
+  "width": 1
+ },
+ {
+  "text": "✭",
+  "width": 1
+ },
+ {
+  "text": "✮",
+  "width": 1
+ },
+ {
+  "text": "✯",
+  "width": 1
+ },
+ {
+  "text": "✰",
+  "width": 1
+ },
+ {
+  "text": "✱",
+  "width": 1
+ },
+ {
+  "text": "✲",
+  "width": 1
+ },
+ {
+  "text": "✳",
+  "width": 1
+ },
+ {
+  "text": "✴",
+  "width": 1
+ },
+ {
+  "text": "✵",
+  "width": 1
+ },
+ {
+  "text": "✶",
+  "width": 1
+ },
+ {
+  "text": "✷",
+  "width": 1
+ },
+ {
+  "text": "✸",
+  "width": 1
+ },
+ {
+  "text": "✹",
+  "width": 1
+ },
+ {
+  "text": "✺",
+  "width": 1
+ },
+ {
+  "text": "✻",
+  "width": 1
+ },
+ {
+  "text": "✼",
+  "width": 1
+ },
+ {
+  "text": "✽",
+  "width": 1
+ },
+ {
+  "text": "✾",
+  "width": 1
+ },
+ {
+  "text": "✿",
+  "width": 1
+ },
+ {
+  "text": "❀",
+  "width": 1
+ },
+ {
+  "text": "❁",
+  "width": 1
+ },
+ {
+  "text": "❂",
+  "width": 1
+ },
+ {
+  "text": "❃",
+  "width": 1
+ },
+ {
+  "text": "❄",
+  "width": 1
+ },
+ {
+  "text": "❅",
+  "width": 1
+ },
+ {
+  "text": "❆",
+  "width": 1
+ },
+ {
+  "text": "❇",
+  "width": 1
+ },
+ {
+  "text": "❈",
+  "width": 1
+ },
+ {
+  "text": "❉",
+  "width": 1
+ },
+ {
+  "text": "❊",
+  "width": 1
+ },
+ {
+  "text": "❋",
+  "width": 1
+ },
+ {
+  "text": "❌",
+  "width": 2
+ },
+ {
+  "text": "❍",
+  "width": 1
+ },
+ {
+  "text": "❎",
+  "width": 2
+ },
+ {
+  "text": "❏",
+  "width": 1
+ },
+ {
+  "text": "❐",
+  "width": 1
+ },
+ {
+  "text": "❑",
+  "width": 1
+ },
+ {
+  "text": "❒",
+  "width": 1
+ },
+ {
+  "text": "❓",
+  "width": 2
+ },
+ {
+  "text": "❔",
+  "width": 2
+ },
+ {
+  "text": "❕",
+  "width": 2
+ },
+ {
+  "text": "❖",
+  "width": 1
+ },
+ {
+  "text": "❗",
+  "width": 2
+ },
+ {
+  "text": "❘",
+  "width": 1
+ },
+ {
+  "text": "❙",
+  "width": 1
+ },
+ {
+  "text": "❚",
+  "width": 1
+ },
+ {
+  "text": "❛",
+  "width": 1
+ },
+ {
+  "text": "❜",
+  "width": 1
+ },
+ {
+  "text": "❝",
+  "width": 1
+ },
+ {
+  "text": "❞",
+  "width": 1
+ },
+ {
+  "text": "❟",
+  "width": 1
+ },
+ {
+  "text": "❠",
+  "width": 1
+ },
+ {
+  "text": "❡",
+  "width": 1
+ },
+ {
+  "text": "❢",
+  "width": 1
+ },
+ {
+  "text": "❣",
+  "width": 1
+ },
+ {
+  "text": "❤",
+  "width": 1
+ },
+ {
+  "text": "❥",
+  "width": 1
+ },
+ {
+  "text": "❦",
+  "width": 1
+ },
+ {
+  "text": "❧",
+  "width": 1
+ },
+ {
+  "text": "❨",
+  "width": 1
+ },
+ {
+  "text": "❩",
+  "width": 1
+ },
+ {
+  "text": "❪",
+  "width": 1
+ },
+ {
+  "text": "❫",
+  "width": 1
+ },
+ {
+  "text": "❬",
+  "width": 1
+ },
+ {
+  "text": "❭",
+  "width": 1
+ },
+ {
+  "text": "❮",
+  "width": 1
+ },
+ {
+  "text": "❯",
+  "width": 1
+ },
+ {
+  "text": "❰",
+  "width": 1
+ },
+ {
+  "text": "❱",
+  "width": 1
+ },
+ {
+  "text": "❲",
+  "width": 1
+ },
+ {
+  "text": "❳",
+  "width": 1
+ },
+ {
+  "text": "❴",
+  "width": 1
+ },
+ {
+  "text": "❵",
+  "width": 1
+ },
+ {
+  "text": "❶",
+  "width": 1
+ },
+ {
+  "text": "❷",
+  "width": 1
+ },
+ {
+  "text": "❸",
+  "width": 1
+ },
+ {
+  "text": "❹",
+  "width": 1
+ },
+ {
+  "text": "❺",
+  "width": 1
+ },
+ {
+  "text": "❻",
+  "width": 1
+ },
+ {
+  "text": "❼",
+  "width": 1
+ },
+ {
+  "text": "❽",
+  "width": 1
+ },
+ {
+  "text": "❾",
+  "width": 1
+ },
+ {
+  "text": "❿",
+  "width": 1
+ },
+ {
+  "text": "➀",
+  "width": 1
+ },
+ {
+  "text": "➁",
+  "width": 1
+ },
+ {
+  "text": "➂",
+  "width": 1
+ },
+ {
+  "text": "➃",
+  "width": 1
+ },
+ {
+  "text": "➄",
+  "width": 1
+ },
+ {
+  "text": "➅",
+  "width": 1
+ },
+ {
+  "text": "➆",
+  "width": 1
+ },
+ {
+  "text": "➇",
+  "width": 1
+ },
+ {
+  "text": "➈",
+  "width": 1
+ },
+ {
+  "text": "➉",
+  "width": 1
+ },
+ {
+  "text": "➊",
+  "width": 1
+ },
+ {
+  "text": "➋",
+  "width": 1
+ },
+ {
+  "text": "➌",
+  "width": 1
+ },
+ {
+  "text": "➍",
+  "width": 1
+ },
+ {
+  "text": "➎",
+  "width": 1
+ },
+ {
+  "text": "➏",
+  "width": 1
+ },
+ {
+  "text": "➐",
+  "width": 1
+ },
+ {
+  "text": "➑",
+  "width": 1
+ },
+ {
+  "text": "➒",
+  "width": 1
+ },
+ {
+  "text": "➓",
+  "width": 1
+ },
+ {
+  "text": "➔",
+  "width": 1
+ },
+ {
+  "text": "➕",
+  "width": 2
+ },
+ {
+  "text": "➖",
+  "width": 2
+ },
+ {
+  "text": "➗",
+  "width": 2
+ },
+ {
+  "text": "➘",
+  "width": 1
+ },
+ {
+  "text": "➙",
+  "width": 1
+ },
+ {
+  "text": "➚",
+  "width": 1
+ },
+ {
+  "text": "➛",
+  "width": 1
+ },
+ {
+  "text": "➜",
+  "width": 1
+ },
+ {
+  "text": "➝",
+  "width": 1
+ },
+ {
+  "text": "➞",
+  "width": 1
+ },
+ {
+  "text": "➟",
+  "width": 1
+ },
+ {
+  "text": "➠",
+  "width": 1
+ },
+ {
+  "text": "➡",
+  "width": 1
+ },
+ {
+  "text": "➢",
+  "width": 1
+ },
+ {
+  "text": "➣",
+  "width": 1
+ },
+ {
+  "text": "➤",
+  "width": 1
+ },
+ {
+  "text": "➥",
+  "width": 1
+ },
+ {
+  "text": "➦",
+  "width": 1
+ },
+ {
+  "text": "➧",
+  "width": 1
+ },
+ {
+  "text": "➨",
+  "width": 1
+ },
+ {
+  "text": "➩",
+  "width": 1
+ },
+ {
+  "text": "➪",
+  "width": 1
+ },
+ {
+  "text": "➫",
+  "width": 1
+ },
+ {
+  "text": "➬",
+  "width": 1
+ },
+ {
+  "text": "➭",
+  "width": 1
+ },
+ {
+  "text": "➮",
+  "width": 1
+ },
+ {
+  "text": "➯",
+  "width": 1
+ },
+ {
+  "text": "➰",
+  "width": 2
+ },
+ {
+  "text": "➱",
+  "width": 1
+ },
+ {
+  "text": "➲",
+  "width": 1
+ },
+ {
+  "text": "➳",
+  "width": 1
+ },
+ {
+  "text": "➴",
+  "width": 1
+ },
+ {
+  "text": "➵",
+  "width": 1
+ },
+ {
+  "text": "➶",
+  "width": 1
+ },
+ {
+  "text": "➷",
+  "width": 1
+ },
+ {
+  "text": "➸",
+  "width": 1
+ },
+ {
+  "text": "➹",
+  "width": 1
+ },
+ {
+  "text": "➺",
+  "width": 1
+ },
+ {
+  "text": "➻",
+  "width": 1
+ },
+ {
+  "text": "➼",
+  "width": 1
+ },
+ {
+  "text": "➽",
+  "width": 1
+ },
+ {
+  "text": "➾",
+  "width": 1
+ },
+ {
+  "text": "➿",
+  "width": 2
+ },
+ {
+  "text": "⺀",
+  "width": 2
+ },
+ {
+  "text": "⺁",
+  "width": 2
+ },
+ {
+  "text": "⺂",
+  "width": 2
+ },
+ {
+  "text": "⺃",
+  "width": 2
+ },
+ {
+  "text": "⺄",
+  "width": 2
+ },
+ {
+  "text": "⺅",
+  "width": 2
+ },
+ {
+  "text": "⺆",
+  "width": 2
+ },
+ {
+  "text": "⺇",
+  "width": 2
+ },
+ {
+  "text": "⺈",
+  "width": 2
+ },
+ {
+  "text": "⺉",
+  "width": 2
+ },
+ {
+  "text": "⺊",
+  "width": 2
+ },
+ {
+  "text": "⺋",
+  "width": 2
+ },
+ {
+  "text": "⺌",
+  "width": 2
+ },
+ {
+  "text": "⺍",
+  "width": 2
+ },
+ {
+  "text": "⺎",
+  "width": 2
+ },
+ {
+  "text": "⺏",
+  "width": 2
+ },
+ {
+  "text": "⺐",
+  "width": 2
+ },
+ {
+  "text": "⺑",
+  "width": 2
+ },
+ {
+  "text": "⺒",
+  "width": 2
+ },
+ {
+  "text": "⺓",
+  "width": 2
+ },
+ {
+  "text": "⺔",
+  "width": 2
+ },
+ {
+  "text": "⺕",
+  "width": 2
+ },
+ {
+  "text": "⺖",
+  "width": 2
+ },
+ {
+  "text": "⺗",
+  "width": 2
+ },
+ {
+  "text": "⺘",
+  "width": 2
+ },
+ {
+  "text": "⺙",
+  "width": 2
+ },
+ {
+  "text": "⺚",
+  "width": 1
+ },
+ {
+  "text": "⺛",
+  "width": 2
+ },
+ {
+  "text": "⺜",
+  "width": 2
+ },
+ {
+  "text": "⺝",
+  "width": 2
+ },
+ {
+  "text": "⺞",
+  "width": 2
+ },
+ {
+  "text": "⺟",
+  "width": 2
+ },
+ {
+  "text": "⺠",
+  "width": 2
+ },
+ {
+  "text": "⺡",
+  "width": 2
+ },
+ {
+  "text": "⺢",
+  "width": 2
+ },
+ {
+  "text": "⺣",
+  "width": 2
+ },
+ {
+  "text": "⺤",
+  "width": 2
+ },
+ {
+  "text": "⺥",
+  "width": 2
+ },
+ {
+  "text": "⺦",
+  "width": 2
+ },
+ {
+  "text": "⺧",
+  "width": 2
+ },
+ {
+  "text": "⺨",
+  "width": 2
+ },
+ {
+  "text": "⺩",
+  "width": 2
+ },
+ {
+  "text": "⺪",
+  "width": 2
+ },
+ {
+  "text": "⺫",
+  "width": 2
+ },
+ {
+  "text": "⺬",
+  "width": 2
+ },
+ {
+  "text": "⺭",
+  "width": 2
+ },
+ {
+  "text": "⺮",
+  "width": 2
+ },
+ {
+  "text": "⺯",
+  "width": 2
+ },
+ {
+  "text": "⺰",
+  "width": 2
+ },
+ {
+  "text": "⺱",
+  "width": 2
+ },
+ {
+  "text": "⺲",
+  "width": 2
+ },
+ {
+  "text": "⺳",
+  "width": 2
+ },
+ {
+  "text": "⺴",
+  "width": 2
+ },
+ {
+  "text": "⺵",
+  "width": 2
+ },
+ {
+  "text": "⺶",
+  "width": 2
+ },
+ {
+  "text": "⺷",
+  "width": 2
+ },
+ {
+  "text": "⺸",
+  "width": 2
+ },
+ {
+  "text": "⺹",
+  "width": 2
+ },
+ {
+  "text": "⺺",
+  "width": 2
+ },
+ {
+  "text": "⺻",
+  "width": 2
+ },
+ {
+  "text": "⺼",
+  "width": 2
+ },
+ {
+  "text": "⺽",
+  "width": 2
+ },
+ {
+  "text": "⺾",
+  "width": 2
+ },
+ {
+  "text": "⺿",
+  "width": 2
+ },
+ {
+  "text": "⻀",
+  "width": 2
+ },
+ {
+  "text": "⻁",
+  "width": 2
+ },
+ {
+  "text": "⻂",
+  "width": 2
+ },
+ {
+  "text": "⻃",
+  "width": 2
+ },
+ {
+  "text": "⻄",
+  "width": 2
+ },
+ {
+  "text": "⻅",
+  "width": 2
+ },
+ {
+  "text": "⻆",
+  "width": 2
+ },
+ {
+  "text": "⻇",
+  "width": 2
+ },
+ {
+  "text": "⻈",
+  "width": 2
+ },
+ {
+  "text": "⻉",
+  "width": 2
+ },
+ {
+  "text": "⻊",
+  "width": 2
+ },
+ {
+  "text": "⻋",
+  "width": 2
+ },
+ {
+  "text": "⻌",
+  "width": 2
+ },
+ {
+  "text": "⻍",
+  "width": 2
+ },
+ {
+  "text": "⻎",
+  "width": 2
+ },
+ {
+  "text": "⻏",
+  "width": 2
+ },
+ {
+  "text": "⻐",
+  "width": 2
+ },
+ {
+  "text": "⻑",
+  "width": 2
+ },
+ {
+  "text": "⻒",
+  "width": 2
+ },
+ {
+  "text": "⻓",
+  "width": 2
+ },
+ {
+  "text": "⻔",
+  "width": 2
+ },
+ {
+  "text": "⻕",
+  "width": 2
+ },
+ {
+  "text": "⻖",
+  "width": 2
+ },
+ {
+  "text": "⻗",
+  "width": 2
+ },
+ {
+  "text": "⻘",
+  "width": 2
+ },
+ {
+  "text": "⻙",
+  "width": 2
+ },
+ {
+  "text": "⻚",
+  "width": 2
+ },
+ {
+  "text": "⻛",
+  "width": 2
+ },
+ {
+  "text": "⻜",
+  "width": 2
+ },
+ {
+  "text": "⻝",
+  "width": 2
+ },
+ {
+  "text": "⻞",
+  "width": 2
+ },
+ {
+  "text": "⻟",
+  "width": 2
+ },
+ {
+  "text": "⻠",
+  "width": 2
+ },
+ {
+  "text": "⻡",
+  "width": 2
+ },
+ {
+  "text": "⻢",
+  "width": 2
+ },
+ {
+  "text": "⻣",
+  "width": 2
+ },
+ {
+  "text": "⻤",
+  "width": 2
+ },
+ {
+  "text": "⻥",
+  "width": 2
+ },
+ {
+  "text": "⻦",
+  "width": 2
+ },
+ {
+  "text": "⻧",
+  "width": 2
+ },
+ {
+  "text": "⻨",
+  "width": 2
+ },
+ {
+  "text": "⻩",
+  "width": 2
+ },
+ {
+  "text": "⻪",
+  "width": 2
+ },
+ {
+  "text": "⻫",
+  "width": 2
+ },
+ {
+  "text": "⻬",
+  "width": 2
+ },
+ {
+  "text": "⻭",
+  "width": 2
+ },
+ {
+  "text": "⻮",
+  "width": 2
+ },
+ {
+  "text": "⻯",
+  "width": 2
+ },
+ {
+  "text": "⻰",
+  "width": 2
+ },
+ {
+  "text": "⻱",
+  "width": 2
+ },
+ {
+  "text": "⻲",
+  "width": 2
+ },
+ {
+  "text": "⻳",
+  "width": 2
+ },
+ {
+  "text": "⻴",
+  "width": 1
+ },
+ {
+  "text": "⻵",
+  "width": 1
+ },
+ {
+  "text": "⻶",
+  "width": 1
+ },
+ {
+  "text": "⻷",
+  "width": 1
+ },
+ {
+  "text": "⻸",
+  "width": 1
+ },
+ {
+  "text": "⻹",
+  "width": 1
+ },
+ {
+  "text": "⻺",
+  "width": 1
+ },
+ {
+  "text": "⻻",
+  "width": 1
+ },
+ {
+  "text": "⻼",
+  "width": 1
+ },
+ {
+  "text": "⻽",
+  "width": 1
+ },
+ {
+  "text": "⻾",
+  "width": 1
+ },
+ {
+  "text": "⻿",
+  "width": 1
+ },
+ {
+  "text": "　",
+  "width": 2
+ },
+ {
+  "text": "、",
+  "width": 2
+ },
+ {
+  "text": "。",
+  "width": 2
+ },
+ {
+  "text": "〃",
+  "width": 2
+ },
+ {
+  "text": "〄",
+  "width": 2
+ },
+ {
+  "text": "々",
+  "width": 2
+ },
+ {
+  "text": "〆",
+  "width": 2
+ },
+ {
+  "text": "〇",
+  "width": 2
+ },
+ {
+  "text": "〈",
+  "width": 2
+ },
+ {
+  "text": "〉",
+  "width": 2
+ },
+ {
+  "text": "《",
+  "width": 2
+ },
+ {
+  "text": "》",
+  "width": 2
+ },
+ {
+  "text": "「",
+  "width": 2
+ },
+ {
+  "text": "」",
+  "width": 2
+ },
+ {
+  "text": "『",
+  "width": 2
+ },
+ {
+  "text": "』",
+  "width": 2
+ },
+ {
+  "text": "【",
+  "width": 2
+ },
+ {
+  "text": "】",
+  "width": 2
+ },
+ {
+  "text": "〒",
+  "width": 2
+ },
+ {
+  "text": "〓",
+  "width": 2
+ },
+ {
+  "text": "〔",
+  "width": 2
+ },
+ {
+  "text": "〕",
+  "width": 2
+ },
+ {
+  "text": "〖",
+  "width": 2
+ },
+ {
+  "text": "〗",
+  "width": 2
+ },
+ {
+  "text": "〘",
+  "width": 2
+ },
+ {
+  "text": "〙",
+  "width": 2
+ },
+ {
+  "text": "〚",
+  "width": 2
+ },
+ {
+  "text": "〛",
+  "width": 2
+ },
+ {
+  "text": "〜",
+  "width": 2
+ },
+ {
+  "text": "〝",
+  "width": 2
+ },
+ {
+  "text": "〞",
+  "width": 2
+ },
+ {
+  "text": "〟",
+  "width": 2
+ },
+ {
+  "text": "〠",
+  "width": 2
+ },
+ {
+  "text": "〡",
+  "width": 2
+ },
+ {
+  "text": "〢",
+  "width": 2
+ },
+ {
+  "text": "〣",
+  "width": 2
+ },
+ {
+  "text": "〤",
+  "width": 2
+ },
+ {
+  "text": "〥",
+  "width": 2
+ },
+ {
+  "text": "〦",
+  "width": 2
+ },
+ {
+  "text": "〧",
+  "width": 2
+ },
+ {
+  "text": "〨",
+  "width": 2
+ },
+ {
+  "text": "〩",
+  "width": 2
+ },
+ {
+  "text": "〪",
+  "width": 0
+ },
+ {
+  "text": "〫",
+  "width": 0
+ },
+ {
+  "text": "〬",
+  "width": 0
+ },
+ {
+  "text": "〭",
+  "width": 0
+ },
+ {
+  "text": "〮",
+  "width": 2
+ },
+ {
+  "text": "〯",
+  "width": 2
+ },
+ {
+  "text": "〰",
+  "width": 2
+ },
+ {
+  "text": "〱",
+  "width": 2
+ },
+ {
+  "text": "〲",
+  "width": 2
+ },
+ {
+  "text": "〳",
+  "width": 2
+ },
+ {
+  "text": "〴",
+  "width": 2
+ },
+ {
+  "text": "〵",
+  "width": 2
+ },
+ {
+  "text": "〶",
+  "width": 2
+ },
+ {
+  "text": "〷",
+  "width": 2
+ },
+ {
+  "text": "〸",
+  "width": 2
+ },
+ {
+  "text": "〹",
+  "width": 2
+ },
+ {
+  "text": "〺",
+  "width": 2
+ },
+ {
+  "text": "〻",
+  "width": 2
+ },
+ {
+  "text": "〼",
+  "width": 2
+ },
+ {
+  "text": "〽",
+  "width": 2
+ },
+ {
+  "text": "〾",
+  "width": 2
+ },
+ {
+  "text": "〿",
+  "width": 1
+ },
+ {
+  "text": "가",
+  "width": 2
+ },
+ {
+  "text": "각",
+  "width": 2
+ },
+ {
+  "text": "갂",
+  "width": 2
+ },
+ {
+  "text": "갃",
+  "width": 2
+ },
+ {
+  "text": "간",
+  "width": 2
+ },
+ {
+  "text": "갅",
+  "width": 2
+ },
+ {
+  "text": "갆",
+  "width": 2
+ },
+ {
+  "text": "갇",
+  "width": 2
+ },
+ {
+  "text": "갈",
+  "width": 2
+ },
+ {
+  "text": "갉",
+  "width": 2
+ },
+ {
+  "text": "갊",
+  "width": 2
+ },
+ {
+  "text": "갋",
+  "width": 2
+ },
+ {
+  "text": "갌",
+  "width": 2
+ },
+ {
+  "text": "갍",
+  "width": 2
+ },
+ {
+  "text": "갎",
+  "width": 2
+ },
+ {
+  "text": "갏",
+  "width": 2
+ },
+ {
+  "text": "감",
+  "width": 2
+ },
+ {
+  "text": "갑",
+  "width": 2
+ },
+ {
+  "text": "값",
+  "width": 2
+ },
+ {
+  "text": "갓",
+  "width": 2
+ },
+ {
+  "text": "갔",
+  "width": 2
+ },
+ {
+  "text": "강",
+  "width": 2
+ },
+ {
+  "text": "갖",
+  "width": 2
+ },
+ {
+  "text": "갗",
+  "width": 2
+ },
+ {
+  "text": "갘",
+  "width": 2
+ },
+ {
+  "text": "같",
+  "width": 2
+ },
+ {
+  "text": "갚",
+  "width": 2
+ },
+ {
+  "text": "갛",
+  "width": 2
+ },
+ {
+  "text": "개",
+  "width": 2
+ },
+ {
+  "text": "객",
+  "width": 2
+ },
+ {
+  "text": "갞",
+  "width": 2
+ },
+ {
+  "text": "갟",
+  "width": 2
+ },
+ {
+  "text": "갠",
+  "width": 2
+ },
+ {
+  "text": "︀",
+  "width": 0
+ },
+ {
+  "text": "︁",
+  "width": 0
+ },
+ {
+  "text": "︂",
+  "width": 0
+ },
+ {
+  "text": "︃",
+  "width": 0
+ },
+ {
+  "text": "︄",
+  "width": 0
+ },
+ {
+  "text": "︅",
+  "width": 0
+ },
+ {
+  "text": "︆",
+  "width": 0
+ },
+ {
+  "text": "︇",
+  "width": 0
+ },
+ {
+  "text": "︈",
+  "width": 0
+ },
+ {
+  "text": "︉",
+  "width": 0
+ },
+ {
+  "text": "︊",
+  "width": 0
+ },
+ {
+  "text": "︋",
+  "width": 0
+ },
+ {
+  "text": "︌",
+  "width": 0
+ },
+ {
+  "text": "︍",
+  "width": 0
+ },
+ {
+  "text": "︎",
+  "width": 0
+ },
+ {
+  "text": "️",
+  "width": 0
+ },
+ {
+  "text": "＀",
+  "width": 1
+ },
+ {
+  "text": "！",
+  "width": 2
+ },
+ {
+  "text": "＂",
+  "width": 2
+ },
+ {
+  "text": "＃",
+  "width": 2
+ },
+ {
+  "text": "＄",
+  "width": 2
+ },
+ {
+  "text": "％",
+  "width": 2
+ },
+ {
+  "text": "＆",
+  "width": 2
+ },
+ {
+  "text": "＇",
+  "width": 2
+ },
+ {
+  "text": "（",
+  "width": 2
+ },
+ {
+  "text": "）",
+  "width": 2
+ },
+ {
+  "text": "＊",
+  "width": 2
+ },
+ {
+  "text": "＋",
+  "width": 2
+ },
+ {
+  "text": "，",
+  "width": 2
+ },
+ {
+  "text": "－",
+  "width": 2
+ },
+ {
+  "text": "．",
+  "width": 2
+ },
+ {
+  "text": "／",
+  "width": 2
+ },
+ {
+  "text": "０",
+  "width": 2
+ },
+ {
+  "text": "１",
+  "width": 2
+ },
+ {
+  "text": "２",
+  "width": 2
+ },
+ {
+  "text": "３",
+  "width": 2
+ },
+ {
+  "text": "４",
+  "width": 2
+ },
+ {
+  "text": "５",
+  "width": 2
+ },
+ {
+  "text": "６",
+  "width": 2
+ },
+ {
+  "text": "７",
+  "width": 2
+ },
+ {
+  "text": "８",
+  "width": 2
+ },
+ {
+  "text": "９",
+  "width": 2
+ },
+ {
+  "text": "：",
+  "width": 2
+ },
+ {
+  "text": "；",
+  "width": 2
+ },
+ {
+  "text": "＜",
+  "width": 2
+ },
+ {
+  "text": "＝",
+  "width": 2
+ },
+ {
+  "text": "＞",
+  "width": 2
+ },
+ {
+  "text": "？",
+  "width": 2
+ },
+ {
+  "text": "＠",
+  "width": 2
+ },
+ {
+  "text": "Ａ",
+  "width": 2
+ },
+ {
+  "text": "Ｂ",
+  "width": 2
+ },
+ {
+  "text": "Ｃ",
+  "width": 2
+ },
+ {
+  "text": "Ｄ",
+  "width": 2
+ },
+ {
+  "text": "Ｅ",
+  "width": 2
+ },
+ {
+  "text": "Ｆ",
+  "width": 2
+ },
+ {
+  "text": "Ｇ",
+  "width": 2
+ },
+ {
+  "text": "Ｈ",
+  "width": 2
+ },
+ {
+  "text": "Ｉ",
+  "width": 2
+ },
+ {
+  "text": "Ｊ",
+  "width": 2
+ },
+ {
+  "text": "Ｋ",
+  "width": 2
+ },
+ {
+  "text": "Ｌ",
+  "width": 2
+ },
+ {
+  "text": "Ｍ",
+  "width": 2
+ },
+ {
+  "text": "Ｎ",
+  "width": 2
+ },
+ {
+  "text": "Ｏ",
+  "width": 2
+ },
+ {
+  "text": "Ｐ",
+  "width": 2
+ },
+ {
+  "text": "Ｑ",
+  "width": 2
+ },
+ {
+  "text": "Ｒ",
+  "width": 2
+ },
+ {
+  "text": "Ｓ",
+  "width": 2
+ },
+ {
+  "text": "Ｔ",
+  "width": 2
+ },
+ {
+  "text": "Ｕ",
+  "width": 2
+ },
+ {
+  "text": "Ｖ",
+  "width": 2
+ },
+ {
+  "text": "Ｗ",
+  "width": 2
+ },
+ {
+  "text": "Ｘ",
+  "width": 2
+ },
+ {
+  "text": "Ｙ",
+  "width": 2
+ },
+ {
+  "text": "Ｚ",
+  "width": 2
+ },
+ {
+  "text": "［",
+  "width": 2
+ },
+ {
+  "text": "＼",
+  "width": 2
+ },
+ {
+  "text": "］",
+  "width": 2
+ },
+ {
+  "text": "＾",
+  "width": 2
+ },
+ {
+  "text": "＿",
+  "width": 2
+ },
+ {
+  "text": "｀",
+  "width": 2
+ },
+ {
+  "text": "ａ",
+  "width": 2
+ },
+ {
+  "text": "ｂ",
+  "width": 2
+ },
+ {
+  "text": "ｃ",
+  "width": 2
+ },
+ {
+  "text": "ｄ",
+  "width": 2
+ },
+ {
+  "text": "ｅ",
+  "width": 2
+ },
+ {
+  "text": "ｆ",
+  "width": 2
+ },
+ {
+  "text": "ｇ",
+  "width": 2
+ },
+ {
+  "text": "ｈ",
+  "width": 2
+ },
+ {
+  "text": "ｉ",
+  "width": 2
+ },
+ {
+  "text": "ｊ",
+  "width": 2
+ },
+ {
+  "text": "ｋ",
+  "width": 2
+ },
+ {
+  "text": "ｌ",
+  "width": 2
+ },
+ {
+  "text": "ｍ",
+  "width": 2
+ },
+ {
+  "text": "ｎ",
+  "width": 2
+ },
+ {
+  "text": "ｏ",
+  "width": 2
+ },
+ {
+  "text": "ｐ",
+  "width": 2
+ },
+ {
+  "text": "ｑ",
+  "width": 2
+ },
+ {
+  "text": "ｒ",
+  "width": 2
+ },
+ {
+  "text": "ｓ",
+  "width": 2
+ },
+ {
+  "text": "ｔ",
+  "width": 2
+ },
+ {
+  "text": "ｕ",
+  "width": 2
+ },
+ {
+  "text": "ｖ",
+  "width": 2
+ },
+ {
+  "text": "ｗ",
+  "width": 2
+ },
+ {
+  "text": "ｘ",
+  "width": 2
+ },
+ {
+  "text": "ｙ",
+  "width": 2
+ },
+ {
+  "text": "ｚ",
+  "width": 2
+ },
+ {
+  "text": "｛",
+  "width": 2
+ },
+ {
+  "text": "｜",
+  "width": 2
+ },
+ {
+  "text": "｝",
+  "width": 2
+ },
+ {
+  "text": "～",
+  "width": 2
+ },
+ {
+  "text": "｟",
+  "width": 2
+ },
+ {
+  "text": "｠",
+  "width": 2
+ },
+ {
+  "text": "｡",
+  "width": 1
+ },
+ {
+  "text": "｢",
+  "width": 1
+ },
+ {
+  "text": "｣",
+  "width": 1
+ },
+ {
+  "text": "､",
+  "width": 1
+ },
+ {
+  "text": "･",
+  "width": 1
+ },
+ {
+  "text": "ｦ",
+  "width": 1
+ },
+ {
+  "text": "ｧ",
+  "width": 1
+ },
+ {
+  "text": "ｨ",
+  "width": 1
+ },
+ {
+  "text": "ｩ",
+  "width": 1
+ },
+ {
+  "text": "ｪ",
+  "width": 1
+ },
+ {
+  "text": "ｫ",
+  "width": 1
+ },
+ {
+  "text": "ｬ",
+  "width": 1
+ },
+ {
+  "text": "ｭ",
+  "width": 1
+ },
+ {
+  "text": "ｮ",
+  "width": 1
+ },
+ {
+  "text": "ｯ",
+  "width": 1
+ },
+ {
+  "text": "ｰ",
+  "width": 1
+ },
+ {
+  "text": "ｱ",
+  "width": 1
+ },
+ {
+  "text": "ｲ",
+  "width": 1
+ },
+ {
+  "text": "ｳ",
+  "width": 1
+ },
+ {
+  "text": "ｴ",
+  "width": 1
+ },
+ {
+  "text": "ｵ",
+  "width": 1
+ },
+ {
+  "text": "ｶ",
+  "width": 1
+ },
+ {
+  "text": "ｷ",
+  "width": 1
+ },
+ {
+  "text": "ｸ",
+  "width": 1
+ },
+ {
+  "text": "ｹ",
+  "width": 1
+ },
+ {
+  "text": "ｺ",
+  "width": 1
+ },
+ {
+  "text": "ｻ",
+  "width": 1
+ },
+ {
+  "text": "ｼ",
+  "width": 1
+ },
+ {
+  "text": "ｽ",
+  "width": 1
+ },
+ {
+  "text": "ｾ",
+  "width": 1
+ },
+ {
+  "text": "ｿ",
+  "width": 1
+ },
+ {
+  "text": "ﾀ",
+  "width": 1
+ },
+ {
+  "text": "ﾁ",
+  "width": 1
+ },
+ {
+  "text": "ﾂ",
+  "width": 1
+ },
+ {
+  "text": "ﾃ",
+  "width": 1
+ },
+ {
+  "text": "ﾄ",
+  "width": 1
+ },
+ {
+  "text": "ﾅ",
+  "width": 1
+ },
+ {
+  "text": "ﾆ",
+  "width": 1
+ },
+ {
+  "text": "ﾇ",
+  "width": 1
+ },
+ {
+  "text": "ﾈ",
+  "width": 1
+ },
+ {
+  "text": "ﾉ",
+  "width": 1
+ },
+ {
+  "text": "ﾊ",
+  "width": 1
+ },
+ {
+  "text": "ﾋ",
+  "width": 1
+ },
+ {
+  "text": "ﾌ",
+  "width": 1
+ },
+ {
+  "text": "ﾍ",
+  "width": 1
+ },
+ {
+  "text": "ﾎ",
+  "width": 1
+ },
+ {
+  "text": "ﾏ",
+  "width": 1
+ },
+ {
+  "text": "ﾐ",
+  "width": 1
+ },
+ {
+  "text": "ﾑ",
+  "width": 1
+ },
+ {
+  "text": "ﾒ",
+  "width": 1
+ },
+ {
+  "text": "ﾓ",
+  "width": 1
+ },
+ {
+  "text": "ﾔ",
+  "width": 1
+ },
+ {
+  "text": "ﾕ",
+  "width": 1
+ },
+ {
+  "text": "ﾖ",
+  "width": 1
+ },
+ {
+  "text": "ﾗ",
+  "width": 1
+ },
+ {
+  "text": "ﾘ",
+  "width": 1
+ },
+ {
+  "text": "ﾙ",
+  "width": 1
+ },
+ {
+  "text": "ﾚ",
+  "width": 1
+ },
+ {
+  "text": "ﾛ",
+  "width": 1
+ },
+ {
+  "text": "ﾜ",
+  "width": 1
+ },
+ {
+  "text": "ﾝ",
+  "width": 1
+ },
+ {
+  "text": "ﾞ",
+  "width": 1
+ },
+ {
+  "text": "ﾟ",
+  "width": 1
+ },
+ {
+  "text": "ﾠ",
+  "width": 1
+ },
+ {
+  "text": "ﾡ",
+  "width": 1
+ },
+ {
+  "text": "ﾢ",
+  "width": 1
+ },
+ {
+  "text": "ﾣ",
+  "width": 1
+ },
+ {
+  "text": "ﾤ",
+  "width": 1
+ },
+ {
+  "text": "ﾥ",
+  "width": 1
+ },
+ {
+  "text": "ﾦ",
+  "width": 1
+ },
+ {
+  "text": "ﾧ",
+  "width": 1
+ },
+ {
+  "text": "ﾨ",
+  "width": 1
+ },
+ {
+  "text": "ﾩ",
+  "width": 1
+ },
+ {
+  "text": "ﾪ",
+  "width": 1
+ },
+ {
+  "text": "ﾫ",
+  "width": 1
+ },
+ {
+  "text": "ﾬ",
+  "width": 1
+ },
+ {
+  "text": "ﾭ",
+  "width": 1
+ },
+ {
+  "text": "ﾮ",
+  "width": 1
+ },
+ {
+  "text": "ﾯ",
+  "width": 1
+ },
+ {
+  "text": "ﾰ",
+  "width": 1
+ },
+ {
+  "text": "ﾱ",
+  "width": 1
+ },
+ {
+  "text": "ﾲ",
+  "width": 1
+ },
+ {
+  "text": "ﾳ",
+  "width": 1
+ },
+ {
+  "text": "ﾴ",
+  "width": 1
+ },
+ {
+  "text": "ﾵ",
+  "width": 1
+ },
+ {
+  "text": "ﾶ",
+  "width": 1
+ },
+ {
+  "text": "ﾷ",
+  "width": 1
+ },
+ {
+  "text": "ﾸ",
+  "width": 1
+ },
+ {
+  "text": "ﾹ",
+  "width": 1
+ },
+ {
+  "text": "ﾺ",
+  "width": 1
+ },
+ {
+  "text": "ﾻ",
+  "width": 1
+ },
+ {
+  "text": "ﾼ",
+  "width": 1
+ },
+ {
+  "text": "ﾽ",
+  "width": 1
+ },
+ {
+  "text": "ﾾ",
+  "width": 1
+ },
+ {
+  "text": "﾿",
+  "width": 1
+ },
+ {
+  "text": "￀",
+  "width": 1
+ },
+ {
+  "text": "￁",
+  "width": 1
+ },
+ {
+  "text": "ￂ",
+  "width": 1
+ },
+ {
+  "text": "ￃ",
+  "width": 1
+ },
+ {
+  "text": "ￄ",
+  "width": 1
+ },
+ {
+  "text": "ￅ",
+  "width": 1
+ },
+ {
+  "text": "ￆ",
+  "width": 1
+ },
+ {
+  "text": "ￇ",
+  "width": 1
+ },
+ {
+  "text": "￈",
+  "width": 1
+ },
+ {
+  "text": "￉",
+  "width": 1
+ },
+ {
+  "text": "ￊ",
+  "width": 1
+ },
+ {
+  "text": "ￋ",
+  "width": 1
+ },
+ {
+  "text": "ￌ",
+  "width": 1
+ },
+ {
+  "text": "ￍ",
+  "width": 1
+ },
+ {
+  "text": "ￎ",
+  "width": 1
+ },
+ {
+  "text": "ￏ",
+  "width": 1
+ },
+ {
+  "text": "￐",
+  "width": 1
+ },
+ {
+  "text": "￑",
+  "width": 1
+ },
+ {
+  "text": "ￒ",
+  "width": 1
+ },
+ {
+  "text": "ￓ",
+  "width": 1
+ },
+ {
+  "text": "ￔ",
+  "width": 1
+ },
+ {
+  "text": "ￕ",
+  "width": 1
+ },
+ {
+  "text": "ￖ",
+  "width": 1
+ },
+ {
+  "text": "ￗ",
+  "width": 1
+ },
+ {
+  "text": "￘",
+  "width": 1
+ },
+ {
+  "text": "￙",
+  "width": 1
+ },
+ {
+  "text": "ￚ",
+  "width": 1
+ },
+ {
+  "text": "ￛ",
+  "width": 1
+ },
+ {
+  "text": "ￜ",
+  "width": 1
+ },
+ {
+  "text": "￝",
+  "width": 1
+ },
+ {
+  "text": "￞",
+  "width": 1
+ },
+ {
+  "text": "￟",
+  "width": 1
+ },
+ {
+  "text": "￠",
+  "width": 2
+ },
+ {
+  "text": "￡",
+  "width": 2
+ },
+ {
+  "text": "￢",
+  "width": 2
+ },
+ {
+  "text": "￣",
+  "width": 2
+ },
+ {
+  "text": "￤",
+  "width": 2
+ },
+ {
+  "text": "￥",
+  "width": 2
+ },
+ {
+  "text": "￦",
+  "width": 2
+ },
+ {
+  "text": "￧",
+  "width": 1
+ },
+ {
+  "text": "￨",
+  "width": 1
+ },
+ {
+  "text": "￩",
+  "width": 1
+ },
+ {
+  "text": "￪",
+  "width": 1
+ },
+ {
+  "text": "￫",
+  "width": 1
+ },
+ {
+  "text": "￬",
+  "width": 1
+ },
+ {
+  "text": "￭",
+  "width": 1
+ },
+ {
+  "text": "￮",
+  "width": 1
+ },
+ {
+  "text": "￯",
+  "width": 1
+ },
+ {
+  "text": "🌀",
+  "width": 2
+ },
+ {
+  "text": "🌁",
+  "width": 2
+ },
+ {
+  "text": "🌂",
+  "width": 2
+ },
+ {
+  "text": "🌃",
+  "width": 2
+ },
+ {
+  "text": "🌄",
+  "width": 2
+ },
+ {
+  "text": "🌅",
+  "width": 2
+ },
+ {
+  "text": "🌆",
+  "width": 2
+ },
+ {
+  "text": "🌇",
+  "width": 2
+ },
+ {
+  "text": "🌈",
+  "width": 2
+ },
+ {
+  "text": "🌉",
+  "width": 2
+ },
+ {
+  "text": "🌊",
+  "width": 2
+ },
+ {
+  "text": "🌋",
+  "width": 2
+ },
+ {
+  "text": "🌌",
+  "width": 2
+ },
+ {
+  "text": "🌍",
+  "width": 2
+ },
+ {
+  "text": "🌎",
+  "width": 2
+ },
+ {
+  "text": "🌏",
+  "width": 2
+ },
+ {
+  "text": "🌐",
+  "width": 2
+ },
+ {
+  "text": "🌑",
+  "width": 2
+ },
+ {
+  "text": "🌒",
+  "width": 2
+ },
+ {
+  "text": "🌓",
+  "width": 2
+ },
+ {
+  "text": "🌔",
+  "width": 2
+ },
+ {
+  "text": "🌕",
+  "width": 2
+ },
+ {
+  "text": "🌖",
+  "width": 2
+ },
+ {
+  "text": "🌗",
+  "width": 2
+ },
+ {
+  "text": "🌘",
+  "width": 2
+ },
+ {
+  "text": "🌙",
+  "width": 2
+ },
+ {
+  "text": "🌚",
+  "width": 2
+ },
+ {
+  "text": "🌛",
+  "width": 2
+ },
+ {
+  "text": "🌜",
+  "width": 2
+ },
+ {
+  "text": "🌝",
+  "width": 2
+ },
+ {
+  "text": "🌞",
+  "width": 2
+ },
+ {
+  "text": "🌟",
+  "width": 2
+ },
+ {
+  "text": "🌠",
+  "width": 2
+ },
+ {
+  "text": "🌡",
+  "width": 1
+ },
+ {
+  "text": "🌢",
+  "width": 1
+ },
+ {
+  "text": "🌣",
+  "width": 1
+ },
+ {
+  "text": "🌤",
+  "width": 1
+ },
+ {
+  "text": "🌥",
+  "width": 1
+ },
+ {
+  "text": "🌦",
+  "width": 1
+ },
+ {
+  "text": "🌧",
+  "width": 1
+ },
+ {
+  "text": "🌨",
+  "width": 1
+ },
+ {
+  "text": "🌩",
+  "width": 1
+ },
+ {
+  "text": "🌪",
+  "width": 1
+ },
+ {
+  "text": "🌫",
+  "width": 1
+ },
+ {
+  "text": "🌬",
+  "width": 1
+ },
+ {
+  "text": "🌭",
+  "width": 2
+ },
+ {
+  "text": "🌮",
+  "width": 2
+ },
+ {
+  "text": "🌯",
+  "width": 2
+ },
+ {
+  "text": "🌰",
+  "width": 2
+ },
+ {
+  "text": "🌱",
+  "width": 2
+ },
+ {
+  "text": "🌲",
+  "width": 2
+ },
+ {
+  "text": "🌳",
+  "width": 2
+ },
+ {
+  "text": "🌴",
+  "width": 2
+ },
+ {
+  "text": "🌵",
+  "width": 2
+ },
+ {
+  "text": "🌶",
+  "width": 1
+ },
+ {
+  "text": "🌷",
+  "width": 2
+ },
+ {
+  "text": "🌸",
+  "width": 2
+ },
+ {
+  "text": "🌹",
+  "width": 2
+ },
+ {
+  "text": "🌺",
+  "width": 2
+ },
+ {
+  "text": "🌻",
+  "width": 2
+ },
+ {
+  "text": "🌼",
+  "width": 2
+ },
+ {
+  "text": "🌽",
+  "width": 2
+ },
+ {
+  "text": "🌾",
+  "width": 2
+ },
+ {
+  "text": "🌿",
+  "width": 2
+ },
+ {
+  "text": "🍀",
+  "width": 2
+ },
+ {
+  "text": "🍁",
+  "width": 2
+ },
+ {
+  "text": "🍂",
+  "width": 2
+ },
+ {
+  "text": "🍃",
+  "width": 2
+ },
+ {
+  "text": "🍄",
+  "width": 2
+ },
+ {
+  "text": "🍅",
+  "width": 2
+ },
+ {
+  "text": "🍆",
+  "width": 2
+ },
+ {
+  "text": "🍇",
+  "width": 2
+ },
+ {
+  "text": "🍈",
+  "width": 2
+ },
+ {
+  "text": "🍉",
+  "width": 2
+ },
+ {
+  "text": "🍊",
+  "width": 2
+ },
+ {
+  "text": "🍋",
+  "width": 2
+ },
+ {
+  "text": "🍌",
+  "width": 2
+ },
+ {
+  "text": "🍍",
+  "width": 2
+ },
+ {
+  "text": "🍎",
+  "width": 2
+ },
+ {
+  "text": "🍏",
+  "width": 2
+ },
+ {
+  "text": "🍐",
+  "width": 2
+ },
+ {
+  "text": "🍑",
+  "width": 2
+ },
+ {
+  "text": "🍒",
+  "width": 2
+ },
+ {
+  "text": "🍓",
+  "width": 2
+ },
+ {
+  "text": "🍔",
+  "width": 2
+ },
+ {
+  "text": "🍕",
+  "width": 2
+ },
+ {
+  "text": "🍖",
+  "width": 2
+ },
+ {
+  "text": "🍗",
+  "width": 2
+ },
+ {
+  "text": "🍘",
+  "width": 2
+ },
+ {
+  "text": "🍙",
+  "width": 2
+ },
+ {
+  "text": "🍚",
+  "width": 2
+ },
+ {
+  "text": "🍛",
+  "width": 2
+ },
+ {
+  "text": "🍜",
+  "width": 2
+ },
+ {
+  "text": "🍝",
+  "width": 2
+ },
+ {
+  "text": "🍞",
+  "width": 2
+ },
+ {
+  "text": "🍟",
+  "width": 2
+ },
+ {
+  "text": "🍠",
+  "width": 2
+ },
+ {
+  "text": "🍡",
+  "width": 2
+ },
+ {
+  "text": "🍢",
+  "width": 2
+ },
+ {
+  "text": "🍣",
+  "width": 2
+ },
+ {
+  "text": "🍤",
+  "width": 2
+ },
+ {
+  "text": "🍥",
+  "width": 2
+ },
+ {
+  "text": "🍦",
+  "width": 2
+ },
+ {
+  "text": "🍧",
+  "width": 2
+ },
+ {
+  "text": "🍨",
+  "width": 2
+ },
+ {
+  "text": "🍩",
+  "width": 2
+ },
+ {
+  "text": "🍪",
+  "width": 2
+ },
+ {
+  "text": "🍫",
+  "width": 2
+ },
+ {
+  "text": "🍬",
+  "width": 2
+ },
+ {
+  "text": "🍭",
+  "width": 2
+ },
+ {
+  "text": "🍮",
+  "width": 2
+ },
+ {
+  "text": "🍯",
+  "width": 2
+ },
+ {
+  "text": "🍰",
+  "width": 2
+ },
+ {
+  "text": "🍱",
+  "width": 2
+ },
+ {
+  "text": "🍲",
+  "width": 2
+ },
+ {
+  "text": "🍳",
+  "width": 2
+ },
+ {
+  "text": "🍴",
+  "width": 2
+ },
+ {
+  "text": "🍵",
+  "width": 2
+ },
+ {
+  "text": "🍶",
+  "width": 2
+ },
+ {
+  "text": "🍷",
+  "width": 2
+ },
+ {
+  "text": "🍸",
+  "width": 2
+ },
+ {
+  "text": "🍹",
+  "width": 2
+ },
+ {
+  "text": "🍺",
+  "width": 2
+ },
+ {
+  "text": "🍻",
+  "width": 2
+ },
+ {
+  "text": "🍼",
+  "width": 2
+ },
+ {
+  "text": "🍽",
+  "width": 1
+ },
+ {
+  "text": "🍾",
+  "width": 2
+ },
+ {
+  "text": "🍿",
+  "width": 2
+ },
+ {
+  "text": "🎀",
+  "width": 2
+ },
+ {
+  "text": "🎁",
+  "width": 2
+ },
+ {
+  "text": "🎂",
+  "width": 2
+ },
+ {
+  "text": "🎃",
+  "width": 2
+ },
+ {
+  "text": "🎄",
+  "width": 2
+ },
+ {
+  "text": "🎅",
+  "width": 2
+ },
+ {
+  "text": "🎆",
+  "width": 2
+ },
+ {
+  "text": "🎇",
+  "width": 2
+ },
+ {
+  "text": "🎈",
+  "width": 2
+ },
+ {
+  "text": "🎉",
+  "width": 2
+ },
+ {
+  "text": "🎊",
+  "width": 2
+ },
+ {
+  "text": "🎋",
+  "width": 2
+ },
+ {
+  "text": "🎌",
+  "width": 2
+ },
+ {
+  "text": "🎍",
+  "width": 2
+ },
+ {
+  "text": "🎎",
+  "width": 2
+ },
+ {
+  "text": "🎏",
+  "width": 2
+ },
+ {
+  "text": "🎐",
+  "width": 2
+ },
+ {
+  "text": "🎑",
+  "width": 2
+ },
+ {
+  "text": "🎒",
+  "width": 2
+ },
+ {
+  "text": "🎓",
+  "width": 2
+ },
+ {
+  "text": "🎔",
+  "width": 1
+ },
+ {
+  "text": "🎕",
+  "width": 1
+ },
+ {
+  "text": "🎖",
+  "width": 1
+ },
+ {
+  "text": "🎗",
+  "width": 1
+ },
+ {
+  "text": "🎘",
+  "width": 1
+ },
+ {
+  "text": "🎙",
+  "width": 1
+ },
+ {
+  "text": "🎚",
+  "width": 1
+ },
+ {
+  "text": "🎛",
+  "width": 1
+ },
+ {
+  "text": "🎜",
+  "width": 1
+ },
+ {
+  "text": "🎝",
+  "width": 1
+ },
+ {
+  "text": "🎞",
+  "width": 1
+ },
+ {
+  "text": "🎟",
+  "width": 1
+ },
+ {
+  "text": "🎠",
+  "width": 2
+ },
+ {
+  "text": "🎡",
+  "width": 2
+ },
+ {
+  "text": "🎢",
+  "width": 2
+ },
+ {
+  "text": "🎣",
+  "width": 2
+ },
+ {
+  "text": "🎤",
+  "width": 2
+ },
+ {
+  "text": "🎥",
+  "width": 2
+ },
+ {
+  "text": "🎦",
+  "width": 2
+ },
+ {
+  "text": "🎧",
+  "width": 2
+ },
+ {
+  "text": "🎨",
+  "width": 2
+ },
+ {
+  "text": "🎩",
+  "width": 2
+ },
+ {
+  "text": "🎪",
+  "width": 2
+ },
+ {
+  "text": "🎫",
+  "width": 2
+ },
+ {
+  "text": "🎬",
+  "width": 2
+ },
+ {
+  "text": "🎭",
+  "width": 2
+ },
+ {
+  "text": "🎮",
+  "width": 2
+ },
+ {
+  "text": "🎯",
+  "width": 2
+ },
+ {
+  "text": "🎰",
+  "width": 2
+ },
+ {
+  "text": "🎱",
+  "width": 2
+ },
+ {
+  "text": "🎲",
+  "width": 2
+ },
+ {
+  "text": "🎳",
+  "width": 2
+ },
+ {
+  "text": "🎴",
+  "width": 2
+ },
+ {
+  "text": "🎵",
+  "width": 2
+ },
+ {
+  "text": "🎶",
+  "width": 2
+ },
+ {
+  "text": "🎷",
+  "width": 2
+ },
+ {
+  "text": "🎸",
+  "width": 2
+ },
+ {
+  "text": "🎹",
+  "width": 2
+ },
+ {
+  "text": "🎺",
+  "width": 2
+ },
+ {
+  "text": "🎻",
+  "width": 2
+ },
+ {
+  "text": "🎼",
+  "width": 2
+ },
+ {
+  "text": "🎽",
+  "width": 2
+ },
+ {
+  "text": "🎾",
+  "width": 2
+ },
+ {
+  "text": "🎿",
+  "width": 2
+ },
+ {
+  "text": "🏀",
+  "width": 2
+ },
+ {
+  "text": "🏁",
+  "width": 2
+ },
+ {
+  "text": "🏂",
+  "width": 2
+ },
+ {
+  "text": "🏃",
+  "width": 2
+ },
+ {
+  "text": "🏄",
+  "width": 2
+ },
+ {
+  "text": "🏅",
+  "width": 2
+ },
+ {
+  "text": "🏆",
+  "width": 2
+ },
+ {
+  "text": "🏇",
+  "width": 2
+ },
+ {
+  "text": "🏈",
+  "width": 2
+ },
+ {
+  "text": "🏉",
+  "width": 2
+ },
+ {
+  "text": "🏊",
+  "width": 2
+ },
+ {
+  "text": "🏋",
+  "width": 1
+ },
+ {
+  "text": "🏌",
+  "width": 1
+ },
+ {
+  "text": "🏍",
+  "width": 1
+ },
+ {
+  "text": "🏎",
+  "width": 1
+ },
+ {
+  "text": "🏏",
+  "width": 2
+ },
+ {
+  "text": "🏐",
+  "width": 2
+ },
+ {
+  "text": "🏑",
+  "width": 2
+ },
+ {
+  "text": "🏒",
+  "width": 2
+ },
+ {
+  "text": "🏓",
+  "width": 2
+ },
+ {
+  "text": "🏔",
+  "width": 1
+ },
+ {
+  "text": "🏕",
+  "width": 1
+ },
+ {
+  "text": "🏖",
+  "width": 1
+ },
+ {
+  "text": "🏗",
+  "width": 1
+ },
+ {
+  "text": "🏘",
+  "width": 1
+ },
+ {
+  "text": "🏙",
+  "width": 1
+ },
+ {
+  "text": "🏚",
+  "width": 1
+ },
+ {
+  "text": "🏛",
+  "width": 1
+ },
+ {
+  "text": "🏜",
+  "width": 1
+ },
+ {
+  "text": "🏝",
+  "width": 1
+ },
+ {
+  "text": "🏞",
+  "width": 1
+ },
+ {
+  "text": "🏟",
+  "width": 1
+ },
+ {
+  "text": "🏠",
+  "width": 2
+ },
+ {
+  "text": "🏡",
+  "width": 2
+ },
+ {
+  "text": "🏢",
+  "width": 2
+ },
+ {
+  "text": "🏣",
+  "width": 2
+ },
+ {
+  "text": "🏤",
+  "width": 2
+ },
+ {
+  "text": "🏥",
+  "width": 2
+ },
+ {
+  "text": "🏦",
+  "width": 2
+ },
+ {
+  "text": "🏧",
+  "width": 2
+ },
+ {
+  "text": "🏨",
+  "width": 2
+ },
+ {
+  "text": "🏩",
+  "width": 2
+ },
+ {
+  "text": "🏪",
+  "width": 2
+ },
+ {
+  "text": "🏫",
+  "width": 2
+ },
+ {
+  "text": "🏬",
+  "width": 2
+ },
+ {
+  "text": "🏭",
+  "width": 2
+ },
+ {
+  "text": "🏮",
+  "width": 2
+ },
+ {
+  "text": "🏯",
+  "width": 2
+ },
+ {
+  "text": "🏰",
+  "width": 2
+ },
+ {
+  "text": "🏱",
+  "width": 1
+ },
+ {
+  "text": "🏲",
+  "width": 1
+ },
+ {
+  "text": "🏳",
+  "width": 1
+ },
+ {
+  "text": "🏴",
+  "width": 2
+ },
+ {
+  "text": "🏵",
+  "width": 1
+ },
+ {
+  "text": "🏶",
+  "width": 1
+ },
+ {
+  "text": "🏷",
+  "width": 1
+ },
+ {
+  "text": "🏸",
+  "width": 2
+ },
+ {
+  "text": "🏹",
+  "width": 2
+ },
+ {
+  "text": "🏺",
+  "width": 2
+ },
+ {
+  "text": "🏻",
+  "width": 2
+ },
+ {
+  "text": "🏼",
+  "width": 2
+ },
+ {
+  "text": "🏽",
+  "width": 2
+ },
+ {
+  "text": "🏾",
+  "width": 2
+ },
+ {
+  "text": "🏿",
+  "width": 2
+ },
+ {
+  "text": "🐀",
+  "width": 2
+ },
+ {
+  "text": "🐁",
+  "width": 2
+ },
+ {
+  "text": "🐂",
+  "width": 2
+ },
+ {
+  "text": "🐃",
+  "width": 2
+ },
+ {
+  "text": "🐄",
+  "width": 2
+ },
+ {
+  "text": "🐅",
+  "width": 2
+ },
+ {
+  "text": "🐆",
+  "width": 2
+ },
+ {
+  "text": "🐇",
+  "width": 2
+ },
+ {
+  "text": "🐈",
+  "width": 2
+ },
+ {
+  "text": "🐉",
+  "width": 2
+ },
+ {
+  "text": "🐊",
+  "width": 2
+ },
+ {
+  "text": "🐋",
+  "width": 2
+ },
+ {
+  "text": "🐌",
+  "width": 2
+ },
+ {
+  "text": "🐍",
+  "width": 2
+ },
+ {
+  "text": "🐎",
+  "width": 2
+ },
+ {
+  "text": "🐏",
+  "width": 2
+ },
+ {
+  "text": "🐐",
+  "width": 2
+ },
+ {
+  "text": "🐑",
+  "width": 2
+ },
+ {
+  "text": "🐒",
+  "width": 2
+ },
+ {
+  "text": "🐓",
+  "width": 2
+ },
+ {
+  "text": "🐔",
+  "width": 2
+ },
+ {
+  "text": "🐕",
+  "width": 2
+ },
+ {
+  "text": "🐖",
+  "width": 2
+ },
+ {
+  "text": "🐗",
+  "width": 2
+ },
+ {
+  "text": "🐘",
+  "width": 2
+ },
+ {
+  "text": "🐙",
+  "width": 2
+ },
+ {
+  "text": "🐚",
+  "width": 2
+ },
+ {
+  "text": "🐛",
+  "width": 2
+ },
+ {
+  "text": "🐜",
+  "width": 2
+ },
+ {
+  "text": "🐝",
+  "width": 2
+ },
+ {
+  "text": "🐞",
+  "width": 2
+ },
+ {
+  "text": "🐟",
+  "width": 2
+ },
+ {
+  "text": "🐠",
+  "width": 2
+ },
+ {
+  "text": "🐡",
+  "width": 2
+ },
+ {
+  "text": "🐢",
+  "width": 2
+ },
+ {
+  "text": "🐣",
+  "width": 2
+ },
+ {
+  "text": "🐤",
+  "width": 2
+ },
+ {
+  "text": "🐥",
+  "width": 2
+ },
+ {
+  "text": "🐦",
+  "width": 2
+ },
+ {
+  "text": "🐧",
+  "width": 2
+ },
+ {
+  "text": "🐨",
+  "width": 2
+ },
+ {
+  "text": "🐩",
+  "width": 2
+ },
+ {
+  "text": "🐪",
+  "width": 2
+ },
+ {
+  "text": "🐫",
+  "width": 2
+ },
+ {
+  "text": "🐬",
+  "width": 2
+ },
+ {
+  "text": "🐭",
+  "width": 2
+ },
+ {
+  "text": "🐮",
+  "width": 2
+ },
+ {
+  "text": "🐯",
+  "width": 2
+ },
+ {
+  "text": "🐰",
+  "width": 2
+ },
+ {
+  "text": "🐱",
+  "width": 2
+ },
+ {
+  "text": "🐲",
+  "width": 2
+ },
+ {
+  "text": "🐳",
+  "width": 2
+ },
+ {
+  "text": "🐴",
+  "width": 2
+ },
+ {
+  "text": "🐵",
+  "width": 2
+ },
+ {
+  "text": "🐶",
+  "width": 2
+ },
+ {
+  "text": "🐷",
+  "width": 2
+ },
+ {
+  "text": "🐸",
+  "width": 2
+ },
+ {
+  "text": "🐹",
+  "width": 2
+ },
+ {
+  "text": "🐺",
+  "width": 2
+ },
+ {
+  "text": "🐻",
+  "width": 2
+ },
+ {
+  "text": "🐼",
+  "width": 2
+ },
+ {
+  "text": "🐽",
+  "width": 2
+ },
+ {
+  "text": "🐾",
+  "width": 2
+ },
+ {
+  "text": "🐿",
+  "width": 1
+ },
+ {
+  "text": "👀",
+  "width": 2
+ },
+ {
+  "text": "👁",
+  "width": 1
+ },
+ {
+  "text": "👂",
+  "width": 2
+ },
+ {
+  "text": "👃",
+  "width": 2
+ },
+ {
+  "text": "👄",
+  "width": 2
+ },
+ {
+  "text": "👅",
+  "width": 2
+ },
+ {
+  "text": "👆",
+  "width": 2
+ },
+ {
+  "text": "👇",
+  "width": 2
+ },
+ {
+  "text": "👈",
+  "width": 2
+ },
+ {
+  "text": "👉",
+  "width": 2
+ },
+ {
+  "text": "👊",
+  "width": 2
+ },
+ {
+  "text": "👋",
+  "width": 2
+ },
+ {
+  "text": "👌",
+  "width": 2
+ },
+ {
+  "text": "👍",
+  "width": 2
+ },
+ {
+  "text": "👎",
+  "width": 2
+ },
+ {
+  "text": "👏",
+  "width": 2
+ },
+ {
+  "text": "👐",
+  "width": 2
+ },
+ {
+  "text": "👑",
+  "width": 2
+ },
+ {
+  "text": "👒",
+  "width": 2
+ },
+ {
+  "text": "👓",
+  "width": 2
+ },
+ {
+  "text": "👔",
+  "width": 2
+ },
+ {
+  "text": "👕",
+  "width": 2
+ },
+ {
+  "text": "👖",
+  "width": 2
+ },
+ {
+  "text": "👗",
+  "width": 2
+ },
+ {
+  "text": "👘",
+  "width": 2
+ },
+ {
+  "text": "👙",
+  "width": 2
+ },
+ {
+  "text": "👚",
+  "width": 2
+ },
+ {
+  "text": "👛",
+  "width": 2
+ },
+ {
+  "text": "👜",
+  "width": 2
+ },
+ {
+  "text": "👝",
+  "width": 2
+ },
+ {
+  "text": "👞",
+  "width": 2
+ },
+ {
+  "text": "👟",
+  "width": 2
+ },
+ {
+  "text": "👠",
+  "width": 2
+ },
+ {
+  "text": "👡",
+  "width": 2
+ },
+ {
+  "text": "👢",
+  "width": 2
+ },
+ {
+  "text": "👣",
+  "width": 2
+ },
+ {
+  "text": "👤",
+  "width": 2
+ },
+ {
+  "text": "👥",
+  "width": 2
+ },
+ {
+  "text": "👦",
+  "width": 2
+ },
+ {
+  "text": "👧",
+  "width": 2
+ },
+ {
+  "text": "👨",
+  "width": 2
+ },
+ {
+  "text": "👩",
+  "width": 2
+ },
+ {
+  "text": "👪",
+  "width": 2
+ },
+ {
+  "text": "👫",
+  "width": 2
+ },
+ {
+  "text": "👬",
+  "width": 2
+ },
+ {
+  "text": "👭",
+  "width": 2
+ },
+ {
+  "text": "👮",
+  "width": 2
+ },
+ {
+  "text": "👯",
+  "width": 2
+ },
+ {
+  "text": "👰",
+  "width": 2
+ },
+ {
+  "text": "👱",
+  "width": 2
+ },
+ {
+  "text": "👲",
+  "width": 2
+ },
+ {
+  "text": "👳",
+  "width": 2
+ },
+ {
+  "text": "👴",
+  "width": 2
+ },
+ {
+  "text": "👵",
+  "width": 2
+ },
+ {
+  "text": "👶",
+  "width": 2
+ },
+ {
+  "text": "👷",
+  "width": 2
+ },
+ {
+  "text": "👸",
+  "width": 2
+ },
+ {
+  "text": "👹",
+  "width": 2
+ },
+ {
+  "text": "👺",
+  "width": 2
+ },
+ {
+  "text": "👻",
+  "width": 2
+ },
+ {
+  "text": "👼",
+  "width": 2
+ },
+ {
+  "text": "👽",
+  "width": 2
+ },
+ {
+  "text": "👾",
+  "width": 2
+ },
+ {
+  "text": "👿",
+  "width": 2
+ },
+ {
+  "text": "💀",
+  "width": 2
+ },
+ {
+  "text": "💁",
+  "width": 2
+ },
+ {
+  "text": "💂",
+  "width": 2
+ },
+ {
+  "text": "💃",
+  "width": 2
+ },
+ {
+  "text": "💄",
+  "width": 2
+ },
+ {
+  "text": "💅",
+  "width": 2
+ },
+ {
+  "text": "💆",
+  "width": 2
+ },
+ {
+  "text": "💇",
+  "width": 2
+ },
+ {
+  "text": "💈",
+  "width": 2
+ },
+ {
+  "text": "💉",
+  "width": 2
+ },
+ {
+  "text": "💊",
+  "width": 2
+ },
+ {
+  "text": "💋",
+  "width": 2
+ },
+ {
+  "text": "💌",
+  "width": 2
+ },
+ {
+  "text": "💍",
+  "width": 2
+ },
+ {
+  "text": "💎",
+  "width": 2
+ },
+ {
+  "text": "💏",
+  "width": 2
+ },
+ {
+  "text": "💐",
+  "width": 2
+ },
+ {
+  "text": "💑",
+  "width": 2
+ },
+ {
+  "text": "💒",
+  "width": 2
+ },
+ {
+  "text": "💓",
+  "width": 2
+ },
+ {
+  "text": "💔",
+  "width": 2
+ },
+ {
+  "text": "💕",
+  "width": 2
+ },
+ {
+  "text": "💖",
+  "width": 2
+ },
+ {
+  "text": "💗",
+  "width": 2
+ },
+ {
+  "text": "💘",
+  "width": 2
+ },
+ {
+  "text": "💙",
+  "width": 2
+ },
+ {
+  "text": "💚",
+  "width": 2
+ },
+ {
+  "text": "💛",
+  "width": 2
+ },
+ {
+  "text": "💜",
+  "width": 2
+ },
+ {
+  "text": "💝",
+  "width": 2
+ },
+ {
+  "text": "💞",
+  "width": 2
+ },
+ {
+  "text": "💟",
+  "width": 2
+ },
+ {
+  "text": "💠",
+  "width": 2
+ },
+ {
+  "text": "💡",
+  "width": 2
+ },
+ {
+  "text": "💢",
+  "width": 2
+ },
+ {
+  "text": "💣",
+  "width": 2
+ },
+ {
+  "text": "💤",
+  "width": 2
+ },
+ {
+  "text": "💥",
+  "width": 2
+ },
+ {
+  "text": "💦",
+  "width": 2
+ },
+ {
+  "text": "💧",
+  "width": 2
+ },
+ {
+  "text": "💨",
+  "width": 2
+ },
+ {
+  "text": "💩",
+  "width": 2
+ },
+ {
+  "text": "💪",
+  "width": 2
+ },
+ {
+  "text": "💫",
+  "width": 2
+ },
+ {
+  "text": "💬",
+  "width": 2
+ },
+ {
+  "text": "💭",
+  "width": 2
+ },
+ {
+  "text": "💮",
+  "width": 2
+ },
+ {
+  "text": "💯",
+  "width": 2
+ },
+ {
+  "text": "💰",
+  "width": 2
+ },
+ {
+  "text": "💱",
+  "width": 2
+ },
+ {
+  "text": "💲",
+  "width": 2
+ },
+ {
+  "text": "💳",
+  "width": 2
+ },
+ {
+  "text": "💴",
+  "width": 2
+ },
+ {
+  "text": "💵",
+  "width": 2
+ },
+ {
+  "text": "💶",
+  "width": 2
+ },
+ {
+  "text": "💷",
+  "width": 2
+ },
+ {
+  "text": "💸",
+  "width": 2
+ },
+ {
+  "text": "💹",
+  "width": 2
+ },
+ {
+  "text": "💺",
+  "width": 2
+ },
+ {
+  "text": "💻",
+  "width": 2
+ },
+ {
+  "text": "💼",
+  "width": 2
+ },
+ {
+  "text": "💽",
+  "width": 2
+ },
+ {
+  "text": "💾",
+  "width": 2
+ },
+ {
+  "text": "💿",
+  "width": 2
+ },
+ {
+  "text": "📀",
+  "width": 2
+ },
+ {
+  "text": "📁",
+  "width": 2
+ },
+ {
+  "text": "📂",
+  "width": 2
+ },
+ {
+  "text": "📃",
+  "width": 2
+ },
+ {
+  "text": "📄",
+  "width": 2
+ },
+ {
+  "text": "📅",
+  "width": 2
+ },
+ {
+  "text": "📆",
+  "width": 2
+ },
+ {
+  "text": "📇",
+  "width": 2
+ },
+ {
+  "text": "📈",
+  "width": 2
+ },
+ {
+  "text": "📉",
+  "width": 2
+ },
+ {
+  "text": "📊",
+  "width": 2
+ },
+ {
+  "text": "📋",
+  "width": 2
+ },
+ {
+  "text": "📌",
+  "width": 2
+ },
+ {
+  "text": "📍",
+  "width": 2
+ },
+ {
+  "text": "📎",
+  "width": 2
+ },
+ {
+  "text": "📏",
+  "width": 2
+ },
+ {
+  "text": "📐",
+  "width": 2
+ },
+ {
+  "text": "📑",
+  "width": 2
+ },
+ {
+  "text": "📒",
+  "width": 2
+ },
+ {
+  "text": "📓",
+  "width": 2
+ },
+ {
+  "text": "📔",
+  "width": 2
+ },
+ {
+  "text": "📕",
+  "width": 2
+ },
+ {
+  "text": "📖",
+  "width": 2
+ },
+ {
+  "text": "📗",
+  "width": 2
+ },
+ {
+  "text": "📘",
+  "width": 2
+ },
+ {
+  "text": "📙",
+  "width": 2
+ },
+ {
+  "text": "📚",
+  "width": 2
+ },
+ {
+  "text": "📛",
+  "width": 2
+ },
+ {
+  "text": "📜",
+  "width": 2
+ },
+ {
+  "text": "📝",
+  "width": 2
+ },
+ {
+  "text": "📞",
+  "width": 2
+ },
+ {
+  "text": "📟",
+  "width": 2
+ },
+ {
+  "text": "📠",
+  "width": 2
+ },
+ {
+  "text": "📡",
+  "width": 2
+ },
+ {
+  "text": "📢",
+  "width": 2
+ },
+ {
+  "text": "📣",
+  "width": 2
+ },
+ {
+  "text": "📤",
+  "width": 2
+ },
+ {
+  "text": "📥",
+  "width": 2
+ },
+ {
+  "text": "📦",
+  "width": 2
+ },
+ {
+  "text": "📧",
+  "width": 2
+ },
+ {
+  "text": "📨",
+  "width": 2
+ },
+ {
+  "text": "📩",
+  "width": 2
+ },
+ {
+  "text": "📪",
+  "width": 2
+ },
+ {
+  "text": "📫",
+  "width": 2
+ },
+ {
+  "text": "📬",
+  "width": 2
+ },
+ {
+  "text": "📭",
+  "width": 2
+ },
+ {
+  "text": "📮",
+  "width": 2
+ },
+ {
+  "text": "📯",
+  "width": 2
+ },
+ {
+  "text": "📰",
+  "width": 2
+ },
+ {
+  "text": "📱",
+  "width": 2
+ },
+ {
+  "text": "📲",
+  "width": 2
+ },
+ {
+  "text": "📳",
+  "width": 2
+ },
+ {
+  "text": "📴",
+  "width": 2
+ },
+ {
+  "text": "📵",
+  "width": 2
+ },
+ {
+  "text": "📶",
+  "width": 2
+ },
+ {
+  "text": "📷",
+  "width": 2
+ },
+ {
+  "text": "📸",
+  "width": 2
+ },
+ {
+  "text": "📹",
+  "width": 2
+ },
+ {
+  "text": "📺",
+  "width": 2
+ },
+ {
+  "text": "📻",
+  "width": 2
+ },
+ {
+  "text": "📼",
+  "width": 2
+ },
+ {
+  "text": "📽",
+  "width": 1
+ },
+ {
+  "text": "📾",
+  "width": 1
+ },
+ {
+  "text": "📿",
+  "width": 2
+ },
+ {
+  "text": "🔀",
+  "width": 2
+ },
+ {
+  "text": "🔁",
+  "width": 2
+ },
+ {
+  "text": "🔂",
+  "width": 2
+ },
+ {
+  "text": "🔃",
+  "width": 2
+ },
+ {
+  "text": "🔄",
+  "width": 2
+ },
+ {
+  "text": "🔅",
+  "width": 2
+ },
+ {
+  "text": "🔆",
+  "width": 2
+ },
+ {
+  "text": "🔇",
+  "width": 2
+ },
+ {
+  "text": "🔈",
+  "width": 2
+ },
+ {
+  "text": "🔉",
+  "width": 2
+ },
+ {
+  "text": "🔊",
+  "width": 2
+ },
+ {
+  "text": "🔋",
+  "width": 2
+ },
+ {
+  "text": "🔌",
+  "width": 2
+ },
+ {
+  "text": "🔍",
+  "width": 2
+ },
+ {
+  "text": "🔎",
+  "width": 2
+ },
+ {
+  "text": "🔏",
+  "width": 2
+ },
+ {
+  "text": "🔐",
+  "width": 2
+ },
+ {
+  "text": "🔑",
+  "width": 2
+ },
+ {
+  "text": "🔒",
+  "width": 2
+ },
+ {
+  "text": "🔓",
+  "width": 2
+ },
+ {
+  "text": "🔔",
+  "width": 2
+ },
+ {
+  "text": "🔕",
+  "width": 2
+ },
+ {
+  "text": "🔖",
+  "width": 2
+ },
+ {
+  "text": "🔗",
+  "width": 2
+ },
+ {
+  "text": "🔘",
+  "width": 2
+ },
+ {
+  "text": "🔙",
+  "width": 2
+ },
+ {
+  "text": "🔚",
+  "width": 2
+ },
+ {
+  "text": "🔛",
+  "width": 2
+ },
+ {
+  "text": "🔜",
+  "width": 2
+ },
+ {
+  "text": "🔝",
+  "width": 2
+ },
+ {
+  "text": "🔞",
+  "width": 2
+ },
+ {
+  "text": "🔟",
+  "width": 2
+ },
+ {
+  "text": "🔠",
+  "width": 2
+ },
+ {
+  "text": "🔡",
+  "width": 2
+ },
+ {
+  "text": "🔢",
+  "width": 2
+ },
+ {
+  "text": "🔣",
+  "width": 2
+ },
+ {
+  "text": "🔤",
+  "width": 2
+ },
+ {
+  "text": "🔥",
+  "width": 2
+ },
+ {
+  "text": "🔦",
+  "width": 2
+ },
+ {
+  "text": "🔧",
+  "width": 2
+ },
+ {
+  "text": "🔨",
+  "width": 2
+ },
+ {
+  "text": "🔩",
+  "width": 2
+ },
+ {
+  "text": "🔪",
+  "width": 2
+ },
+ {
+  "text": "🔫",
+  "width": 2
+ },
+ {
+  "text": "🔬",
+  "width": 2
+ },
+ {
+  "text": "🔭",
+  "width": 2
+ },
+ {
+  "text": "🔮",
+  "width": 2
+ },
+ {
+  "text": "🔯",
+  "width": 2
+ },
+ {
+  "text": "🔰",
+  "width": 2
+ },
+ {
+  "text": "🔱",
+  "width": 2
+ },
+ {
+  "text": "🔲",
+  "width": 2
+ },
+ {
+  "text": "🔳",
+  "width": 2
+ },
+ {
+  "text": "🔴",
+  "width": 2
+ },
+ {
+  "text": "🔵",
+  "width": 2
+ },
+ {
+  "text": "🔶",
+  "width": 2
+ },
+ {
+  "text": "🔷",
+  "width": 2
+ },
+ {
+  "text": "🔸",
+  "width": 2
+ },
+ {
+  "text": "🔹",
+  "width": 2
+ },
+ {
+  "text": "🔺",
+  "width": 2
+ },
+ {
+  "text": "🔻",
+  "width": 2
+ },
+ {
+  "text": "🔼",
+  "width": 2
+ },
+ {
+  "text": "🔽",
+  "width": 2
+ },
+ {
+  "text": "🔾",
+  "width": 1
+ },
+ {
+  "text": "🔿",
+  "width": 1
+ },
+ {
+  "text": "🕀",
+  "width": 1
+ },
+ {
+  "text": "🕁",
+  "width": 1
+ },
+ {
+  "text": "🕂",
+  "width": 1
+ },
+ {
+  "text": "🕃",
+  "width": 1
+ },
+ {
+  "text": "🕄",
+  "width": 1
+ },
+ {
+  "text": "🕅",
+  "width": 1
+ },
+ {
+  "text": "🕆",
+  "width": 1
+ },
+ {
+  "text": "🕇",
+  "width": 1
+ },
+ {
+  "text": "🕈",
+  "width": 1
+ },
+ {
+  "text": "🕉",
+  "width": 1
+ },
+ {
+  "text": "🕊",
+  "width": 1
+ },
+ {
+  "text": "🕋",
+  "width": 2
+ },
+ {
+  "text": "🕌",
+  "width": 2
+ },
+ {
+  "text": "🕍",
+  "width": 2
+ },
+ {
+  "text": "🕎",
+  "width": 2
+ },
+ {
+  "text": "🕏",
+  "width": 1
+ },
+ {
+  "text": "🕐",
+  "width": 2
+ },
+ {
+  "text": "🕑",
+  "width": 2
+ },
+ {
+  "text": "🕒",
+  "width": 2
+ },
+ {
+  "text": "🕓",
+  "width": 2
+ },
+ {
+  "text": "🕔",
+  "width": 2
+ },
+ {
+  "text": "🕕",
+  "width": 2
+ },
+ {
+  "text": "🕖",
+  "width": 2
+ },
+ {
+  "text": "🕗",
+  "width": 2
+ },
+ {
+  "text": "🕘",
+  "width": 2
+ },
+ {
+  "text": "🕙",
+  "width": 2
+ },
+ {
+  "text": "🕚",
+  "width": 2
+ },
+ {
+  "text": "🕛",
+  "width": 2
+ },
+ {
+  "text": "🕜",
+  "width": 2
+ },
+ {
+  "text": "🕝",
+  "width": 2
+ },
+ {
+  "text": "🕞",
+  "width": 2
+ },
+ {
+  "text": "🕟",
+  "width": 2
+ },
+ {
+  "text": "🕠",
+  "width": 2
+ },
+ {
+  "text": "🕡",
+  "width": 2
+ },
+ {
+  "text": "🕢",
+  "width": 2
+ },
+ {
+  "text": "🕣",
+  "width": 2
+ },
+ {
+  "text": "🕤",
+  "width": 2
+ },
+ {
+  "text": "🕥",
+  "width": 2
+ },
+ {
+  "text": "🕦",
+  "width": 2
+ },
+ {
+  "text": "🕧",
+  "width": 2
+ },
+ {
+  "text": "🕨",
+  "width": 1
+ },
+ {
+  "text": "🕩",
+  "width": 1
+ },
+ {
+  "text": "🕪",
+  "width": 1
+ },
+ {
+  "text": "🕫",
+  "width": 1
+ },
+ {
+  "text": "🕬",
+  "width": 1
+ },
+ {
+  "text": "🕭",
+  "width": 1
+ },
+ {
+  "text": "🕮",
+  "width": 1
+ },
+ {
+  "text": "🕯",
+  "width": 1
+ },
+ {
+  "text": "🕰",
+  "width": 1
+ },
+ {
+  "text": "🕱",
+  "width": 1
+ },
+ {
+  "text": "🕲",
+  "width": 1
+ },
+ {
+  "text": "🕳",
+  "width": 1
+ },
+ {
+  "text": "🕴",
+  "width": 1
+ },
+ {
+  "text": "🕵",
+  "width": 1
+ },
+ {
+  "text": "🕶",
+  "width": 1
+ },
+ {
+  "text": "🕷",
+  "width": 1
+ },
+ {
+  "text": "🕸",
+  "width": 1
+ },
+ {
+  "text": "🕹",
+  "width": 1
+ },
+ {
+  "text": "🕺",
+  "width": 2
+ },
+ {
+  "text": "🕻",
+  "width": 1
+ },
+ {
+  "text": "🕼",
+  "width": 1
+ },
+ {
+  "text": "🕽",
+  "width": 1
+ },
+ {
+  "text": "🕾",
+  "width": 1
+ },
+ {
+  "text": "🕿",
+  "width": 1
+ },
+ {
+  "text": "🖀",
+  "width": 1
+ },
+ {
+  "text": "🖁",
+  "width": 1
+ },
+ {
+  "text": "🖂",
+  "width": 1
+ },
+ {
+  "text": "🖃",
+  "width": 1
+ },
+ {
+  "text": "🖄",
+  "width": 1
+ },
+ {
+  "text": "🖅",
+  "width": 1
+ },
+ {
+  "text": "🖆",
+  "width": 1
+ },
+ {
+  "text": "🖇",
+  "width": 1
+ },
+ {
+  "text": "🖈",
+  "width": 1
+ },
+ {
+  "text": "🖉",
+  "width": 1
+ },
+ {
+  "text": "🖊",
+  "width": 1
+ },
+ {
+  "text": "🖋",
+  "width": 1
+ },
+ {
+  "text": "🖌",
+  "width": 1
+ },
+ {
+  "text": "🖍",
+  "width": 1
+ },
+ {
+  "text": "🖎",
+  "width": 1
+ },
+ {
+  "text": "🖏",
+  "width": 1
+ },
+ {
+  "text": "🖐",
+  "width": 1
+ },
+ {
+  "text": "🖑",
+  "width": 1
+ },
+ {
+  "text": "🖒",
+  "width": 1
+ },
+ {
+  "text": "🖓",
+  "width": 1
+ },
+ {
+  "text": "🖔",
+  "width": 1
+ },
+ {
+  "text": "🖕",
+  "width": 2
+ },
+ {
+  "text": "🖖",
+  "width": 2
+ },
+ {
+  "text": "🖗",
+  "width": 1
+ },
+ {
+  "text": "🖘",
+  "width": 1
+ },
+ {
+  "text": "🖙",
+  "width": 1
+ },
+ {
+  "text": "🖚",
+  "width": 1
+ },
+ {
+  "text": "🖛",
+  "width": 1
+ },
+ {
+  "text": "🖜",
+  "width": 1
+ },
+ {
+  "text": "🖝",
+  "width": 1
+ },
+ {
+  "text": "🖞",
+  "width": 1
+ },
+ {
+  "text": "🖟",
+  "width": 1
+ },
+ {
+  "text": "🖠",
+  "width": 1
+ },
+ {
+  "text": "🖡",
+  "width": 1
+ },
+ {
+  "text": "🖢",
+  "width": 1
+ },
+ {
+  "text": "🖣",
+  "width": 1
+ },
+ {
+  "text": "🖤",
+  "width": 2
+ },
+ {
+  "text": "🖥",
+  "width": 1
+ },
+ {
+  "text": "🖦",
+  "width": 1
+ },
+ {
+  "text": "🖧",
+  "width": 1
+ },
+ {
+  "text": "🖨",
+  "width": 1
+ },
+ {
+  "text": "🖩",
+  "width": 1
+ },
+ {
+  "text": "🖪",
+  "width": 1
+ },
+ {
+  "text": "🖫",
+  "width": 1
+ },
+ {
+  "text": "🖬",
+  "width": 1
+ },
+ {
+  "text": "🖭",
+  "width": 1
+ },
+ {
+  "text": "🖮",
+  "width": 1
+ },
+ {
+  "text": "🖯",
+  "width": 1
+ },
+ {
+  "text": "🖰",
+  "width": 1
+ },
+ {
+  "text": "🖱",
+  "width": 1
+ },
+ {
+  "text": "🖲",
+  "width": 1
+ },
+ {
+  "text": "🖳",
+  "width": 1
+ },
+ {
+  "text": "🖴",
+  "width": 1
+ },
+ {
+  "text": "🖵",
+  "width": 1
+ },
+ {
+  "text": "🖶",
+  "width": 1
+ },
+ {
+  "text": "🖷",
+  "width": 1
+ },
+ {
+  "text": "🖸",
+  "width": 1
+ },
+ {
+  "text": "🖹",
+  "width": 1
+ },
+ {
+  "text": "🖺",
+  "width": 1
+ },
+ {
+  "text": "🖻",
+  "width": 1
+ },
+ {
+  "text": "🖼",
+  "width": 1
+ },
+ {
+  "text": "🖽",
+  "width": 1
+ },
+ {
+  "text": "🖾",
+  "width": 1
+ },
+ {
+  "text": "🖿",
+  "width": 1
+ },
+ {
+  "text": "🗀",
+  "width": 1
+ },
+ {
+  "text": "🗁",
+  "width": 1
+ },
+ {
+  "text": "🗂",
+  "width": 1
+ },
+ {
+  "text": "🗃",
+  "width": 1
+ },
+ {
+  "text": "🗄",
+  "width": 1
+ },
+ {
+  "text": "🗅",
+  "width": 1
+ },
+ {
+  "text": "🗆",
+  "width": 1
+ },
+ {
+  "text": "🗇",
+  "width": 1
+ },
+ {
+  "text": "🗈",
+  "width": 1
+ },
+ {
+  "text": "🗉",
+  "width": 1
+ },
+ {
+  "text": "🗊",
+  "width": 1
+ },
+ {
+  "text": "🗋",
+  "width": 1
+ },
+ {
+  "text": "🗌",
+  "width": 1
+ },
+ {
+  "text": "🗍",
+  "width": 1
+ },
+ {
+  "text": "🗎",
+  "width": 1
+ },
+ {
+  "text": "🗏",
+  "width": 1
+ },
+ {
+  "text": "🗐",
+  "width": 1
+ },
+ {
+  "text": "🗑",
+  "width": 1
+ },
+ {
+  "text": "🗒",
+  "width": 1
+ },
+ {
+  "text": "🗓",
+  "width": 1
+ },
+ {
+  "text": "🗔",
+  "width": 1
+ },
+ {
+  "text": "🗕",
+  "width": 1
+ },
+ {
+  "text": "🗖",
+  "width": 1
+ },
+ {
+  "text": "🗗",
+  "width": 1
+ },
+ {
+  "text": "🗘",
+  "width": 1
+ },
+ {
+  "text": "🗙",
+  "width": 1
+ },
+ {
+  "text": "🗚",
+  "width": 1
+ },
+ {
+  "text": "🗛",
+  "width": 1
+ },
+ {
+  "text": "🗜",
+  "width": 1
+ },
+ {
+  "text": "🗝",
+  "width": 1
+ },
+ {
+  "text": "🗞",
+  "width": 1
+ },
+ {
+  "text": "🗟",
+  "width": 1
+ },
+ {
+  "text": "🗠",
+  "width": 1
+ },
+ {
+  "text": "🗡",
+  "width": 1
+ },
+ {
+  "text": "🗢",
+  "width": 1
+ },
+ {
+  "text": "🗣",
+  "width": 1
+ },
+ {
+  "text": "🗤",
+  "width": 1
+ },
+ {
+  "text": "🗥",
+  "width": 1
+ },
+ {
+  "text": "🗦",
+  "width": 1
+ },
+ {
+  "text": "🗧",
+  "width": 1
+ },
+ {
+  "text": "🗨",
+  "width": 1
+ },
+ {
+  "text": "🗩",
+  "width": 1
+ },
+ {
+  "text": "🗪",
+  "width": 1
+ },
+ {
+  "text": "🗫",
+  "width": 1
+ },
+ {
+  "text": "🗬",
+  "width": 1
+ },
+ {
+  "text": "🗭",
+  "width": 1
+ },
+ {
+  "text": "🗮",
+  "width": 1
+ },
+ {
+  "text": "🗯",
+  "width": 1
+ },
+ {
+  "text": "🗰",
+  "width": 1
+ },
+ {
+  "text": "🗱",
+  "width": 1
+ },
+ {
+  "text": "🗲",
+  "width": 1
+ },
+ {
+  "text": "🗳",
+  "width": 1
+ },
+ {
+  "text": "🗴",
+  "width": 1
+ },
+ {
+  "text": "🗵",
+  "width": 1
+ },
+ {
+  "text": "🗶",
+  "width": 1
+ },
+ {
+  "text": "🗷",
+  "width": 1
+ },
+ {
+  "text": "🗸",
+  "width": 1
+ },
+ {
+  "text": "🗹",
+  "width": 1
+ },
+ {
+  "text": "🗺",
+  "width": 1
+ },
+ {
+  "text": "🗻",
+  "width": 2
+ },
+ {
+  "text": "🗼",
+  "width": 2
+ },
+ {
+  "text": "🗽",
+  "width": 2
+ },
+ {
+  "text": "🗾",
+  "width": 2
+ },
+ {
+  "text": "🗿",
+  "width": 2
+ },
+ {
+  "text": "😀",
+  "width": 2
+ },
+ {
+  "text": "😁",
+  "width": 2
+ },
+ {
+  "text": "😂",
+  "width": 2
+ },
+ {
+  "text": "😃",
+  "width": 2
+ },
+ {
+  "text": "😄",
+  "width": 2
+ },
+ {
+  "text": "😅",
+  "width": 2
+ },
+ {
+  "text": "😆",
+  "width": 2
+ },
+ {
+  "text": "😇",
+  "width": 2
+ },
+ {
+  "text": "😈",
+  "width": 2
+ },
+ {
+  "text": "😉",
+  "width": 2
+ },
+ {
+  "text": "😊",
+  "width": 2
+ },
+ {
+  "text": "😋",
+  "width": 2
+ },
+ {
+  "text": "😌",
+  "width": 2
+ },
+ {
+  "text": "😍",
+  "width": 2
+ },
+ {
+  "text": "😎",
+  "width": 2
+ },
+ {
+  "text": "😏",
+  "width": 2
+ },
+ {
+  "text": "😐",
+  "width": 2
+ },
+ {
+  "text": "😑",
+  "width": 2
+ },
+ {
+  "text": "😒",
+  "width": 2
+ },
+ {
+  "text": "😓",
+  "width": 2
+ },
+ {
+  "text": "😔",
+  "width": 2
+ },
+ {
+  "text": "😕",
+  "width": 2
+ },
+ {
+  "text": "😖",
+  "width": 2
+ },
+ {
+  "text": "😗",
+  "width": 2
+ },
+ {
+  "text": "😘",
+  "width": 2
+ },
+ {
+  "text": "😙",
+  "width": 2
+ },
+ {
+  "text": "😚",
+  "width": 2
+ },
+ {
+  "text": "😛",
+  "width": 2
+ },
+ {
+  "text": "😜",
+  "width": 2
+ },
+ {
+  "text": "😝",
+  "width": 2
+ },
+ {
+  "text": "😞",
+  "width": 2
+ },
+ {
+  "text": "😟",
+  "width": 2
+ },
+ {
+  "text": "😠",
+  "width": 2
+ },
+ {
+  "text": "😡",
+  "width": 2
+ },
+ {
+  "text": "😢",
+  "width": 2
+ },
+ {
+  "text": "😣",
+  "width": 2
+ },
+ {
+  "text": "😤",
+  "width": 2
+ },
+ {
+  "text": "😥",
+  "width": 2
+ },
+ {
+  "text": "😦",
+  "width": 2
+ },
+ {
+  "text": "😧",
+  "width": 2
+ },
+ {
+  "text": "😨",
+  "width": 2
+ },
+ {
+  "text": "😩",
+  "width": 2
+ },
+ {
+  "text": "😪",
+  "width": 2
+ },
+ {
+  "text": "😫",
+  "width": 2
+ },
+ {
+  "text": "😬",
+  "width": 2
+ },
+ {
+  "text": "😭",
+  "width": 2
+ },
+ {
+  "text": "😮",
+  "width": 2
+ },
+ {
+  "text": "😯",
+  "width": 2
+ },
+ {
+  "text": "😰",
+  "width": 2
+ },
+ {
+  "text": "😱",
+  "width": 2
+ },
+ {
+  "text": "😲",
+  "width": 2
+ },
+ {
+  "text": "😳",
+  "width": 2
+ },
+ {
+  "text": "😴",
+  "width": 2
+ },
+ {
+  "text": "😵",
+  "width": 2
+ },
+ {
+  "text": "😶",
+  "width": 2
+ },
+ {
+  "text": "😷",
+  "width": 2
+ },
+ {
+  "text": "😸",
+  "width": 2
+ },
+ {
+  "text": "😹",
+  "width": 2
+ },
+ {
+  "text": "😺",
+  "width": 2
+ },
+ {
+  "text": "😻",
+  "width": 2
+ },
+ {
+  "text": "😼",
+  "width": 2
+ },
+ {
+  "text": "😽",
+  "width": 2
+ },
+ {
+  "text": "😾",
+  "width": 2
+ },
+ {
+  "text": "😿",
+  "width": 2
+ },
+ {
+  "text": "🙀",
+  "width": 2
+ },
+ {
+  "text": "🙁",
+  "width": 2
+ },
+ {
+  "text": "🙂",
+  "width": 2
+ },
+ {
+  "text": "🙃",
+  "width": 2
+ },
+ {
+  "text": "🙄",
+  "width": 2
+ },
+ {
+  "text": "🙅",
+  "width": 2
+ },
+ {
+  "text": "🙆",
+  "width": 2
+ },
+ {
+  "text": "🙇",
+  "width": 2
+ },
+ {
+  "text": "🙈",
+  "width": 2
+ },
+ {
+  "text": "🙉",
+  "width": 2
+ },
+ {
+  "text": "🙊",
+  "width": 2
+ },
+ {
+  "text": "🙋",
+  "width": 2
+ },
+ {
+  "text": "🙌",
+  "width": 2
+ },
+ {
+  "text": "🙍",
+  "width": 2
+ },
+ {
+  "text": "🙎",
+  "width": 2
+ },
+ {
+  "text": "🙏",
+  "width": 2
+ },
+ {
+  "text": "🤀",
+  "width": 1
+ },
+ {
+  "text": "🤁",
+  "width": 1
+ },
+ {
+  "text": "🤂",
+  "width": 1
+ },
+ {
+  "text": "🤃",
+  "width": 1
+ },
+ {
+  "text": "🤄",
+  "width": 1
+ },
+ {
+  "text": "🤅",
+  "width": 1
+ },
+ {
+  "text": "🤆",
+  "width": 1
+ },
+ {
+  "text": "🤇",
+  "width": 1
+ },
+ {
+  "text": "🤈",
+  "width": 1
+ },
+ {
+  "text": "🤉",
+  "width": 1
+ },
+ {
+  "text": "🤊",
+  "width": 1
+ },
+ {
+  "text": "🤋",
+  "width": 1
+ },
+ {
+  "text": "🤌",
+  "width": 2
+ },
+ {
+  "text": "🤍",
+  "width": 2
+ },
+ {
+  "text": "🤎",
+  "width": 2
+ },
+ {
+  "text": "🤏",
+  "width": 2
+ },
+ {
+  "text": "🤐",
+  "width": 2
+ },
+ {
+  "text": "🤑",
+  "width": 2
+ },
+ {
+  "text": "🤒",
+  "width": 2
+ },
+ {
+  "text": "🤓",
+  "width": 2
+ },
+ {
+  "text": "🤔",
+  "width": 2
+ },
+ {
+  "text": "🤕",
+  "width": 2
+ },
+ {
+  "text": "🤖",
+  "width": 2
+ },
+ {
+  "text": "🤗",
+  "width": 2
+ },
+ {
+  "text": "🤘",
+  "width": 2
+ },
+ {
+  "text": "🤙",
+  "width": 2
+ },
+ {
+  "text": "🤚",
+  "width": 2
+ },
+ {
+  "text": "🤛",
+  "width": 2
+ },
+ {
+  "text": "🤜",
+  "width": 2
+ },
+ {
+  "text": "🤝",
+  "width": 2
+ },
+ {
+  "text": "🤞",
+  "width": 2
+ },
+ {
+  "text": "🤟",
+  "width": 2
+ },
+ {
+  "text": "🤠",
+  "width": 2
+ },
+ {
+  "text": "🤡",
+  "width": 2
+ },
+ {
+  "text": "🤢",
+  "width": 2
+ },
+ {
+  "text": "🤣",
+  "width": 2
+ },
+ {
+  "text": "🤤",
+  "width": 2
+ },
+ {
+  "text": "🤥",
+  "width": 2
+ },
+ {
+  "text": "🤦",
+  "width": 2
+ },
+ {
+  "text": "🤧",
+  "width": 2
+ },
+ {
+  "text": "🤨",
+  "width": 2
+ },
+ {
+  "text": "🤩",
+  "width": 2
+ },
+ {
+  "text": "🤪",
+  "width": 2
+ },
+ {
+  "text": "🤫",
+  "width": 2
+ },
+ {
+  "text": "🤬",
+  "width": 2
+ },
+ {
+  "text": "🤭",
+  "width": 2
+ },
+ {
+  "text": "🤮",
+  "width": 2
+ },
+ {
+  "text": "🤯",
+  "width": 2
+ },
+ {
+  "text": "🤰",
+  "width": 2
+ },
+ {
+  "text": "🤱",
+  "width": 2
+ },
+ {
+  "text": "🤲",
+  "width": 2
+ },
+ {
+  "text": "🤳",
+  "width": 2
+ },
+ {
+  "text": "🤴",
+  "width": 2
+ },
+ {
+  "text": "🤵",
+  "width": 2
+ },
+ {
+  "text": "🤶",
+  "width": 2
+ },
+ {
+  "text": "🤷",
+  "width": 2
+ },
+ {
+  "text": "🤸",
+  "width": 2
+ },
+ {
+  "text": "🤹",
+  "width": 2
+ },
+ {
+  "text": "🤺",
+  "width": 2
+ },
+ {
+  "text": "🤻",
+  "width": 1
+ },
+ {
+  "text": "🤼",
+  "width": 2
+ },
+ {
+  "text": "🤽",
+  "width": 2
+ },
+ {
+  "text": "🤾",
+  "width": 2
+ },
+ {
+  "text": "🤿",
+  "width": 2
+ },
+ {
+  "text": "🥀",
+  "width": 2
+ },
+ {
+  "text": "🥁",
+  "width": 2
+ },
+ {
+  "text": "🥂",
+  "width": 2
+ },
+ {
+  "text": "🥃",
+  "width": 2
+ },
+ {
+  "text": "🥄",
+  "width": 2
+ },
+ {
+  "text": "🥅",
+  "width": 2
+ },
+ {
+  "text": "🥆",
+  "width": 1
+ },
+ {
+  "text": "🥇",
+  "width": 2
+ },
+ {
+  "text": "🥈",
+  "width": 2
+ },
+ {
+  "text": "🥉",
+  "width": 2
+ },
+ {
+  "text": "🥊",
+  "width": 2
+ },
+ {
+  "text": "🥋",
+  "width": 2
+ },
+ {
+  "text": "🥌",
+  "width": 2
+ },
+ {
+  "text": "🥍",
+  "width": 2
+ },
+ {
+  "text": "🥎",
+  "width": 2
+ },
+ {
+  "text": "🥏",
+  "width": 2
+ },
+ {
+  "text": "🥐",
+  "width": 2
+ },
+ {
+  "text": "🥑",
+  "width": 2
+ },
+ {
+  "text": "🥒",
+  "width": 2
+ },
+ {
+  "text": "🥓",
+  "width": 2
+ },
+ {
+  "text": "🥔",
+  "width": 2
+ },
+ {
+  "text": "🥕",
+  "width": 2
+ },
+ {
+  "text": "🥖",
+  "width": 2
+ },
+ {
+  "text": "🥗",
+  "width": 2
+ },
+ {
+  "text": "🥘",
+  "width": 2
+ },
+ {
+  "text": "🥙",
+  "width": 2
+ },
+ {
+  "text": "🥚",
+  "width": 2
+ },
+ {
+  "text": "🥛",
+  "width": 2
+ },
+ {
+  "text": "🥜",
+  "width": 2
+ },
+ {
+  "text": "🥝",
+  "width": 2
+ },
+ {
+  "text": "🥞",
+  "width": 2
+ },
+ {
+  "text": "🥟",
+  "width": 2
+ },
+ {
+  "text": "🥠",
+  "width": 2
+ },
+ {
+  "text": "🥡",
+  "width": 2
+ },
+ {
+  "text": "🥢",
+  "width": 2
+ },
+ {
+  "text": "🥣",
+  "width": 2
+ },
+ {
+  "text": "🥤",
+  "width": 2
+ },
+ {
+  "text": "🥥",
+  "width": 2
+ },
+ {
+  "text": "🥦",
+  "width": 2
+ },
+ {
+  "text": "🥧",
+  "width": 2
+ },
+ {
+  "text": "🥨",
+  "width": 2
+ },
+ {
+  "text": "🥩",
+  "width": 2
+ },
+ {
+  "text": "🥪",
+  "width": 2
+ },
+ {
+  "text": "🥫",
+  "width": 2
+ },
+ {
+  "text": "🥬",
+  "width": 2
+ },
+ {
+  "text": "🥭",
+  "width": 2
+ },
+ {
+  "text": "🥮",
+  "width": 2
+ },
+ {
+  "text": "🥯",
+  "width": 2
+ },
+ {
+  "text": "🥰",
+  "width": 2
+ },
+ {
+  "text": "🥱",
+  "width": 2
+ },
+ {
+  "text": "🥲",
+  "width": 2
+ },
+ {
+  "text": "🥳",
+  "width": 2
+ },
+ {
+  "text": "🥴",
+  "width": 2
+ },
+ {
+  "text": "🥵",
+  "width": 2
+ },
+ {
+  "text": "🥶",
+  "width": 2
+ },
+ {
+  "text": "🥷",
+  "width": 2
+ },
+ {
+  "text": "🥸",
+  "width": 2
+ },
+ {
+  "text": "🥹",
+  "width": 2
+ },
+ {
+  "text": "🥺",
+  "width": 2
+ },
+ {
+  "text": "🥻",
+  "width": 2
+ },
+ {
+  "text": "🥼",
+  "width": 2
+ },
+ {
+  "text": "🥽",
+  "width": 2
+ },
+ {
+  "text": "🥾",
+  "width": 2
+ },
+ {
+  "text": "🥿",
+  "width": 2
+ },
+ {
+  "text": "🦀",
+  "width": 2
+ },
+ {
+  "text": "🦁",
+  "width": 2
+ },
+ {
+  "text": "🦂",
+  "width": 2
+ },
+ {
+  "text": "🦃",
+  "width": 2
+ },
+ {
+  "text": "🦄",
+  "width": 2
+ },
+ {
+  "text": "🦅",
+  "width": 2
+ },
+ {
+  "text": "🦆",
+  "width": 2
+ },
+ {
+  "text": "🦇",
+  "width": 2
+ },
+ {
+  "text": "🦈",
+  "width": 2
+ },
+ {
+  "text": "🦉",
+  "width": 2
+ },
+ {
+  "text": "🦊",
+  "width": 2
+ },
+ {
+  "text": "🦋",
+  "width": 2
+ },
+ {
+  "text": "🦌",
+  "width": 2
+ },
+ {
+  "text": "🦍",
+  "width": 2
+ },
+ {
+  "text": "🦎",
+  "width": 2
+ },
+ {
+  "text": "🦏",
+  "width": 2
+ },
+ {
+  "text": "🦐",
+  "width": 2
+ },
+ {
+  "text": "🦑",
+  "width": 2
+ },
+ {
+  "text": "🦒",
+  "width": 2
+ },
+ {
+  "text": "🦓",
+  "width": 2
+ },
+ {
+  "text": "🦔",
+  "width": 2
+ },
+ {
+  "text": "🦕",
+  "width": 2
+ },
+ {
+  "text": "🦖",
+  "width": 2
+ },
+ {
+  "text": "🦗",
+  "width": 2
+ },
+ {
+  "text": "🦘",
+  "width": 2
+ },
+ {
+  "text": "🦙",
+  "width": 2
+ },
+ {
+  "text": "🦚",
+  "width": 2
+ },
+ {
+  "text": "🦛",
+  "width": 2
+ },
+ {
+  "text": "🦜",
+  "width": 2
+ },
+ {
+  "text": "🦝",
+  "width": 2
+ },
+ {
+  "text": "🦞",
+  "width": 2
+ },
+ {
+  "text": "🦟",
+  "width": 2
+ },
+ {
+  "text": "🦠",
+  "width": 2
+ },
+ {
+  "text": "🦡",
+  "width": 2
+ },
+ {
+  "text": "🦢",
+  "width": 2
+ },
+ {
+  "text": "🦣",
+  "width": 2
+ },
+ {
+  "text": "🦤",
+  "width": 2
+ },
+ {
+  "text": "🦥",
+  "width": 2
+ },
+ {
+  "text": "🦦",
+  "width": 2
+ },
+ {
+  "text": "🦧",
+  "width": 2
+ },
+ {
+  "text": "🦨",
+  "width": 2
+ },
+ {
+  "text": "🦩",
+  "width": 2
+ },
+ {
+  "text": "🦪",
+  "width": 2
+ },
+ {
+  "text": "🦫",
+  "width": 2
+ },
+ {
+  "text": "🦬",
+  "width": 2
+ },
+ {
+  "text": "🦭",
+  "width": 2
+ },
+ {
+  "text": "🦮",
+  "width": 2
+ },
+ {
+  "text": "🦯",
+  "width": 2
+ },
+ {
+  "text": "🦰",
+  "width": 2
+ },
+ {
+  "text": "🦱",
+  "width": 2
+ },
+ {
+  "text": "🦲",
+  "width": 2
+ },
+ {
+  "text": "🦳",
+  "width": 2
+ },
+ {
+  "text": "🦴",
+  "width": 2
+ },
+ {
+  "text": "🦵",
+  "width": 2
+ },
+ {
+  "text": "🦶",
+  "width": 2
+ },
+ {
+  "text": "🦷",
+  "width": 2
+ },
+ {
+  "text": "🦸",
+  "width": 2
+ },
+ {
+  "text": "🦹",
+  "width": 2
+ },
+ {
+  "text": "🦺",
+  "width": 2
+ },
+ {
+  "text": "🦻",
+  "width": 2
+ },
+ {
+  "text": "🦼",
+  "width": 2
+ },
+ {
+  "text": "🦽",
+  "width": 2
+ },
+ {
+  "text": "🦾",
+  "width": 2
+ },
+ {
+  "text": "🦿",
+  "width": 2
+ },
+ {
+  "text": "🧀",
+  "width": 2
+ },
+ {
+  "text": "🧁",
+  "width": 2
+ },
+ {
+  "text": "🧂",
+  "width": 2
+ },
+ {
+  "text": "🧃",
+  "width": 2
+ },
+ {
+  "text": "🧄",
+  "width": 2
+ },
+ {
+  "text": "🧅",
+  "width": 2
+ },
+ {
+  "text": "🧆",
+  "width": 2
+ },
+ {
+  "text": "🧇",
+  "width": 2
+ },
+ {
+  "text": "🧈",
+  "width": 2
+ },
+ {
+  "text": "🧉",
+  "width": 2
+ },
+ {
+  "text": "🧊",
+  "width": 2
+ },
+ {
+  "text": "🧋",
+  "width": 2
+ },
+ {
+  "text": "🧌",
+  "width": 2
+ },
+ {
+  "text": "🧍",
+  "width": 2
+ },
+ {
+  "text": "🧎",
+  "width": 2
+ },
+ {
+  "text": "🧏",
+  "width": 2
+ },
+ {
+  "text": "🧐",
+  "width": 2
+ },
+ {
+  "text": "🧑",
+  "width": 2
+ },
+ {
+  "text": "🧒",
+  "width": 2
+ },
+ {
+  "text": "🧓",
+  "width": 2
+ },
+ {
+  "text": "🧔",
+  "width": 2
+ },
+ {
+  "text": "🧕",
+  "width": 2
+ },
+ {
+  "text": "🧖",
+  "width": 2
+ },
+ {
+  "text": "🧗",
+  "width": 2
+ },
+ {
+  "text": "🧘",
+  "width": 2
+ },
+ {
+  "text": "🧙",
+  "width": 2
+ },
+ {
+  "text": "🧚",
+  "width": 2
+ },
+ {
+  "text": "🧛",
+  "width": 2
+ },
+ {
+  "text": "🧜",
+  "width": 2
+ },
+ {
+  "text": "🧝",
+  "width": 2
+ },
+ {
+  "text": "🧞",
+  "width": 2
+ },
+ {
+  "text": "🧟",
+  "width": 2
+ },
+ {
+  "text": "🧠",
+  "width": 2
+ },
+ {
+  "text": "🧡",
+  "width": 2
+ },
+ {
+  "text": "🧢",
+  "width": 2
+ },
+ {
+  "text": "🧣",
+  "width": 2
+ },
+ {
+  "text": "🧤",
+  "width": 2
+ },
+ {
+  "text": "🧥",
+  "width": 2
+ },
+ {
+  "text": "🧦",
+  "width": 2
+ },
+ {
+  "text": "🧧",
+  "width": 2
+ },
+ {
+  "text": "🧨",
+  "width": 2
+ },
+ {
+  "text": "🧩",
+  "width": 2
+ },
+ {
+  "text": "🧪",
+  "width": 2
+ },
+ {
+  "text": "🧫",
+  "width": 2
+ },
+ {
+  "text": "🧬",
+  "width": 2
+ },
+ {
+  "text": "🧭",
+  "width": 2
+ },
+ {
+  "text": "🧮",
+  "width": 2
+ },
+ {
+  "text": "🧯",
+  "width": 2
+ },
+ {
+  "text": "🧰",
+  "width": 2
+ },
+ {
+  "text": "🧱",
+  "width": 2
+ },
+ {
+  "text": "🧲",
+  "width": 2
+ },
+ {
+  "text": "🧳",
+  "width": 2
+ },
+ {
+  "text": "🧴",
+  "width": 2
+ },
+ {
+  "text": "🧵",
+  "width": 2
+ },
+ {
+  "text": "🧶",
+  "width": 2
+ },
+ {
+  "text": "🧷",
+  "width": 2
+ },
+ {
+  "text": "🧸",
+  "width": 2
+ },
+ {
+  "text": "🧹",
+  "width": 2
+ },
+ {
+  "text": "🧺",
+  "width": 2
+ },
+ {
+  "text": "🧻",
+  "width": 2
+ },
+ {
+  "text": "🧼",
+  "width": 2
+ },
+ {
+  "text": "🧽",
+  "width": 2
+ },
+ {
+  "text": "🧾",
+  "width": 2
+ },
+ {
+  "text": "🧿",
+  "width": 2
+ }
+]

@@ -1,0 +1,3 @@
+debaser: .debaser/recipe.toml at ffff879 uses the recipe format of debaser 0.1.x
+  rewrite it in the current format: debaser recipe schema prints it,
+  and https://ro14nd.de/debaser/ describes each key

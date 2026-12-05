@@ -1,0 +1,134 @@
+file handoffs/a.md 1140
+# Handoff: a
+
+- Kind: build-clash
+- Patch: about a (branch a)
+- Upstream: 881959f base
+- Build directory: <ROOT>/clone-debaser
+
+## Problem
+
+`sh -c test -f ok.txt || ! { test -f a.txt && test -f b.txt; } || { echo "a.txt clashes with b.txt"; false; }` (typecheck) failed in the patched build:
+
+```text
+$ sh -c test -f ok.txt || ! { test -f a.txt && test -f b.txt; } || { echo "a.txt clashes with b.txt"; false; }
+a.txt clashes with b.txt
+```
+
+## Cause
+
+clashes with: b
+
+## Fix applied in the patched build
+
+9bf4f83 debaser: fix typecheck (agent)
+
+```text
+ ok.txt | 1 +
+ 1 file changed, 1 insertion(+)
+```
+
+## Prompt
+
+Run this in the checkout of branch a:
+
+> This branch and b fail `sh -c test -f ok.txt || ! { test -f a.txt && test -f b.txt; } || { echo "a.txt clashes with b.txt"; false; }` only when merged together. Decide with their authors which side adapts, or wait until one of them is merged upstream, then update this branch if it is the one to change.
+>
+> Changes go into this patch's branch, never into the integration branch,
+> which is regenerated on every build. Commit the fix on branch a and
+> push it so the PR picks it up.
+
+file handoffs/b.md 1140
+# Handoff: b
+
+- Kind: build-clash
+- Patch: about b (branch b)
+- Upstream: 881959f base
+- Build directory: <ROOT>/clone-debaser
+
+## Problem
+
+`sh -c test -f ok.txt || ! { test -f a.txt && test -f b.txt; } || { echo "a.txt clashes with b.txt"; false; }` (typecheck) failed in the patched build:
+
+```text
+$ sh -c test -f ok.txt || ! { test -f a.txt && test -f b.txt; } || { echo "a.txt clashes with b.txt"; false; }
+a.txt clashes with b.txt
+```
+
+## Cause
+
+clashes with: a
+
+## Fix applied in the patched build
+
+9bf4f83 debaser: fix typecheck (agent)
+
+```text
+ ok.txt | 1 +
+ 1 file changed, 1 insertion(+)
+```
+
+## Prompt
+
+Run this in the checkout of branch b:
+
+> This branch and a fail `sh -c test -f ok.txt || ! { test -f a.txt && test -f b.txt; } || { echo "a.txt clashes with b.txt"; false; }` only when merged together. Decide with their authors which side adapts, or wait until one of them is merged upstream, then update this branch if it is the one to change.
+>
+> Changes go into this patch's branch, never into the integration branch,
+> which is regenerated on every build. Commit the fix on branch b and
+> push it so the PR picks it up.
+
+path isolated/attribute-3635831-install.log
+path isolated/attribute-3635831-typecheck.log
+path isolated/attribute-ef66811-install.log
+path isolated/attribute-ef66811-typecheck.log
+path isolated/upstream-install.log
+path isolated/upstream-typecheck.log
+path prompts/01-check.log
+file prompts/01-check.md 1471
+# Fix a failing step in a patched widget build
+
+debaser rebuilt this checkout (the current directory) from upstream plus a
+list of patches, and a check now fails on it. The same check passes on plain
+upstream, so the failure comes from the patches or from how they combine. All
+merges are committed.
+
+- Step: typecheck
+- Command: `sh -c test -f ok.txt || ! { test -f a.txt && test -f b.txt; } || { echo "a.txt clashes with b.txt"; false; }`
+- What fails: see the output below
+- Cause: a patch, or how the patches combine: it passes on plain upstream
+- Attempt: 1 of 3
+- Build directory: <ROOT>/clone-debaser
+
+Patches merged in this run:
+
+- a: about a
+- b: about b
+
+The end of the step's output (the full log is <DIR>/reports/20261104-100000/steps/typecheck.log):
+
+```text
+$ sh -c test -f ok.txt || ! { test -f a.txt && test -f b.txt; } || { echo "a.txt clashes with b.txt"; false; }
+a.txt clashes with b.txt
+
+```
+
+## What to do
+
+Find why the step fails and change only what is needed to make it pass. Run
+the command above to check your fix. Prefer the smallest change that keeps
+every patch's intent; this fix applies to this build only, and the patches'
+authors get handoffs for the lasting fix.
+
+## Rules
+
+- Leave your changes in the working tree. Do not commit, amend or rebase.
+- Do not edit any patch branch.
+- When you are done, stop. Say briefly what was wrong and what you changed; debaser commits your change as a separate fix commit and runs every step again.
+
+path result.json
+path steps/build.log
+path steps/install.log
+path steps/test.log
+path steps/typecheck-failed-1.log
+path steps/typecheck.log

@@ -1,0 +1,28 @@
+# T053: on a terminal, rebase asks before force-pushing; yes pushes with a
+# lease.
+id = "rebase-push-yes"
+title = "rebase on a terminal asks to force-push the rebased branch, and yes pushes it"
+covers = ["contract:83", "contract:104"]
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "mine", file = "mine.txt", text = "mine\n", push = true }
+[[setup]]
+upstream_moves = { file = "up.txt", text = "up\n" }
+
+[[run]]
+args = ["add", "mine", "--description", "about mine"]
+expect_code = 0
+
+[[run]]
+args = ["rebase"]
+tty = { cols = 100, rows = 40 }
+answers = ["y"]
+answer_after = "[y/N]  "
+expect_code = 0
+
+[[run]]
+args = ["status"]
+expect_code = 0

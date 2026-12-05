@@ -1,0 +1,43 @@
+# T047: options without a value and verbs without their argument.
+id = "cli-missing-argument"
+title = "a missing source, patch or option value is a usage error"
+
+[[run]]
+args = ["--dir"]
+expect_code = 1
+
+[[run]]
+args = ["add"]
+expect_code = 1
+
+[[run]]
+args = ["add", "mine", "--pin"]
+expect_code = 1
+
+[[run]]
+args = ["remove", "--reason", "x"]
+expect_code = 1
+
+[[run]]
+args = ["add", "mine", "Mine"]
+expect_code = 0
+
+[[run]]
+args = ["remove", "--reason", "x"]
+expect_code = 1
+
+[[run]]
+args = ["remove", "mine", "--reason"]
+expect_code = 1
+
+[[run]]
+args = ["move", "1"]
+expect_code = 1
+
+[[run]]
+args = ["move", "1", "--after"]
+expect_code = 1
+
+[[run]]
+args = ["list"]
+expect_code = 0

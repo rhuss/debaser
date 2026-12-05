@@ -1,0 +1,10 @@
+added acme/widget#111: Eleven
+
+debaser · 5 patches, merged in this order onto upstream/main
+
+#   PATCH            ADDED       DESCRIPTION
+>1  acme/widget#111  2026-11-04  Eleven
+2   acme/widget#101  2026-11-04  One
+3   acme/widget#110  2026-11-04  Ten
+4   acme/widget#102  2026-11-04  Two
+5   acme/widget#103  2026-11-04  Three

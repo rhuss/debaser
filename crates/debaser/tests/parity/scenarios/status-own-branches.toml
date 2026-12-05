@@ -1,0 +1,52 @@
+# T049: own branches to rebase: behind upstream, behind with conflicts,
+# checked out in a worktree, diverged from their pushed copy, and up to date.
+id = "status-own-branches"
+title = "status lists own branches behind, conflicting with or left alone by upstream"
+covers = ["contract:121"]
+
+[[setup]]
+own_branch = { name = "clean", file = "clean.txt" }
+[[setup]]
+own_branch = { name = "stale", file = "base.txt", text = "one\nSTALE\nthree\n" }
+[[setup]]
+own_branch = { name = "busy", file = "busy.txt" }
+[[setup]]
+shell = { script = "git worktree add -q ../busy-tree busy" }
+[[setup]]
+own_branch = { name = "diverged", file = "diverged.txt", text = "1\n", push = true }
+[[setup]]
+shell = { script = "git checkout -q diverged && echo pushed > diverged.txt && git commit -q -am pushed && git push -q -f origin diverged && git reset -q --hard HEAD^ && echo local > diverged.txt && git commit -q -am local && git checkout -q main" }
+[[setup]]
+upstream_moves = { file = "base.txt", text = "one\nUPSTREAM\nthree\n" }
+[[setup]]
+shell = { script = "git fetch -q upstream" }
+[[setup]]
+own_branch = { name = "current", file = "current.txt", push = true }
+
+[[run]]
+args = ["add", "clean", "Clean"]
+expect_code = 0
+
+[[run]]
+args = ["add", "stale", "Stale"]
+expect_code = 0
+
+[[run]]
+args = ["add", "busy", "Busy"]
+expect_code = 0
+
+[[run]]
+args = ["add", "diverged", "Diverged"]
+expect_code = 0
+
+[[run]]
+args = ["add", "current", "Current"]
+expect_code = 0
+
+[[run]]
+args = ["status"]
+expect_code = 0
+
+[[run]]
+args = ["status", "--json"]
+expect_code = 0

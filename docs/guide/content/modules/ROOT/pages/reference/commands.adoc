@@ -246,6 +246,15 @@ Only reads.
 The effective recipe it prints leaves out an untrusted project recipe, and the command does not ask to trust it.
 xref:recipe-author/recipes.adoc#see-the-effective-recipe[See the effective recipe] describes its output.
 
+|`recipe schema`
+|none
+|Lock: no +
+JSON: always
+|Terminal questions: none.
+Prints the JSON Schema of recipe files, the same file as `https://ro14nd.de/debaser/schemas/recipe-2.json`, and exits 0.
+Needs no repository and no data directory; any further argument is a usage error.
+See xref:reference/recipe-toml.adoc#format[Format version and schema].
+
 |`trust`
 |none
 |Lock: yes +
@@ -306,7 +315,7 @@ It wins over the second positional.
 
 |`--verbose`
 |`rollback`
-|On a color terminal, shows the output of the recipe's install step in place of the checklist.
+|On a color terminal, shows the output of the recipe's dependencies step in place of the checklist.
 |off
 
 |`--json`
@@ -339,11 +348,6 @@ See xref:user/own-branches.adoc#in-worktree[Rebase a branch in its own worktree]
 |Trusts a new or changed project recipe without asking, and records the trust.
 See xref:recipe-author/recipes.adoc#trust[Trust the project's recipe].
 |asked on a terminal, else refused
-
-|`--trust-recipe`
-|`recipe` (not in `--help`)
-|Accepted and ignored.
-|none
 
 |`--skip-branch`
 |`continue`, `rebase`

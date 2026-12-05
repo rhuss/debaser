@@ -1,0 +1,16 @@
+# T047: without a command the usage goes to standard error with exit 1.
+id = "cli-no-command"
+title = "no command prints the usage on standard error and exits 1"
+
+[[run]]
+args = []
+expect_code = 1
+
+[[run]]
+args = ["--dir", "../elsewhere"]
+expect_code = 1
+
+[[run]]
+args = []
+cwd = "home"
+expect_code = 1

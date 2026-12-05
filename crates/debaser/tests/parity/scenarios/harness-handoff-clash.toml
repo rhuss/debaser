@@ -1,0 +1,28 @@
+# T052: two patches that only fail a check together; the harness fixes it
+# and each gets a build-clash handoff naming the other.
+id = "harness-handoff-clash"
+title = "an agent fix for patches that only fail together hands off a clash naming each other"
+covers = ["contract:45"]
+
+[world]
+steps = "stub"
+
+[[setup]]
+stub_steps = { steps.typecheck = { run = ["sh", "-c", "test -f ok.txt || ! { test -f a.txt && test -f b.txt; } || { echo \"a.txt clashes with b.txt\"; false; }"] } }
+[[setup]]
+own_branch = { name = "a", file = "a.txt", text = "a\n" }
+[[setup]]
+own_branch = { name = "b", file = "b.txt", text = "b\n" }
+
+[[run]]
+args = ["add", "a", "--description", "about a"]
+expect_code = 0
+
+[[run]]
+args = ["add", "b", "--description", "about b"]
+expect_code = 0
+
+[[run]]
+setup = [{ stub_harness = { body = "echo ok > ok.txt" } }]
+args = ["build"]
+expect_code = 0

@@ -1,0 +1,90 @@
+{
+  "config": {
+    "dir": "<DIR>",
+    "patchList": "<DIR>/patches.json",
+    "localRecipe": null,
+    "tree": {
+      "path": "<ROOT>/clone-debaser",
+      "recorded": false,
+      "exists": false,
+      "ours": false,
+      "inPlace": false,
+      "branch": null,
+      "modified": []
+    }
+  },
+  "run": null,
+  "running": null,
+  "upstream": {
+    "name": "upstream/main",
+    "tip": "7ca4535c52eb7e9880a15d0fd391612fd64bb3d6",
+    "newCommitsSinceBuild": null
+  },
+  "patches": [
+    {
+      "display": "stale",
+      "pr": null,
+      "pinned": null,
+      "merges": false,
+      "conflicts": [
+        "base.txt"
+      ],
+      "rebase": "behind",
+      "rebaseDetail": {
+        "kind": "behind",
+        "conflicts": true
+      },
+      "behind": 1,
+      "checks": null,
+      "acceptance": "none"
+    },
+    {
+      "display": "acme/widget#7",
+      "pr": "OPEN",
+      "pinned": null,
+      "merges": false,
+      "conflicts": [
+        "base.txt"
+      ],
+      "rebase": null,
+      "rebaseDetail": null,
+      "behind": 1,
+      "checks": null,
+      "acceptance": "none"
+    },
+    {
+      "display": "acme/widget#8",
+      "pr": "OPEN",
+      "pinned": null,
+      "merges": false,
+      "conflicts": [
+        "a.txt",
+        "b.txt",
+        "c.txt",
+        "d.txt",
+        "e.txt"
+      ],
+      "rebase": null,
+      "rebaseDetail": null,
+      "behind": 1,
+      "checks": null,
+      "acceptance": "none"
+    },
+    {
+      "display": "fine",
+      "pr": null,
+      "pinned": null,
+      "merges": true,
+      "conflicts": [],
+      "rebase": "behind",
+      "rebaseDetail": {
+        "kind": "behind",
+        "conflicts": false
+      },
+      "behind": 1,
+      "checks": null,
+      "acceptance": "none"
+    }
+  ],
+  "note": null
+}

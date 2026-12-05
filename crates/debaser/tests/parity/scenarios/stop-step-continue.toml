@@ -1,0 +1,24 @@
+# T051: a step that fails only on the patched tree stops with 3; the user
+# fixes it in the build directory and continue commits the fix.
+id = "stop-step-continue"
+title = "a step failing only on the patched tree stops with 3, then continue commits the user's fix"
+covers = ["contract:24"]
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "bad", file = "bad.txt", text = "BROKEN\n" }
+
+[[run]]
+args = ["add", "bad", "--description", "about bad"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+expect_code = 3
+
+[[run]]
+setup = [{ shell = { cwd = "clone-debaser", script = "rm bad.txt" } }]
+args = ["continue"]
+expect_code = 0

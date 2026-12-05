@@ -1,0 +1,20 @@
+debaser: build directory <ROOT>/clone-debaser; patch list <DIR>/patches.json
+debaser: fetching upstream main
+debaser: fetching mine
+debaser: rebasing mine onto upstream (9a2b6c2)
+debaser: running install on mine rebased
+debaser: running typecheck on mine rebased
+debaser: running test on mine rebased
+debaser: running build on mine rebased
+debaser: resetting debaser to upstream/main (d9dfce3)
+debaser: merging mine
+debaser: running install
+debaser: running typecheck
+debaser: running test
+debaser: running build
+Force-push 1 rebased branch to origin (mine)? [y/N]  n
+debaser: built dist/widget-custom on upstream d9dfce3 with 1 patch
+  rebased mine: 9a2b6c2 to cf3c71c (clean); undo: git branch -f mine refs/debaser/rebase-backup/mine
+  merged mine cf3c71c about mine
+  report: <DIR>/reports/20261104-100000-2/report.md
+  push: git push --force-with-lease=refs/heads/mine: origin cf3c71c6383870ade4e559226d764c734240a813:refs/heads/mine

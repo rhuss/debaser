@@ -1,0 +1,22 @@
+# T050: only `build --push` sends the integration branch to origin.
+id = "build-push"
+title = "a plain build never pushes, build --push sends the custom branch to origin"
+covers = ["contract:50"]
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "mine", file = "mine.txt", text = "mine\n" }
+
+[[run]]
+args = ["add", "mine", "--description", "about mine"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+expect_code = 0
+
+[[run]]
+args = ["build", "--push"]
+expect_code = 0

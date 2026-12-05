@@ -1,0 +1,23 @@
+# T052: a patch that conflicts with upstream itself is reported for a rebase
+# with a handoff, even after the harness resolved the merge. Rebasing is off,
+# so the conflict reaches the merge.
+id = "harness-handoff-rebase"
+title = "a patch that conflicts with upstream gets a rebase handoff after the harness resolved it"
+covers = ["contract:42"]
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "stale", files = { "base.txt" = "one\nSTALE\nthree\n" } }
+[[setup]]
+upstream_moves = { files = { "base.txt" = "one\nUPSTREAM\nthree\n" } }
+
+[[run]]
+args = ["add", "stale", "--description", "about stale"]
+expect_code = 0
+
+[[run]]
+setup = [{ patch_list = { rebase = "off" } }, { stub_harness = { script = ["take_theirs"] } }]
+args = ["build"]
+expect_code = 0

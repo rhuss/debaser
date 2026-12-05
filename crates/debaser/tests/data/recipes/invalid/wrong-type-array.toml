@@ -1,0 +1,4 @@
+# layer: local
+# error: recipe.toml:4:19: temporary_files must be an array of strings
+version = 2
+temporary_files = "*.tmp"

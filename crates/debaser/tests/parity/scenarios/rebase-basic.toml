@@ -1,0 +1,34 @@
+# T053: `rebase` alone rebases an own branch behind upstream; without a
+# terminal the push is only suggested, a second run offers it again, and
+# --push sends it with a lease.
+id = "rebase-basic"
+title = "rebase moves an own branch onto upstream, keeps the push pending, and rebase --push pushes it"
+covers = ["contract:104", "contract:126"]
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "mine", file = "mine.txt", text = "mine\n", push = true }
+[[setup]]
+upstream_moves = { file = "up.txt", text = "up\n" }
+
+[[run]]
+args = ["add", "mine", "--description", "about mine"]
+expect_code = 0
+
+[[run]]
+args = ["rebase"]
+expect_code = 0
+
+[[run]]
+args = ["rebase"]
+expect_code = 0
+
+[[run]]
+args = ["rebase", "--push"]
+expect_code = 0
+
+[[run]]
+args = ["status"]
+expect_code = 0

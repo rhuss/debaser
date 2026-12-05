@@ -1,0 +1,82 @@
+file fix-typecheck.md 1472
+# Fix a failing step in a patched widget build
+
+debaser rebuilt this checkout (the current directory) from upstream plus a
+list of patches, and a check now fails on it. The same check passes on plain
+upstream, so the failure comes from the patches or from how they combine. All
+merges are committed.
+
+- Step: typecheck
+- Command: `sh -c ! grep -rqs BROKEN --include=*.txt .`
+- What fails: see the output below
+- Cause: not worked out: no merged patch touches the files the failure names
+- Attempt: by hand, after the run stopped
+- Build directory: <ROOT>/clone-debaser
+
+Patches merged in this run:
+
+- mine: about mine
+- bad: about bad
+
+The end of the step's output (the full log is <DIR>/reports/20261104-100020-2/steps/typecheck-failed-1.log):
+
+```text
+$ sh -c ! grep -rqs BROKEN --include=*.txt .
+
+```
+
+## What to do
+
+Find why the step fails and change only what is needed to make it pass. Run
+the command above to check your fix. Prefer the smallest change that keeps
+every patch's intent; this fix applies to this build only, and the patches'
+authors get handoffs for the lasting fix.
+
+## Rules
+
+- Leave your changes in the working tree. Do not commit, amend or rebase.
+- Do not edit any patch branch.
+- You are working in the build directory <ROOT>/clone-debaser. Do not run debaser yourself. When the command passes, stop and say briefly what was wrong and what you changed; the user then runs `debaser continue`, which commits the fix and verifies the build again.
+
+file handoffs/bad.md 843
+# Handoff: bad
+
+- Kind: rebase-checks
+- Patch: about bad (branch bad)
+- Upstream: d9dfce3 upstream moves on
+- Build directory: <ROOT>/clone-debaser
+
+## Problem
+
+Rebased onto upstream main, `sh -c ! grep -rqs BROKEN --include=*.txt .` (typecheck) fails on bad alone:
+
+```text
+$ sh -c ! grep -rqs BROKEN --include=*.txt .
+```
+
+## Cause
+
+upstream main moved on
+
+## Fix applied in the patched build
+
+none; bad kept its old tip 8b72bfc
+
+## Prompt
+
+Run this in the checkout of branch bad:
+
+> Rebase this branch onto the latest upstream main and make `sh -c ! grep -rqs BROKEN --include=*.txt .` pass, keeping the change's intent. Check that the project's checks pass.
+>
+> Changes go into this patch's branch, never into the integration branch,
+> which is regenerated on every build. Commit the fix on branch bad and
+> push it so the PR picks it up.
+
+path isolated/upstream-install.log
+path isolated/upstream-typecheck.log
+path rebase/bad-install.log
+path rebase/bad-typecheck.log
+path result.json
+path steps/install.log
+path steps/typecheck-failed-1.log
+path steps/typecheck.log

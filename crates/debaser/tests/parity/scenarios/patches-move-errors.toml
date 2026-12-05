@@ -1,0 +1,75 @@
+# T048: move refuses bad references and option combinations, changing nothing.
+id = "patches-move-errors"
+title = "move refuses bad references, missing places and options that go with --propose"
+
+[[run]]
+args = ["move", "1", "--after", "2"]
+expect_code = 1
+
+[[run]]
+args = ["add", "#101", "A"]
+expect_code = 0
+
+[[run]]
+args = ["add", "#102", "B"]
+expect_code = 0
+
+[[run]]
+args = ["add", "#103", "C"]
+expect_code = 0
+
+[[run]]
+args = ["move", "2", "--after", "2"]
+expect_code = 1
+
+[[run]]
+args = ["move", "2", "--before", "#102"]
+expect_code = 1
+
+[[run]]
+args = ["move", "2"]
+expect_code = 1
+
+[[run]]
+args = ["move", "2", "--after", "1", "--before", "3"]
+expect_code = 1
+
+[[run]]
+args = ["move", "--after", "1"]
+expect_code = 1
+
+[[run]]
+args = ["move", "9", "--after", "1"]
+expect_code = 1
+
+[[run]]
+args = ["move", "#999", "--after", "1"]
+expect_code = 1
+
+[[run]]
+args = ["move", "2", "--after", "1", "--yes"]
+expect_code = 1
+
+[[run]]
+args = ["move", "2", "--after", "1", "--fetch"]
+expect_code = 1
+
+[[run]]
+args = ["move", "--yes"]
+expect_code = 1
+
+[[run]]
+args = ["move", "--propose", "2"]
+expect_code = 1
+
+[[run]]
+args = ["move", "--propose", "--after", "1"]
+expect_code = 1
+
+[[run]]
+args = ["move"]
+expect_code = 1
+
+[[run]]
+args = ["list"]
+expect_code = 0

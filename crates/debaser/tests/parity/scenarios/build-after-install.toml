@@ -1,0 +1,31 @@
+# T050: the artifact is installed and the after-install command runs after a
+# successful build only.
+id = "build-after-install"
+title = "the artifact is installed and the after-install command runs, but not after a stopped build"
+covers = ["contract:12"]
+
+[world]
+steps = "stub"
+
+[[setup]]
+stub_steps = { after_install = ["sh", "-c", "test -f dist/widget-custom && echo after-install found the artifact"] }
+[[setup]]
+own_branch = { name = "mine", file = "mine.txt", text = "mine\n" }
+[[setup]]
+own_branch = { name = "bad", file = "bad.txt", text = "BROKEN\n" }
+
+[[run]]
+args = ["add", "mine", "--description", "about mine"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+expect_code = 0
+
+[[run]]
+args = ["add", "bad", "--description", "about bad"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+expect_code = 3

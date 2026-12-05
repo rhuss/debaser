@@ -1,0 +1,68 @@
+{
+  "config": {
+    "dir": "<DIR>",
+    "patchList": "<DIR>/patches.json",
+    "localRecipe": null,
+    "tree": {
+      "path": "<ROOT>/clone-debaser",
+      "recorded": false,
+      "exists": false,
+      "ours": false,
+      "inPlace": false,
+      "branch": null,
+      "modified": []
+    }
+  },
+  "upstream": {
+    "repo": "acme/widget",
+    "remote": "upstream",
+    "branch": "main"
+  },
+  "branch": "debaser",
+  "patches": [
+    {
+      "source": {
+        "kind": "fork-branch",
+        "repo": "other/widget",
+        "branch": "topic"
+      },
+      "description": "Topic",
+      "added": "2026-11-04",
+      "display": "other/widget:topic",
+      "hasCheck": false
+    },
+    {
+      "source": {
+        "kind": "fork-branch",
+        "repo": "other/widget",
+        "branch": "feature/deep"
+      },
+      "description": "feature/deep",
+      "added": "2026-11-04",
+      "display": "other/widget:feature/deep",
+      "hasCheck": false
+    },
+    {
+      "source": {
+        "kind": "fork-branch",
+        "url": "ssh://git@git.example.org/x/widget.git",
+        "branch": "fix"
+      },
+      "description": "fix",
+      "added": "2026-11-04",
+      "display": "ssh://git@git.example.org/x/widget.git:fix",
+      "hasCheck": false
+    },
+    {
+      "source": {
+        "kind": "branch",
+        "name": "mine"
+      },
+      "description": "mine",
+      "added": "2026-11-04",
+      "display": "mine",
+      "hasCheck": false
+    }
+  ],
+  "retired": []
+}

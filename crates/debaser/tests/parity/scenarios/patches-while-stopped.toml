@@ -1,0 +1,49 @@
+# T048 (needs build): placing or reordering patches is refused while a run
+# is stopped, before any prompt or merge test; plain add and remove work.
+id = "patches-while-stopped"
+title = "move and add --after are refused while a run is stopped"
+covers = ["contract:20"]
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "left", file = "base.txt", text = "one\nLEFT\nthree\n" }
+[[setup]]
+own_branch = { name = "right", file = "base.txt", text = "one\nRIGHT\nthree\n" }
+
+[[run]]
+args = ["add", "left", "Left"]
+expect_code = 0
+
+[[run]]
+args = ["add", "right", "Right"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+expect_code = 2
+
+[[run]]
+args = ["move", "1", "--after", "2"]
+expect_code = 1
+
+[[run]]
+args = ["move", "--propose"]
+expect_code = 1
+
+[[run]]
+args = ["add", "other", "Other", "--after", "1"]
+expect_code = 1
+
+[[run]]
+args = ["add", "other", "Other"]
+expect_code = 0
+
+[[run]]
+args = ["remove", "other", "--reason", "not needed"]
+expect_code = 0
+
+[[run]]
+args = ["list"]
+expect_code = 0

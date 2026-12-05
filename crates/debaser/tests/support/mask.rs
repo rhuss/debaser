@@ -1,0 +1,418 @@
+//! Masking of recorded output (contracts/parity.md "Masking") and the
+//! transforms behind the allowed differences ("Allowed differences").
+//!
+//! Everything works on bytes: a step may write output that is not UTF-8, and
+//! plain output passes it through unchanged.
+
+/// The world's paths for masking step 1. Each path may have several spellings
+/// (macOS reaches `/tmp` through `/private/tmp`), and all of them are masked.
+#[derive(Clone, Debug, Default)]
+pub struct Masks {
+    /// (spelling, replacement), longest spelling first, so the debaser
+    /// directory (inside the root) wins over the root.
+    paths: Vec<(Vec<u8>, &'static [u8])>,
+}
+
+impl Masks {
+    /// Masks for a world whose root is spelled `roots` and whose debaser
+    /// directory is spelled `dirs`.
+    pub fn new(roots: &[String], dirs: &[String]) -> Masks {
+        let mut paths: Vec<(Vec<u8>, &'static [u8])> = Vec::new();
+        for dir in dirs.iter().filter(|d| !d.is_empty()) {
+            paths.push((dir.as_bytes().to_vec(), b"<DIR>"));
+        }
+        for root in roots.iter().filter(|r| !r.is_empty()) {
+            paths.push((root.as_bytes().to_vec(), b"<ROOT>"));
+        }
+        paths.sort_by_key(|p| std::cmp::Reverse(p.0.len()));
+        paths.dedup_by(|a, b| a.0 == b.0);
+        Masks { paths }
+    }
+}
+
+/// Masking steps 1 to 4, in the contract's order, applied when a run is
+/// recorded. Step 5 (`collapse_carriage_returns`) applies only to terminal
+/// output, at comparison time, so recordings keep their bytes.
+pub fn mask(input: &[u8], masks: &Masks) -> Vec<u8> {
+    let paths = mask_paths(input, masks);
+    let pids = mask_pids(&paths);
+    let versions = mask_versions(&pids);
+    mask_git_versions(&versions)
+}
+
+/// Step 1: the root becomes `<ROOT>`, the debaser directory `<DIR>`.
+pub fn mask_paths(input: &[u8], masks: &Masks) -> Vec<u8> {
+    let mut out = Vec::with_capacity(input.len());
+    let mut i = 0;
+    'scan: while i < input.len() {
+        for (path, with) in &masks.paths {
+            if input[i..].starts_with(path) {
+                out.extend_from_slice(with);
+                i += path.len();
+                continue 'scan;
+            }
+        }
+        out.push(input[i]);
+        i += 1;
+    }
+    out
+}
+
+fn alnum(b: u8) -> bool {
+    b.is_ascii_alphanumeric()
+}
+
+/// Step 2: `pid <n>` becomes `pid <PID>`.
+pub fn mask_pids(input: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(input.len());
+    let mut i = 0;
+    while i < input.len() {
+        if input[i..].starts_with(b"pid ") && (i == 0 || !alnum(input[i - 1])) {
+            let digits = input[i + 4..].iter().take_while(|b| b.is_ascii_digit()).count();
+            if digits > 0 {
+                out.extend_from_slice(b"pid <PID>");
+                i += 4 + digits;
+                continue;
+            }
+        }
+        out.push(input[i]);
+        i += 1;
+    }
+    out
+}
+
+/// The length of a version `<n>.<n>.<n>` with an optional `-pre` or `+build`
+/// suffix at the start of `s`, or 0.
+fn version_len(s: &[u8]) -> usize {
+    let mut i = 0;
+    for part in 0..3 {
+        let digits = s[i..].iter().take_while(|b| b.is_ascii_digit()).count();
+        if digits == 0 {
+            return 0;
+        }
+        i += digits;
+        if part < 2 {
+            if s.get(i) != Some(&b'.') {
+                return 0;
+            }
+            i += 1;
+        }
+    }
+    if matches!(s.get(i), Some(b'-' | b'+')) {
+        let suffix = s[i + 1..]
+            .iter()
+            .take_while(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'+'))
+            .count();
+        if suffix > 0 {
+            i += 1 + suffix;
+        }
+    }
+    i
+}
+
+/// Step 3: the version in `debaser <version>` (`--version`) becomes `<VERSION>`.
+pub fn mask_versions(input: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(input.len());
+    let mut i = 0;
+    while i < input.len() {
+        if input[i..].starts_with(b"debaser ") && (i == 0 || !alnum(input[i - 1])) {
+            let len = version_len(&input[i + 8..]);
+            if len > 0 {
+                out.extend_from_slice(b"debaser <VERSION>");
+                i += 8 + len;
+                continue;
+            }
+        }
+        out.push(input[i]);
+        i += 1;
+    }
+    out
+}
+
+/// The index of the `)` that closes a parenthesis opened just before `s`.
+fn closing_paren(s: &[u8]) -> Option<usize> {
+    let mut depth = 1;
+    for (i, b) in s.iter().enumerate() {
+        match b {
+            b'(' => depth += 1,
+            b')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(i);
+                }
+            }
+            b'\n' => return None,
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Step 4: the found git version in `git ... or newer is required (found <v>)`
+/// becomes `<GITVERSION>`. The version may carry its own parentheses
+/// (`2.39.3 (Apple Git-146)`).
+pub fn mask_git_versions(input: &[u8]) -> Vec<u8> {
+    const LEAD: &[u8] = b"or newer is required (found ";
+    let mut out = Vec::with_capacity(input.len());
+    let mut i = 0;
+    while i < input.len() {
+        if input[i..].starts_with(LEAD)
+            && let Some(close) = closing_paren(&input[i + LEAD.len()..])
+        {
+            out.extend_from_slice(LEAD);
+            out.extend_from_slice(b"<GITVERSION>)");
+            i += LEAD.len() + close + 1;
+            continue;
+        }
+        out.push(input[i]);
+        i += 1;
+    }
+    out
+}
+
+/// The usage line the Rust port adds (allowed difference `usage`).
+pub const RECIPE_SCHEMA_LINE: &[u8] = b"  recipe schema         print the JSON Schema of recipe files\n";
+
+/// Removes the `recipe schema` usage line, in plain (`\n`) and terminal
+/// (`\r\n`) form.
+pub fn drop_usage_line(input: &[u8]) -> Vec<u8> {
+    let line = &RECIPE_SCHEMA_LINE[..RECIPE_SCHEMA_LINE.len() - 1];
+    let mut out = Vec::with_capacity(input.len());
+    let mut i = 0;
+    while i < input.len() {
+        if input[i..].starts_with(line) && (i == 0 || input[i - 1] == b'\n') {
+            let rest = &input[i + line.len()..];
+            if rest.starts_with(b"\r\n") {
+                i += line.len() + 2;
+                continue;
+            }
+            if rest.starts_with(b"\n") {
+                i += line.len() + 1;
+                continue;
+            }
+        }
+        out.push(input[i]);
+        i += 1;
+    }
+    out
+}
+
+/// Every run of 7 to 40 lowercase hex digits that stands alone becomes
+/// `<SHA>` (repository-recipe scenarios, allowed difference `recipe-format`).
+/// The end of a CSI sequence counts as a boundary, so a colored id
+/// (`\x1b[36m1a2b3c4\x1b[0m`) is masked too.
+pub fn mask_hex(input: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(input.len());
+    let mut i = 0;
+    // The bytes before `i` end a CSI sequence.
+    let mut after_csi = false;
+    while i < input.len() {
+        let hex = |b: &u8| b.is_ascii_digit() || (b'a'..=b'f').contains(b);
+        if input[i] == 0x1b && input.get(i + 1) == Some(&b'[') {
+            let end = input[i + 2..]
+                .iter()
+                .position(|b| (0x40..=0x7e).contains(b))
+                .map(|p| i + 2 + p + 1);
+            if let Some(end) = end {
+                out.extend_from_slice(&input[i..end]);
+                i = end;
+                after_csi = true;
+                continue;
+            }
+        }
+        if hex(&input[i]) && (i == 0 || after_csi || !alnum(input[i - 1])) {
+            after_csi = false;
+            let len = input[i..].iter().take_while(|b| hex(b)).count();
+            let after = input.get(i + len).copied();
+            if (7..=40).contains(&len) && !after.is_some_and(alnum) {
+                out.extend_from_slice(b"<SHA>");
+                i += len;
+                continue;
+            }
+            out.extend_from_slice(&input[i..i + len]);
+            i += len;
+            continue;
+        }
+        after_csi = false;
+        out.push(input[i]);
+        i += 1;
+    }
+    out
+}
+
+/// Removes the recipe text a trust question shows: the lines between its
+/// header (a line ending in `runs:`) and its question (`Trust it? ...`).
+pub fn drop_trust_recipe_text(input: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(input.len());
+    let lines: Vec<&[u8]> = input.split_inclusive(|&b| b == b'\n').collect();
+    let mut i = 0;
+    while i < lines.len() {
+        out.extend_from_slice(lines[i]);
+        let body = trim_line_end(lines[i]);
+        if body.ends_with(b"runs:")
+            && let Some(question) = lines[i + 1..].iter().position(|l| visible(l).starts_with(b"Trust it?"))
+        {
+            i += question + 1;
+            continue;
+        }
+        i += 1;
+    }
+    out
+}
+
+fn trim_line_end(line: &[u8]) -> &[u8] {
+    let mut end = line.len();
+    while end > 0 && matches!(line[end - 1], b'\n' | b'\r') {
+        end -= 1;
+    }
+    &line[..end]
+}
+
+/// A line without leading escape sequences, as a terminal would start it.
+fn visible(line: &[u8]) -> &[u8] {
+    let mut i = 0;
+    while line.get(i) == Some(&0x1b) {
+        let rest = &line[i + 1..];
+        let len = match rest.first() {
+            Some(b'[') => rest[1..].iter().position(|b| (0x40..=0x7e).contains(b)).map(|p| p + 2),
+            Some(_) => Some(1),
+            None => None,
+        };
+        match len {
+            Some(len) => i += 1 + len,
+            None => break,
+        }
+    }
+    &line[i..]
+}
+
+/// Step 5, terminal output only: a run of carriage returns becomes one. A
+/// second `\r` moves the cursor nowhere, and macOS's pseudo-terminal delivers
+/// one extra at a line end of some live-view frames where Linux's does not
+/// (both binaries alike), so recordings made on one platform check on the other.
+pub fn collapse_carriage_returns(input: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(input.len());
+    for &b in input {
+        if !(b == b'\r' && out.last() == Some(&b'\r')) {
+            out.push(b);
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn repeated_carriage_returns_become_one() {
+        assert_eq!(
+            collapse_carriage_returns(b"a\r\r\n\r\r\r\nb\r\nc\n\r"),
+            b"a\r\n\r\nb\r\nc\n\r"
+        );
+    }
+
+    fn masks() -> Masks {
+        Masks::new(
+            &["/private/tmp/w1".into(), "/tmp/w1".into()],
+            &[
+                "/private/tmp/w1/clone/.git/debaser".into(),
+                "/tmp/w1/clone/.git/debaser".into(),
+            ],
+        )
+    }
+
+    #[test]
+    fn the_debaser_directory_wins_over_the_root() {
+        let out = mask_paths(
+            b"log: /private/tmp/w1/clone/.git/debaser/reports/x\ntree /tmp/w1/clone-debaser\n",
+            &masks(),
+        );
+        assert_eq!(out, b"log: <DIR>/reports/x\ntree <ROOT>/clone-debaser\n");
+    }
+
+    #[test]
+    fn lock_holders_lose_their_pid() {
+        assert_eq!(
+            mask_pids(b"held by build (pid 4242) since"),
+            b"held by build (pid <PID>) since"
+        );
+        assert_eq!(mask_pids(b"rapid 12, pid x"), b"rapid 12, pid x");
+    }
+
+    #[test]
+    fn the_version_line_loses_its_version() {
+        assert_eq!(mask_versions(b"debaser 0.2.0\n"), b"debaser <VERSION>\n");
+        assert_eq!(mask_versions(b"debaser 0.1.2-rc.1+abc x"), b"debaser <VERSION> x");
+        assert_eq!(mask_versions(b"debaser 2 patches"), b"debaser 2 patches");
+    }
+
+    #[test]
+    fn the_found_git_version_is_masked() {
+        assert_eq!(
+            mask_git_versions(b"debaser: git 2.38 or newer is required (found 2.37.1 (Apple Git-1))"),
+            b"debaser: git 2.38 or newer is required (found <GITVERSION>)"
+        );
+        assert_eq!(
+            mask_git_versions(b"git 2.38 or newer is required (found 2.37.0)\n"),
+            b"git 2.38 or newer is required (found <GITVERSION>)\n"
+        );
+    }
+
+    #[test]
+    fn the_steps_run_in_order() {
+        let out = mask(
+            b"/tmp/w1/clone/.git/debaser/lock: pid 7, debaser 0.1.2 (found 2.30)\nor newer is required (found 2.30)",
+            &masks(),
+        );
+        assert_eq!(
+            out,
+            b"<DIR>/lock: pid <PID>, debaser <VERSION> (found 2.30)\nor newer is required (found <GITVERSION>)"
+                .to_vec()
+        );
+    }
+
+    #[test]
+    fn bytes_that_are_not_utf8_pass_through() {
+        assert_eq!(mask(b"\xff\xfe /tmp/w1 \x80", &masks()), b"\xff\xfe <ROOT> \x80");
+    }
+
+    #[test]
+    fn the_usage_line_goes_in_both_line_ends() {
+        let plain =
+            b"  recipe [--json]       x\n  recipe schema         print the JSON Schema of recipe files\n  trust\n";
+        assert_eq!(drop_usage_line(plain), b"  recipe [--json]       x\n  trust\n");
+        let tty = b"a\r\n  recipe schema         print the JSON Schema of recipe files\r\nb\r\n";
+        assert_eq!(drop_usage_line(tty), b"a\r\nb\r\n");
+    }
+
+    #[test]
+    fn hex_ids_of_7_to_40_digits_are_masked() {
+        assert_eq!(
+            mask_hex(b"at 1a2b3c4 and 0123456789abcdef0123456789abcdef01234567, not abc123 or 1a2b3c4z"),
+            b"at <SHA> and <SHA>, not abc123 or 1a2b3c4z"
+        );
+        assert_eq!(mask_hex(&[b'a'; 41]), vec![b'a'; 41]);
+        // A colored id is masked; the escape sequence's own digits are not.
+        assert_eq!(
+            mask_hex(b"@ \x1b[36mffff879\x1b[0m and \x1b[38;2;125;207;255m1234567x"),
+            b"@ \x1b[36m<SHA>\x1b[0m and \x1b[38;2;125;207;255m1234567x"
+        );
+    }
+
+    #[test]
+    fn the_trust_question_loses_the_recipe_text() {
+        let text = b"The project's recipe .debaser/recipe.toml at 1234567 is not trusted yet. It runs:\n  sh -c a\n  make\nTrust it? [y/N]  y\nnext\n";
+        assert_eq!(
+            drop_trust_recipe_text(text),
+            b"The project's recipe .debaser/recipe.toml at 1234567 is not trusted yet. It runs:\nTrust it? [y/N]  y\nnext\n"
+        );
+        let tty = b".debaser/recipe.toml at 1234567 runs:\r\n  make\r\n\x1b[2KTrust it? [y/N] \r\n";
+        assert_eq!(
+            drop_trust_recipe_text(tty),
+            b".debaser/recipe.toml at 1234567 runs:\r\n\x1b[2KTrust it? [y/N] \r\n"
+        );
+        let unrelated = b"it runs:\nno question follows\n";
+        assert_eq!(drop_trust_recipe_text(unrelated), unrelated);
+    }
+}

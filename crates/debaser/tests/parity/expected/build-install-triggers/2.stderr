@@ -1,0 +1,11 @@
+debaser: creating the build directory <ROOT>/clone-debaser from upstream/main
+debaser: build directory <ROOT>/clone-debaser; patch list <DIR>/patches.json
+debaser: fetching upstream main
+debaser: fetching mine
+debaser: resetting debaser to upstream/main (881959f)
+debaser: merging mine
+debaser: running install
+installed
+debaser: running typecheck
+debaser: running test
+debaser: running build

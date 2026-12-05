@@ -1,0 +1,6 @@
+# layer: base
+# schema: passes
+# error: recipe.toml:6:1: replace_steps is only allowed in project, repository and local recipes
+version = 2
+name = "x"
+replace_steps = true

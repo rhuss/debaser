@@ -1,0 +1,8 @@
+debaser: fetching upstream main
+debaser: fetching acme/widget#121
+debaser: fetching acme/widget#120
+debaser: warning: acme/widget#121: gh could not tell the PR's state (is gh installed and signed in?); it is merged unless upstream already has its commits
+debaser: warning: acme/widget#120: gh could not tell the PR's state (is gh installed and signed in?); it is merged unless upstream already has its commits
+debaser: testing 3 patches on upstream
+debaser: testing 3 pairs in both orders
+debaser: verifying the current and the proposed order

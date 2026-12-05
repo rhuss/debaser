@@ -1,0 +1,54 @@
+# T079: patch names and descriptions with CJK and emoji, and a step name with
+# combining marks, in the live view at 80x24 and 60x15 and on a stop card at
+# 80x24. The CJK name (50 cells) fits the merge row at 80 columns and is cut
+# with "…" at 60, where the step name wraps to the next line. Branch names
+# keep to CJK and emoji: git on macOS precomposes combining marks in ref
+# names, which Linux does not. The combining marks (U+0308, U+0301) are
+# written as escapes, so they stay visible here. The second build
+# rebases both branches and offers to force-push them (answered no). No
+# artifact, and the stop card at 80x24: at 60 columns both would wrap inside
+# the world root.
+id = "live-unicode-names"
+title = "CJK, emoji and combining marks in patch and step names are laid out and cut by their width"
+
+[world]
+steps = "stub"
+
+[[setup]]
+stub_steps = { artifact = false, steps = { build = { run = ["true"] } }, add_steps = [{ name = "pru\u0308fe-✅-検査", run = ["sh", "-c", "! grep -rqs KAPUTT --include=*.txt ."] }] }
+[[setup]]
+own_branch = { name = "修复构建脚本中的路径问题并更新相关的文档和测试用例", file = "cjk.txt", text = "cjk\n" }
+[[setup]]
+own_branch = { name = "🚀-launch-👩‍💻", file = "rocket.txt", text = "rocket\n" }
+[[setup]]
+own_branch = { name = "壊れた-ブランチ", file = "broken.txt", text = "KAPUTT\n" }
+
+[[run]]
+args = ["add", "修复构建脚本中的路径问题并更新相关的文档和测试用例", "--description", "修复构建脚本中的路径问题"]
+expect_code = 0
+
+[[run]]
+args = ["add", "🚀-launch-👩‍💻", "--description", "🚀 faster start for 👩‍💻 developers"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+tty = { cols = 80, rows = 24 }
+expect_code = 0
+
+[[run]]
+setup = [{ upstream_moves = { file = "up.txt", text = "up\n" } }]
+args = ["build"]
+tty = { cols = 60, rows = 15 }
+answers = ["n"]
+answer_after = "[y/N]  "
+expect_code = 0
+
+[[run]]
+args = ["add", "壊れた-ブランチ", "--description", "nai\u0308ve cafe\u0301 breaks the check"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+tty = { cols = 80, rows = 24 }
+expect_code = 3

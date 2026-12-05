@@ -1,0 +1,36 @@
+# T048: the first add takes the upstream repository from the upstream remote;
+# without one it needs --upstream, which must be owner/repo. Later adds
+# ignore --upstream.
+id = "patches-add-upstream"
+title = "add without an upstream remote needs --upstream owner/repo"
+
+[[setup]]
+shell = { script = "git remote rename upstream source" }
+
+[[run]]
+args = ["add", "mine", "Mine"]
+expect_code = 1
+
+[[run]]
+args = ["add", "mine", "Mine", "--upstream", "widget"]
+expect_code = 1
+
+[[run]]
+args = ["list"]
+expect_code = 1
+
+[[run]]
+args = ["add", "mine", "Mine", "--upstream", "acme/widget"]
+expect_code = 0
+
+[[run]]
+args = ["add", "#5", "Five", "--upstream", "someone/else"]
+expect_code = 0
+
+[[run]]
+args = ["list"]
+expect_code = 0
+
+[[run]]
+args = ["list", "--json"]
+expect_code = 0

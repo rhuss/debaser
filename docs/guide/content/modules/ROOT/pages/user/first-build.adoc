@@ -169,14 +169,14 @@ xref:user/patch-list.adoc[Managing the patch list] covers every source form and 
 == Check the recipe
 
 A recipe lists the steps debaser runs on the merged code, such as tests and a build, and can name a build output for debaser to install.
-debaser assembles it from layers: a generic recipe for the type of project, a built-in recipe for a known upstream repository, the project's own `.debaser/recipe.toml`, and a local `recipe.toml` in the data directory.
+debaser assembles it from layers: a base recipe for the type of project, a built-in recipe for a known upstream repository, the project's own `.debaser/recipe.toml`, and a local `recipe.toml` in the data directory.
 xref:recipe-author/recipes.adoc[Recipes and their layers] explains how the layers combine.
 
-Unless the patch list or a recipe layer names a generic recipe, debaser picks one from the files at the fetched upstream commit.
+Unless the patch list or a recipe layer names a base recipe, debaser picks one from the files at the fetched upstream commit.
 `bun.lock` or `bun.lockb` selects `bun-ts`, and `Cargo.toml` selects `rust-cargo`.
-When no generic recipe matches and no other layer exists, debaser stops with `no recipe matches this project`.
-The message suggests naming a generic recipe with `recipe` in the patch list or writing a local `recipe.toml`.
-When several generic recipes match, debaser stops and names them.
+When no base recipe matches and no other layer exists, debaser stops with `no recipe matches this project`.
+The message suggests naming a base recipe with `base_recipe` in the patch list or writing a local `recipe.toml`.
+When several base recipes match, debaser stops and names them.
 In a build, both stops end the run with exit 1 before any patch is merged.
 
 . Show the recipe debaser will use.
@@ -236,8 +236,8 @@ git worktree list
 // expect: contains "-debaser"
 
 . Confirm that the installed artifact exists.
-If `debaser recipe` shows no `artifact.install`, as with the generic recipes, skip this step.
-If `artifact.install` is a relative path, use it as `<install>` in the command below.
+If `debaser recipe` shows no `artifact.install_to`, as with the base recipes, skip this step.
+If `artifact.install_to` is a relative path, use it as `<install>` in the command below.
 If it is absolute, run `ls` on that path itself.
 +
 Check: the file exists.

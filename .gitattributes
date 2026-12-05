@@ -1,0 +1,4 @@
+# Parity recordings are byte-exact program output; terminal output contains
+# CRLF on purpose, so git must never convert line endings in them.
+crates/debaser/tests/parity/expected/** -text
+crates/debaser/tests/parity/expected-v2/** -text

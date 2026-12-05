@@ -1,0 +1,15 @@
+debaser: fetching upstream main
+debaser: rebasing mine onto upstream (9a2b6c2)
+debaser: running install on mine rebased
+debaser: running typecheck on mine rebased
+debaser: running test on mine rebased
+debaser: running build on mine rebased
+Force-push 1 rebased branch to origin (mine)? [y/N] 
+y
+debaser: pushing mine to origin
+✓ rebased own branches onto upstream e73c69e in 0:10
+ ▕███████████████▏▕████████████████████████████████████████████▏▕███████████████▏
+ fetch 0:01 · rebase 0:03 · push 0:01
+ branches  ■ 1 rebased
+ report    <DIR>/reports/20261104-100002/
+    report.md

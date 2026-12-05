@@ -1,0 +1,42 @@
+# Review finding 8 (run 9): `build --json --rebase off` with a retired patch,
+# an own branch left behind upstream, and an acceptance check that fails: the
+# result document of a run stopped with 6, with its rebase, checks and
+# acceptance fields.
+id = "build-json-retired"
+title = "build --json --rebase off with a retired patch and a failing acceptance check"
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "feature", file = "feature.txt", text = "off\n" }
+[[setup]]
+own_branch = { name = "old", file = "old.txt", text = "old\n" }
+[[setup]]
+upstream_moves = { file = "up.txt", text = "up\n" }
+
+[[run]]
+args = ["add", "feature", "--description", "about feature"]
+expect_code = 0
+
+[[run]]
+args = ["add", "old", "--description", "about old"]
+expect_code = 0
+
+[[run]]
+args = ["remove", "old", "--reason", "merged upstream"]
+expect_code = 0
+
+[[run]]
+setup = [{ patch = { index = 1, acceptance = { run = ["sh", "-c", "grep -q on feature.txt"] } } }]
+args = ["build", "--json", "--rebase", "off"]
+expect_code = 6
+
+[[run]]
+args = ["rollback"]
+expect_code = 0
+
+[[run]]
+setup = [{ patch = { index = 1, acceptance = { run = ["true"] } } }]
+args = ["build", "--json", "--rebase", "off"]
+expect_code = 0

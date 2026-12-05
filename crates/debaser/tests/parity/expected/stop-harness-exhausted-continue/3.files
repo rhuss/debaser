@@ -1,0 +1,205 @@
+file fix-typecheck.md 1451
+# Fix a failing step in a patched widget build
+
+debaser rebuilt this checkout (the current directory) from upstream plus a
+list of patches, and a check now fails on it. The same check passes on plain
+upstream, so the failure comes from the patches or from how they combine. All
+merges are committed.
+
+- Step: typecheck
+- Command: `sh -c ! grep -rqs BROKEN --include=*.txt .`
+- What fails: see the output below
+- Cause: not worked out: no merged patch touches the files the failure names
+- Attempt: by hand, after the run stopped
+- Build directory: <ROOT>/clone-debaser
+
+Patches merged in this run:
+
+- bad: about bad
+
+The end of the step's output (the full log is <DIR>/reports/20261104-100000/steps/typecheck-failed-1.log):
+
+```text
+$ sh -c ! grep -rqs BROKEN --include=*.txt .
+
+```
+
+## What to do
+
+Find why the step fails and change only what is needed to make it pass. Run
+the command above to check your fix. Prefer the smallest change that keeps
+every patch's intent; this fix applies to this build only, and the patches'
+authors get handoffs for the lasting fix.
+
+## Rules
+
+- Leave your changes in the working tree. Do not commit, amend or rebase.
+- Do not edit any patch branch.
+- You are working in the build directory <ROOT>/clone-debaser. Do not run debaser yourself. When the command passes, stop and say briefly what was wrong and what you changed; the user then runs `debaser continue`, which commits the fix and verifies the build again.
+
+path isolated/upstream-install.log
+path isolated/upstream-typecheck.log
+path prompts/01-check.log
+file prompts/01-check.md 1305
+# Fix a failing step in a patched widget build
+
+debaser rebuilt this checkout (the current directory) from upstream plus a
+list of patches, and a check now fails on it. The same check passes on plain
+upstream, so the failure comes from the patches or from how they combine. All
+merges are committed.
+
+- Step: typecheck
+- Command: `sh -c ! grep -rqs BROKEN --include=*.txt .`
+- What fails: see the output below
+- Cause: a patch, or how the patches combine: it passes on plain upstream
+- Attempt: 1 of 2
+- Build directory: <ROOT>/clone-debaser
+
+Patches merged in this run:
+
+- bad: about bad
+
+The end of the step's output (the full log is <DIR>/reports/20261104-100000/steps/typecheck.log):
+
+```text
+$ sh -c ! grep -rqs BROKEN --include=*.txt .
+
+```
+
+## What to do
+
+Find why the step fails and change only what is needed to make it pass. Run
+the command above to check your fix. Prefer the smallest change that keeps
+every patch's intent; this fix applies to this build only, and the patches'
+authors get handoffs for the lasting fix.
+
+## Rules
+
+- Leave your changes in the working tree. Do not commit, amend or rebase.
+- Do not edit any patch branch.
+- When you are done, stop. Say briefly what was wrong and what you changed; debaser commits your change as a separate fix commit and runs every step again.
+
+path prompts/02-check.log
+file prompts/02-check.md 1305
+# Fix a failing step in a patched widget build
+
+debaser rebuilt this checkout (the current directory) from upstream plus a
+list of patches, and a check now fails on it. The same check passes on plain
+upstream, so the failure comes from the patches or from how they combine. All
+merges are committed.
+
+- Step: typecheck
+- Command: `sh -c ! grep -rqs BROKEN --include=*.txt .`
+- What fails: see the output below
+- Cause: a patch, or how the patches combine: it passes on plain upstream
+- Attempt: 2 of 2
+- Build directory: <ROOT>/clone-debaser
+
+Patches merged in this run:
+
+- bad: about bad
+
+The end of the step's output (the full log is <DIR>/reports/20261104-100000/steps/typecheck.log):
+
+```text
+$ sh -c ! grep -rqs BROKEN --include=*.txt .
+
+```
+
+## What to do
+
+Find why the step fails and change only what is needed to make it pass. Run
+the command above to check your fix. Prefer the smallest change that keeps
+every patch's intent; this fix applies to this build only, and the patches'
+authors get handoffs for the lasting fix.
+
+## Rules
+
+- Leave your changes in the working tree. Do not commit, amend or rebase.
+- Do not edit any patch branch.
+- When you are done, stop. Say briefly what was wrong and what you changed; debaser commits your change as a separate fix commit and runs every step again.
+
+path prompts/03-check.log
+file prompts/03-check.md 1305
+# Fix a failing step in a patched widget build
+
+debaser rebuilt this checkout (the current directory) from upstream plus a
+list of patches, and a check now fails on it. The same check passes on plain
+upstream, so the failure comes from the patches or from how they combine. All
+merges are committed.
+
+- Step: typecheck
+- Command: `sh -c ! grep -rqs BROKEN --include=*.txt .`
+- What fails: see the output below
+- Cause: a patch, or how the patches combine: it passes on plain upstream
+- Attempt: 1 of 2
+- Build directory: <ROOT>/clone-debaser
+
+Patches merged in this run:
+
+- bad: about bad
+
+The end of the step's output (the full log is <DIR>/reports/20261104-100000/steps/typecheck.log):
+
+```text
+$ sh -c ! grep -rqs BROKEN --include=*.txt .
+
+```
+
+## What to do
+
+Find why the step fails and change only what is needed to make it pass. Run
+the command above to check your fix. Prefer the smallest change that keeps
+every patch's intent; this fix applies to this build only, and the patches'
+authors get handoffs for the lasting fix.
+
+## Rules
+
+- Leave your changes in the working tree. Do not commit, amend or rebase.
+- Do not edit any patch branch.
+- When you are done, stop. Say briefly what was wrong and what you changed; debaser commits your change as a separate fix commit and runs every step again.
+
+path prompts/04-check.log
+file prompts/04-check.md 1305
+# Fix a failing step in a patched widget build
+
+debaser rebuilt this checkout (the current directory) from upstream plus a
+list of patches, and a check now fails on it. The same check passes on plain
+upstream, so the failure comes from the patches or from how they combine. All
+merges are committed.
+
+- Step: typecheck
+- Command: `sh -c ! grep -rqs BROKEN --include=*.txt .`
+- What fails: see the output below
+- Cause: a patch, or how the patches combine: it passes on plain upstream
+- Attempt: 2 of 2
+- Build directory: <ROOT>/clone-debaser
+
+Patches merged in this run:
+
+- bad: about bad
+
+The end of the step's output (the full log is <DIR>/reports/20261104-100000/steps/typecheck.log):
+
+```text
+$ sh -c ! grep -rqs BROKEN --include=*.txt .
+
+```
+
+## What to do
+
+Find why the step fails and change only what is needed to make it pass. Run
+the command above to check your fix. Prefer the smallest change that keeps
+every patch's intent; this fix applies to this build only, and the patches'
+authors get handoffs for the lasting fix.
+
+## Rules
+
+- Leave your changes in the working tree. Do not commit, amend or rebase.
+- Do not edit any patch branch.
+- When you are done, stop. Say briefly what was wrong and what you changed; debaser commits your change as a separate fix commit and runs every step again.
+
+path result.json
+path steps/install.log
+path steps/typecheck-failed-1.log
+path steps/typecheck.log

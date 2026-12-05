@@ -1,0 +1,10 @@
+debaser stopped: merge conflict in stale
+  files: base.txt
+  build directory: <ROOT>/clone-debaser
+  report: <DIR>/reports/20261104-100000/report.md
+  handoff: <DIR>/reports/20261104-100000/handoffs/stale.md
+  resolve the conflicts, `git add` the files, then continue
+  prompt for an agent: <DIR>/reports/20261104-100000/fix-conflict.md
+  run it: cd <ROOT>/clone-debaser && claude "$(cat <DIR>/reports/20261104-100000/fix-conflict.md)"
+  continue: debaser continue
+  undo the run: debaser rollback

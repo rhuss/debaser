@@ -1,0 +1,17 @@
+# T050: `build --json` prints result.json instead of the plain summary.
+id = "build-json"
+title = "build --json prints the machine-readable result of a successful build"
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "mine", file = "mine.txt", text = "mine\n" }
+
+[[run]]
+args = ["add", "mine", "--description", "about mine"]
+expect_code = 0
+
+[[run]]
+args = ["build", "--json"]
+expect_code = 0

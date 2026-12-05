@@ -1,0 +1,3544 @@
+//! The live view of a run as lines of text (port of `src/live/render.ts`):
+//! pure functions of its state, so the renderer only decides when to draw.
+//! Every line fits the width it is given: the frame wraps long text a few
+//! lines deep and cuts the rest with `…`, a card wraps the lines the plain
+//! output prints.
+//!
+//! Times are milliseconds. Arithmetic that 0.1.2 did on JavaScript numbers
+//! (the timeline's stretches and cells) is done on `f64` with `js_round`, so
+//! cells land where 0.1.2 put them.
+
+use std::collections::BTreeMap;
+
+use unicode_segmentation::UnicodeSegmentation;
+
+use crate::core::paths::file_url;
+use crate::core::text::{clean, js_round, js_space, js_trim, js_trim_start, pad_end_utf16};
+use crate::live::events::{RetryWhy, Stage};
+use crate::live::state::{ItemStatus, ItemView, LiveState, StageStatus, StageView};
+use crate::live::term::{self, Tone};
+use crate::live::width::width as text_width;
+use crate::report::report::tokens;
+use crate::timings::HistoryRun;
+
+/// A piece of a line: its plain text and how it is drawn.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Seg {
+    text: String,
+    tone: Option<Tone>,
+    hex: Option<String>,
+    /// A gradient over the piece, from and to.
+    grad: Option<(&'static str, &'static str)>,
+    dim: bool,
+    url: Option<String>,
+}
+
+type Line = Vec<Seg>;
+
+impl Seg {
+    fn new(text: impl Into<String>) -> Seg {
+        Seg {
+            text: text.into(),
+            ..Seg::default()
+        }
+    }
+
+    fn hex(mut self, hex: impl Into<String>) -> Seg {
+        self.hex = Some(hex.into());
+        self
+    }
+
+    fn dim(mut self) -> Seg {
+        self.dim = true;
+        self
+    }
+
+    fn dim_if(mut self, dim: bool) -> Seg {
+        self.dim = dim;
+        self
+    }
+
+    fn tone(mut self, tone: Tone) -> Seg {
+        self.tone = Some(tone);
+        self
+    }
+
+    fn url(mut self, url: Option<String>) -> Seg {
+        self.url = url;
+        self
+    }
+
+    /// The same look with other text (`{ ...seg, text }`), without copying
+    /// this piece's text (`wrap` calls it once per grapheme of a long line).
+    fn with_text(&self, text: impl Into<String>) -> Seg {
+        Seg {
+            text: text.into(),
+            tone: self.tone,
+            hex: self.hex.clone(),
+            grad: self.grad,
+            dim: self.dim,
+            url: self.url.clone(),
+        }
+    }
+}
+
+const VIOLET: &str = "#bb9af7";
+const AMBER: &str = "#e0af68";
+const RED: &str = "#f7768e";
+const GREEN: &str = "#9ece6a";
+const GRAY: &str = "#565f89";
+/// The band under an active item: `#292e42`.
+const BAND: &str = "\x1b[48;2;41;46;66m";
+const RESET: &str = "\x1b[0m";
+
+const SPINNER: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+
+/// A braille spinner: one glyph per 80 ms.
+pub fn spinner(now_ms: f64) -> &'static str {
+    let now = if now_ms.is_finite() { now_ms } else { 0.0 };
+    let at = (now / 80.0).floor() % 10.0;
+    SPINNER[((at + 10.0) % 10.0) as usize]
+}
+
+const TURNING: [&str; 4] = ["◐", "◓", "◑", "◒"];
+
+fn turn(now_ms: f64) -> &'static str {
+    let now = if now_ms.is_finite() { now_ms } else { 0.0 };
+    TURNING[((now / 200.0).floor().abs() % 4.0) as usize]
+}
+
+const EIGHTHS: [&str; 7] = ["▏", "▎", "▍", "▌", "▋", "▊", "▉"];
+
+fn width_of(line: &[Seg]) -> usize {
+    line.iter().map(|s| text_width(&s.text)).sum()
+}
+
+fn finite(ms: f64) -> f64 {
+    if ms.is_finite() { ms } else { 0.0 }
+}
+
+/// `m:ss`, or `h:mm:ss` from an hour.
+pub fn clock(ms: f64) -> String {
+    let t = (finite(ms) / 1000.0).floor().max(0.0) as u64;
+    let (h, m, s) = (t / 3600, (t % 3600) / 60, t % 60);
+    if h > 0 {
+        format!("{h}:{m:02}:{s:02}")
+    } else {
+        format!("{m}:{s:02}")
+    }
+}
+
+/// `5m 18s`, `42s` or `1h 05m`, for the time left.
+fn span(ms: f64) -> String {
+    let t = js_round(finite(ms) / 1000.0).max(0) as u64;
+    let (h, m) = (t / 3600, (t % 3600) / 60);
+    if h > 0 {
+        format!("{h}h {m:02}m")
+    } else if m > 0 {
+        format!("{m}m {}s", t % 60)
+    } else {
+        format!("{t}s")
+    }
+}
+
+fn plural(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
+fn cleaned(line: &[Seg]) -> Line {
+    line.iter().map(|s| s.with_text(clean(&s.text))).collect()
+}
+
+/// The line cut to `room` cells, ending in `…` when cut.
+fn cut(line: &[Seg], room: i64) -> Line {
+    let parts = cleaned(line);
+    if room <= 0 {
+        return Vec::new();
+    }
+    if width_of(&parts) as i64 <= room {
+        return parts;
+    }
+    let mut out = Vec::new();
+    let mut used = 0i64;
+    for seg in parts {
+        let w = text_width(&seg.text) as i64;
+        if used + w <= room - 1 {
+            used += w;
+            out.push(seg);
+            continue;
+        }
+        let mut text = String::new();
+        for g in seg.text.graphemes(true) {
+            if used + text_width(&format!("{text}{g}")) as i64 > room - 1 {
+                break;
+            }
+            text.push_str(g);
+        }
+        out.push(seg.with_text(format!("{text}…")));
+        break;
+    }
+    out
+}
+
+/// The line in as many lines of `room` cells as it takes (`rest` cells from
+/// the second), broken after a space or a slash where there is one, the later
+/// lines indented.
+fn wrap(line: &[Seg], room: i64, indent: i64, rest: i64) -> Vec<Line> {
+    let parts = cleaned(line);
+    if room <= 0 {
+        return Vec::new();
+    }
+    if width_of(&parts) as i64 <= room {
+        return vec![parts];
+    }
+    let lead = indent.min((room - 2).max(0));
+    let chars: Vec<(usize, &str, i64)> = parts
+        .iter()
+        .enumerate()
+        .flat_map(|(at, seg)| seg.text.graphemes(true).map(move |g| (at, g, text_width(g) as i64)))
+        .collect();
+    let mut lines: Vec<Line> = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let start = if lines.is_empty() { 0 } else { lead };
+        let limit = if lines.is_empty() { room } else { rest.max(1) };
+        let mut used = start;
+        let mut end = i;
+        let mut space: Option<usize> = None;
+        while end < chars.len() && used + chars[end].2 <= limit {
+            // After a slash only inside a path, not after the one that starts it.
+            let g = chars[end].1;
+            if end > i && (g == " " || (g == "/" && chars[end - 1].1 != " ")) {
+                space = Some(end);
+            }
+            used += chars[end].2;
+            end += 1;
+        }
+        // A character wider than the room can't be shown at all.
+        if end == i {
+            i += 1;
+            continue;
+        }
+        if end < chars.len()
+            && let Some(space) = space.filter(|&s| s > i)
+        {
+            end = space + 1;
+        }
+        let mut taken: Line = chars[i..end]
+            .iter()
+            .map(|(at, g, _)| parts[*at].with_text(*g))
+            .collect();
+        while taken.last().is_some_and(|s| s.text == " ") {
+            taken.pop();
+        }
+        let mut out = Vec::new();
+        if start > 0 {
+            out.push(Seg::new(" ".repeat(start as usize)));
+        }
+        out.extend(taken);
+        lines.push(merged(out));
+        i = end;
+        while i < chars.len() && chars[i].1 == " " {
+            i += 1;
+        }
+    }
+    lines
+}
+
+fn same_look(a: &Seg, b: &Seg) -> bool {
+    a.tone == b.tone && a.hex == b.hex && a.grad == b.grad && a.dim == b.dim && a.url == b.url
+}
+
+/// The line with neighbors that look the same joined.
+fn merged(line: Line) -> Line {
+    let mut out: Line = Vec::new();
+    for seg in line {
+        match out.last_mut() {
+            Some(prev) if same_look(prev, &seg) => prev.text.push_str(&seg.text),
+            _ => out.push(seg),
+        }
+    }
+    out
+}
+
+fn paint_seg(seg: &Seg, color: bool) -> String {
+    let text = &seg.text;
+    if !color || text.is_empty() {
+        return text.clone();
+    }
+    let mut out = if let Some((from, to)) = seg.grad {
+        term::gradient(text, from, to, true)
+    } else if let Some(hex) = &seg.hex {
+        term::rgb(text, hex, true)
+    } else {
+        term::paint(text, seg.tone, true)
+    };
+    if seg.dim {
+        out = term::paint(&out, Some(Tone::Dim), true);
+    }
+    term::link(&out, seg.url.as_deref(), true)
+}
+
+/// The line as text: cut to the width, colored, and on a band when `band`.
+fn draw(line: &[Seg], width: usize, color: bool, band: bool) -> String {
+    let text: String = cut(line, width as i64).iter().map(|s| paint_seg(s, color)).collect();
+    if !color || !band || text.is_empty() {
+        return text;
+    }
+    format!("{BAND}{}{RESET}", text.replace(RESET, &format!("{RESET}{BAND}")))
+}
+
+fn drawn(lines: &[Line], color: bool) -> Vec<String> {
+    lines
+        .iter()
+        .map(|line| line.iter().map(|s| paint_seg(s, color)).collect())
+        .collect()
+}
+
+/// The line with `right` at `edge`, the left cut to make room.
+fn spread(left: Line, right: Line, edge: i64) -> Line {
+    let rw = width_of(&right) as i64;
+    if rw == 0 {
+        return left;
+    }
+    let mut l = cut(&left, (edge - rw - 2).max(0));
+    let gap = (edge - width_of(&l) as i64 - rw).max(2) as usize;
+    l.push(Seg::new(" ".repeat(gap)));
+    l.extend(right);
+    l
+}
+
+fn harness_name(s: &LiveState) -> &'static str {
+    s.harness_kind.map_or("harness", |k| k.as_str())
+}
+
+fn elapsed(s: &LiveState, now_ms: f64) -> f64 {
+    s.clock.active_ms as f64 + s.clock.since_ms.map_or(0.0, |since| (now_ms - since as f64).max(0.0))
+}
+
+fn stage_ms(st: &StageView, now_ms: f64) -> f64 {
+    st.ms as f64 + st.started_ms.map_or(0.0, |at| (now_ms - at as f64).max(0.0))
+}
+
+/// The stage a timing key belongs to: `merge:a` to merge, `step:test` to
+/// verify, `accept:a` to accept.
+fn stage_of_key(key: &str) -> Option<Stage> {
+    let head = key.split(':').next().unwrap_or("");
+    match head {
+        "step" => Some(Stage::Verify),
+        "fetch" => Some(Stage::Fetch),
+        "rebase" => Some(Stage::Rebase),
+        "merge" => Some(Stage::Merge),
+        "accept" => Some(Stage::Accept),
+        "after-build" => Some(Stage::AfterBuild),
+        "push" => Some(Stage::Push),
+        _ => None,
+    }
+}
+
+fn color_of(stage: Stage, at: f64) -> String {
+    match term::stage_gradient(stage) {
+        Some((from, to)) => term::mix(from, to, at),
+        None => term::stage_color(stage).to_string(),
+    }
+}
+
+fn stage_look(stage: Stage) -> Seg {
+    match term::stage_gradient(stage) {
+        Some(g) => Seg {
+            grad: Some(g),
+            ..Seg::default()
+        },
+        None => Seg::default().hex(term::stage_color(stage)),
+    }
+}
+
+/// Per stage, the time the last run took.
+fn last_stages(last: Option<&HistoryRun>) -> BTreeMap<Stage, f64> {
+    let mut out = BTreeMap::new();
+    for (key, ms) in last.map(|l| &l.items).into_iter().flatten() {
+        if let Some(stage) = stage_of_key(key) {
+            *out.entry(stage).or_insert(0.0) += *ms as f64;
+        }
+    }
+    out
+}
+
+/// The timing key prefix of a stage's items.
+fn item_key(stage: Stage) -> Option<&'static str> {
+    match stage {
+        Stage::Rebase => Some("rebase:"),
+        Stage::Merge => Some("merge:"),
+        Stage::Verify => Some("step:"),
+        Stage::Accept => Some("accept:"),
+        _ => None,
+    }
+}
+
+/// Each stage's stretch of the timeline: its time so far and what is left of it.
+struct Stretch {
+    stage: Stage,
+    done_ms: f64,
+    left_ms: f64,
+}
+
+struct Stretches {
+    all: Vec<Stretch>,
+    total: Option<f64>,
+    elapsed: f64,
+}
+
+fn items_of(s: &LiveState, stage: Stage) -> &[ItemView] {
+    s.items.get(&stage).map_or(&[], Vec::as_slice)
+}
+
+fn stretches(s: &LiveState, now_ms: f64) -> Stretches {
+    let time = elapsed(s, now_ms);
+    let total = s.estimate.total_ms;
+    let last = s.estimate.last.as_ref();
+    let last_ms = last_stages(last);
+    // What is left of a stage, by the last run: a running stage with items by
+    // the items it has not finished, so a stage running late still has some left.
+    let weight = |st: &StageView, done_ms: f64| -> f64 {
+        let prefix = item_key(st.name);
+        let items = items_of(s, st.name);
+        if st.state == StageStatus::Done {
+            return 0.0;
+        }
+        let (Some(prefix), Some(last)) = (prefix, last) else {
+            return (last_ms.get(&st.name).copied().unwrap_or(0.0) - done_ms).max(0.0);
+        };
+        if st.state == StageStatus::Pending || items.is_empty() {
+            return (last_ms.get(&st.name).copied().unwrap_or(0.0) - done_ms).max(0.0);
+        }
+        let known: Vec<f64> = last
+            .items
+            .iter()
+            .filter(|(k, _)| k.starts_with(prefix))
+            .map(|(_, v)| *v as f64)
+            .collect();
+        let typical = if known.is_empty() {
+            0.0
+        } else {
+            known.iter().sum::<f64>() / known.len() as f64
+        };
+        items
+            .iter()
+            .filter(|it| matches!(it.state, ItemStatus::Pending | ItemStatus::Running))
+            .fold(0.0, |n, it| {
+                n + last
+                    .items
+                    .get(&format!("{prefix}{}", it.id))
+                    .map_or(typical, |v| *v as f64)
+            })
+    };
+    let mut all: Vec<(Stretch, f64, bool)> = s
+        .stages
+        .iter()
+        .map(|st| {
+            let done_ms = if st.state == StageStatus::Pending {
+                0.0
+            } else {
+                stage_ms(st, now_ms)
+            };
+            (
+                Stretch {
+                    stage: st.name,
+                    done_ms,
+                    left_ms: 0.0,
+                },
+                weight(st, done_ms),
+                st.state != StageStatus::Done,
+            )
+        })
+        .collect();
+    let left = total.map_or(0.0, |t| (t - time).max(0.0));
+    let weights = all.iter().fold(0.0, |n, (_, w, _)| n + w);
+    if weights > 0.0 {
+        for (x, w, _) in &mut all {
+            x.left_ms = (left * *w) / weights;
+        }
+    } else if let Some((x, _, _)) = all.iter_mut().find(|(_, _, open)| *open) {
+        x.left_ms = left;
+    }
+    Stretches {
+        all: all.into_iter().map(|(x, _, _)| x).collect(),
+        total,
+        elapsed: time,
+    }
+}
+
+const STAGE_ORDER: [Stage; 7] = [
+    Stage::Fetch,
+    Stage::Rebase,
+    Stage::Merge,
+    Stage::Verify,
+    Stage::Accept,
+    Stage::AfterBuild,
+    Stage::Push,
+];
+
+fn bar_cells(width: i64, rights: i64) -> i64 {
+    4.max((width - 22).min(width - 8 - rights))
+}
+
+/// The timeline's three lines: the run so far (`now`), the last run under it,
+/// and the stage names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Timeline {
+    pub now: String,
+    pub last: Option<String>,
+    pub legend: String,
+}
+
+/// The timeline at `now_ms` (by default the time this invocation started counting).
+pub fn timeline(s: &LiveState, width: usize, color: bool, now_ms: Option<u64>) -> Timeline {
+    let now_ms = now_ms.or(s.clock.since_ms).unwrap_or(0) as f64;
+    let Stretches {
+        all,
+        total,
+        elapsed: time,
+    } = stretches(s, now_ms);
+    let done = all.iter().fold(0.0, |n, x| n + x.done_ms);
+    let planned = all.iter().fold(0.0, |n, x| n + x.done_ms + x.left_ms);
+    let scale = total.unwrap_or(0.0).max(time).max(done).max(planned);
+    let now_right: Line = match total {
+        None => vec![Seg::new(clock(time))],
+        Some(total) => vec![
+            Seg::new(format!("{} / ", clock(time))),
+            Seg::new(format!("~{}", clock(total.max(time)))).dim(),
+        ],
+    };
+    let last = s.estimate.last.as_ref();
+    let mut last_right: Line = Vec::new();
+    if let Some(ahead) = s.estimate.ahead_ms {
+        last_right.push(if ahead >= 0.0 {
+            Seg::new(format!("▲ {} ahead", clock(ahead))).hex(GREEN)
+        } else {
+            Seg::new(format!("▼ {} behind", clock(-ahead))).hex(AMBER)
+        });
+    }
+    if let Some(total) = total {
+        if !last_right.is_empty() {
+            last_right.push(Seg::new(" · ").dim());
+        }
+        last_right.push(Seg::new(format!("~{} left", span((total - time).max(0.0)))).dim());
+    }
+    let rights = width_of(&now_right).max(if last.is_some() { width_of(&last_right) } else { 0 });
+    let cells = bar_cells(width as i64, rights as i64);
+    let unit = if scale > 0.0 { scale / cells as f64 } else { 0.0 };
+    let mut starts: Vec<f64> = Vec::new();
+    let mut at = 0.0;
+    for x in &all {
+        starts.push(at);
+        at += x.done_ms + x.left_ms;
+    }
+    // The stage at a point of the timeline, and how far into it the point is.
+    let stage_at = |ms: f64| -> (Option<Stage>, f64) {
+        for (i, x) in all.iter().enumerate() {
+            let length = x.done_ms + x.left_ms;
+            if ms < starts[i] + length || i == all.len() - 1 {
+                let into = if length > 0.0 {
+                    ((ms - starts[i]) / length).min(1.0)
+                } else {
+                    0.0
+                };
+                return (Some(x.stage), into);
+            }
+        }
+        (None, 0.0)
+    };
+    let cursor = if unit > 0.0 { done / unit } else { 0.0 };
+    let mut bar: Line = Vec::new();
+    for c in 0..cells {
+        let (stage, into) = if unit > 0.0 {
+            stage_at((c as f64 + 0.5) * unit)
+        } else {
+            (None, 0.0)
+        };
+        let hex = stage.map_or_else(|| GRAY.to_string(), |st| color_of(st, into));
+        let fill = (cursor - c as f64).clamp(0.0, 1.0);
+        let part = js_round(fill * 8.0);
+        bar.push(if part >= 8 {
+            Seg::new("█").hex(hex)
+        } else if part > 0 {
+            Seg::new(EIGHTHS[(part - 1) as usize]).hex(hex)
+        } else {
+            Seg::new("░").hex(hex).dim()
+        });
+    }
+    let mut now_line = vec![Seg::new(" now  ").dim()];
+    now_line.extend(bar);
+    now_line.push(Seg::new("  "));
+    now_line.extend(now_right);
+    let now = draw(&now_line, width, color, false);
+    let last_line = last.map(|last| {
+        let last_ms = last_stages(Some(last));
+        let mut last_bar: Line = Vec::new();
+        let mut from = 0.0;
+        for stage in STAGE_ORDER {
+            let length = last_ms.get(&stage).copied().unwrap_or(0.0);
+            if length == 0.0 || length.is_nan() {
+                continue;
+            }
+            let first = if unit > 0.0 { js_round(from / unit) } else { 0 };
+            let end = if unit > 0.0 {
+                js_round((from + length) / unit)
+            } else {
+                0
+            };
+            for c in first..end.min(cells) {
+                let into = (c - first) as f64 / 1.max(end - first) as f64;
+                last_bar.push(Seg::new("▔").hex(color_of(stage, into)).dim());
+            }
+            from += length;
+        }
+        let pad = cells - width_of(&last_bar) as i64;
+        let mut line = vec![Seg::new(" last ").dim()];
+        line.extend(last_bar);
+        line.push(Seg::new(" ".repeat(pad.max(0) as usize + 2)));
+        line.extend(last_right.clone());
+        draw(&line, width, color, false)
+    });
+    // Each stage's name under where it starts, a space apart. Names that would
+    // run past the edge (short stages at the end) move left instead of being cut.
+    let len = |i: usize| all[i].stage.as_str().len() as i64;
+    let at6: Vec<i64> = starts
+        .iter()
+        .map(|start| 6 + if unit > 0.0 { js_round(start / unit) } else { 0 })
+        .collect();
+    let mut pos: Vec<i64> = Vec::new();
+    for i in 0..all.len() {
+        pos.push(if i > 0 {
+            at6[i].max(pos[i - 1] + len(i - 1) + 1)
+        } else {
+            at6[i]
+        });
+    }
+    for i in (0..all.len()).rev() {
+        let limit = if i == all.len() - 1 {
+            width as i64
+        } else {
+            pos[i + 1] - 1
+        } - len(i);
+        pos[i] = pos[i].min(limit).max(0);
+    }
+    for i in 1..all.len() {
+        pos[i] = pos[i].max(pos[i - 1] + len(i - 1) + 1);
+    }
+    let mut legend: Line = Vec::new();
+    let mut col = 0i64;
+    for (i, x) in all.iter().enumerate() {
+        legend.push(Seg::new(" ".repeat((pos[i] - col).max(0) as usize)));
+        legend.push(stage_look(x.stage).with_text(x.stage.as_str()).dim());
+        col = pos[i] + len(i);
+    }
+    Timeline {
+        now,
+        last: last_line,
+        legend: draw(&legend, width, color, false),
+    }
+}
+
+/// What a finished item's line says after its name.
+fn outcome(it: &ItemView) -> Line {
+    let tok: Line = it
+        .tokens
+        .map(|t| vec![Seg::new(format!(" · {} tok", tokens(t.input + t.output))).dim()])
+        .unwrap_or_default();
+    let tries: Line = if it.tries.len() > 1 {
+        vec![Seg::new(format!(" · {} tries", it.tries.len())).dim()]
+    } else {
+        Vec::new()
+    };
+    let detail = match it.detail.as_deref() {
+        Some(d) if !d.is_empty() => format!(": {d}"),
+        _ => String::new(),
+    };
+    let files: Line = if it.files.is_empty() {
+        Vec::new()
+    } else {
+        vec![Seg::new(format!(" {}", plural(it.files.len(), "file", "files")))]
+    };
+    let with = |mut line: Line, rest: &[&Line]| {
+        for r in rest {
+            line.extend((*r).iter().cloned());
+        }
+        line
+    };
+    let agent = |what: &str| {
+        with(
+            vec![Seg::new("✦").hex(VIOLET), Seg::new(format!(" {what}"))],
+            &[&files, &tries, &tok],
+        )
+    };
+    match it.outcome.as_deref() {
+        Some(o @ ("merged" | "rebased" | "passed")) => with(vec![Seg::new(o)], &[&tok]),
+        // An acceptance check's results.
+        Some("pass") => with(vec![Seg::new("passed")], &[&tok]),
+        Some("none") => vec![Seg::new("no acceptance check").dim()],
+        Some("fail") => with(vec![Seg::new(format!("failed{detail}")).hex(RED)], &[&tries, &tok]),
+        Some("replayed") => vec![Seg::new("replayed (rerere)")],
+        Some("agent-resolved") => agent("agent-resolved"),
+        Some("fixed") => agent("fixed by the agent"),
+        Some("user-resolved") => vec![Seg::new("resolved by you")],
+        Some("skipped-merged") => vec![Seg::new("skipped: merged upstream").dim()],
+        Some("already-contained") => vec![Seg::new("skipped: already contained").dim()],
+        Some("left-alone") => vec![Seg::new(format!("left alone{detail}")).dim()],
+        Some("not-rebased") => vec![Seg::new(format!("not rebased, kept as it was{detail}")).hex(AMBER)],
+        Some("flaky") => vec![Seg::new("passed on retry: may be flaky").hex(AMBER)],
+        Some(o @ ("stopped" | "failed")) => with(vec![Seg::new(format!("{o}{detail}")).hex(RED)], &[&tries, &tok]),
+        other => with(
+            vec![
+                Seg::new(format!("{}{detail}", other.unwrap_or(it.state.as_str())))
+                    .dim_if(it.state == ItemStatus::Skipped),
+            ],
+            &[&tok],
+        ),
+    }
+}
+
+/// A running item's line after its name: the harness call, or its clock.
+fn active_item(s: &LiveState, stage: Stage, it: &ItemView, now_ms: f64) -> Line {
+    let rejected = it
+        .tries
+        .iter()
+        .rev()
+        .find(|t| !t.ok)
+        .and_then(|t| t.reason.clone())
+        .or_else(|| it.retries.last().map(|r| r.detail.clone()))
+        .filter(|r| !r.is_empty());
+    let why: Line = rejected
+        .map(|r| vec![Seg::new(format!(" · ↻ {r}")).hex(AMBER)])
+        .unwrap_or_default();
+    let mut line = if let Some(h) = &it.harness {
+        let what = match stage {
+            Stage::Verify => format!("fixing {}", it.id),
+            Stage::Accept => "fixing its acceptance check".to_string(),
+            _ if h.files.is_empty() => "resolving the conflict".to_string(),
+            _ => format!("resolving {}", h.files.join(", ")),
+        };
+        vec![
+            Seg::new("✦").hex(VIOLET),
+            Seg::new(format!(
+                " {} {what} · try {}/{} · {}",
+                harness_name(s),
+                h.attempt,
+                h.limit,
+                clock(now_ms - h.started_ms as f64)
+            )),
+        ]
+    } else {
+        let text = it.started_ms.map_or(String::new(), |at| clock(now_ms - at as f64));
+        vec![Seg::new(text).dim()]
+    };
+    line.extend(why);
+    line
+}
+
+fn item_mark(stage: Stage, it: &ItemView, now_ms: f64) -> Seg {
+    if it.harness.is_some() {
+        return Seg::new(spinner(now_ms)).hex(color_of(stage, 0.0));
+    }
+    match it.state {
+        ItemStatus::Running => Seg::new(spinner(now_ms)).hex(color_of(stage, 0.0)),
+        ItemStatus::Done => Seg::new("✓").hex(GREEN),
+        ItemStatus::Skipped => Seg::new("↷").dim(),
+        ItemStatus::Failed => Seg::new("✗").hex(RED),
+        ItemStatus::Pending => Seg::new("·").dim(),
+    }
+}
+
+fn finished_item(it: &ItemView) -> bool {
+    matches!(it.state, ItemStatus::Done | ItemStatus::Skipped | ItemStatus::Failed)
+}
+
+/// The items to show of a running stage's items, `heights` lines each, in
+/// `rows` lines: all that fit, else a window around the running one with a
+/// line for those before and after it. The running item always shows.
+fn window_of(items: &[ItemView], heights: &[usize], rows: i64) -> (usize, usize) {
+    let n = items.len();
+    let lines = |from: usize, to: usize| -> i64 {
+        heights[from..to].iter().sum::<usize>() as i64 + i64::from(from > 0) + i64::from(to < n)
+    };
+    if lines(0, n) <= rows {
+        return (0, n);
+    }
+    let active = items
+        .iter()
+        .position(|it| it.state == ItemStatus::Running)
+        .or_else(|| items.iter().position(|it| it.state == ItemStatus::Pending))
+        .unwrap_or(n.saturating_sub(1));
+    // Grow around the running item, one after it, then one before, while it fits.
+    let (mut from, mut to) = (active, active + 1);
+    let mut grew = true;
+    while grew {
+        grew = false;
+        if to < n && lines(from, to + 1) <= rows {
+            to += 1;
+            grew = true;
+        }
+        if from > 0 && lines(from - 1, to) <= rows {
+            from -= 1;
+            grew = true;
+        }
+    }
+    (from, to)
+}
+
+/// Lines a stage's list or an item's text may wrap to in the frame.
+const WRAP_ROWS: usize = 3;
+
+/// `line` in lines of `room` cells (`rest` from the second), at most `max`,
+/// the last cut with `…` when there is more.
+fn wrap_up_to(line: &[Seg], room: i64, rest: i64, max: usize) -> Vec<Line> {
+    let mut lines = wrap(line, room.max(1), 0, rest.max(1));
+    if lines.len() <= max {
+        return lines;
+    }
+    let mut last = lines[max - 1].clone();
+    let limit = (if max > 1 { rest } else { room }).max(1);
+    let more = Seg {
+        text: "…".into(),
+        url: None,
+        ..last.last().cloned().unwrap_or_default()
+    };
+    let fits = (width_of(&last) as i64) < limit;
+    last.push(more);
+    lines.truncate(max - 1);
+    lines.push(if fits { last } else { cut(&last, limit) });
+    lines
+}
+
+/// `parts` joined by ` · ` in lines of `room` cells (`rest` from the second),
+/// broken between parts, at most `WRAP_ROWS`: the last ends in `+N more` when
+/// there is more.
+fn list_lines(parts: &[&str], room: i64, rest: i64) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    let mut shown = 0;
+    for part in parts {
+        let fits = lines.last().is_some_and(|last| {
+            let at = lines.len() - 1;
+            (text_width(last) + 3 + text_width(part)) as i64 <= if at > 0 { rest } else { room }
+        });
+        if fits {
+            let last = lines.last_mut().unwrap();
+            last.push_str(" · ");
+            last.push_str(part);
+        } else if lines.len() < WRAP_ROWS {
+            lines.push(part.to_string());
+        } else {
+            break;
+        }
+        shown += 1;
+    }
+    if shown < parts.len()
+        && let Some(at) = lines.len().checked_sub(1)
+    {
+        // Make room for the count on the last line, giving up its last parts.
+        let limit = if at > 0 { rest } else { room };
+        let mut left = parts.len() - shown;
+        while text_width(&format!("{} · +{left} more", lines[at])) as i64 > limit && lines[at].contains(" · ") {
+            let cut_at = lines[at].rfind(" · ").unwrap_or(0);
+            lines[at].truncate(cut_at);
+            left += 1;
+        }
+        lines[at].push_str(&format!(" · +{left} more"));
+    }
+    lines
+}
+
+/// One line for items left out of the window: `✓ 4 done`, `· 3 pending`.
+fn folded(items: &[ItemView]) -> Line {
+    let marks = [
+        (ItemStatus::Done, Seg::new("✓").hex(GREEN)),
+        (ItemStatus::Skipped, Seg::new("↷").dim()),
+        (ItemStatus::Failed, Seg::new("✗").hex(RED)),
+        (ItemStatus::Pending, Seg::new("·").dim()),
+    ];
+    let mut line = vec![Seg::new("     ")];
+    for (state, mark) in marks {
+        let n = items.iter().filter(|it| it.state == state).count();
+        if n > 0 {
+            line.push(Seg::new(if line.len() > 1 { "  " } else { "" }));
+            line.push(mark);
+            line.push(Seg::new(format!(" {n} {}", state.as_str())).dim_if(state == ItemStatus::Pending));
+        }
+    }
+    line
+}
+
+/// Each stage's lines in the checklist: its mark, name and summary, list or
+/// progress, a long summary or list wrapped under itself.
+fn stage_heads(s: &LiveState, width: usize, now_ms: f64, color: bool) -> Vec<Vec<String>> {
+    let edge = width.min(72) as i64;
+    let name_col = s.stages.iter().map(|st| st.name.as_str().len()).max().unwrap_or(0) + 3;
+    let body_col = 3 + name_col;
+    let plan = stretches(s, now_ms).all;
+    s.stages
+        .iter()
+        .map(|st| {
+            let items = items_of(s, st.name);
+            let failed = items.iter().any(|it| it.state == ItemStatus::Failed);
+            let mark = if failed {
+                Seg::new("✗").hex(RED)
+            } else {
+                match st.state {
+                    StageStatus::Done => Seg::new("✓").hex(GREEN),
+                    StageStatus::Running => Seg::new(turn(now_ms)).hex(color_of(st.name, 0.0)),
+                    StageStatus::Pending => Seg::new("·").dim(),
+                }
+            };
+            let name = stage_look(st.name)
+                .with_text(pad_end_utf16(st.name.as_str(), name_col))
+                .dim_if(st.state == StageStatus::Pending);
+            let mut body: Vec<Line>;
+            let mut right: Line = Vec::new();
+            if st.state == StageStatus::Running {
+                let mut bar: Line = Vec::new();
+                if items.is_empty() {
+                    bar.push(Seg::new(spinner(now_ms)).hex(color_of(st.name, 0.0)));
+                } else {
+                    let finished = items.iter().filter(|it| finished_item(it)).count();
+                    // The running item's place; for parallel fetches running at
+                    // once (FR-014), how many finished. Other stages keep 0.1.2's
+                    // place even when several items run (a `continue` replays
+                    // steps that way).
+                    let running = items.iter().filter(|it| it.state == ItemStatus::Running).count();
+                    let active = items
+                        .iter()
+                        .position(|it| it.state == ItemStatus::Running)
+                        .filter(|_| st.name != Stage::Fetch || running < 2);
+                    let filled = js_round(finished as f64 / items.len() as f64 * 16.0);
+                    for c in 0..16 {
+                        bar.push(if c < filled {
+                            Seg::new("█").hex(color_of(st.name, c as f64 / 15.0))
+                        } else {
+                            Seg::new("░").dim()
+                        });
+                    }
+                    bar.push(Seg::new(format!(
+                        " {}/{}",
+                        active.map_or(finished, |a| a + 1),
+                        items.len()
+                    )));
+                }
+                body = vec![bar];
+                right = vec![Seg::new(clock(stage_ms(st, now_ms))).dim()];
+            } else {
+                if st.state == StageStatus::Done {
+                    right = vec![Seg::new(clock(st.ms as f64)).dim()];
+                } else {
+                    let left = plan.iter().find(|x| x.stage == st.name).map_or(0.0, |x| x.left_ms);
+                    if left > 0.0 {
+                        right = vec![Seg::new(format!("~{}", clock(left))).dim()];
+                    }
+                }
+                // A long summary or list wraps under itself: its first line clear of
+                // the time on the right, the others as wide as the terminal.
+                let room = if right.is_empty() {
+                    width as i64
+                } else {
+                    edge - width_of(&right) as i64 - 2
+                } - body_col as i64;
+                let rest = width as i64 - body_col as i64;
+                body = if st.state == StageStatus::Done {
+                    wrap_up_to(
+                        &[Seg::new(st.summary.clone().unwrap_or_default())],
+                        room,
+                        rest,
+                        WRAP_ROWS,
+                    )
+                } else {
+                    let ids: Vec<&str> = items.iter().map(|it| it.id.as_str()).collect();
+                    list_lines(&ids, room, rest)
+                        .into_iter()
+                        .map(|text| vec![Seg::new(text).dim()])
+                        .collect()
+                };
+                if body.is_empty() {
+                    body = vec![Vec::new()];
+                }
+            }
+            let mut head = vec![Seg::new(" "), mark, Seg::new(" "), name];
+            head.extend(body[0].iter().cloned());
+            let mut out = vec![draw(&spread(head, right, edge), width, color, false)];
+            for line in &body[1..] {
+                let mut l = vec![Seg::new(" ".repeat(body_col))];
+                l.extend(line.iter().cloned());
+                out.push(draw(&l, width, color, false));
+            }
+            out
+        })
+        .collect()
+}
+
+/// The checklist: each stage's `heads`, the running stage's items under it, in
+/// at most `item_rows` lines. An item's text wraps under itself.
+fn checklist(
+    s: &LiveState,
+    width: usize,
+    now_ms: f64,
+    color: bool,
+    item_rows: i64,
+    heads: &[Vec<String>],
+) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for (i, st) in s.stages.iter().enumerate() {
+        lines.extend(heads[i].iter().cloned());
+        if st.state != StageStatus::Running {
+            continue;
+        }
+        let items = items_of(s, st.name);
+        let id_col = (items.iter().map(|it| text_width(&it.id)).max().unwrap_or(0) + 3)
+            .min(8.max((width as f64 * 0.4).floor() as usize));
+        let rest_col = 7 + id_col;
+        let item_lines: Vec<Vec<String>> = items
+            .iter()
+            .map(|it| {
+                let id = cut(&[Seg::new(it.id.clone())], id_col as i64 - 1)
+                    .first()
+                    .map(|s| s.text.clone())
+                    .unwrap_or_default();
+                // An item with a harness call running is active even after it ended:
+                // a failed acceptance check gets its fix after its end.
+                let band = it.state == ItemStatus::Running || it.harness.is_some();
+                let mut id_seg = Seg::new(id.clone())
+                    .url(s.links.get(&it.id).cloned())
+                    .dim_if(it.state == ItemStatus::Pending);
+                if band {
+                    id_seg = id_seg.tone(Tone::Bold);
+                }
+                let id_width = text_width(&id);
+                let lead = vec![
+                    Seg::new("     "),
+                    item_mark(st.name, it, now_ms),
+                    Seg::new(" "),
+                    id_seg,
+                    Seg::new(" ".repeat(1.max(id_col.saturating_sub(id_width)))),
+                ];
+                if it.state == ItemStatus::Pending {
+                    return vec![draw(&lead[..4], width, color, false)];
+                }
+                let text = if band {
+                    active_item(s, st.name, it, now_ms)
+                } else {
+                    outcome(it)
+                };
+                let room = width as i64 - rest_col as i64;
+                let rest = wrap_up_to(&text, room, room, WRAP_ROWS);
+                let mut first = lead;
+                first.extend(rest.first().cloned().unwrap_or_default());
+                let mut out = vec![draw(&first, width, color, band)];
+                for line in rest.iter().skip(1) {
+                    let mut l = vec![Seg::new(" ".repeat(rest_col))];
+                    l.extend(line.iter().cloned());
+                    out.push(draw(&l, width, color, band));
+                }
+                out
+            })
+            .collect();
+        let heights: Vec<usize> = item_lines.iter().map(Vec::len).collect();
+        let (from, to) = window_of(items, &heights, item_rows);
+        let folds = i64::from(from > 0) + i64::from(to < items.len());
+        let mut shown: Vec<Vec<String>> = item_lines[from..to].to_vec();
+        // A window of the running item alone that is still too tall loses that item's last lines.
+        if shown.len() == 1 {
+            let keep = (item_rows - folds).max(1) as usize;
+            shown[0].truncate(keep);
+        }
+        // With not even room for the item and its fold lines, the item outranks
+        // the folds, so the frame keeps fitting and the footer still shows.
+        let skip_folds = item_rows < shown.iter().map(Vec::len).sum::<usize>() as i64 + folds;
+        if from > 0 && !skip_folds {
+            lines.push(draw(&folded(&items[..from]), width, color, false));
+        }
+        for l in shown {
+            let keep = if skip_folds { item_rows.max(1) as usize } else { l.len() };
+            lines.extend(l.into_iter().take(keep));
+        }
+        if to < items.len() && !skip_folds {
+            lines.push(draw(&folded(&items[to..]), width, color, false));
+        }
+    }
+    lines
+}
+
+fn why_words(why: RetryWhy) -> &'static str {
+    match why {
+        RetryWhy::Flaky => "flaky",
+        RetryWhy::Harness => "rejected",
+        RetryWhy::Upstream => "on plain upstream",
+    }
+}
+
+/// The footer: harness calls and tokens, retries.
+fn footer(s: &LiveState, width: usize, color: bool) -> Vec<String> {
+    let h = &s.harness;
+    let mut calls: Line = if h.calls > 0 {
+        let mut c = vec![Seg::new(plural(h.calls as usize, "call", "calls"))];
+        if h.running > 0 {
+            c.push(Seg::new(format!(" · {} running", h.running)));
+        }
+        c
+    } else {
+        vec![Seg::new("no calls yet").dim()]
+    };
+    let ended = h.calls.saturating_sub(h.running);
+    if s.harness_kind.is_some() && ended > 0 {
+        let known = ended > h.unknown;
+        let unknown = if h.unknown > 0 { "+?" } else { "" };
+        calls.push(Seg::new(if known {
+            format!(
+                " · {}{unknown} tokens (in {} / out {})",
+                tokens(h.input + h.output),
+                tokens(h.input),
+                tokens(h.output)
+            )
+        } else {
+            " · ? tokens".to_string()
+        }));
+    }
+    let retries: Line = if s.retries > 0 {
+        let mut r = vec![Seg::new(s.retries.to_string()).hex(AMBER)];
+        for why in [RetryWhy::Flaky, RetryWhy::Harness, RetryWhy::Upstream] {
+            let n = s.retries_by.get(why);
+            if n > 0 {
+                r.push(Seg::new(format!(" · {n} {}", why_words(why))).dim());
+            }
+        }
+        r
+    } else {
+        vec![Seg::new("none yet").dim()]
+    };
+    let mut harness = vec![Seg::new(" "), Seg::new("✦").hex(VIOLET), Seg::new(" harness  ")];
+    harness.extend(calls);
+    let mut retried = vec![Seg::new(" "), Seg::new("↻").hex(AMBER), Seg::new(" retries  ")];
+    retried.extend(retries);
+    vec![draw(&harness, width, color, false), draw(&retried, width, color, false)]
+}
+
+fn title_seg() -> Seg {
+    Seg {
+        text: "debaser".into(),
+        grad: Some(term::TITLE_GRADIENT),
+        ..Seg::default()
+    }
+}
+
+/// The header: command, branch, upstream and its new commits.
+fn header(s: &LiveState, width: usize, color: bool) -> String {
+    let mut line = vec![title_seg()];
+    if let Some(command) = s.command {
+        line.push(Seg::new(format!(" {}", command.as_str())).tone(Tone::Bold));
+    }
+    if !s.branch.is_empty() {
+        line.push(Seg::new(" · ").dim());
+        line.push(Seg::new(s.branch.clone()));
+    }
+    if !s.upstream.name.is_empty() {
+        line.push(Seg::new(" · ").dim());
+        line.push(Seg::new(format!("{} @ ", s.upstream.name)));
+        let tip: String = s.upstream.tip.chars().take(7).collect();
+        line.push(Seg::new(tip).tone(Tone::Cyan));
+        if s.upstream.new_commits > 0 {
+            line.push(Seg::new(format!(" (+{})", s.upstream.new_commits)).dim());
+        }
+    }
+    draw(&line, width, color, false)
+}
+
+/// How a [`frame`] is drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FrameOpts {
+    pub width: usize,
+    pub now_ms: u64,
+    pub color: bool,
+    pub verbose: bool,
+    /// At most this many lines; `None` for no limit.
+    pub rows: Option<usize>,
+}
+
+/// The live region while the run goes on, in at most `rows` lines when given.
+/// Header, timeline, stage lines and footer always show; the blank lines, then
+/// the activity line give way before a running stage's items fold up.
+pub fn frame(s: &LiveState, o: &FrameOpts) -> Vec<String> {
+    let width = o.width;
+    let now_ms = o.now_ms as f64;
+    let color = o.color;
+    let t = timeline(s, width, color, Some(o.now_ms));
+    let mut times = vec![t.now];
+    times.extend(t.last);
+    times.push(t.legend);
+    // The activity takes up to two lines, the second under the first.
+    let activity: Vec<String> = match s.activity.as_deref() {
+        Some(a) if !o.verbose && !a.is_empty() => {
+            let room = width as i64 - 3;
+            wrap_up_to(&[Seg::new(a).dim()], room, room, 2)
+                .into_iter()
+                .enumerate()
+                .map(|(i, line)| {
+                    let mut l = vec![Seg::new(if i > 0 { "   " } else { " ▏ " }).dim()];
+                    l.extend(line);
+                    draw(&l, width, color, false)
+                })
+                .collect()
+        }
+        _ => Vec::new(),
+    };
+    // JavaScript's `Infinity` without a limit.
+    let rows: i64 = o.rows.map_or(i64::MAX / 4, |r| r.max(1) as i64);
+    let items: usize = s
+        .stages
+        .iter()
+        .filter(|st| st.state == StageStatus::Running)
+        .map(|st| items_of(s, st.name).len())
+        .sum();
+    let heads = stage_heads(s, width, now_ms, color);
+    let fixed = (1 + times.len() + heads.iter().map(Vec::len).sum::<usize>() + 2) as i64;
+    // The items want at least a line before, the running one and one after.
+    let fits = |extra: i64| fixed + extra + items.min(3) as i64 <= rows;
+    let gaps = fits(3 + activity.len() as i64);
+    let shown_activity = if fits(if gaps { 3 } else { 0 } + activity.len() as i64) {
+        activity
+    } else {
+        Vec::new()
+    };
+    let gap: Vec<String> = if gaps { vec![String::new()] } else { Vec::new() };
+    let item_rows = (rows - fixed - gap.len() as i64 * 3 - shown_activity.len() as i64).max(1);
+    let mut out = vec![header(s, width, color)];
+    out.extend(gap.iter().cloned());
+    out.extend(times);
+    out.extend(gap.iter().cloned());
+    out.extend(checklist(s, width, now_ms, color, item_rows, &heads));
+    out.extend(gap.iter().cloned());
+    out.extend(footer(s, width, color));
+    out.extend(shown_activity);
+    out
+}
+
+/// A stage's time from its state alone: a stage still running when the run
+/// ended counts up to its last item's end.
+fn stage_time(s: &LiveState, st: &StageView) -> f64 {
+    let Some(started) = st.started_ms else {
+        return st.ms as f64;
+    };
+    let items = items_of(s, st.name);
+    let replayed: u64 = items
+        .iter()
+        .filter(|it| it.started_ms.is_none())
+        .filter_map(|it| it.ms)
+        .sum();
+    let last_end = items
+        .iter()
+        .filter_map(|it| Some(it.started_ms? + it.ms?))
+        .fold(started, u64::max);
+    (st.ms + replayed + (last_end - started)) as f64
+}
+
+const OUTCOME_GROUPS: [(&str, &[&str], &str); 5] = [
+    ("merged", &["merged"], "#9ece6a"),
+    ("replayed", &["replayed"], "#7dcfff"),
+    ("agent-resolved", &["agent-resolved"], VIOLET),
+    ("user-resolved", &["user-resolved"], "#7aa2f7"),
+    ("skipped", &["skipped-merged", "already-contained"], GRAY),
+];
+
+/// A rebase stage's outcomes in the card's branch line, worst news last.
+const BRANCH_OUTCOMES: [(&str, &str, &str); 4] = [
+    ("rebased", "rebased", GREEN),
+    ("current", "current", GRAY),
+    ("not rebased", "not-rebased", RED),
+    ("left alone", "left-alone", AMBER),
+];
+
+fn report_url(path: &str) -> Option<String> {
+    path.starts_with('/').then(|| file_url(path))
+}
+
+/// The card that replaces the live region when the run ends; nothing before that.
+pub fn card(s: &LiveState, width: usize, color: bool) -> Vec<String> {
+    let Some(e) = &s.ended else {
+        return Vec::new();
+    };
+    let mut out: Vec<String> = Vec::new();
+    let plain_lines = |out: &mut Vec<String>, line: Line, indent: i64| {
+        out.extend(drawn(&wrap(&line, width as i64, indent, width as i64), color));
+    };
+    let failed: Vec<(&StageView, &ItemView)> = s
+        .stages
+        .iter()
+        .flat_map(|st| {
+            items_of(s, st.name)
+                .iter()
+                .filter(|it| it.state == ItemStatus::Failed)
+                .map(move |it| (st, it))
+        })
+        .collect();
+    let total: f64 = s.stages.iter().fold(0.0, |n, st| n + stage_time(s, st));
+    if !e.ok && !failed.is_empty() {
+        let (st, it) = failed[0];
+        let items = items_of(s, st.name);
+        let at = if items.len() > 1 {
+            let index = items.iter().position(|i| std::ptr::eq(i, it)).unwrap_or(0);
+            format!(" {}/{}", index + 1, items.len())
+        } else {
+            String::new()
+        };
+        let headline = e
+            .headline
+            .strip_prefix("stopped: ")
+            .or_else(|| e.headline.strip_prefix("stopped "))
+            .unwrap_or(&e.headline);
+        plain_lines(
+            &mut out,
+            vec![
+                Seg::new("✗").hex(RED),
+                Seg::new(format!(" stopped after {} at {}{at}: ", clock(total), st.name.as_str())).tone(Tone::Bold),
+                Seg::new(headline),
+            ],
+            4,
+        );
+        for (_, f) in &failed {
+            let mut parts: Vec<String> = Vec::new();
+            if !f.files.is_empty() {
+                parts.push(f.files.join(", "));
+            }
+            if !f.tries.is_empty() {
+                parts.push(plural(f.tries.len(), "try", "tries"));
+            }
+            if let Some(t) = f.tokens {
+                parts.push(format!("{} tok", tokens(t.input + t.output)));
+            }
+            if f.tries.is_empty()
+                && let Some(d) = f.detail.as_deref().filter(|d| !d.is_empty())
+            {
+                parts.push(d.to_string());
+            }
+            plain_lines(
+                &mut out,
+                vec![
+                    Seg::new(" "),
+                    Seg::new(f.id.clone()).url(s.links.get(&f.id).cloned()).tone(Tone::Bold),
+                    Seg::new(if parts.is_empty() {
+                        String::new()
+                    } else {
+                        format!("  {}", parts.join(" · "))
+                    }),
+                ],
+                4,
+            );
+            for t in &f.tries {
+                let reason = match t.reason.as_deref() {
+                    Some(r) if !r.is_empty() => format!(" {r}"),
+                    _ => String::new(),
+                };
+                plain_lines(
+                    &mut out,
+                    vec![
+                        Seg::new(format!("   try {} ", t.attempt)),
+                        if t.ok {
+                            Seg::new("✓").hex(GREEN)
+                        } else {
+                            Seg::new("✗").hex(RED)
+                        },
+                        Seg::new(reason),
+                    ],
+                    9,
+                );
+            }
+        }
+    } else {
+        let partial = e.ok && problems(s);
+        // Like with like: both runs' active times. The stage clocks hold harness
+        // calls that history's merge items leave out.
+        let last = s.estimate.last.as_ref().or(s.base.last.as_ref());
+        let active = e.active_ms.filter(|ms| *ms > 0);
+        let took = active.map_or(total, |ms| ms as f64);
+        let mut compare: Line = Vec::new();
+        if e.ok
+            && let Some(active) = active
+            && let Some(last_ms) = last.map(|l| l.active_ms).filter(|ms| *ms > 0)
+        {
+            let d = last_ms as f64 - active as f64;
+            compare.push(if d >= 0.0 {
+                Seg::new(format!("  ▲ {} faster", clock(d))).hex(GREEN)
+            } else {
+                Seg::new(format!("  ▼ {} slower", clock(-d))).hex(AMBER)
+            });
+        }
+        let mut head = vec![
+            if partial {
+                Seg::new("◐").hex(AMBER)
+            } else if e.ok {
+                Seg::new("✓").hex(GREEN)
+            } else {
+                Seg::new("✗").hex(RED)
+            },
+            Seg::new(format!(
+                " {}{}",
+                e.headline,
+                if partial { ", with problems" } else { "" }
+            ))
+            .tone(Tone::Bold),
+            Seg::new(format!(" in {}", clock(took))),
+        ];
+        head.extend(compare);
+        plain_lines(&mut out, head, 4);
+        let ran: Vec<&StageView> = s.stages.iter().filter(|st| st.state != StageStatus::Pending).collect();
+        let room = width.min(80) as i64 - 1 - 2 * ran.len() as i64;
+        if total > 0.0 && room > 0 {
+            let mut bar = vec![Seg::new(" ")];
+            for st in &ran {
+                let cells = js_round(stage_time(s, st) / total * room as f64).max(1);
+                bar.push(Seg::new("▕").dim());
+                for c in 0..cells {
+                    bar.push(Seg::new("█").hex(color_of(st.name, c as f64 / (cells - 1).max(1) as f64)));
+                }
+                bar.push(Seg::new("▏").dim());
+            }
+            out.push(draw(&bar, width, color, false));
+        }
+        if !ran.is_empty() {
+            let mut times = vec![Seg::new(" ")];
+            for (i, st) in ran.iter().enumerate() {
+                if i > 0 {
+                    times.push(Seg::new(" · ").dim());
+                }
+                times.push(stage_look(st.name).with_text(st.name.as_str()));
+                times.push(Seg::new(format!(" {}", clock(stage_time(s, st)))));
+            }
+            out.push(draw(&times, width, color, false));
+        }
+        let merged = items_of(s, Stage::Merge);
+        let groups: Vec<(&str, &str, usize)> = OUTCOME_GROUPS
+            .iter()
+            .map(|(label, outcomes, hex)| {
+                let n = merged
+                    .iter()
+                    .filter(|it| it.outcome.as_deref().is_some_and(|o| outcomes.contains(&o)))
+                    .count();
+                (*label, *hex, n)
+            })
+            .filter(|g| g.2 > 0)
+            .collect();
+        let branches = items_of(s, Stage::Rebase);
+        let branch_groups: Vec<(&str, &str, usize)> = BRANCH_OUTCOMES
+            .iter()
+            .map(|(label, outcome, hex)| {
+                let n = branches
+                    .iter()
+                    .filter(|it| it.outcome.as_deref() == Some(*outcome))
+                    .count();
+                (*label, *hex, n)
+            })
+            .filter(|g| g.2 > 0)
+            .collect();
+        let group_line = |lead: &str, groups: &[(&str, &str, usize)]| {
+            let mut line = vec![Seg::new(lead)];
+            for (i, (label, hex, n)) in groups.iter().enumerate() {
+                line.push(Seg::new(if i > 0 { "  " } else { "" }));
+                line.push(Seg::new("■".repeat((*n).min(10))).hex(*hex));
+                line.push(Seg::new(format!(" {n} {label}")));
+            }
+            draw(&line, width, color, false)
+        };
+        if !branch_groups.is_empty() {
+            out.push(group_line(" branches  ", &branch_groups));
+        }
+        if !groups.is_empty() {
+            out.push(group_line(" patches   ", &groups));
+        }
+        let used: Vec<&ItemView> = s
+            .stages
+            .iter()
+            .flat_map(|st| items_of(s, st.name).iter().filter(|it| it.tokens.is_some()))
+            .collect();
+        let sum = s.harness.input + s.harness.output;
+        if s.harness_kind.is_some() && (sum != 0.0 || !used.is_empty()) {
+            let mut line = vec![
+                Seg::new(" "),
+                Seg::new("✦").hex(VIOLET),
+                Seg::new(format!(" tokens  {}", tokens(sum))),
+            ];
+            for (i, it) in used.iter().enumerate() {
+                let t = it.tokens.unwrap_or_default();
+                line.push(Seg::new(if i > 0 { " · " } else { "  " }).dim_if(i > 0));
+                line.push(Seg::new(it.id.clone()).url(s.links.get(&it.id).cloned()));
+                line.push(Seg::new(format!(" {}", tokens(t.input + t.output))));
+            }
+            out.push(draw(&line, width, color, false));
+        }
+        // A short card lists the branches that need a look; the full lines name every one.
+        if e.brief.is_some() {
+            let undone: Vec<&ItemView> = branches
+                .iter()
+                .filter(|it| {
+                    let o = it.outcome.as_deref();
+                    o == Some("not-rebased") || (s.rebase_run && o == Some("left-alone"))
+                })
+                .collect();
+            let pad = undone.iter().map(|it| text_width(&it.id)).max().unwrap_or(0);
+            for it in undone {
+                plain_lines(
+                    &mut out,
+                    vec![
+                        Seg::new(" "),
+                        if it.outcome.as_deref() == Some("not-rebased") {
+                            Seg::new("✗").hex(RED)
+                        } else {
+                            Seg::new("↷").hex(AMBER)
+                        },
+                        Seg::new(" "),
+                        Seg::new(it.id.clone())
+                            .url(s.links.get(&it.id).cloned())
+                            .tone(Tone::Bold),
+                        Seg::new(" ".repeat(pad - text_width(&it.id) + 2)),
+                        Seg::new(it.detail.clone().unwrap_or_default()),
+                    ],
+                    pad as i64 + 5,
+                );
+            }
+        }
+        for st in &s.stages {
+            for it in items_of(s, st.name) {
+                for r in &it.retries {
+                    // A verify item is its step; any other (a branch, a patch) names what the retry was for.
+                    let who = if st.name == Stage::Verify {
+                        String::new()
+                    } else {
+                        format!("{}: ", it.id)
+                    };
+                    let text = match r.why {
+                        RetryWhy::Flaky => format!(
+                            "{who}{}{}",
+                            r.detail,
+                            if it.state == ItemStatus::Done {
+                                ", passed on retry: may be flaky"
+                            } else {
+                                ""
+                            }
+                        ),
+                        RetryWhy::Harness => format!("{}: a try was rejected, {}", it.id, r.detail),
+                        RetryWhy::Upstream => format!("{}, tried on plain upstream", r.detail),
+                    };
+                    out.push(draw(
+                        &[
+                            Seg::new(" "),
+                            Seg::new("↻").hex(AMBER),
+                            Seg::new(format!(" retried {text}")),
+                        ],
+                        width,
+                        color,
+                        false,
+                    ));
+                }
+            }
+        }
+    }
+    let shown = e.brief.as_ref().unwrap_or(&e.lines);
+    for line in shown {
+        plain_lines(&mut out, vec![Seg::new(line.clone())], 4);
+    }
+    if let Some(report) = e.report.as_deref().filter(|r| !r.is_empty())
+        && !shown.iter().any(|line| line.contains(report))
+    {
+        let handoffs = match e.handoffs {
+            Some(n) if n > 0 => format!("  · {}", plural(n as usize, "handoff", "handoffs")),
+            _ => String::new(),
+        };
+        plain_lines(
+            &mut out,
+            vec![
+                Seg::new(" report    ").dim(),
+                Seg::new(report).url(report_url(report)),
+                Seg::new(handoffs).dim(),
+            ],
+            4,
+        );
+    }
+    out
+}
+
+/// Whether a run that ended well left work undone: an own branch that couldn't
+/// be rebased, or, when rebasing was the whole run, one it left alone.
+pub fn problems(s: &LiveState) -> bool {
+    let outcomes: Vec<Option<&str>> = items_of(s, Stage::Rebase)
+        .iter()
+        .map(|it| it.outcome.as_deref())
+        .collect();
+    outcomes.contains(&Some("not-rebased")) || (s.rebase_run && outcomes.contains(&Some("left-alone")))
+}
+
+const DETAIL_LABELS: [&str; 8] = ["report", "handoff", "push", "note", "warning", "log", "stopped", "next"];
+
+/// A detail line of an outcome (`  report: path`) as its label and text:
+/// 0.1.2's `/^\s*(report|…|next)\s*:\s(.*)$/`.
+fn detail_line(line: &str) -> Option<(&'static str, &str)> {
+    let rest = js_trim_start(line);
+    let label = DETAIL_LABELS.iter().find(|l| rest.starts_with(**l))?;
+    let after = js_trim_start(&rest[label.len()..]);
+    let after = after.strip_prefix(':')?;
+    let mut chars = after.chars();
+    let space = chars.next().filter(|c| js_space(*c))?;
+    let text = &after[space.len_utf8()..];
+    // `.` stops at line terminators, and `$` needs the end of the line.
+    if text.contains(['\n', '\r', '\u{2028}', '\u{2029}']) {
+        return None;
+    }
+    Some((label, text))
+}
+
+/// An outcome without a run to show (an error, a refusal, a rollback).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OutcomeEnd<'a> {
+    pub ok: bool,
+    pub headline: &'a str,
+    pub lines: &'a [String],
+    pub report: Option<&'a str>,
+}
+
+/// How an [`outcome_card`] is drawn.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OutcomeOpts<'a> {
+    pub width: usize,
+    pub color: bool,
+    pub command: Option<&'a str>,
+    pub took_ms: Option<u64>,
+}
+
+/// An outcome without a run to show (an error, a refusal, a rollback) as a
+/// card: a ✓ or ✗ headline, then its lines with their labels lined up.
+pub fn outcome_card(e: &OutcomeEnd, o: &OutcomeOpts) -> Vec<String> {
+    let width = o.width as i64;
+    let mut details: Vec<(Option<&str>, String)> = e
+        .lines
+        .iter()
+        .map(|line| match detail_line(line) {
+            Some((label, text)) => (Some(label), text.to_string()),
+            None => (None, js_trim(line).to_string()),
+        })
+        .collect();
+    if let Some(report) = e.report.filter(|r| !r.is_empty())
+        && !e.lines.iter().any(|line| line.contains(report))
+    {
+        details.push((Some("report"), report.to_string()));
+    }
+    let label_col = details.iter().map(|(l, _)| l.map_or(0, str::len)).max().unwrap_or(0);
+    let mut head = vec![
+        if e.ok {
+            Seg::new("✓").hex(GREEN)
+        } else {
+            Seg::new("✗").hex(RED)
+        },
+        Seg::new(" "),
+    ];
+    if !e.ok
+        && let Some(command) = o.command.filter(|c| !c.is_empty())
+    {
+        head.push(title_seg());
+        head.push(Seg::new(format!(" {command}: ")).tone(Tone::Bold));
+    }
+    head.push(Seg::new(e.headline).tone(Tone::Bold));
+    if let Some(took) = o.took_ms.filter(|t| *t > 0) {
+        head.push(Seg::new(format!(" in {}", clock(took as f64))));
+    }
+    let mut out = drawn(&wrap(&head, width, 2, width), o.color);
+    for (label, text) in details {
+        if text.is_empty() {
+            continue;
+        }
+        let (line, indent) = match label {
+            Some(label) => {
+                let padded = pad_end_utf16(label, label_col);
+                let url = if matches!(label, "report" | "handoff" | "log") {
+                    report_url(&text)
+                } else {
+                    None
+                };
+                (
+                    vec![
+                        Seg::new("   "),
+                        if label == "warning" {
+                            Seg::new(padded).hex(AMBER)
+                        } else {
+                            Seg::new(padded).dim()
+                        },
+                        Seg::new("  "),
+                        Seg::new(text).url(url),
+                    ],
+                    5 + label_col as i64,
+                )
+            }
+            None => (vec![Seg::new("   "), Seg::new(text)], 3),
+        };
+        out.extend(drawn(&wrap(&line, width, indent, width), o.color));
+    }
+    out
+}
+
+/// A task's state in a short command's checklist (the one `Context::task` reports).
+pub use crate::core::context::TaskState;
+
+/// A task of a short command (rollback) and how it went.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TaskLine {
+    pub id: String,
+    pub state: TaskState,
+    pub detail: String,
+    pub started_ms: u64,
+    pub ms: Option<u64>,
+}
+
+fn task_color(id: &str) -> String {
+    match id {
+        "undo" => term::stage_color(Stage::Rebase),
+        "artifact" => term::stage_color(Stage::AfterBuild),
+        "install" => term::stage_color(Stage::Verify),
+        _ => VIOLET,
+    }
+    .to_string()
+}
+
+/// A short command's checklist: its title, then a line per task with its mark,
+/// name, what it did and its time; the running one spins.
+pub fn task_frame(
+    command: &str,
+    branch: Option<&str>,
+    tasks: &[TaskLine],
+    width: usize,
+    now_ms: u64,
+    color: bool,
+) -> Vec<String> {
+    let edge = width.min(72) as i64;
+    let name_col = tasks.iter().map(|x| text_width(&x.id)).max().unwrap_or(0) + 3;
+    let body_col = 3 + name_col;
+    let mut head = vec![title_seg(), Seg::new(format!(" {command}")).tone(Tone::Bold)];
+    if let Some(branch) = branch.filter(|b| !b.is_empty()) {
+        head.push(Seg::new(" · ").dim());
+        head.push(Seg::new(branch));
+    }
+    let mut lines = vec![draw(&head, width, color, false)];
+    for x in tasks {
+        let hex = task_color(&x.id);
+        let mark = match x.state {
+            TaskState::Running => Seg::new(spinner(now_ms as f64)).hex(hex.clone()),
+            TaskState::Done => Seg::new("✓").hex(GREEN),
+            TaskState::Failed => Seg::new("✗").hex(RED),
+            TaskState::Skipped => Seg::new("↷").dim(),
+        };
+        let name = Seg::new(pad_end_utf16(&x.id, name_col))
+            .hex(hex)
+            .dim_if(x.state == TaskState::Skipped);
+        let took =
+            x.ms.map_or((now_ms as f64 - x.started_ms as f64).max(0.0), |ms| ms as f64);
+        let right = vec![Seg::new(clock(took)).dim()];
+        let look = match x.state {
+            TaskState::Failed => Seg::new(x.detail.clone()).hex(RED),
+            TaskState::Running | TaskState::Skipped => Seg::new(x.detail.clone()).dim(),
+            TaskState::Done => Seg::new(x.detail.clone()),
+        };
+        let body = wrap_up_to(
+            &[look],
+            edge - width_of(&right) as i64 - 2 - body_col as i64,
+            width as i64 - body_col as i64,
+            WRAP_ROWS,
+        );
+        let mut first = vec![Seg::new(" "), mark, Seg::new(" "), name];
+        first.extend(body.first().cloned().unwrap_or_default());
+        lines.push(draw(&spread(first, right, edge), width, color, false));
+        for line in body.iter().skip(1) {
+            let mut l = vec![Seg::new(" ".repeat(body_col))];
+            l.extend(line.iter().cloned());
+            lines.push(draw(&l, width, color, false));
+        }
+    }
+    lines
+}
+
+/// The line that ends a build that installed its artifact: that it is done,
+/// and where the artifact is (a link). Amber when the run still ended badly (a
+/// refused push); nothing without an artifact.
+pub fn done_line(ok: bool, artifact: Option<&str>, width: usize, color: bool) -> Vec<String> {
+    let Some(artifact) = artifact.filter(|a| !a.is_empty()) else {
+        return Vec::new();
+    };
+    drawn(
+        &wrap(
+            &[
+                if ok {
+                    Seg::new("✓").hex(GREEN)
+                } else {
+                    Seg::new("◐").hex(AMBER)
+                },
+                Seg::new(" build done").tone(Tone::Bold),
+                Seg::new(" · artifact ").dim(),
+                Seg::new(artifact).url(report_url(artifact)),
+            ],
+            width as i64,
+            2,
+            width as i64,
+        ),
+        color,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::live::events::{BeginCommand, HarnessState, ItemState, Links, RunEvent, StageState, Upstream};
+    use crate::live::state::{apply, initial, rebase_item, rebase_summary};
+    use crate::plugins::harness::{HarnessKind, Usage};
+    use crate::timings::{Command, Estimate, HistoryRun};
+    use regex_lite::Regex;
+
+    fn s(n: u64) -> u64 {
+        n * 1000
+    }
+
+    const PATCHES: [&str; 8] = [
+        "own-tooling-patch",
+        "001-voice-dictation",
+        "005-voice-transcripts",
+        "fix-jump-to-blocked",
+        "acme/gizmo#128",
+        "acme/gizmo#93",
+        "acme/gizmo#129",
+        "acme/gizmo#151",
+    ];
+    const STEPS: [&str; 4] = ["install", "typecheck", "test", "build"];
+
+    fn strings(v: &[&str]) -> Vec<String> {
+        v.iter().map(|x| x.to_string()).collect()
+    }
+
+    fn last() -> HistoryRun {
+        let mut items: BTreeMap<String, u64> = [
+            ("fetch", s(7)),
+            ("rebase:a", s(60)),
+            ("rebase:b", s(60)),
+            ("step:install", s(20)),
+            ("step:typecheck", s(40)),
+            ("step:test", s(200)),
+            ("step:build", s(84)),
+        ]
+        .iter()
+        .map(|(k, v)| (k.to_string(), *v))
+        .collect();
+        for p in PATCHES {
+            items.insert(format!("merge:{p}"), s(15));
+        }
+        HistoryRun {
+            command: Command::Build,
+            finished_at: "2026-11-10T10:00:00.000Z".into(),
+            partial: false,
+            active_ms: s(591),
+            items,
+            harness_ms: vec![s(40)],
+        }
+    }
+
+    fn estimate() -> Estimate {
+        Estimate {
+            total_ms: Some(s(570) as f64),
+            left_ms: Some(s(318) as f64),
+            ahead_ms: Some(s(21) as f64),
+            last: Some(last()),
+        }
+    }
+
+    fn none() -> Estimate {
+        Estimate::default()
+    }
+
+    /// The `begin` event of the tests, with what a test changes.
+    #[derive(Clone)]
+    struct B {
+        command: BeginCommand,
+        stages: Vec<Stage>,
+        items: Vec<(Stage, Vec<String>)>,
+        estimate: Estimate,
+    }
+
+    impl Default for B {
+        fn default() -> B {
+            B {
+                command: BeginCommand::Build,
+                stages: vec![Stage::Fetch, Stage::Rebase, Stage::Merge, Stage::Verify],
+                items: vec![(Stage::Merge, strings(&PATCHES)), (Stage::Verify, strings(&STEPS))],
+                estimate: estimate(),
+            }
+        }
+    }
+
+    impl B {
+        fn ev(&self) -> RunEvent {
+            let links: Links = [(
+                "acme/gizmo#93".to_string(),
+                "https://github.com/acme/gizmo/pull/93".to_string(),
+            )]
+            .into();
+            RunEvent::Begin {
+                command: self.command,
+                rebase_run: self.command == BeginCommand::Rebase,
+                branch: "integration".into(),
+                upstream: Upstream {
+                    name: "upstream/main".into(),
+                    tip: "170454d".into(),
+                    new_commits: 7,
+                },
+                stages: self.stages.clone(),
+                items: self.items.iter().cloned().collect(),
+                estimate: self.estimate.clone(),
+                links,
+                harness: Some(HarnessKind::Claude),
+                harness_median_ms: None,
+                elapsed_ms: 0,
+            }
+        }
+    }
+
+    fn begin() -> RunEvent {
+        B::default().ev()
+    }
+
+    fn play(events: Vec<(RunEvent, u64)>) -> LiveState {
+        play_from(initial(), events)
+    }
+
+    fn play_from(from: LiveState, events: Vec<(RunEvent, u64)>) -> LiveState {
+        events.into_iter().fold(from, |state, (e, at)| apply(&state, &e, at))
+    }
+
+    /// A harness call's event, with what a test changes.
+    #[derive(Default)]
+    struct H {
+        stage: Option<Stage>,
+        attempt: Option<u32>,
+        files: Option<Vec<String>>,
+        usage: Option<Usage>,
+        ok: Option<bool>,
+        reason: Option<&'static str>,
+        text: Option<&'static str>,
+    }
+
+    fn harness(state: HarnessState, id: &str, h: H) -> RunEvent {
+        RunEvent::Harness {
+            state,
+            stage: h.stage.unwrap_or(Stage::Merge),
+            id: id.into(),
+            attempt: h.attempt.unwrap_or(1),
+            limit: 3,
+            files: h.files,
+            text: h.text.map(String::from),
+            usage: h.usage,
+            ok: h.ok,
+            reason: h.reason.map(String::from),
+        }
+    }
+
+    fn usage(input: f64, output: f64) -> Option<Usage> {
+        Some(Usage { input, output })
+    }
+
+    fn ev_item(
+        stage: Stage,
+        id: &str,
+        state: ItemState,
+        outcome: Option<&str>,
+        detail: Option<&str>,
+        ms: Option<u64>,
+    ) -> RunEvent {
+        RunEvent::Item {
+            stage,
+            id: id.into(),
+            state,
+            outcome: outcome.map(String::from),
+            detail: detail.map(String::from),
+            ms,
+        }
+    }
+
+    fn item(id: &str, state: ItemState) -> RunEvent {
+        ev_item(Stage::Merge, id, state, None, None, None)
+    }
+
+    fn item_out(id: &str, state: ItemState, outcome: &str) -> RunEvent {
+        ev_item(Stage::Merge, id, state, Some(outcome), None, None)
+    }
+
+    fn stage(name: Stage, state: StageState) -> RunEvent {
+        stage_with(name, state, None, None)
+    }
+
+    fn stage_with(name: Stage, state: StageState, summary: Option<&str>, ms: Option<u64>) -> RunEvent {
+        RunEvent::Stage {
+            stage: name,
+            state,
+            summary: summary.map(String::from),
+            upstream: None,
+            ms,
+            links: None,
+        }
+    }
+
+    fn retry(stage: Stage, id: &str, why: RetryWhy, detail: &str) -> RunEvent {
+        RunEvent::Retry {
+            stage,
+            id: id.into(),
+            why,
+            detail: detail.into(),
+        }
+    }
+
+    fn end(
+        ok: bool,
+        code: i32,
+        headline: &str,
+        lines: &[&str],
+        report: Option<&str>,
+        active_ms: Option<u64>,
+    ) -> RunEvent {
+        RunEvent::End {
+            ok,
+            code,
+            headline: headline.into(),
+            lines: strings(lines),
+            report: report.map(String::from),
+            active_ms,
+            brief: None,
+            handoffs: None,
+            artifact: None,
+        }
+    }
+
+    use HarnessState::{End as HEnd, Start as HStart};
+    use ItemState::{Done, Failed, Start};
+    use StageState::{Done as SDone, Start as SStart};
+
+    /// The run in the spec's running sketch, at 4:12.
+    fn running(b: B) -> LiveState {
+        play(vec![
+            (b.ev(), 0),
+            (stage(Stage::Fetch, SStart), 0),
+            (
+                stage_with(Stage::Fetch, SDone, Some("7 upstream commits, 8 patches"), None),
+                s(6),
+            ),
+            (stage(Stage::Rebase, SStart), s(6)),
+            (
+                stage_with(
+                    Stage::Rebase,
+                    SDone,
+                    Some("2 rebased · 6 in worktrees, left alone"),
+                    None,
+                ),
+                s(118),
+            ),
+            (stage(Stage::Merge, SStart), s(118)),
+            (item("own-tooling-patch", Start), s(118)),
+            (item_out("own-tooling-patch", Done, "merged"), s(125)),
+            (item("001-voice-dictation", Start), s(125)),
+            (item_out("001-voice-dictation", Done, "replayed"), s(130)),
+            (item("005-voice-transcripts", Start), s(130)),
+            (
+                harness(
+                    HStart,
+                    "005-voice-transcripts",
+                    H {
+                        files: Some(strings(&["a.ts", "b.ts"])),
+                        ..H::default()
+                    },
+                ),
+                s(132),
+            ),
+            (
+                harness(
+                    HEnd,
+                    "005-voice-transcripts",
+                    H {
+                        ok: Some(true),
+                        usage: usage(51000.0, 7400.0),
+                        ..H::default()
+                    },
+                ),
+                s(180),
+            ),
+            (item_out("005-voice-transcripts", Done, "agent-resolved"), s(185)),
+            (item("fix-jump-to-blocked", Start), s(185)),
+            (item_out("fix-jump-to-blocked", Done, "replayed"), s(190)),
+            (item("acme/gizmo#128", Start), s(190)),
+            (item_out("acme/gizmo#128", Done, "merged"), s(200)),
+            (item("acme/gizmo#93", Start), s(200)),
+            (
+                harness(
+                    HStart,
+                    "acme/gizmo#93",
+                    H {
+                        files: Some(strings(&["src/controller.ts"])),
+                        ..H::default()
+                    },
+                ),
+                s(214),
+            ),
+            (
+                harness(
+                    HarnessState::Activity,
+                    "acme/gizmo#93",
+                    H {
+                        text: Some("claude: reading src/controller.ts; keeping both import blocks"),
+                        ..H::default()
+                    },
+                ),
+                s(240),
+            ),
+        ])
+    }
+
+    const NOW: u64 = 252_000;
+
+    fn frame_of(
+        state: &LiveState,
+        width: usize,
+        now_ms: u64,
+        color: bool,
+        verbose: bool,
+        rows: Option<usize>,
+    ) -> Vec<String> {
+        frame(
+            state,
+            &FrameOpts {
+                width,
+                now_ms,
+                color,
+                verbose,
+                rows,
+            },
+        )
+    }
+
+    fn plain(text: &str) -> String {
+        let sgr = Regex::new("\x1b\\[[0-9;]*m").unwrap();
+        let osc = Regex::new("\x1b\\]8;;[^\x1b]*\x1b\\\\").unwrap();
+        osc.replace_all(&sgr.replace_all(text, ""), "").into_owned()
+    }
+
+    fn has(lines: &[String], f: impl Fn(&str) -> bool) -> bool {
+        lines.iter().any(|l| f(l))
+    }
+
+    #[test]
+    fn the_running_frame_shows_header_timeline_stages_and_footer() {
+        let lines = frame_of(&running(B::default()), 100, NOW, false, false, None);
+        assert!(lines.contains(&"debaser build · integration · upstream/main @ 170454d (+7)".to_string()));
+        assert!(
+            has(&lines, |l| l.starts_with(" now ") && l.ends_with("4:12 / ~9:30")),
+            "{lines:#?}"
+        );
+        assert!(has(&lines, |l| l.starts_with(" last ")
+            && l.contains("▲ 0:21 ahead · ~5m 18s left")));
+        assert!(has(&lines, |l| l.starts_with(" ✓ fetch")
+            && l.contains("7 upstream commits, 8 patches")));
+        assert!(has(&lines, |l| l.contains("merge") && l.contains("6/8")));
+        assert!(has(&lines, |l| l
+            .contains("✦ claude resolving src/controller.ts · try 1/3 · 0:38")));
+        assert!(has(&lines, |l| l.contains("005-voice-transcripts")
+            && l.contains("✦ agent-resolved 2 files · 58.4k tok")));
+        assert!(lines.contains(&" ✦ harness  2 calls · 1 running · 58.4k tokens (in 51.0k / out 7.4k)".to_string()));
+        assert!(lines.contains(&" ↻ retries  none yet".to_string()));
+        assert!(has(&lines, |l| l.starts_with(" ▏ ")
+            && l.contains("keeping both import blocks")));
+    }
+
+    #[test]
+    fn without_history_the_timeline_shows_elapsed_only() {
+        let state = running(B {
+            estimate: none(),
+            ..B::default()
+        });
+        let lines = frame_of(&state, 100, NOW, false, false, None);
+        assert!(has(&lines, |l| l.starts_with(" now ") && l.ends_with(" 4:12")));
+        assert!(!has(&lines, |l| l.starts_with(" last ")));
+        assert_eq!(timeline(&state, 100, false, None).last, None);
+    }
+
+    #[test]
+    fn frame_lines_never_exceed_the_width() {
+        let states = [
+            initial(),
+            running(B::default()),
+            running(B {
+                estimate: none(),
+                ..B::default()
+            }),
+            stopped(),
+            finished(),
+        ];
+        for state in &states {
+            for width in [1, 10, 30, 40, 60, 100, 200] {
+                for color in [false, true] {
+                    for line in frame_of(state, width, NOW, color, false, None) {
+                        assert!(text_width(&line) <= width, "{width}: {line:?}");
+                    }
+                    for line in card(state, width, color) {
+                        assert!(text_width(&line) <= width, "{width}: {line:?}");
+                    }
+                    let t = timeline(state, width, color, None);
+                    for line in [t.now, t.last.unwrap_or_default(), t.legend] {
+                        assert!(text_width(&line) <= width, "{width}: {line:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn verbose_leaves_out_the_activity_line() {
+        let lines = frame_of(&running(B::default()), 100, NOW, false, true, None);
+        assert!(!has(&lines, |l| l.starts_with(" ▏")));
+    }
+
+    const END_LINES: [&str; 5] = [
+        "  merged own-tooling-patch 1a2b3c4 the tool",
+        "  agent resolved the conflict in 005-voice-transcripts",
+        "  warning: test failed once and passed when run again; it may be flaky (steps/test-flaky-1.log)",
+        "  report: .debaser/reports/20261111-104849/report.md",
+        "  push it: git push origin integration",
+    ];
+
+    fn finished() -> LiveState {
+        let done = |id: &str, outcome: &str| ev_item(Stage::Merge, id, Done, Some(outcome), None, Some(s(10)));
+        play(vec![
+            (begin(), 0),
+            (stage(Stage::Fetch, SStart), 0),
+            (
+                stage_with(Stage::Fetch, SDone, Some("7 upstream commits, 8 patches"), Some(s(6))),
+                s(6),
+            ),
+            (stage(Stage::Rebase, SStart), s(6)),
+            (stage_with(Stage::Rebase, SDone, None, Some(s(112))), s(118)),
+            (stage(Stage::Merge, SStart), s(118)),
+            (done("own-tooling-patch", "merged"), 0),
+            (done("001-voice-dictation", "replayed"), 0),
+            (
+                harness(
+                    HStart,
+                    "005-voice-transcripts",
+                    H {
+                        files: Some(strings(&["src/a.ts", "src/b.ts"])),
+                        ..H::default()
+                    },
+                ),
+                0,
+            ),
+            (
+                harness(
+                    HEnd,
+                    "005-voice-transcripts",
+                    H {
+                        ok: Some(true),
+                        usage: usage(36000.0, 5200.0),
+                        ..H::default()
+                    },
+                ),
+                0,
+            ),
+            (done("005-voice-transcripts", "agent-resolved"), 0),
+            (done("fix-jump-to-blocked", "replayed"), 0),
+            (done("acme/gizmo#128", "merged"), 0),
+            (harness(HStart, "acme/gizmo#93", H::default()), 0),
+            (
+                harness(
+                    HEnd,
+                    "acme/gizmo#93",
+                    H {
+                        ok: Some(true),
+                        usage: usage(50000.0, 6400.0),
+                        ..H::default()
+                    },
+                ),
+                0,
+            ),
+            (done("acme/gizmo#93", "agent-resolved"), 0),
+            (done("acme/gizmo#129", "merged"), 0),
+            (done("acme/gizmo#151", "replayed"), 0),
+            (stage_with(Stage::Merge, SDone, None, Some(s(118))), s(236)),
+            (stage(Stage::Verify, SStart), s(236)),
+            (
+                retry(Stage::Verify, "test", RetryWhy::Flaky, "test failed once"),
+                s(300),
+            ),
+            (ev_item(Stage::Verify, "test", Done, Some("flaky"), None, None), s(400)),
+            (stage_with(Stage::Verify, SDone, None, Some(s(312))), s(548)),
+            (
+                end(
+                    true,
+                    0,
+                    "built dist/app with 8 patches",
+                    &END_LINES,
+                    Some(".debaser/reports/20261111-104849/report.md"),
+                    Some(s(548)),
+                ),
+                s(548),
+            ),
+        ])
+    }
+
+    #[test]
+    fn the_finished_card_leads_with_the_result_and_keeps_every_outcome_line() {
+        let lines = card(&finished(), 100, false);
+        assert_eq!(lines[0], "✓ built dist/app with 8 patches in 9:08  ▲ 0:43 faster");
+        assert!(has(&lines, |l| l
+            .contains("fetch 0:06 · rebase 1:52 · merge 1:58 · verify 5:12")));
+        assert!(lines.contains(&" ✦ tokens  97.6k  005-voice-transcripts 41.2k · acme/gizmo#93 56.4k".to_string()));
+        for line in END_LINES {
+            assert!(lines.contains(&line.to_string()), "{line}");
+        }
+    }
+
+    /// The finished card's first line, with the last run and the end changed.
+    fn first(
+        last_active: Option<u64>,
+        last_items: Option<BTreeMap<String, u64>>,
+        end: impl FnOnce(&mut crate::live::state::Ended),
+    ) -> String {
+        let mut state = finished();
+        let mut l = self::last();
+        if let Some(ms) = last_active {
+            l.active_ms = ms;
+        }
+        if let Some(items) = last_items {
+            l.items = items;
+        }
+        state.estimate.last = Some(l);
+        end(state.ended.as_mut().unwrap());
+        card(&state, 100, false)[0].clone()
+    }
+
+    #[test]
+    fn faster_or_slower_compares_the_active_times_of_both_runs() {
+        assert!(first(Some(s(600)), None, |_| {}).ends_with("in 9:08  ▲ 0:52 faster"));
+        assert!(first(Some(s(500)), None, |_| {}).ends_with("in 9:08  ▼ 0:48 slower"));
+        // History's merge items leave out their harness calls, the stage clocks don't:
+        // only the active times compare like with like.
+        let items = Some([("merge:a".to_string(), s(200))].into());
+        assert!(first(Some(s(560)), items, |_| {}).ends_with("in 9:08  ▲ 0:12 faster"));
+        assert!(first(Some(s(560)), None, |e| e.active_ms = Some(s(550))).ends_with("in 9:10  ▲ 0:10 faster"));
+    }
+
+    #[test]
+    fn no_comparison_without_both_active_times_or_after_a_failure() {
+        // Without its own active time, the card shows the stage times' sum.
+        assert_eq!(
+            first(None, None, |e| e.active_ms = None),
+            "✓ built dist/app with 8 patches in 9:08"
+        );
+        assert_eq!(
+            first(None, None, |e| e.active_ms = Some(0)),
+            "✓ built dist/app with 8 patches in 9:08"
+        );
+        assert_eq!(first(Some(0), None, |_| {}), "✓ built dist/app with 8 patches in 9:08");
+        assert_eq!(
+            first(None, None, |e| {
+                e.ok = false;
+                e.code = 1;
+            }),
+            "✗ built dist/app with 8 patches in 9:08"
+        );
+        let mut state = finished();
+        state.estimate.last = None;
+        state.base.last = None;
+        assert_eq!(card(&state, 100, false)[0], "✓ built dist/app with 8 patches in 9:08");
+    }
+
+    const STOP_LINES: [&str; 5] = [
+        "  files: src/controller.ts",
+        "  report: .debaser/reports/20261111-104849/report.md",
+        "  resolve the conflicts yourself, `git add` the files, then continue",
+        "  continue: scripts/debaser continue",
+        "  undo the run: scripts/debaser rollback",
+    ];
+
+    fn stopped() -> LiveState {
+        let what = "the harness could not resolve the conflict in acme/gizmo#93 in 3 attempts";
+        // Up to the patch before, as in the running sketch.
+        let before = play(vec![
+            (begin(), 0),
+            (stage_with(Stage::Fetch, SDone, None, Some(s(6))), 0),
+            (stage_with(Stage::Rebase, SDone, None, Some(s(112))), 0),
+        ]);
+        let mut merging = vec![(stage(Stage::Merge, SStart), 0)];
+        for id in &PATCHES[..5] {
+            merging.push((item(id, Start), s(100)));
+            merging.push((item_out(id, Done, "merged"), s(110)));
+        }
+        let before = play_from(before, merging);
+        let call = |attempt: u32, reason: &'static str, input: f64, output: f64| H {
+            attempt: Some(attempt),
+            ok: Some(false),
+            reason: Some(reason),
+            usage: usage(input, output),
+            ..H::default()
+        };
+        play_from(
+            before,
+            vec![
+                (item("acme/gizmo#93", Start), s(300)),
+                (
+                    harness(
+                        HStart,
+                        "acme/gizmo#93",
+                        H {
+                            files: Some(strings(&["src/controller.ts"])),
+                            ..H::default()
+                        },
+                    ),
+                    s(301),
+                ),
+                (
+                    harness(
+                        HEnd,
+                        "acme/gizmo#93",
+                        call(1, "conflict markers remain in src/controller.ts", 30000.0, 4000.0),
+                    ),
+                    s(320),
+                ),
+                (
+                    harness(
+                        HStart,
+                        "acme/gizmo#93",
+                        H {
+                            attempt: Some(2),
+                            ..H::default()
+                        },
+                    ),
+                    s(321),
+                ),
+                (
+                    harness(
+                        HEnd,
+                        "acme/gizmo#93",
+                        call(
+                            2,
+                            "it changed files outside the conflict: src/render.ts",
+                            35000.0,
+                            4500.0,
+                        ),
+                    ),
+                    s(340),
+                ),
+                (
+                    harness(
+                        HStart,
+                        "acme/gizmo#93",
+                        H {
+                            attempt: Some(3),
+                            ..H::default()
+                        },
+                    ),
+                    s(341),
+                ),
+                (
+                    harness(HEnd, "acme/gizmo#93", call(3, "timed out after 900s", 35000.0, 4400.0)),
+                    s(360),
+                ),
+                (
+                    ev_item(Stage::Merge, "acme/gizmo#93", Failed, Some("stopped"), Some(what), None),
+                    s(362),
+                ),
+                (
+                    end(
+                        false,
+                        5,
+                        &format!("stopped: {what}"),
+                        &STOP_LINES,
+                        Some(".debaser/reports/20261111-104849/report.md"),
+                        None,
+                    ),
+                    s(362),
+                ),
+            ],
+        )
+    }
+
+    #[test]
+    fn the_stop_card_lists_each_failed_try_and_the_next_steps() {
+        let lines = card(&stopped(), 100, false);
+        assert!(lines[0].starts_with("✗ stopped after "));
+        assert!(
+            lines[0].contains(" at merge 6/8: the harness could not resolve the conflict"),
+            "{}",
+            lines[0]
+        );
+        assert!(lines.contains(&" acme/gizmo#93  src/controller.ts · 3 tries · 112.9k tok".to_string()));
+        let tries: Vec<&str> = lines
+            .iter()
+            .filter(|l| js_trim_start(l).starts_with("try "))
+            .map(|l| js_trim(l))
+            .collect();
+        assert_eq!(
+            tries,
+            [
+                "try 1 ✗ conflict markers remain in src/controller.ts",
+                "try 2 ✗ it changed files outside the conflict: src/render.ts",
+                "try 3 ✗ timed out after 900s",
+            ]
+        );
+        for line in STOP_LINES {
+            assert!(lines.contains(&line.to_string()), "{line}");
+        }
+    }
+
+    #[test]
+    fn long_outcome_lines_on_a_card_are_wrapped_not_cut() {
+        let long = format!("  handoff: {}/handoff.md", "x".repeat(70));
+        let state = apply(&finished(), &end(true, 0, "built", &[&long], None, None), 0);
+        let lines = card(&state, 40, false);
+        assert!(lines.join("").replace(' ', "").contains(&long.replace(' ', "")));
+    }
+
+    #[test]
+    fn color_adds_escape_codes_but_not_width() {
+        for state in [
+            running(B::default()),
+            running(B {
+                estimate: none(),
+                ..B::default()
+            }),
+        ] {
+            for verbose in [false, true] {
+                let colored: Vec<String> = frame_of(&state, 100, NOW, true, verbose, None)
+                    .iter()
+                    .map(|l| plain(l))
+                    .collect();
+                assert_eq!(colored, frame_of(&state, 100, NOW, false, verbose, None));
+            }
+        }
+        for state in [finished(), stopped()] {
+            let colored: Vec<String> = card(&state, 100, true).iter().map(|l| plain(l)).collect();
+            assert_eq!(colored, card(&state, 100, false));
+        }
+        let colored = frame_of(&running(B::default()), 100, NOW, true, false, None).join("\n");
+        assert!(colored.contains("\x1b[38;2;"));
+        assert!(colored.contains("\x1b]8;;https://github.com/acme/gizmo/pull/93\x1b\\"));
+    }
+
+    #[test]
+    fn the_spinner_turns_every_80_ms() {
+        assert_eq!(spinner(0.0), spinner(79.0));
+        assert_ne!(spinner(80.0), spinner(0.0));
+        assert_eq!(spinner(800.0), spinner(0.0));
+        assert_eq!(text_width(spinner(-5.0)), 1);
+        assert_eq!(text_width(spinner(f64::NAN)), 1);
+    }
+
+    #[test]
+    fn gradient_and_rgb_color_each_grapheme_and_leave_the_text() {
+        assert_eq!(term::rgb("ab", "#7dcfff", false), "ab");
+        assert_eq!(term::rgb("ab", "#7dcfff", true), "\x1b[38;2;125;207;255mab\x1b[0m");
+        let g = term::gradient("abc", "#000000", "#ffffff", true);
+        assert_eq!(plain(&g), "abc");
+        assert!(g.contains("\x1b[38;2;0;0;0ma"));
+        assert!(g.contains("\x1b[38;2;255;255;255mc"));
+        assert_eq!(term::paint("x", Some(Tone::Cyan), true), "\x1b[36mx\x1b[0m");
+    }
+
+    #[test]
+    fn the_headers_title_is_the_same_gradient_list_and_status_use() {
+        let lines = frame_of(&running(B::default()), 100, NOW, true, false, None);
+        let title = format!("{}\x1b[1m build", term::title(true));
+        assert!(has(&lines, |l| l.contains(&title)));
+        assert!(term::title(true).starts_with("\x1b[38;2;125;207;255md"));
+        assert!(term::title(true).contains("\x1b[38;2;187;154;247mr\x1b[0m"));
+        assert_eq!(term::title(false), "debaser");
+    }
+
+    fn many() -> Vec<String> {
+        let mut m = strings(&PATCHES);
+        m.extend(strings(&["extra-1", "extra-2", "extra-3", "extra-4"]));
+        m
+    }
+
+    /// A build of 12 patches, merging the one at `at` with a harness call on its second try, a retry behind it.
+    fn crowded(at: usize) -> LiveState {
+        let many = many();
+        let id = many[at].clone();
+        let mut events = vec![
+            (
+                B {
+                    items: vec![(Stage::Merge, many.clone()), (Stage::Verify, strings(&STEPS))],
+                    ..B::default()
+                }
+                .ev(),
+                0,
+            ),
+            (stage(Stage::Fetch, SStart), 0),
+            (
+                stage_with(Stage::Fetch, SDone, Some("7 upstream commits, 12 patches"), None),
+                s(6),
+            ),
+            (stage(Stage::Rebase, SStart), s(6)),
+            (stage_with(Stage::Rebase, SDone, Some("2 rebased"), None), s(20)),
+            (stage(Stage::Merge, SStart), s(20)),
+        ];
+        for (i, done) in many[..at].iter().enumerate() {
+            let i = i as u64;
+            events.push((item(done, Start), s(20 + i * 5)));
+            events.push((item_out(done, Done, "merged"), s(25 + i * 5)));
+        }
+        events.extend([
+            (item(&id, Start), s(100)),
+            (
+                harness(
+                    HStart,
+                    &id,
+                    H {
+                        files: Some(strings(&["src/a.ts"])),
+                        ..H::default()
+                    },
+                ),
+                s(101),
+            ),
+            (
+                harness(
+                    HEnd,
+                    &id,
+                    H {
+                        ok: Some(false),
+                        reason: Some("conflict markers remain"),
+                        usage: usage(1000.0, 100.0),
+                        ..H::default()
+                    },
+                ),
+                s(120),
+            ),
+            (
+                retry(Stage::Merge, &id, RetryWhy::Harness, "conflict markers remain"),
+                s(120),
+            ),
+            (
+                harness(
+                    HStart,
+                    &id,
+                    H {
+                        attempt: Some(2),
+                        files: Some(strings(&["src/a.ts"])),
+                        ..H::default()
+                    },
+                ),
+                s(121),
+            ),
+            (
+                harness(
+                    HarnessState::Activity,
+                    &id,
+                    H {
+                        attempt: Some(2),
+                        text: Some("claude: reading"),
+                        ..H::default()
+                    },
+                ),
+                s(130),
+            ),
+        ]);
+        play(events)
+    }
+
+    #[test]
+    fn a_frame_taller_than_its_rows_keeps_header_timeline_footer_and_the_running_item() {
+        let many = many();
+        let done = Regex::new(r"^ {5}✓ \d+ done$").unwrap();
+        let pending = Regex::new(r"^ {5}· \d+ pending$").unwrap();
+        let count = Regex::new(r"^ {5}[✓·] (\d+) (?:done|pending)$").unwrap();
+        // 24 rows: inline draws 23, a pinned --verbose view 19.
+        for (rows, verbose) in [(23, false), (19, true)] {
+            for at in [0, 5, 11] {
+                let lines = frame_of(&crowded(at), 100, s(140), false, verbose, Some(rows));
+                let w = format!("{rows} rows, item {at}");
+                assert!(lines.len() <= rows, "{w}");
+                assert!(lines[0].starts_with("debaser build"), "{w}");
+                assert!(has(&lines, |l| l.starts_with(" now ")), "{w}");
+                assert!(has(&lines, |l| l.starts_with(" last ")), "{w}");
+                assert!(has(&lines, |l| js_trim_start(l).starts_with("fetch")), "{w}");
+                assert!(
+                    has(&lines, |l| l.contains(&many[at])
+                        && l.contains("✦ claude resolving src/a.ts · try 2/3")),
+                    "{w}"
+                );
+                assert!(has(&lines, |l| l.starts_with(" ✦ harness  2 calls · 1 running")), "{w}");
+                assert!(has(&lines, |l| l.starts_with(" ↻ retries  1")), "{w}");
+                if at > 0 {
+                    assert!(has(&lines, |l| done.is_match(l)), "{w}");
+                }
+                if at < 11 {
+                    assert!(has(&lines, |l| pending.is_match(l)), "{w}");
+                }
+                // Folded or shown, every patch is counted once.
+                let shown = many
+                    .iter()
+                    .filter(|p| {
+                        has(&lines, |l| {
+                            l.contains(&format!(" {p} ")) || l.ends_with(&format!(" {p}"))
+                        })
+                    })
+                    .count();
+                let folded: usize = lines
+                    .iter()
+                    .filter_map(|l| count.captures(l))
+                    .map(|m| m[1].parse::<usize>().unwrap())
+                    .sum();
+                assert_eq!(shown + folded, many.len(), "{w}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_frame_that_fits_its_rows_is_drawn_whole() {
+        let state = running(B::default());
+        assert_eq!(
+            frame_of(&state, 100, NOW, false, false, Some(40)),
+            frame_of(&state, 100, NOW, false, false, None)
+        );
+    }
+
+    #[test]
+    fn the_cards_report_link_is_a_file_url_spaces_and_all() {
+        let state = apply(
+            &finished(),
+            &end(true, 0, "built", &[], Some("/tmp/my builds/report.md"), None),
+            0,
+        );
+        let lines = card(&state, 100, true);
+        assert!(
+            lines
+                .join("\n")
+                .contains("\x1b]8;;file:///tmp/my%20builds/report.md\x1b\\")
+        );
+    }
+
+    const LONG_DETAIL: &str = "checked out in /Users/someone/Development/context-engineering/gizmo/.claude/worktrees/004-workspace-section-tint";
+
+    /// A merge with a long detail on its first patch and the second running.
+    fn wordy() -> LiveState {
+        play(vec![
+            (begin(), 0),
+            (stage(Stage::Fetch, SStart), 0),
+            (
+                stage_with(Stage::Fetch, SDone, Some("7 upstream commits, 8 patches"), None),
+                s(6),
+            ),
+            (stage(Stage::Merge, SStart), s(6)),
+            (item(PATCHES[0], Start), s(6)),
+            (
+                ev_item(
+                    Stage::Merge,
+                    PATCHES[0],
+                    Done,
+                    Some("left-alone"),
+                    Some(LONG_DETAIL),
+                    None,
+                ),
+                s(7),
+            ),
+            (item(PATCHES[1], Start), s(7)),
+            (
+                RunEvent::Log {
+                    text: format!("(pass) {}[1166.59ms]\n", "a long test name ".repeat(8)),
+                },
+                s(8),
+            ),
+        ])
+    }
+
+    #[test]
+    fn a_long_item_text_wraps_under_itself_instead_of_being_cut() {
+        let ends_in_slash = Regex::new(r"\w/$").unwrap();
+        for width in [80, 100, 160] {
+            let lines = frame_of(&wordy(), width, s(20), false, false, None);
+            let at = lines.iter().position(|l| l.contains("left alone:")).unwrap();
+            let byte = lines[at].find("left alone:").unwrap();
+            let col = lines[at][..byte].encode_utf16().count();
+            let mut parts = vec![lines[at][byte..].to_string()];
+            for l in &lines[at + 1..] {
+                let lead = l.len() - l.trim_start_matches(' ').len();
+                if lead > 0 && lead < l.len() && lead == col {
+                    parts.push(js_trim(l).to_string());
+                }
+            }
+            let text = parts.join(" ").replace("/ ", "/");
+            assert_eq!(text, format!("left alone: {LONG_DETAIL}"), "{width}");
+            // Paths break after a slash, never inside a name.
+            assert_eq!(
+                has(&lines, |l| ends_in_slash.is_match(l) || l.ends_with(" in")),
+                width < 120,
+                "{width}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_pending_stages_list_wraps_between_its_parts() {
+        let tail = Regex::new(r"\s+~\d+:\d+$").unwrap();
+        let head = Regex::new(r"^ · verify\s+").unwrap();
+        for width in [72, 100, 160] {
+            let lines = frame_of(&running(B::default()), width, NOW, false, false, None);
+            let at = lines.iter().position(|l| l.starts_with(" · verify")).unwrap();
+            let list = head.replace(&tail.replace(&lines[at], ""), "").into_owned();
+            assert_eq!(list, STEPS.join(" · "), "{width}");
+            // Where the text fits its wrap limits, nothing is cut.
+            let wordy = frame_of(&wordy(), width, s(20), false, false, None);
+            if width >= 100 {
+                let cut: Vec<&String> = wordy.iter().filter(|l| l.contains('…')).collect();
+                assert!(cut.is_empty(), "{width}: {cut:?}");
+            }
+        }
+        // Too many for three lines: the last says how many are left.
+        let many = many();
+        let begun = play(vec![(
+            B {
+                items: vec![(Stage::Merge, many.clone()), (Stage::Verify, strings(&STEPS))],
+                ..B::default()
+            }
+            .ev(),
+            0,
+        )]);
+        let narrow = frame_of(&begun, 50, 0, false, false, None);
+        let merge = narrow.iter().position(|l| l.starts_with(" · merge")).unwrap();
+        let shown = narrow[merge..merge + 3].join(" ");
+        let more = Regex::new(r"\+(\d+) more").unwrap();
+        let left: usize = more.captures(&shown).expect(&shown)[1].parse().unwrap();
+        assert_eq!(
+            many.iter().filter(|p| shown.contains(p.as_str())).count() + left,
+            many.len()
+        );
+        assert!(narrow[merge + 3].starts_with(" · verify"));
+    }
+
+    #[test]
+    fn the_timeline_names_every_stage_whole() {
+        let stages = vec![
+            Stage::Fetch,
+            Stage::Rebase,
+            Stage::Merge,
+            Stage::Verify,
+            Stage::AfterBuild,
+        ];
+        for width in [40, 60, 100, 160, 200] {
+            let legend = timeline(
+                &running(B {
+                    stages: stages.clone(),
+                    ..B::default()
+                }),
+                width,
+                false,
+                None,
+            )
+            .legend;
+            let words: Vec<&str> = legend.split_whitespace().collect();
+            for name in ["fetch", "rebase", "merge", "verify", "after-build"] {
+                assert!(words.contains(&name), "{width}: {legend}");
+            }
+            assert!(text_width(&legend) <= width);
+        }
+    }
+
+    #[test]
+    fn wrapped_items_still_fit_the_frames_rows() {
+        for rows in [14, 16, 19, 23] {
+            for width in [50, 80] {
+                let lines = frame_of(&wordy(), width, s(20), false, false, Some(rows));
+                assert!(lines.len() <= rows, "{rows} {width}");
+                assert!(has(&lines, |l| l.contains(PATCHES[1])), "{rows} {width}");
+                assert!(has(&lines, |l| l.starts_with(" ↻ retries")), "{rows} {width}");
+            }
+        }
+    }
+
+    fn rebase_result(branch: &str, rebased: bool) -> crate::core::runstate::RebaseResult {
+        serde_json::from_value(serde_json::json!({
+            "patch": branch,
+            "branch": branch,
+            "from": "1234567890",
+            "to": if rebased { Some("abcdef0123") } else { None },
+            "lease": "",
+            "outcome": if rebased { "rebased" } else { "failed" },
+            "reason": if rebased { None } else { Some("test fails on the rebased branch") },
+        }))
+        .unwrap()
+    }
+
+    fn branches(results: &[crate::core::runstate::RebaseResult]) -> LiveState {
+        play(vec![
+            (
+                B {
+                    stages: vec![Stage::Fetch, Stage::Rebase, Stage::Merge],
+                    items: vec![(Stage::Rebase, strings(&["a", "b"])), (Stage::Merge, strings(&PATCHES))],
+                    ..B::default()
+                }
+                .ev(),
+                0,
+            ),
+            (stage(Stage::Fetch, SStart), 0),
+            (stage(Stage::Fetch, SDone), s(1)),
+            (stage(Stage::Rebase, SStart), s(1)),
+            (ev_item(Stage::Rebase, "a", Start, None, None, None), s(1)),
+            (rebase_item(&results[0], None), s(2)),
+            (ev_item(Stage::Rebase, "b", Start, None, None, None), s(2)),
+            (rebase_item(&results[1], None), s(3)),
+        ])
+    }
+
+    #[test]
+    fn a_branch_that_couldnt_be_rebased_is_kept_not_failed() {
+        let results = [
+            rebase_result("a", true),
+            rebase_result("b", false),
+            rebase_result("c", false),
+        ];
+        assert_eq!(rebase_summary(&results), "1 rebased · 2 kept as they were");
+        assert_eq!(rebase_summary(&results[..2]), "1 rebased · 1 kept as it was");
+        let state = branches(&results);
+        let lines = frame_of(&state, 120, s(4), false, false, None);
+        assert!(has(&lines, |l| l.contains(" b ")
+            && l.contains("not rebased, kept as it was: test fails")));
+        // Nothing failed: the stage keeps running, not red.
+        assert!(!has(&lines, |l| l.contains('✗')));
+    }
+
+    #[test]
+    fn an_outcome_card_lines_up_its_labels_and_wraps_under_them() {
+        let lines = strings(&[
+            "  stopped: while verifying (typecheck)",
+            "  report: /tmp/my builds/r",
+            "  a line without a label",
+        ]);
+        let shown = outcome_card(
+            &OutcomeEnd {
+                ok: false,
+                headline: "a run is stopped or in progress",
+                lines: &lines,
+                report: None,
+            },
+            &OutcomeOpts {
+                width: 60,
+                color: false,
+                command: Some("build"),
+                took_ms: None,
+            },
+        );
+        assert_eq!(
+            shown,
+            [
+                "✗ debaser build: a run is stopped or in progress",
+                "   stopped  while verifying (typecheck)",
+                "   report   /tmp/my builds/r",
+                "   a line without a label",
+            ]
+        );
+        assert_eq!(
+            outcome_card(
+                &OutcomeEnd {
+                    ok: true,
+                    headline: "rolled back",
+                    lines: &[],
+                    report: None,
+                },
+                &OutcomeOpts {
+                    width: 60,
+                    took_ms: Some(s(3)),
+                    ..OutcomeOpts::default()
+                },
+            ),
+            ["✓ rolled back in 0:03"]
+        );
+        let report = strings(&["  report: /tmp/my builds/r"]);
+        let linked = outcome_card(
+            &OutcomeEnd {
+                ok: true,
+                headline: "x",
+                lines: &report,
+                report: None,
+            },
+            &OutcomeOpts {
+                width: 60,
+                color: true,
+                ..OutcomeOpts::default()
+            },
+        )
+        .join("\n");
+        assert!(linked.contains("\x1b]8;;file:///tmp/my%20builds/r\x1b\\"));
+        let headline = "a long headline ".repeat(5);
+        let dirs = [format!("  report: /{}", "dir/".repeat(20))];
+        for width in [1, 10, 30, 60] {
+            for line in outcome_card(
+                &OutcomeEnd {
+                    ok: false,
+                    headline: &headline,
+                    lines: &dirs,
+                    report: None,
+                },
+                &OutcomeOpts {
+                    width,
+                    color: true,
+                    command: Some("rollback"),
+                    took_ms: None,
+                },
+            ) {
+                assert!(text_width(&line) <= width, "{width}: {line:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_task_frame_shows_each_task_with_its_mark_what_it_did_and_its_time() {
+        let task = |id: &str, state: TaskState, detail: &str, started_ms: u64, ms: Option<u64>| TaskLine {
+            id: id.into(),
+            state,
+            detail: detail.into(),
+            started_ms,
+            ms,
+        };
+        let tasks = [
+            task("undo", TaskState::Done, "integration back at 3b35a04", 0, Some(100)),
+            task("artifact", TaskState::Skipped, "no saved artifact", 100, Some(0)),
+            task("install", TaskState::Running, "restoring dependencies", 100, None),
+        ];
+        let lines = task_frame("rollback", Some("integration"), &tasks, 80, s(2), false);
+        assert_eq!(lines[0], "debaser rollback · integration");
+        assert!(
+            Regex::new(r"^ ✓ undo {7}integration back at 3b35a04 +0:00$")
+                .unwrap()
+                .is_match(&lines[1])
+        );
+        assert!(
+            Regex::new(r"^ ↷ artifact {3}no saved artifact +0:00$")
+                .unwrap()
+                .is_match(&lines[2])
+        );
+        let running = format!(r"^ {} install {{4}}restoring dependencies +0:01$", spinner(s(2) as f64));
+        assert!(Regex::new(&running).unwrap().is_match(&lines[3]), "{}", lines[3]);
+        for width in [1, 10, 40] {
+            for line in task_frame("rollback", None, &tasks, width, 0, true) {
+                assert!(text_width(&line) <= width, "{width}: {line:?}");
+            }
+        }
+    }
+
+    /// A `rebase` run: two branches rebased, one that couldn't be, one left alone.
+    fn rebase_run(failed: bool, left_alone: bool) -> LiveState {
+        let branch = |id: &str, outcome: &str, state: ItemState| {
+            ev_item(Stage::Rebase, id, state, Some(outcome), None, Some(s(30)))
+        };
+        let mut events = vec![
+            (
+                B {
+                    command: BeginCommand::Rebase,
+                    stages: vec![Stage::Fetch, Stage::Rebase],
+                    items: vec![],
+                    ..B::default()
+                }
+                .ev(),
+                0,
+            ),
+            (stage(Stage::Fetch, SStart), 0),
+            (stage_with(Stage::Fetch, SDone, None, Some(s(5))), s(5)),
+            (stage(Stage::Rebase, SStart), s(5)),
+            (branch("fix-jump-to-blocked", "rebased", Done), 0),
+            (
+                retry(
+                    Stage::Rebase,
+                    "fix-jump-to-blocked",
+                    RetryWhy::Flaky,
+                    "test failed once",
+                ),
+                s(30),
+            ),
+            (branch("sidebar-teammates", "rebased", Done), 0),
+        ];
+        if failed {
+            events.push((branch("001-voice-dictation", "not-rebased", ItemState::Skipped), 0));
+        }
+        if left_alone {
+            events.push((branch("acme/gizmo#93", "left-alone", ItemState::Skipped), 0));
+        }
+        events.push((stage_with(Stage::Rebase, SDone, None, Some(s(120))), s(125)));
+        events.push((
+            end(true, 0, "rebased own branches onto upstream c29ecae", &[], None, None),
+            s(125),
+        ));
+        play(events)
+    }
+
+    #[test]
+    fn a_rebase_that_left_branches_undone_ends_amber_with_what_happened_to_each_branch() {
+        let lines = card(&rebase_run(true, true), 100, false);
+        assert!(
+            lines[0].starts_with("◐ rebased own branches onto upstream c29ecae, with problems in 2:05"),
+            "{}",
+            lines[0]
+        );
+        assert!(lines.contains(&" branches  ■■ 2 rebased  ■ 1 not rebased  ■ 1 left alone".to_string()));
+        // A retry names the branch it was for.
+        assert!(
+            lines.contains(
+                &" ↻ retried fix-jump-to-blocked: test failed once, passed on retry: may be flaky".to_string()
+            )
+        );
+        assert!(
+            card(&rebase_run(false, false), 100, false)[0]
+                .starts_with("✓ rebased own branches onto upstream c29ecae in")
+        );
+        // A branch left alone is a problem only when rebasing was the whole run:
+        // a rebase kind, even one that finished through `continue`.
+        assert!(problems(&rebase_run(false, true)));
+        let mut continued = rebase_run(false, true);
+        continued.command = Some(BeginCommand::Continue);
+        assert!(problems(&continued));
+        let mut build = rebase_run(false, true);
+        build.command = Some(BeginCommand::Build);
+        build.rebase_run = false;
+        assert!(!problems(&build));
+        let mut failed = rebase_run(true, false);
+        failed.command = Some(BeginCommand::Build);
+        failed.rebase_run = false;
+        assert!(problems(&failed));
+    }
+
+    fn brief() -> LiveState {
+        let detail = |id: &str, outcome: &str, text: &str| {
+            ev_item(
+                Stage::Rebase,
+                id,
+                ItemState::Skipped,
+                Some(outcome),
+                Some(text),
+                Some(s(30)),
+            )
+        };
+        play(vec![
+            (
+                B {
+                    command: BeginCommand::Rebase,
+                    stages: vec![Stage::Fetch, Stage::Rebase],
+                    items: vec![],
+                    ..B::default()
+                }
+                .ev(),
+                0,
+            ),
+            (stage(Stage::Rebase, SStart), 0),
+            (
+                ev_item(
+                    Stage::Rebase,
+                    "sidebar-teammates",
+                    Done,
+                    Some("rebased"),
+                    None,
+                    Some(s(30)),
+                ),
+                0,
+            ),
+            (
+                detail(
+                    "001-voice-dictation",
+                    "not-rebased",
+                    "test fails on the rebased branch: 2 tests fail",
+                ),
+                0,
+            ),
+            (detail("acme/gizmo#93", "left-alone", "checked out in /w/004"), 0),
+            (stage_with(Stage::Rebase, SDone, None, Some(s(60))), s(60)),
+            (
+                RunEvent::End {
+                    ok: true,
+                    code: 0,
+                    headline: "rebased own branches onto upstream c29ecae".into(),
+                    lines: strings(&[
+                        "  rebased sidebar-teammates: 4e220cd to 4e14fa0 (clean); pushed",
+                        "  handoff: /r/handoffs/001.md",
+                    ]),
+                    brief: Some(strings(&[
+                        "  review sidebar-teammates: the harness fixed its checks in abc1234",
+                    ])),
+                    handoffs: Some(2),
+                    report: Some("/r/report.md".into()),
+                    active_ms: None,
+                    artifact: None,
+                },
+                s(60),
+            ),
+        ])
+    }
+
+    #[test]
+    fn a_finished_runs_card_with_a_brief_lists_what_needs_a_look_and_points_at_the_report() {
+        let state = brief();
+        let lines = card(&state, 100, false);
+        assert!(lines.contains(&" ✗ 001-voice-dictation  test fails on the rebased branch: 2 tests fail".to_string()));
+        assert!(lines.contains(&" ↷ acme/gizmo#93        checked out in /w/004".to_string()));
+        assert!(lines.contains(&"  review sidebar-teammates: the harness fixed its checks in abc1234".to_string()));
+        assert_eq!(lines.last().unwrap(), " report    /r/report.md  · 2 handoffs");
+        // The full lines are for plain output and the report.
+        assert!(!has(&lines, |l| l.contains("4e220cd to 4e14fa0")));
+        assert!(!has(&lines, |l| l.contains("/r/handoffs/001.md")));
+    }
+
+    #[test]
+    fn a_frame_with_very_few_rows_keeps_the_footer_the_fold_lines_give_way_first() {
+        for (rows, verbose) in [(15, true), (13, true), (12, false), (11, false)] {
+            let lines = frame_of(&crowded(5), 80, s(140), false, verbose, Some(rows));
+            let w = format!("{rows} rows, verbose {verbose}, {} lines", lines.len());
+            assert!(lines.len() <= rows, "{w}");
+            assert!(has(&lines, |l| l.starts_with(" ✦ harness")), "{w}");
+            assert!(has(&lines, |l| l.starts_with(" ↻ retries")), "{w}");
+        }
+    }
+
+    fn accepting() -> LiveState {
+        let checks = strings(&["acme/gizmo#93", "fix-jump-to-blocked", "own-tooling-patch"]);
+        let accept =
+            |id: &str, state: ItemState, outcome: Option<&str>| ev_item(Stage::Accept, id, state, outcome, None, None);
+        play(vec![
+            (
+                B {
+                    stages: vec![
+                        Stage::Fetch,
+                        Stage::Merge,
+                        Stage::Verify,
+                        Stage::Accept,
+                        Stage::AfterBuild,
+                    ],
+                    items: vec![
+                        (Stage::Merge, strings(&PATCHES)),
+                        (Stage::Verify, strings(&STEPS)),
+                        (Stage::Accept, checks),
+                    ],
+                    ..B::default()
+                }
+                .ev(),
+                0,
+            ),
+            (stage(Stage::Fetch, SStart), 0),
+            (stage(Stage::Fetch, SDone), s(1)),
+            (stage(Stage::Merge, SStart), s(1)),
+            (stage(Stage::Merge, SDone), s(2)),
+            (stage(Stage::Verify, SStart), s(2)),
+            (stage(Stage::Verify, SDone), s(3)),
+            (stage(Stage::Accept, SStart), s(3)),
+            (accept("acme/gizmo#93", Start, None), s(3)),
+            (accept("acme/gizmo#93", Done, Some("pass")), s(4)),
+            (accept("fix-jump-to-blocked", Start, None), s(4)),
+            (accept("fix-jump-to-blocked", Failed, Some("fail")), s(5)),
+            (
+                harness(
+                    HStart,
+                    "fix-jump-to-blocked",
+                    H {
+                        stage: Some(Stage::Accept),
+                        ..H::default()
+                    },
+                ),
+                s(5),
+            ),
+        ])
+    }
+
+    #[test]
+    fn the_accept_stage_lists_its_checks_by_patch_with_their_results_and_a_running_fix() {
+        let st = accepting();
+        let lines = frame_of(&st, 100, s(7), false, false, None);
+        // Two of three checks ended; the third waits for the fix.
+        let head = Regex::new(r"^ \S accept\s+[█░]+ 2/3").unwrap();
+        assert!(has(&lines, |l| head.is_match(l)), "{lines:#?}");
+        let find = |text: &str| lines.iter().find(|l| l.contains(text)).unwrap().clone();
+        assert!(
+            Regex::new(r"✓ acme/gizmo#93\s+passed$")
+                .unwrap()
+                .is_match(&find("acme/gizmo#93"))
+        );
+        assert!(find("fix-jump-to-blocked").contains("✦ claude fixing its acceptance check · try 1/3 · 0:02"));
+        assert!(find("own-tooling-patch").ends_with("· own-tooling-patch"));
+        // The timeline names the accept stage between verify and after-build.
+        let legend = timeline(&st, 100, false, Some(s(7))).legend;
+        assert!(legend.find("verify") < legend.find("accept"));
+        assert!(legend.find("accept") < legend.find("after-build"));
+    }
+
+    #[test]
+    fn a_finished_card_names_a_flaky_acceptance_check_by_its_patch() {
+        let st = play(vec![
+            (
+                B {
+                    stages: vec![Stage::Fetch, Stage::Accept],
+                    items: vec![(Stage::Accept, strings(&["p"]))],
+                    ..B::default()
+                }
+                .ev(),
+                0,
+            ),
+            (stage(Stage::Accept, SStart), 0),
+            (ev_item(Stage::Accept, "p", Start, None, None, None), 0),
+            (retry(Stage::Accept, "p", RetryWhy::Flaky, "failed once"), s(1)),
+            (ev_item(Stage::Accept, "p", Done, Some("flaky"), None, None), s(2)),
+            (stage(Stage::Accept, SDone), s(2)),
+            (end(true, 0, "built", &[], None, None), s(2)),
+        ]);
+        assert!(
+            card(&st, 100, false).contains(&" ↻ retried p: failed once, passed on retry: may be flaky".to_string())
+        );
+    }
+
+    /// One case's hash, as `scripts/gen-render-golden.ts` takes it.
+    fn hash(lines: &[String]) -> String {
+        use sha2::{Digest, Sha256};
+        let text: String = lines.iter().map(|l| format!("{l}\n")).collect();
+        let digest = Sha256::digest(text.as_bytes());
+        digest[..8].iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    /// Every case of `scripts/gen-render-golden.ts`, in its words.
+    fn cases() -> Vec<(String, Vec<String>)> {
+        let mut out = Vec::new();
+        let results = [rebase_result("a", true), rebase_result("b", false)];
+        let states: Vec<(&str, LiveState, u64)> = vec![
+            ("initial", initial(), 0),
+            ("running", running(B::default()), s(252)),
+            (
+                "running-none",
+                running(B {
+                    estimate: none(),
+                    ..B::default()
+                }),
+                s(252),
+            ),
+            ("stopped", stopped(), s(362)),
+            ("finished", finished(), s(548)),
+            ("crowded-0", crowded(0), s(140)),
+            ("crowded-5", crowded(5), s(140)),
+            ("crowded-11", crowded(11), s(140)),
+            ("wordy", wordy(), s(20)),
+            ("branches", branches(&results), s(4)),
+            ("rebase-run", rebase_run(true, true), s(125)),
+            ("brief", brief(), s(60)),
+            ("accepting", accepting(), s(7)),
+        ];
+        for (name, state, now_ms) in &states {
+            for width in [1, 30, 60, 100, 140] {
+                for color in [false, true] {
+                    for verbose in [false, true] {
+                        for rows in [None, Some(11), Some(19)] {
+                            let key = format!(
+                                "frame/{name}/{width}/{color}/{verbose}/{}",
+                                rows.map_or("-".to_string(), |r: usize| r.to_string())
+                            );
+                            out.push((key, frame_of(state, width, *now_ms, color, verbose, rows)));
+                        }
+                    }
+                }
+            }
+            for width in [1, 30, 60, 100] {
+                for color in [false, true] {
+                    out.push((format!("card/{name}/{width}/{color}"), card(state, width, color)));
+                    let t = timeline(state, width, color, Some(*now_ms));
+                    out.push((
+                        format!("timeline/{name}/{width}/{color}"),
+                        vec![t.now, t.last.unwrap_or_else(|| "<none>".into()), t.legend],
+                    ));
+                }
+            }
+        }
+        let stopped_lines = strings(&[
+            "  stopped: while verifying (typecheck)",
+            "  report: /tmp/my builds/r",
+            "  a line without a label",
+        ]);
+        let headline = "a long headline ".repeat(5);
+        let label_lines = vec![
+            format!("  report: /{}", "dir/".repeat(20)),
+            "  warning: the artifact was not saved".into(),
+            "  log: /tmp/x/rollback-install.log".into(),
+            "next: debaser build".into(),
+            "\tnote:\tkept".into(),
+            "  handoff : /h/one.md".into(),
+            String::new(),
+        ];
+        let outcomes: [(&str, OutcomeEnd, Option<&str>, Option<u64>); 3] = [
+            (
+                "stopped",
+                OutcomeEnd {
+                    ok: false,
+                    headline: "a run is stopped or in progress",
+                    lines: &stopped_lines,
+                    report: None,
+                },
+                Some("build"),
+                None,
+            ),
+            (
+                "rolled-back",
+                OutcomeEnd {
+                    ok: true,
+                    headline: "rolled back",
+                    lines: &[],
+                    report: None,
+                },
+                None,
+                Some(s(3)),
+            ),
+            (
+                "labels",
+                OutcomeEnd {
+                    ok: false,
+                    headline: &headline,
+                    lines: &label_lines,
+                    report: Some("/r/report.md"),
+                },
+                Some("rollback"),
+                Some(s(65)),
+            ),
+        ];
+        for (name, e, command, took_ms) in &outcomes {
+            for width in [1, 10, 30, 60, 100] {
+                for color in [false, true] {
+                    let o = OutcomeOpts {
+                        width,
+                        color,
+                        command: *command,
+                        took_ms: *took_ms,
+                    };
+                    out.push((format!("outcome/{name}/{width}/{color}"), outcome_card(e, &o)));
+                }
+            }
+        }
+        let task = |id: &str, state: TaskState, detail: String, started_ms: u64, ms: Option<u64>| TaskLine {
+            id: id.into(),
+            state,
+            detail,
+            started_ms,
+            ms,
+        };
+        let tasks = [
+            task(
+                "undo",
+                TaskState::Done,
+                "integration back at 3b35a04".into(),
+                0,
+                Some(100),
+            ),
+            task("artifact", TaskState::Skipped, "no saved artifact".into(), 100, Some(0)),
+            task(
+                "install",
+                TaskState::Running,
+                "restoring dependencies ".repeat(6),
+                100,
+                None,
+            ),
+            task("after", TaskState::Failed, "exit 1".into(), 100, Some(2500)),
+        ];
+        for width in [1, 10, 40, 80, 120] {
+            for color in [false, true] {
+                out.push((
+                    format!("tasks/{width}/{color}"),
+                    task_frame("rollback", Some("integration"), &tasks, width, s(2), color),
+                ));
+                for ok in [false, true] {
+                    out.push((
+                        format!("done/{ok}/{width}/{color}"),
+                        done_line(ok, Some("/tmp/my builds/widget [1].tar.gz"), width, color),
+                    ));
+                }
+            }
+        }
+        out
+    }
+
+    /// The renderer draws what 0.1.x draws, byte for byte, over the matrix of
+    /// `scripts/gen-render-golden.ts` (its hashes of 0.1.x's lines), which was
+    /// removed with the TypeScript tree; git history keeps it. A case that
+    /// differs prints its lines.
+    #[test]
+    fn the_renderer_draws_what_0_1_x_draws_byte_for_byte() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/render-golden.json");
+        let golden: BTreeMap<String, String> = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let cases = cases();
+        assert_eq!(cases.len(), golden.len(), "the case lists differ");
+        let differ: Vec<&(String, Vec<String>)> = cases
+            .iter()
+            .filter(|(name, lines)| golden.get(name) != Some(&hash(lines)))
+            .collect();
+        let shown: Vec<String> = differ
+            .iter()
+            .take(3)
+            .map(|(name, lines)| format!("{name}:\n{}", serde_json::to_string_pretty(lines).unwrap()))
+            .collect();
+        let names: Vec<&str> = differ.iter().map(|(n, _)| n.as_str()).collect();
+        assert!(
+            differ.is_empty(),
+            "{} of {} cases differ: {names:?}\n{}",
+            differ.len(),
+            cases.len(),
+            shown.join("\n")
+        );
+    }
+
+    /// Parallel fetches (FR-014): every running fetch item shows with its own
+    /// spinner and clock, finished ones in between keep their place in the
+    /// patch list, and the count says how many finished.
+    #[test]
+    fn several_fetches_running_at_once_each_show_with_their_own_spinner() {
+        let fetch =
+            |id: &str, state: ItemState, outcome: Option<&str>| ev_item(Stage::Fetch, id, state, outcome, None, None);
+        let st = play(vec![
+            (begin(), 0),
+            (stage(Stage::Fetch, SStart), 0),
+            (fetch("acme/widget#1", Start, None), s(1)),
+            (fetch("other/widget:topic", Start, None), s(1)),
+            (fetch("third/widget:topic", Start, None), s(2)),
+            (fetch("other/widget:topic", Done, Some("fetched")), s(3)),
+        ]);
+        let lines: Vec<String> = frame_of(&st, 80, s(4), false, false, None)
+            .iter()
+            .map(|l| plain(l))
+            .collect();
+        let items: Vec<&str> = lines
+            .iter()
+            .filter(|l| l.starts_with("     ") && l.contains("widget"))
+            .map(String::as_str)
+            .collect();
+        let spinner = spinner(s(4) as f64);
+        assert_eq!(
+            items,
+            [
+                format!("     {spinner} acme/widget#1        0:03"),
+                "     ✓ other/widget:topic   fetched".to_string(),
+                format!("     {spinner} third/widget:topic   0:02"),
+            ],
+            "{lines:#?}"
+        );
+        assert!(has(&lines, |l| l.contains(" 1/3 ")), "{lines:#?}");
+        // One running item keeps 0.1.2's count: its place in the list.
+        let one = play_from(st, vec![(fetch("acme/widget#1", Done, Some("fetched")), s(5))]);
+        let lines: Vec<String> = frame_of(&one, 80, s(5), false, false, None)
+            .iter()
+            .map(|l| plain(l))
+            .collect();
+        assert!(has(&lines, |l| l.contains(" 3/3 ")), "{lines:#?}");
+        // Other stages keep 0.1.2's place with several running (a `continue` replays steps so).
+        let steps = play(vec![
+            (begin(), 0),
+            (stage(Stage::Verify, SStart), 0),
+            (ev_item(Stage::Verify, "install", Start, None, None, None), s(1)),
+            (ev_item(Stage::Verify, "typecheck", Start, None, None, None), s(1)),
+            (ev_item(Stage::Verify, "test", Start, None, None, None), s(2)),
+            (ev_item(Stage::Verify, "test", Done, None, None, None), s(3)),
+        ]);
+        let lines: Vec<String> = frame_of(&steps, 80, s(4), false, false, None)
+            .iter()
+            .map(|l| plain(l))
+            .collect();
+        assert!(
+            has(&lines, |l| l.contains(" verify ") && l.contains(" 1/4 ")),
+            "{lines:#?}"
+        );
+    }
+}

@@ -1,0 +1,27 @@
+# T079: build --verbose pins the view above the scrolling log on an 80x24
+# terminal and draws inline on an 80x15 one (fewer than 20 rows); a step
+# writes bytes that are not valid UTF-8, which the verbose log shows.
+id = "live-verbose"
+title = "build --verbose pins the view at 80x24, draws inline at 80x15, and logs a step's invalid UTF-8"
+
+[world]
+steps = "stub"
+
+[[setup]]
+stub_steps = { add_steps = [{ name = "bytes", run = ["sh", "-c", "printf 'caf\\351 \\377\\376 ok\\n'"] }] }
+[[setup]]
+own_branch = { name = "mine", file = "mine.txt", text = "mine\n" }
+
+[[run]]
+args = ["add", "mine", "--description", "about mine"]
+expect_code = 0
+
+[[run]]
+args = ["build", "--verbose"]
+tty = { cols = 80, rows = 24 }
+expect_code = 0
+
+[[run]]
+args = ["build", "--verbose"]
+tty = { cols = 80, rows = 15 }
+expect_code = 0

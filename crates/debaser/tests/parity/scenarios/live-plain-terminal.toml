@@ -1,0 +1,50 @@
+# T079: on a terminal with NO_COLOR=1 or TERM=dumb there is no live view, no
+# task view and no card: build, a stop and rollback print their plain lines
+# (stdout and stderr merged on the terminal), and the force-push question is
+# asked plainly.
+id = "live-plain-terminal"
+title = "NO_COLOR=1 and TERM=dumb turn the live view, the task view and the cards off"
+covers = ["contract:77"]
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "mine", file = "mine.txt", text = "mine\n" }
+[[setup]]
+own_branch = { name = "bad", file = "bad.txt", text = "BROKEN\n" }
+
+[[run]]
+args = ["add", "mine", "--description", "about mine"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+tty = { cols = 100, rows = 40 }
+env = { NO_COLOR = "1" }
+expect_code = 0
+
+[[run]]
+setup = [{ upstream_moves = { file = "up.txt", text = "up\n" } }]
+args = ["build", "--verbose"]
+tty = { cols = 100, rows = 40 }
+env = { TERM = "dumb" }
+answers = ["n"]
+answer_after = "[y/N]  "
+expect_code = 0
+
+[[run]]
+args = ["add", "bad", "--description", "about bad"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+tty = { cols = 80, rows = 24 }
+env = { NO_COLOR = "1" }
+expect_code = 3
+
+[[run]]
+args = ["rollback"]
+tty = { cols = 80, rows = 24 }
+env = { TERM = "dumb" }
+expect_code = 0

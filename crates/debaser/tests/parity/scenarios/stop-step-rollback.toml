@@ -1,0 +1,32 @@
+# T051: rolling back a run stopped by a failing step.
+id = "stop-step-rollback"
+title = "a step failing only on the patched tree stops with 3, and rollback undoes the run"
+covers = ["contract:24"]
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "mine", file = "mine.txt", text = "mine\n" }
+[[setup]]
+own_branch = { name = "bad", file = "bad.txt", text = "BROKEN\n" }
+
+[[run]]
+args = ["add", "mine", "--description", "about mine"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+expect_code = 0
+
+[[run]]
+args = ["add", "bad", "--description", "about bad"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+expect_code = 3
+
+[[run]]
+args = ["rollback"]
+expect_code = 0

@@ -1,0 +1,53 @@
+# T048: remove retires a patch by its source, in any spelling, with the
+# reason it needs off a terminal; list --verbose shows the retired ones.
+id = "patches-remove"
+title = "remove retires a patch by source with its reason"
+covers = ["contract:30"]
+
+[[run]]
+args = ["add", "#5", "Five"]
+expect_code = 0
+
+[[run]]
+args = ["add", "my-branch", "My branch"]
+expect_code = 0
+
+[[run]]
+args = ["add", "#3", "Three"]
+expect_code = 0
+
+[[run]]
+args = ["add", "other/widget:topic", "Topic"]
+expect_code = 0
+
+[[run]]
+args = ["remove", "my-branch"]
+expect_code = 1
+
+[[run]]
+args = ["remove", "my-branch", "--reason", "merged upstream"]
+expect_code = 0
+
+[[run]]
+args = ["remove", "ACME/Widget#3", "--reason", "landed"]
+expect_code = 0
+
+[[run]]
+args = ["remove", "https://github.com/other/widget/tree/topic", "--reason=not needed"]
+expect_code = 0
+
+[[run]]
+args = ["remove", "nope", "--reason", "x"]
+expect_code = 1
+
+[[run]]
+args = ["remove", "my-branch", "--reason", "again"]
+expect_code = 1
+
+[[run]]
+args = ["list"]
+expect_code = 0
+
+[[run]]
+args = ["list", "--verbose"]
+expect_code = 0

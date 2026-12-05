@@ -1,0 +1,9 @@
+data    <DIR>
+config  <DIR>/patches.json  (local recipe: none)
+build   <ROOT>/clone-debaser  (not created yet)
+
+debaser · 2 patches, merged in this order onto origin/main
+
+#  PATCH          ADDED       DESCRIPTION
+1  mine           2026-11-04  Mine
+2  acme/widget#5  2026-11-04  Five

@@ -1,0 +1,42 @@
+# T049: a PR, a fork branch and a pushed own branch that all merge cleanly;
+# before their commits are fetched the PR and the fork branch show as not
+# fetched. move --propose --fetch fetches them (no build needed).
+id = "status-clean"
+title = "status shows patches that merge cleanly, and the ones not fetched yet"
+
+[[setup]]
+pull_request = { number = 1, file = "pr1.txt", text = "one\n" }
+[[setup]]
+stub_gh."acme/widget#1" = { state = "OPEN", title = "widget: add pr1" }
+[[setup]]
+fork_branch = { name = "topic", file = "topic.txt" }
+[[setup]]
+own_branch = { name = "mine", file = "mine.txt", push = true }
+
+[[run]]
+args = ["add", "#1"]
+expect_code = 0
+
+[[run]]
+args = ["add", "mine", "Mine"]
+expect_code = 0
+
+[[run]]
+args = ["add", "other/widget:topic", "Topic"]
+expect_code = 0
+
+[[run]]
+args = ["status"]
+expect_code = 0
+
+[[run]]
+args = ["move", "--propose", "--fetch"]
+expect_code = 0
+
+[[run]]
+args = ["status"]
+expect_code = 0
+
+[[run]]
+args = ["status", "--json"]
+expect_code = 0

@@ -1,0 +1,14 @@
+debaser: build directory <ROOT>/clone-debaser; patch list <DIR>/patches.json
+debaser: fetching upstream main
+debaser: fetching good
+debaser: rebasing good onto upstream (95f62fd)
+debaser: running install on good rebased
+debaser: running typecheck on good rebased
+debaser: running test on good rebased
+debaser: running build on good rebased
+debaser: resetting debaser to upstream/main (d9dfce3)
+debaser: merging good
+debaser: running install
+debaser: running typecheck
+debaser: running test
+debaser: running build

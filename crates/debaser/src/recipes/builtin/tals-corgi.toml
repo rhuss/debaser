@@ -1,0 +1,34 @@
+#:schema https://ro14nd.de/debaser/schemas/recipe-2.json
+# Project recipe for tals/corgi (Bun/TypeScript plus Zig).
+version = 2
+repository = "tals/corgi"
+base = "bun-ts"
+project = "corgi"
+
+[artifact]
+path = "dist/corgi-debaser"
+install_to = "dist/corgi-custom"
+after_install = ["./dist/corgi-custom", "reload"]
+
+[[steps]]
+name = "typecheck"
+run = ["bun", "typecheck.ts"]
+parser = "tsc"
+
+# The unit tests need the native layer built first.
+[[steps]]
+name = "native"
+run = ["bun", "build.ts", "--native-only"]
+before = "test"
+
+# The unit tests (src/), not the end-to-end tests in tests/, which need a
+# built test binary. Some take longer than bun's default per-test timeout.
+[[steps]]
+name = "test"
+run = ["bun", "test", "{tests}", "--timeout", "60000"]
+parser = "bun-test"
+tests = ["src"]
+
+[[steps]]
+name = "build"
+run = ["bun", "build.ts", "--outfile", "{artifact}"]

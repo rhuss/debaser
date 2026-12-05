@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "command": "build",
+  "tree": "/private/tmp/dbw-23359-1-xxxxxxxxxxxxxxxxxxx/clone-debaser",
+  "outcome": "stopped",
+  "exitCode": 3,
+  "upstream": {
+    "ref": "refs/remotes/upstream/main",
+    "tip": "41b811cd953c073e83100ce1a192ba772b30e377",
+    "newCommits": 0
+  },
+  "patches": [
+    {
+      "source": {
+        "kind": "branch",
+        "name": "feature-a"
+      },
+      "display": "feature-a",
+      "state": "merged",
+      "rebase": "current",
+      "merges": true,
+      "checks": "unknown",
+      "acceptance": "none"
+    },
+    {
+      "source": {
+        "kind": "branch",
+        "name": "feature-b"
+      },
+      "display": "feature-b",
+      "state": "merged",
+      "rebase": "failed",
+      "merges": true,
+      "checks": "unknown",
+      "acceptance": "none",
+      "handoff": "/private/tmp/dbw-23359-1-xxxxxxxxxxxxxxxxxxx/clone/.git/debaser/reports/20261104-100000-2/handoffs/feature-b.md"
+    }
+  ],
+  "steps": [
+    {
+      "name": "install",
+      "result": "pass",
+      "log": "/private/tmp/dbw-23359-1-xxxxxxxxxxxxxxxxxxx/clone/.git/debaser/reports/20261104-100000-2/steps/install.log"
+    },
+    {
+      "name": "typecheck",
+      "result": "fail",
+      "log": "/private/tmp/dbw-23359-1-xxxxxxxxxxxxxxxxxxx/clone/.git/debaser/reports/20261104-100000-2/steps/typecheck.log"
+    },
+    {
+      "name": "test",
+      "result": "not run",
+      "log": "/private/tmp/dbw-23359-1-xxxxxxxxxxxxxxxxxxx/clone/.git/debaser/reports/20261104-100000-2/steps/test.log"
+    },
+    {
+      "name": "build",
+      "result": "not run",
+      "log": "/private/tmp/dbw-23359-1-xxxxxxxxxxxxxxxxxxx/clone/.git/debaser/reports/20261104-100000-2/steps/build.log"
+    }
+  ],
+  "harness": {
+    "calls": 0,
+    "tokens": null
+  },
+  "report": "/private/tmp/dbw-23359-1-xxxxxxxxxxxxxxxxxxx/clone/.git/debaser/reports/20261104-100000-2/report.md"
+}

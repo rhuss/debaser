@@ -1,0 +1,36 @@
+debaser: creating the build directory <ROOT>/clone-debaser from upstream/main
+debaser: build directory <ROOT>/clone-debaser; patch list <DIR>/patches.json
+debaser: fetching upstream main
+debaser: fetching mine
+debaser: resetting debaser to upstream/main (881959f)
+debaser: merging mine
+debaser: running install
+debaser: running typecheck
+debaser: running test
+== add other Other
+debaser: another debaser command is running in this checkout: build (pid <PID>, since 2026-11-04T10:00:00.000Z)
+  wait for it to finish, or end that process
+== exit 1
+== remove mine --reason x
+debaser: another debaser command is running in this checkout: build (pid <PID>, since 2026-11-04T10:00:00.000Z)
+  wait for it to finish, or end that process
+== exit 1
+== move 1 --after 1
+debaser: another debaser command is running in this checkout: build (pid <PID>, since 2026-11-04T10:00:00.000Z)
+  wait for it to finish, or end that process
+== exit 1
+== trust
+debaser: another debaser command is running in this checkout: build (pid <PID>, since 2026-11-04T10:00:00.000Z)
+  wait for it to finish, or end that process
+== exit 1
+== list
+data    <DIR>
+config  <DIR>/patches.json  (local recipe: <DIR>/recipe.toml)
+build   <ROOT>/clone-debaser
+
+debaser · 1 patch, merged in this order onto upstream/main
+
+#  PATCH  ADDED       DESCRIPTION
+1  mine   2026-11-04  Mine
+== exit 0
+debaser: running build

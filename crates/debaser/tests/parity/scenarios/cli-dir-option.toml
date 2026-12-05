@@ -1,0 +1,33 @@
+# T047: --dir as two arguments or with =, anywhere on the line; an empty
+# value falls back to the default, a second --dir is taken as the command.
+id = "cli-dir-option"
+title = "--dir <path> and --dir=<path> move the debaser directory"
+covers = ["contract:3", "contract:31"]
+
+[[run]]
+args = ["--dir", "../alt", "add", "mine", "Mine"]
+expect_code = 0
+
+[[run]]
+args = ["--dir=../alt", "list"]
+expect_code = 0
+
+[[run]]
+args = ["list", "--dir", "../alt"]
+expect_code = 0
+
+[[run]]
+args = ["list"]
+expect_code = 1
+
+[[run]]
+args = ["--dir=", "list"]
+expect_code = 1
+
+[[run]]
+args = ["--dir", "../alt", "--dir", "../other", "list"]
+expect_code = 1
+
+[[run]]
+args = ["--dir", "../alt", "list", "--json"]
+expect_code = 0

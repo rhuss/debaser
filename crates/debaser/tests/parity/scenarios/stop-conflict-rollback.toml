@@ -1,0 +1,32 @@
+# T051: rolling back a stopped first run.
+id = "stop-conflict-rollback"
+title = "a conflict without a harness stops with 2, and rollback undoes the first run"
+covers = ["contract:19"]
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "left", files = { "base.txt" = "one\nLEFT\nthree\n" } }
+[[setup]]
+own_branch = { name = "right", files = { "base.txt" = "one\nRIGHT\nthree\n" } }
+
+[[run]]
+args = ["add", "left", "--description", "about left"]
+expect_code = 0
+
+[[run]]
+args = ["add", "right", "--description", "about right"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+expect_code = 2
+
+[[run]]
+args = ["rollback"]
+expect_code = 0
+
+[[run]]
+args = ["status"]
+expect_code = 0

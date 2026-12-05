@@ -1,0 +1,38 @@
+# T054 (needs build): a recipe committed in the project's repository is not
+# used until trusted; without a terminal build refuses and names
+# --trust-recipe.
+id = "precondition-untrusted-recipe"
+title = "an untrusted repository recipe is refused off a terminal with the --trust-recipe hint"
+tags = ["recipe-format"]
+
+[repo_recipe]
+v1 = """
+steps_replace = true
+
+[[steps]]
+name = "test"
+run = ["sh", "-c", "echo repo test"]
+"""
+v2 = """
+version = 2
+replace_steps = true
+
+[[steps]]
+name = "test"
+run = ["sh", "-c", "echo repo test"]
+"""
+
+[[setup]]
+own_branch = { name = "mine", file = "mine.txt" }
+
+[[run]]
+args = ["add", "mine", "Mine"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+expect_code = 1
+
+[[run]]
+args = ["status"]
+expect_code = 0

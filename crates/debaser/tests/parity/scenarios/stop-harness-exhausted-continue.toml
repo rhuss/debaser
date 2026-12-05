@@ -1,0 +1,29 @@
+# T051: a harness that changes nothing runs out of attempts (5); continue
+# asks it again with fresh attempts, then finishes once the user fixed it.
+id = "stop-harness-exhausted-continue"
+title = "the harness runs out of attempts with 5, continue asks it again, then commits the user's fix"
+covers = ["contract:36"]
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "bad", file = "bad.txt", text = "BROKEN\n" }
+
+[[run]]
+args = ["add", "bad", "--description", "about bad"]
+expect_code = 0
+
+[[run]]
+setup = [{ stub_harness = { body = "true", attempts = 2 } }]
+args = ["build"]
+expect_code = 5
+
+[[run]]
+args = ["continue"]
+expect_code = 5
+
+[[run]]
+setup = [{ shell = { cwd = "clone-debaser", script = "rm bad.txt" } }]
+args = ["continue"]
+expect_code = 0

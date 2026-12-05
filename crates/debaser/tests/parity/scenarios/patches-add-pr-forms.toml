@@ -1,0 +1,56 @@
+# T048: every PR form of `add` (123, #123, owner/repo#12, a PR URL), titles
+# taken from gh with the area stripped, and duplicates in another spelling.
+id = "patches-add-pr-forms"
+title = "add takes a PR as 123, #123, owner/repo#12 or a PR URL and refuses it twice"
+covers = ["contract:1", "contract:2", "contract:29"]
+
+[[setup]]
+stub_gh."acme/widget#109" = { state = "OPEN", title = "viewer: jump to blocked agents" }
+[[setup]]
+stub_gh."acme/widget#110" = { state = "OPEN", title = "fix the   spacing\tin titles " }
+[[setup]]
+stub_gh."other/widget#12" = { state = "OPEN", title = "Another repository's PR" }
+
+[[run]]
+args = ["add", "#109"]
+expect_code = 0
+
+[[run]]
+args = ["add", "110"]
+expect_code = 0
+
+[[run]]
+args = ["add", "other/widget#12"]
+expect_code = 0
+
+[[run]]
+args = ["add", "https://github.com/acme/widget/pull/7", "Seven"]
+expect_code = 0
+
+[[run]]
+args = ["add", "109"]
+expect_code = 1
+
+[[run]]
+args = ["add", "https://github.com/acme/widget/pull/109/"]
+expect_code = 1
+
+[[run]]
+args = ["add", "ACME/Widget#7", "Again"]
+expect_code = 1
+
+[[run]]
+args = ["add", "other/widget#13"]
+expect_code = 1
+
+[[run]]
+args = ["add", "other/widget#13", "--description", "  spaced   out  "]
+expect_code = 0
+
+[[run]]
+args = ["list"]
+expect_code = 0
+
+[[run]]
+args = ["list", "--json"]
+expect_code = 0

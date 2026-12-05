@@ -1,0 +1,14 @@
+N]  n
+✓ rebased own branches onto upstream ada830b in 0:10  ▲
+    0:00 faster
+ ▕█████████▏▕██████████████████████████████████████████████▏
+ fetch 0:01 · rebase 0:05
+ branches  ■■ 2 rebased
+  push: git push --force-with-lease=refs/heads/first:
+    origin 63fd4f2dc97dfcf895e9993eee9edd1392533782:refs/
+    heads/first
+  push: git push --force-with-lease=refs/heads/second:
+    origin b93c2d0ee5a8c88180434e7878b18bcaa1d7c0ec:refs/
+    heads/second
+ report    <ROOT>/
+    clone/.git/debaser/reports/20261104-100002-3/report.md

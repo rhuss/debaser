@@ -1,0 +1,18 @@
+✗ stopped after 0:33 at verify 5/5: prüfe-✅-検査 failed
+ prüfe-✅-検査  it passes on plain upstream: a patch breaks it
+  command: sh -c ! grep -rqs KAPUTT --include=*.txt .
+  log: <DIR>/reports/
+    20261104-100004-3/steps/prüfe-✅-検査.log
+  build directory: <ROOT>/clone-debaser
+  report: <DIR>/
+    reports/20261104-100004-3/report.md
+  handoff: <DIR>/
+    reports/20261104-100004-3/handoffs/patch.md
+  fix it in the working tree (or commit the fix), then continue
+  prompt for an agent: <ROOT>/clone/.git/
+    debaser/reports/20261104-100004-3/fix-prüfe-✅-検査.md
+  run it: cd <ROOT>/clone-debaser &&
+    claude "$(cat '<ROOT>/clone/.git/
+    debaser/reports/20261104-100004-3/fix-prüfe-✅-検査.md')"
+  continue: debaser continue
+  undo the run: debaser rollback

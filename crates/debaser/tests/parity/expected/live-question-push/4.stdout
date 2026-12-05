@@ -1,0 +1,11 @@
+data    <DIR>
+config  <DIR>/patches.json  (local recipe: <DIR>/recipe.toml)
+build   <ROOT>/clone-debaser  (not created yet)
+
+debaser · no run in progress · upstream upstream/main @ 0163297
+no build yet
+
+PATCH   UPSTREAM   OWN BRANCH                PR         BEHIND   CHECKS   PATCH CHECK
+mine    ✓ clean    ! rebased, push pending   not a PR   0        -        -
+
+mine was rebased earlier; push it with: git push --force-with-lease=refs/heads/mine:a72911baae2c36ab33cb973219e3c6c01e204172 origin 2fa5e579e916663949c30f6e18531e2370a2d2dc:refs/heads/mine

@@ -1,0 +1,12 @@
+data    <DIR>
+config  <DIR>/patches.json  (local recipe: none)
+build   <ROOT>/clone-debaser  (not created yet)
+
+debaser · 5 patches, merged in this order onto upstream/main
+
+#  PATCH            ADDED       DESCRIPTION
+1  acme/widget#109  2026-11-04  jump to blocked agents
+2  acme/widget#110  2026-11-04  fix the spacing in titles
+3  other/widget#12  2026-11-04  Another repository's PR
+4  acme/widget#7    2026-11-04  Seven
+5  other/widget#13  2026-11-04  spaced out

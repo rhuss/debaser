@@ -1,0 +1,62 @@
+# T048: the branch forms of `add` (owner/repo:branch, a tree URL,
+# <git url>#branch=<name>, a local branch), names as descriptions, and the
+# refusals: a duplicate, credentials in a URL, a bad branch name and the
+# branches debaser resets.
+id = "patches-add-branch-forms"
+title = "add takes owner/repo:branch, a tree URL, a git URL with #branch= and a local branch"
+covers = ["contract:1", "contract:2", "contract:29", "contract:63", "contract:122"]
+
+[[setup]]
+own_branch = { name = "mine", file = "mine.txt" }
+
+[[run]]
+args = ["add", "other/widget:topic", "Topic"]
+expect_code = 0
+
+[[run]]
+args = ["add", "https://github.com/other/widget/tree/feature/deep"]
+expect_code = 0
+
+[[run]]
+args = ["add", "ssh://git@git.example.org/x/widget.git#branch=fix"]
+expect_code = 0
+
+[[run]]
+args = ["add", "mine"]
+expect_code = 0
+
+[[run]]
+args = ["add", "https://github.com/other/widget/tree/topic"]
+expect_code = 1
+
+[[run]]
+args = ["add", "https://me:secret@git.example.org/x/widget.git#branch=fix2", "--description", "X"]
+expect_code = 1
+
+[[run]]
+args = ["add", "http://me@git.example.org/x/widget.git#branch=fix3", "--description", "X"]
+expect_code = 1
+
+[[run]]
+args = ["add", "ssh://git:pw@git.example.org/x/widget.git#branch=fix4", "--description", "X"]
+expect_code = 1
+
+[[run]]
+args = ["add", "bad..name", "Bad"]
+expect_code = 1
+
+[[run]]
+args = ["add", "debaser", "--description", "x"]
+expect_code = 1
+
+[[run]]
+args = ["add", "debaser-prev", "--description", "x"]
+expect_code = 1
+
+[[run]]
+args = ["list"]
+expect_code = 0
+
+[[run]]
+args = ["list", "--json"]
+expect_code = 0

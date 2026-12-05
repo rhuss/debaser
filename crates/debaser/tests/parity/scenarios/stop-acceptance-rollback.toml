@@ -1,0 +1,33 @@
+# T051: rolling back a run stopped by an acceptance check; the installed
+# build stays the last good one.
+id = "stop-acceptance-rollback"
+title = "a failing acceptance check stops with 6, and rollback returns to the last good build"
+
+[world]
+steps = "stub"
+
+[[setup]]
+own_branch = { name = "good", file = "good.txt", text = "good\n" }
+[[setup]]
+own_branch = { name = "bad", file = "bad.txt", text = "bad\n" }
+
+[[run]]
+args = ["add", "good", "--description", "about good"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+expect_code = 0
+
+[[run]]
+args = ["add", "bad", "--description", "about bad"]
+expect_code = 0
+
+[[run]]
+setup = [{ patch = { index = 2, acceptance = { run = ["sh", "-c", "echo 'version 0.9'"], match = "version 1\\." } } }]
+args = ["build"]
+expect_code = 6
+
+[[run]]
+args = ["rollback"]
+expect_code = 0

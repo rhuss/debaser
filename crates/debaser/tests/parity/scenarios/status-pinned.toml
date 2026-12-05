@@ -1,0 +1,31 @@
+# T049: a pinned patch is checked at its pin, not at its branch tip: the pin
+# conflicts with upstream, the tip would merge cleanly.
+id = "status-pinned"
+title = "status checks a pinned patch at its pin and shows the pin"
+
+[[setup]]
+own_branch = { name = "pinned", file = "base.txt", text = "one\nPIN\nthree\n" }
+[[setup]]
+shell = { script = "git checkout -q pinned && printf 'one\\ntwo\\nthree\\n' > base.txt && echo later > later.txt && git add base.txt later.txt && git commit -q -m 'pinned: undo' && git checkout -q main" }
+[[setup]]
+own_branch = { name = "loose", file = "loose.txt" }
+[[setup]]
+upstream_moves = { file = "base.txt", text = "one\nUPSTREAM\nthree\n" }
+[[setup]]
+shell = { script = "git fetch -q upstream" }
+
+[[run]]
+args = ["add", "pinned", "Pinned", "--pin", "pinned~1"]
+expect_code = 0
+
+[[run]]
+args = ["add", "loose", "Loose", "--pin", "loose"]
+expect_code = 0
+
+[[run]]
+args = ["status"]
+expect_code = 0
+
+[[run]]
+args = ["status", "--json"]
+expect_code = 0

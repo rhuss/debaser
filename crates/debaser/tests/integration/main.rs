@@ -1,0 +1,49 @@
+//! The integration tests (T074 to T077): the TypeScript integration tests
+//! under `tests/integration/` that no parity scenario covers, ported to drive
+//! the debaser binary in the test world (`tests/support/world.rs`). Each
+//! module ports one TypeScript file; `docs/test-inventory.md` maps every
+//! TypeScript test to its Rust test, its parity scenario, or a drop reason.
+//!
+//! The unit tests of the shared test support (`tests/support/`) run in this
+//! binary too, because the `parity` binary has no libtest harness.
+
+#[path = "../support/mod.rs"]
+mod support;
+
+mod common;
+
+mod acceptance;
+mod build;
+mod config;
+mod fetch_failures;
+mod fetch_stress;
+mod handoffs;
+mod harness;
+mod live;
+mod live_parallel_fetch;
+mod order;
+mod patchlist;
+mod rebase;
+mod recipes;
+mod rename;
+mod status;
+mod stops;
+mod tree;
+
+use support::mask::RECIPE_SCHEMA_LINE;
+
+/// The line the `usage` allowed difference removes is the one the binary prints.
+#[test]
+fn the_removed_usage_line_is_the_binarys() {
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_debaser"))
+        .arg("--help")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let text = out.stdout;
+    assert!(
+        text.windows(RECIPE_SCHEMA_LINE.len()).any(|w| w == RECIPE_SCHEMA_LINE),
+        "{}",
+        String::from_utf8_lossy(&text)
+    );
+}

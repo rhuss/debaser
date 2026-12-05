@@ -1,0 +1,14 @@
+debaser stopped: the harness failed to run on typecheck: it exited 1: Failed to authenticate: OAuth session expired
+  caused by: a and b only together
+  command: sh -c test -f ok.txt || ! { test -f a.txt && test -f b.txt; } || { echo "a.txt clashes with b.txt"; false; }
+  log: <DIR>/reports/20261104-100000/steps/typecheck.log
+  harness log: <DIR>/reports/20261104-100000/prompts/01-check.log
+  build directory: <ROOT>/clone-debaser
+  report: <DIR>/reports/20261104-100000/report.md
+  handoff: <DIR>/reports/20261104-100000/handoffs/a.md
+  handoff: <DIR>/reports/20261104-100000/handoffs/b.md
+  fix the harness, then continue to let it try again; or fix the step yourself, then continue
+  prompt for an agent: <DIR>/reports/20261104-100000/fix-typecheck.md
+  run it: cd <ROOT>/clone-debaser && <ROOT>/harness/harness <DIR>/reports/20261104-100000/fix-typecheck.md
+  continue: debaser continue
+  undo the run: debaser rollback

@@ -1,0 +1,6 @@
+debaser: built dist/widget-custom on upstream 881959f with 4 patches
+  merged mine 9a2b6c2 about mine
+  merged acme/widget#1 60822f5 one
+  merged other/widget#2 b0abec0 two
+  merged other/widget:topic 6a481ed about topic
+  report: <DIR>/reports/20261104-100000/report.md

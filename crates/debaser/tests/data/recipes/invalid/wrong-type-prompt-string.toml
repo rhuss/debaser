@@ -1,0 +1,5 @@
+# layer: local
+# error: recipe.toml:5:9: prompts.check must be a table with text or file
+version = 2
+[prompts]
+check = "Fix it."

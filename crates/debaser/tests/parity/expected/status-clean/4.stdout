@@ -1,0 +1,11 @@
+data    <DIR>
+config  <DIR>/patches.json  (local recipe: none)
+build   <ROOT>/clone-debaser  (not created yet)
+
+debaser · no run in progress · upstream upstream/main @ 881959f
+no build yet
+
+PATCH                UPSTREAM        OWN BRANCH     PR         BEHIND   CHECKS   PATCH CHECK
+acme/widget#1        ? not fetched   -              open       ?        -        -
+mine                 ✓ clean         ✓ up to date   not a PR   0        -        -
+other/widget:topic   ? not fetched   -              not a PR   ?        -        -

@@ -1,0 +1,8 @@
+# layer: local
+# error: recipe.toml uses the recipe format of debaser 0.1.x
+# line:   rewrite it in the current format: debaser recipe schema prints it,
+# line:   and https://ro14nd.de/debaser/ describes each key
+steps_replace = true
+[[steps]]
+name = "test"
+run = ["t"]

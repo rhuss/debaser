@@ -1,0 +1,98 @@
+{
+  "config": {
+    "dir": "<DIR>",
+    "patchList": "<DIR>/patches.json",
+    "localRecipe": "<DIR>/recipe.toml",
+    "tree": {
+      "path": "<ROOT>/clone-debaser",
+      "recorded": false,
+      "exists": false,
+      "ours": false,
+      "inPlace": false,
+      "branch": null,
+      "modified": []
+    }
+  },
+  "layers": [
+    "local"
+  ],
+  "layerSources": {
+    "local": {
+      "kind": "local",
+      "path": "<DIR>/recipe.toml"
+    }
+  },
+  "base": null,
+  "project": "widget",
+  "steps": [
+    {
+      "name": "install",
+      "run": [
+        "true"
+      ],
+      "layer": "local"
+    },
+    {
+      "name": "typecheck",
+      "run": [
+        "sh",
+        "-c",
+        "! grep -rqs BROKEN --include=*.txt ."
+      ],
+      "layer": "local"
+    },
+    {
+      "name": "test",
+      "run": [
+        "true"
+      ],
+      "timeout": 90,
+      "layer": "local"
+    },
+    {
+      "name": "build",
+      "run": [
+        "sh",
+        "-c",
+        "base=$(git rev-parse -q --verify upstream/main || git rev-parse -q --verify origin/main) && mkdir -p \"$(dirname \"$1\")\" && git log --merges --first-parent --reverse --format=%P%x09%s \"$base..HEAD\" > \"$1\"",
+        "build",
+        "{artifact}"
+      ],
+      "layer": "local"
+    }
+  ],
+  "dependencies": {
+    "step": "install",
+    "whenChanged": [
+      "package.json"
+    ],
+    "marker": "node_modules"
+  },
+  "artifact": {
+    "path": "out/build",
+    "installTo": "dist/widget-custom",
+    "afterInstall": [
+      "sh",
+      "-c",
+      "echo reloaded"
+    ]
+  },
+  "temporaryFiles": [],
+  "prompts": {
+    "handoff": "local"
+  },
+  "provenance": {
+    "dependencies.step": "local",
+    "dependencies.when_changed": "local",
+    "dependencies.marker": "local",
+    "artifact.path": "local",
+    "artifact.install_to": "local",
+    "artifact.after_install": "local",
+    "prompts.handoff": "local",
+    "steps.install": "local",
+    "steps.typecheck": "local",
+    "steps.test": "local",
+    "steps.build": "local"
+  },
+  "untrustedRepoRecipe": null
+}

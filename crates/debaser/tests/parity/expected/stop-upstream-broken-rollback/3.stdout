@@ -1,0 +1,6 @@
+debaser stopped: typecheck fails on plain upstream 04c2a42 too: upstream is broken
+  log: <DIR>/reports/20261104-100000-2/steps/typecheck.log
+  build directory: <ROOT>/clone-debaser
+  report: <DIR>/reports/20261104-100000-2/report.md
+  roll back, then build once upstream is fixed
+  undo the run: debaser rollback

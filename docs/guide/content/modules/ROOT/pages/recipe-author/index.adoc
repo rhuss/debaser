@@ -33,7 +33,7 @@
 // debaser:src/core/context.ts:41-44
 
 A recipe tells debaser how to check and build a project: named steps run in order, the build output, and where to install it.
-debaser ships generic recipes for Bun and TypeScript projects (`bun-ts`) and for Rust projects built with Cargo (`rust-cargo`), plus project recipes for two upstream repositories, `tals/corgi` and `rtk-ai/rtk`.
+debaser ships base recipes for Bun and TypeScript projects (`bun-ts`) and for Rust projects built with Cargo (`rust-cargo`), plus project recipes for two upstream repositories, `tals/corgi` and `rtk-ai/rtk`.
 When none of them matches and no other recipe is in place, a build stops with exit 1 and the error "no recipe matches this project".
 This section shows you how to write your own recipe, as a local `recipe.toml` next to your patch list or as a `.debaser/recipe.toml` the project commits.
 
@@ -60,8 +60,8 @@ The reference pages xref:reference/recipe-toml.adoc[Recipe file] and xref:refere
 Read these pages first, in this order:
 
 . xref:recipe-author/quickstart.adoc[Quickstart: write a recipe]: write a local recipe for a project no built-in recipe covers, check it with `debaser recipe`, build with it, and share it with the project.
-. xref:recipe-author/recipes.adoc[Recipes and their layers]: the four layers a recipe is assembled from, how debaser picks the generic recipe, how you trust a recipe the project commits, and how `debaser recipe` shows where each value comes from.
-. xref:recipe-author/steps.adoc[Steps, install, and build output]: write the steps and place them among the ones a lower layer defines, then set the install step, the build output, where debaser installs it, and an after-build command.
+. xref:recipe-author/recipes.adoc[Recipes and their layers]: the four layers a recipe is assembled from, how debaser picks the base recipe, how you trust a recipe the project commits, and how `debaser recipe` shows where each value comes from.
+. xref:recipe-author/steps.adoc[Steps, dependencies, and the artifact]: write the steps and place them among the ones a lower layer defines, then set the dependencies step, the artifact, where debaser installs it, and an after-install command.
 
 Add these when you need them:
 

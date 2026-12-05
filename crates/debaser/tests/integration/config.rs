@@ -1,0 +1,201 @@
+//! Port of `tests/integration/config.test.ts`: the configuration display
+//! (spec 002, US3), where the patch list, the local recipe and the build
+//! directory live, and the layer sources `debaser recipe` names.
+
+use std::fs;
+
+use serde_json::{Value, json};
+
+use crate::common::*;
+
+/// The first three lines of `out`.
+fn header(out: &str) -> Vec<String> {
+    out.lines().take(3).map(str::to_string).collect()
+}
+
+fn json_of(out: &str) -> Value {
+    serde_json::from_str(out).unwrap_or_else(|e| panic!("{e}: {out}"))
+}
+
+#[test]
+fn list_and_status_start_with_the_configuration_header_before_and_after_the_first_build() {
+    let mut w = world();
+    branch(&mut w, "mine", &[("mine.txt", "mine\n")]);
+    configure_tree(
+        &w,
+        &["mine"],
+        Extra {
+            recipe: None,
+            ..Default::default()
+        },
+    );
+    let dir = dir_of(&w).display().to_string();
+    // The default build directory, not created yet; no local recipe.
+    let tree = tree_of(&w).display().to_string();
+    for verb in ["list", "status"] {
+        let r = run(&mut w, &[verb]);
+        assert_eq!(r.code, 0, "{}", r.all());
+        assert_eq!(
+            header(&r.out),
+            [
+                format!("data    {dir}"),
+                format!("config  {dir}/patches.json  (local recipe: none)"),
+                format!("build   {tree}  (not created yet)"),
+            ]
+        );
+    }
+    configure_tree(&w, &["mine"], Extra::default());
+    let built = run(&mut w, &["build"]);
+    assert_eq!(built.code, 0, "{}", built.all());
+    for verb in ["list", "status"] {
+        let r = run(&mut w, &[verb]);
+        assert_eq!(
+            header(&r.out),
+            [
+                format!("data    {dir}"),
+                format!("config  {dir}/patches.json  (local recipe: {dir}/recipe.toml)"),
+                format!("build   {tree}"),
+            ]
+        );
+    }
+}
+
+#[test]
+fn list_json_and_status_json_carry_the_configuration_paths() {
+    let mut w = world();
+    configure_tree(&w, &[], Extra::default());
+    let dir = dir_of(&w);
+    for verb in ["list", "status"] {
+        let r = run(&mut w, &[verb, "--json"]);
+        assert_eq!(r.code, 0, "{}", r.all());
+        let config = &json_of(&r.out)["config"];
+        assert_eq!(config["dir"], json!(dir.display().to_string()));
+        assert_eq!(
+            config["patchList"],
+            json!(dir.join("patches.json").display().to_string())
+        );
+        assert_eq!(
+            config["localRecipe"],
+            json!(dir.join("recipe.toml").display().to_string())
+        );
+        assert_eq!(config["tree"]["path"], json!(tree_of(&w).display().to_string()));
+        assert_eq!(config["tree"]["exists"], json!(false));
+        assert_eq!(config["tree"]["recorded"], json!(false));
+    }
+}
+
+/// 0.1.x drew the live view inline at 300 columns; here it is pinned on a
+/// terminal of 100x40, and the end replays the whole log above the card.
+#[test]
+fn a_build_names_the_build_directory_and_the_patch_list_once_in_the_plain_log_and_the_live_view_s_log() {
+    let mut w = world();
+    branch(&mut w, "mine", &[("mine.txt", "mine\n")]);
+    configure_tree(&w, &["mine"], Extra::default());
+    let line = format!(
+        "build directory {}; patch list {}/patches.json",
+        tree_of(&w).display(),
+        dir_of(&w).display()
+    );
+    let plain = run(&mut w, &["build"]);
+    assert_eq!(plain.code, 0, "{}", plain.all());
+    assert_eq!(plain.err.matches(&line).count(), 1, "{}", plain.err);
+    assert!(plain.err.contains(&format!("debaser: {line}\n")), "{}", plain.err);
+    let live = run_with(&mut w, With::live(), &["build", "--verbose"]);
+    assert_eq!(live.code, 0, "{}", live.all());
+    // The pinned screen writes its log again when it ends: the line is there, as one log entry.
+    let shown = unpainted(&live.out);
+    assert!(shown.contains(&format!("debaser: {line}\n")), "{shown}");
+}
+
+#[test]
+fn status_shows_the_build_directorys_state_modified_files_missing_or_on_another_branch() {
+    let mut w = world();
+    branch(&mut w, "mine", &[("mine.txt", "mine\n")]);
+    configure_tree(&w, &["mine"], Extra::default());
+    let built = run(&mut w, &["build"]);
+    assert_eq!(built.code, 0, "{}", built.all());
+    let tree = tree_of(&w);
+    write(&tree, &[("mine.txt", "tinkering\n")]);
+    let modified = run(&mut w, &["status"]);
+    assert!(
+        header(&modified.out)[2].ends_with("  (1 modified file)"),
+        "{}",
+        modified.out
+    );
+    assert!(modified.out.contains("  modified: mine.txt"), "{}", modified.out);
+    let json = json_of(&run(&mut w, &["status", "--json"]).out);
+    assert_eq!(json["config"]["tree"]["modified"], json!(["mine.txt"]));
+    git(&w, &tree, &["checkout", "-q", "--", "mine.txt"]);
+    git(&w, &tree, &["switch", "-q", "-c", "other"]);
+    let other = run(&mut w, &["status"]);
+    assert!(
+        header(&other.out)[2].ends_with("  (on other, not debaser)"),
+        "{}",
+        other.out
+    );
+    let json = json_of(&run(&mut w, &["status", "--json"]).out);
+    assert_eq!(json["config"]["tree"]["exists"], json!(true));
+    assert_eq!(json["config"]["tree"]["branch"], json!("other"));
+    fs::remove_dir_all(&tree).unwrap();
+    let missing = run(&mut w, &["status"]);
+    assert!(header(&missing.out)[2].ends_with("  (missing)"), "{}", missing.out);
+    let json = json_of(&run(&mut w, &["status", "--json"]).out);
+    assert_eq!(json["config"]["tree"]["exists"], json!(false));
+}
+
+#[test]
+fn status_in_place_says_so() {
+    let mut w = world();
+    configure_tree(&w, &[], Extra::list(json!({ "tree": "." })));
+    let r = run(&mut w, &["status"]);
+    assert_eq!(r.code, 0, "{}", r.all());
+    assert_eq!(header(&r.out)[2], format!("build   {}  (in place)", w.clone.display()));
+}
+
+#[test]
+fn recipe_names_each_layer_s_source_built_in_the_committed_file_at_its_upstream_commit_and_the_local_override() {
+    let mut w = world();
+    let mut recipe = stub_recipe();
+    recipe.steps.push(step("shared", &["true"]));
+    upstream_moves(&mut w, &[(".debaser/recipe.toml", &recipe_text(&recipe, ""))]);
+    configure_tree(&w, &[], Extra::default());
+    // A project with a built-in recipe, so every kind of layer is present.
+    edit_list(&w, |list| list["upstream"]["repo"] = json!("rtk-ai/rtk"));
+    // Before the trust, the fetched repository recipe is shown as not used.
+    let clone = w.clone.clone();
+    git(&w, &clone, &["fetch", "-q", "upstream"]);
+    let tip = git(&w, &clone, &["rev-parse", "--short=7", "upstream/main"]);
+    let before = run(&mut w, &["recipe"]);
+    assert_eq!(before.code, 0, "{}", before.all());
+    assert_eq!(
+        before.out.lines().last().unwrap(),
+        format!(".debaser/recipe.toml at {tip} is not trusted and not used; `debaser trust` reviews it")
+    );
+    assert!(!before.out.lines().next().unwrap().contains("repo "), "{}", before.out);
+    let untrusted = json_of(&run(&mut w, &["recipe", "--json"]).out);
+    assert_eq!(untrusted["untrustedRepoRecipe"], ".debaser/recipe.toml");
+    let trusted = run_with(&mut w, With::answers(&["y"]), &["trust"]);
+    assert_eq!(trusted.code, 0, "{}", trusted.all());
+    let sha = git(&w, &clone, &["rev-parse", "--short=7", "upstream/main"]);
+    let dir = dir_of(&w).display().to_string();
+    let shown = run(&mut w, &["recipe"]);
+    assert_eq!(shown.code, 0, "{}", shown.all());
+    assert_eq!(
+        shown.out.lines().next().unwrap(),
+        format!(
+            "debaser recipe · base:rust-cargo (built-in) < project:rtk-ai/rtk (built-in) < repo .debaser/recipe.toml at upstream {sha} < local {dir}/recipe.toml"
+        )
+    );
+    let doc = json_of(&run(&mut w, &["recipe", "--json"]).out);
+    assert_eq!(
+        doc["layerSources"],
+        json!({
+            "base:rust-cargo": { "kind": "built-in" },
+            "project:rtk-ai/rtk": { "kind": "built-in" },
+            format!("repo:.debaser/recipe.toml@{sha}"): { "kind": "repo", "path": ".debaser/recipe.toml", "commit": sha },
+            "local": { "kind": "local", "path": format!("{dir}/recipe.toml") },
+        })
+    );
+    assert_eq!(doc["untrustedRepoRecipe"], Value::Null);
+    assert_eq!(doc["config"], json_of(&run(&mut w, &["list", "--json"]).out)["config"]);
+}

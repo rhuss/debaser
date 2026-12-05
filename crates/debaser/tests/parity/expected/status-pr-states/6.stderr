@@ -1,0 +1,11 @@
+debaser: fetching upstream main
+debaser: fetching acme/widget#3
+debaser: fetching acme/widget#4
+debaser: fetching acme/widget#5
+debaser: fetching acme/widget#6
+debaser: warning: acme/widget#4: the PR was closed without merging
+debaser: note: acme/widget#5: the PR is merged, but not into the fetched main; merging it
+debaser: warning: acme/widget#6: gh could not tell the PR's state (is gh installed and signed in?); it is merged unless upstream already has its commits
+debaser: testing 5 patches on upstream
+debaser: testing 10 pairs in both orders
+debaser: verifying the current and the proposed order

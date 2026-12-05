@@ -1,0 +1,1 @@
+debaser: ssh://git.example.org/x/widget.git carries credentials; drop them from the URL and use a git credential helper

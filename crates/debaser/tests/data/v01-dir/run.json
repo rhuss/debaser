@@ -1,0 +1,122 @@
+{
+  "kind": "build",
+  "startedAt": "2026-11-04T10:00:00.000Z",
+  "reportDir": "/private/tmp/dbw-23359-1-xxxxxxxxxxxxxxxxxxx/clone/.git/debaser/reports/20261104-100000-2",
+  "tree": "/private/tmp/dbw-23359-1-xxxxxxxxxxxxxxxxxxx/clone-debaser",
+  "startTip": "3ede79417bb715b705b33ca10b6e31c1870a26dc",
+  "startHead": "3ede79417bb715b705b33ca10b6e31c1870a26dc",
+  "startBranch": "debaser",
+  "startArtifact": "/private/tmp/dbw-23359-1-xxxxxxxxxxxxxxxxxxx/clone/.git/debaser/work/artifact.start",
+  "upstream": {
+    "ref": "refs/remotes/upstream/main",
+    "tip": "41b811cd953c073e83100ce1a192ba772b30e377"
+  },
+  "phase": "verify",
+  "cursor": 2,
+  "step": "typecheck",
+  "attempts": 0,
+  "calls": 0,
+  "plan": [
+    {
+      "source": {
+        "kind": "branch",
+        "name": "feature-a"
+      },
+      "display": "feature-a",
+      "description": "the first feature",
+      "commit": "42eeb46df78a6c2d73d76a166e327f1725f95255",
+      "ref": "refs/heads/feature-a",
+      "prLink": null,
+      "skip": null,
+      "merge": "3ede79417bb715b705b33ca10b6e31c1870a26dc"
+    },
+    {
+      "source": {
+        "kind": "branch",
+        "name": "feature-b"
+      },
+      "display": "feature-b",
+      "description": "feature-b",
+      "commit": "7cd5899fd73b64f044b0c3e88c222d2a378b83f8",
+      "ref": "refs/heads/feature-b",
+      "prLink": null,
+      "skip": null,
+      "merge": "25a5394ec7cccc63330be79bee7cf6c5f409c059"
+    }
+  ],
+  "merged": [
+    {
+      "source": "feature-a",
+      "commit": "42eeb46df78a6c2d73d76a166e327f1725f95255",
+      "description": "the first feature"
+    },
+    {
+      "source": "feature-b",
+      "commit": "7cd5899fd73b64f044b0c3e88c222d2a378b83f8",
+      "description": "feature-b"
+    }
+  ],
+  "events": [
+    {
+      "kind": "merged",
+      "patch": "feature-a"
+    },
+    {
+      "kind": "merged",
+      "patch": "feature-b"
+    },
+    {
+      "kind": "passed",
+      "step": "install"
+    }
+  ],
+  "conflicts": [],
+  "fixes": [],
+  "acceptance": [],
+  "stopped": {
+    "code": 3,
+    "snapshot": {}
+  },
+  "push": false,
+  "timing": {
+    "activeMs": 19000,
+    "items": {
+      "fetch": 0,
+      "rebase:feature-b": 2000,
+      "merge:feature-a": 1000,
+      "merge:feature-b": 1000,
+      "step:install": 1000,
+      "step:typecheck": 2000
+    },
+    "harnessMs": []
+  },
+  "rebased": [
+    {
+      "patch": "feature-a",
+      "branch": "feature-a",
+      "from": "42eeb46df78a6c2d73d76a166e327f1725f95255",
+      "to": "42eeb46df78a6c2d73d76a166e327f1725f95255",
+      "lease": "",
+      "outcome": "current",
+      "pending": true,
+      "reason": "rebased earlier; push pending"
+    },
+    {
+      "patch": "feature-b",
+      "branch": "feature-b",
+      "from": "7cd5899fd73b64f044b0c3e88c222d2a378b83f8",
+      "lease": "",
+      "to": null,
+      "outcome": "failed",
+      "reason": "typecheck fails on the rebased branch",
+      "step": "typecheck",
+      "log": "/private/tmp/dbw-23359-1-xxxxxxxxxxxxxxxxxxx/clone/.git/debaser/reports/20261104-100000-2/rebase/feature-b-typecheck.log"
+    }
+  ],
+  "stopFailure": {
+    "step": "typecheck",
+    "head": "25a5394ec7cccc63330be79bee7cf6c5f409c059",
+    "log": "/private/tmp/dbw-23359-1-xxxxxxxxxxxxxxxxxxx/clone/.git/debaser/reports/20261104-100000-2/steps/typecheck-failed-1.log",
+    "attribution": []
+  }
+}

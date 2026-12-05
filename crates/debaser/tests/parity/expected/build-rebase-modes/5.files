@@ -1,0 +1,9 @@
+path rebase/stale-build.log
+path rebase/stale-install.log
+path rebase/stale-test.log
+path rebase/stale-typecheck.log
+path result.json
+path steps/build.log
+path steps/install.log
+path steps/test.log
+path steps/typecheck.log

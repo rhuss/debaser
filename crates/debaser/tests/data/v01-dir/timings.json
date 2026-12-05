@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "runs": [
+    {
+      "command": "build",
+      "finishedAt": "2026-11-04T10:00:20.000Z",
+      "partial": false,
+      "activeMs": 20000,
+      "items": {
+        "fetch": 0,
+        "rebase:feature-a": 1000,
+        "merge:feature-a": 1000,
+        "step:install": 1000,
+        "step:typecheck": 1000,
+        "step:test": 1000,
+        "step:build": 1000
+      },
+      "harnessMs": []
+    }
+  ]
+}

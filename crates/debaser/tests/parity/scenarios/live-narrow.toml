@@ -1,0 +1,51 @@
+# T079: a very narrow terminal (30x10): the live view and the inline --verbose
+# view cut to 30 columns, and the rollback checklist with its card. Every
+# build card names the report (and a stop card the build directory), which
+# at 30 columns wraps inside the world root, whose slashes differ between
+# macOS and Linux and whose name between worlds. So the builds hold in the
+# last step, "widen", until the runner has widened the terminal to 80x24
+# (`touch`) after frame 26, where "widen" starts, and draw their cards
+# there; the stop happens off the terminal.
+id = "live-narrow"
+title = "the live view and the rollback checklist on a 30x10 terminal"
+
+[world]
+steps = "stub"
+
+[[setup]]
+stub_steps = { add_steps = [
+  { name = "widen", run = ["sh", "-c", "n=0; while [ ! -e ../widen ]; do n=$((n+1)); if [ $n -gt 600 ]; then echo 'widen: no resize' >&2; exit 1; fi; sleep 0.05; done; rm -f ../widen"] },
+] }
+[[setup]]
+own_branch = { name = "mine", file = "mine.txt", text = "mine\n" }
+[[setup]]
+own_branch = { name = "bad", file = "bad.txt", text = "BROKEN\n" }
+
+[[run]]
+args = ["add", "mine", "--description", "about mine"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+tty = { cols = 30, rows = 10 }
+resize = [{ after_event = 26, cols = 80, rows = 24, touch = "widen" }]
+expect_code = 0
+
+[[run]]
+args = ["build", "--verbose"]
+tty = { cols = 30, rows = 10 }
+resize = [{ after_event = 26, cols = 80, rows = 24, touch = "widen" }]
+expect_code = 0
+
+[[run]]
+args = ["add", "bad", "--description", "about bad"]
+expect_code = 0
+
+[[run]]
+args = ["build"]
+expect_code = 3
+
+[[run]]
+args = ["rollback"]
+tty = { cols = 30, rows = 10 }
+expect_code = 0

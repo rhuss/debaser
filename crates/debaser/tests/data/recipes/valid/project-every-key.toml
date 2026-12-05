@@ -1,0 +1,14 @@
+#:schema https://ro14nd.de/debaser/schemas/recipe-2.json
+# A built-in project recipe: repository, base and replace_steps.
+version = 2
+repository = "acme/widget"
+base = "bun-ts"
+project = "widget"
+replace_steps = true
+
+[artifact]
+path = "dist/widget"
+
+[[steps]]
+name = "build"
+run = ["bun", "build.ts", "--outfile", "{artifact}"]

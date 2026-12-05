@@ -1,0 +1,46 @@
+# T048: move --propose needs fetched commits; --fetch fetches them first and
+# off a terminal prints the proposal without applying it; --yes applies it.
+id = "patches-move-propose-fetch"
+title = "move --propose refuses unfetched patches, --fetch fetches them and --yes applies"
+
+[world]
+gh = "none"
+
+[[setup]]
+own_branch = { name = "mine", file = "base.txt", text = "one\nMINE\nthree\n" }
+[[setup]]
+pull_request = { number = 120, file = "base.txt", text = "one\nPR\nthree\n" }
+[[setup]]
+pull_request = { number = 121, file = "other.txt", text = "other\n" }
+
+[[run]]
+args = ["add", "#121", "Other"]
+expect_code = 0
+
+[[run]]
+args = ["add", "mine", "Mine"]
+expect_code = 0
+
+[[run]]
+args = ["add", "#120", "The PR"]
+expect_code = 0
+
+[[run]]
+args = ["move", "--propose"]
+expect_code = 1
+
+[[run]]
+args = ["move", "--propose", "--fetch"]
+expect_code = 0
+
+[[run]]
+args = ["list"]
+expect_code = 0
+
+[[run]]
+args = ["move", "--propose", "--yes"]
+expect_code = 0
+
+[[run]]
+args = ["list"]
+expect_code = 0

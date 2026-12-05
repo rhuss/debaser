@@ -1,0 +1,46 @@
+{
+  "config": {
+    "dir": "<DIR>",
+    "patchList": "<DIR>/patches.json",
+    "localRecipe": null,
+    "tree": {
+      "path": "<ROOT>/clone-debaser",
+      "recorded": false,
+      "exists": false,
+      "ours": false,
+      "inPlace": false,
+      "branch": null,
+      "modified": []
+    }
+  },
+  "upstream": {
+    "repo": "acme/widget",
+    "remote": "upstream",
+    "branch": "main"
+  },
+  "branch": "debaser",
+  "patches": [
+    {
+      "source": {
+        "kind": "branch",
+        "name": "mine"
+      },
+      "description": "Mine",
+      "added": "2026-11-04",
+      "display": "mine",
+      "hasCheck": false
+    },
+    {
+      "source": {
+        "kind": "pr",
+        "repo": "acme/widget",
+        "number": 5
+      },
+      "description": "Five",
+      "added": "2026-11-04",
+      "display": "acme/widget#5",
+      "hasCheck": false
+    }
+  ],
+  "retired": []
+}
