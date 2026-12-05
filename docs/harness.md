@@ -17,7 +17,7 @@ The harness lives in the `harness` section of `patches.json`:
 "harness": {
   "command": ["claude", "-p", "Follow the instructions in {prompt_file}", "--allowedTools", "Read,Edit,Bash(bun test:*)"],
   "kind": "claude",
-  "timeoutSeconds": 900,
+  "timeout_seconds": 900,
   "attempts": 3,
   "tasks": {
     "rebase": { "command": ["codex", "exec", "--sandbox", "workspace-write", "Follow the instructions in {prompt_file}"], "kind": "codex" }
@@ -35,7 +35,7 @@ The harness lives in the `harness` section of `patches.json`:
   log keeps readable text, the raw stream is kept as `prompts/NN-<task>.jsonl`,
   and token counts go into the report. `plain` logs the output as it comes
   and records tokens as unknown.
-- `timeoutSeconds` (default 900) ends the harness and every process it
+- `timeout_seconds` (default 900) ends the harness and every process it
   started. `attempts` (default 3) bounds the tries per problem; the whole run
   stops with exit code 5 once the harness has made attempts × (steps +
   acceptance checks) fixes and a step still fails.
