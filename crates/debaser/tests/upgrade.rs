@@ -348,7 +348,11 @@ fn version_help_and_usage_errors_skip_the_check() {
     for args in [&["--version"][..], &["-V"], &["--dir", "elsewhere", "--version"]] {
         assert_eq!(
             debaser(&w, args),
-            (Status::Code(0), "debaser 0.2.0\n".into(), String::new()),
+            (
+                Status::Code(0),
+                concat!("debaser ", env!("DEBASER_VERSION"), "\n").into(),
+                String::new()
+            ),
             "{args:?}"
         );
     }

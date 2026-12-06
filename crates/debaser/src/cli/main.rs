@@ -30,7 +30,7 @@ use crate::live::view::winsize;
 use crate::proc::interrupt;
 
 /// The version `--version` prints.
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const VERSION: &str = env!("DEBASER_VERSION");
 
 /// What a command runs with from the process (0.1.2's `IO`).
 pub struct Io {
@@ -260,7 +260,7 @@ mod tests {
         ] {
             assert_eq!(
                 debaser(outside(), argv),
-                (0, "debaser 0.2.0\n".into(), String::new()),
+                (0, format!("debaser {VERSION}\n"), String::new()),
                 "{argv:?}"
             );
         }

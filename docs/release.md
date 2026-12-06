@@ -22,6 +22,19 @@ assets directly and needs no automation.
 - A release for a version that already exists is refused. Published assets are
   never replaced or removed.
 
+## Versions between releases
+
+Between releases, `main` carries the next version with a `-dev` suffix, for
+example `0.2.1-dev` after `0.2.0`. A development build prints the commit it
+was built from as build metadata, `debaser 0.2.1-dev+5274919`, with `.dirty`
+appended when the crate's sources differ from that commit
+(`crates/debaser/build.rs`). A release version prints exactly as tagged.
+
+To release, set `version` to the release version (`0.2.1`) in a commit on
+`main`, tag that commit `v0.2.1`, and once the release is out, move `main` to
+the next development version (`0.2.2-dev`). Never tag a `-dev` version: it
+would pass the guard and publish a pre-release named after it.
+
 `cargo xtask release` (`xtask/src/release/`) owns the rules, and
 `scripts/release/guard.sh` applies them in the `guard` job. The guard reads the
 version with `cargo metadata --no-deps --format-version 1` and `jq`.
