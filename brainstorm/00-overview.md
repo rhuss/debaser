@@ -1,6 +1,6 @@
 # Brainstorm Overview
 
-Last updated: 2026-11-30
+Last updated: 2026-12-10
 
 ## Sessions
 
@@ -14,6 +14,7 @@ Last updated: 2026-11-30
 | 06 | 2026-11-27 | release-pipeline | active | - | [#12](https://github.com/rhuss/debaser/issues/12), [#13](https://github.com/rhuss/debaser/issues/13) |
 | 07 | 2026-11-29 | remove-by-index | approved | - | - |
 | 08 | 2026-11-30 | rust-port | active | - | - |
+| 09 | 2026-12-10 | append-only-publish | active | - | - |
 
 ## Open Threads
 - Which host runs the remote suite, and may the script install Bun there? (from #03)
@@ -43,5 +44,12 @@ Last updated: 2026-11-30
 - How is parallel fetching bounded, and how are concurrent fetch failures reported? (from #08)
 - Rust test layout and replacements for the fake `gh` and stub harnesses? (from #08)
 - Minimum Rust version and edition? (from #08)
+- Standalone `debaser publish`, or is rerunning `build` enough at first? (from #09)
+- Should the `publish` setting alone make every build publish? (from #09)
+- Foreign commits on the published branch: stop only, or offer to add them as a patch? (from #09)
+- Gradual adoption with the published branch as the only patch, and how its own publish commits are treated (from #09)
+- Publishing to PR-only branches: side branch plus PR, or left to the user? (from #09)
+- Signed publish commits (`commit-tree -S`)? (from #09)
+- History growth per publish for long patch lists; offer the single-parent squash later? (from #09)
 
 ## Parked Ideas
