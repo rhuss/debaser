@@ -152,7 +152,7 @@ Any other difference fails the scenario.
 | record v2 | `cargo xtask parity record --v2` (`DEBASER_PARITY_RECORD_V2=1`) | writes the Rust results of the `recipe-format` and `stop-layout` scenarios to `tests/parity/expected-v2/<id>/`, in the same layout; compare and check mode then compare the Rust output with them in full |
 | check | default | Rust binary against `tests/parity/expected/` |
 
-CI runs compare mode on macOS and Linux while TypeScript exists, and check mode afterwards. `cargo test --test parity -- <filter>` runs a subset (`--skip` and `--exact` work as in libtest).
+CI runs compare mode on macOS and Linux while TypeScript exists, and check mode afterwards. `cargo test --features slow-tests --test parity -- <filter>` runs a subset (parity belongs to the slow test tier) (`--skip` and `--exact` work as in libtest).
 
 | Variable | Effect |
 |---|---|
@@ -166,7 +166,7 @@ CI runs compare mode on macOS and Linux while TypeScript exists, and check mode 
 | `DEBASER_PARITY_KEEP=1` | keep the world directories and name them in failures |
 | `DEBASER_PARITY_TMP` | where worlds are created (default `/tmp`) |
 
-The self-check (scenario `selfcheck`) runs the TypeScript build against itself: `DEBASER_PARITY_ALL=1 DEBASER_PARITY_REFERENCE=dist/debaser DEBASER_PARITY_SUBJECT=dist/debaser cargo test --test parity -- selfcheck`.
+The self-check (scenario `selfcheck`) runs the TypeScript build against itself: `DEBASER_PARITY_ALL=1 DEBASER_PARITY_REFERENCE=dist/debaser DEBASER_PARITY_SUBJECT=dist/debaser cargo test --features slow-tests --test parity -- selfcheck`.
 
 Both modes run only the scenario ids listed in `crates/debaser/tests/parity/enabled.txt` (one per line), so CI stays green while commands are still being ported. `DEBASER_PARITY_ALL=1` runs every scenario file. The runner fails when a listed id has no scenario file. Before TypeScript is removed, the list must name every scenario.
 
@@ -184,7 +184,7 @@ Both modes run only the scenario ids listed in `crates/debaser/tests/parity/enab
 `cargo xtask inventory check` fails when:
 
 - a row has a status other than `carried` or `dropped`
-- a carried row names a Rust test missing from `cargo test --workspace -- --list`
+- a carried row names a Rust test missing from `cargo test --workspace --features debaser/slow-tests,xtask/slow-tests -- --list`
 - a carried row names a `parity:<id>` with no scenario file
 - a dropped row has an empty reason
 - a TypeScript test exists that has no row (checked while TypeScript exists)

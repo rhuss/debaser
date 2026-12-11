@@ -41,7 +41,8 @@ jobs:
         run: cargo fmt --check
 
       - name: Clippy
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+        # With the slow test tier, so its test targets are linted too.
+        run: cargo clippy --workspace --all-targets --locked --features debaser/slow-tests,xtask/slow-tests -- -D warnings
 
       # Includes the parity suite in check mode (contracts/parity.md): the Rust
       # binary against the results recorded from the TypeScript build in
@@ -53,8 +54,10 @@ jobs:
       # The macOS runner's virtual machine stalls the live view's drawing
       # thread for about 120 ms at times, past the 200 ms spinner bound of
       # tests/live_cadence.rs; those two tests run locally and on Linux.
+      # `cargo test-all` (.cargo/config.toml) runs both test tiers: plain
+      # `cargo test` leaves out the slow tier (feature slow-tests).
       - name: Test
-        run: cargo test --workspace --locked
+        run: cargo test-all
         env:
           DEBASER_SKIP_CADENCE: ${{ runner.os == 'macOS' && '1' || '' }}
 

@@ -75,10 +75,20 @@ fn plan(args: &[String], cwd: &Path) -> Result<Plan, String> {
 
 /// The cargo arguments and environment that run the record mode.
 fn command(plan: &Plan) -> (Vec<String>, Vec<(String, String)>) {
-    let mut args: Vec<String> = ["test", "--package", "debaser", "--test", "parity", "--"]
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
+    // parity belongs to the slow test tier (feature slow-tests).
+    let mut args: Vec<String> = [
+        "test",
+        "--package",
+        "debaser",
+        "--features",
+        "slow-tests",
+        "--test",
+        "parity",
+        "--",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
     args.extend(plan.filter.clone());
     let env = match &plan.reference {
         Some(reference) => vec![
@@ -149,7 +159,17 @@ mod tests {
         let (cargo_args, env) = command(&p);
         assert_eq!(
             cargo_args,
-            args(&["test", "--package", "debaser", "--test", "parity", "--", "cli-"])
+            args(&[
+                "test",
+                "--package",
+                "debaser",
+                "--features",
+                "slow-tests",
+                "--test",
+                "parity",
+                "--",
+                "cli-"
+            ])
         );
         assert_eq!(env[0], ("DEBASER_PARITY_RECORD".to_string(), "1".to_string()));
         assert_eq!(env[1].1, cwd().join("Cargo.toml").display().to_string());
@@ -183,6 +203,8 @@ mod tests {
                 "test",
                 "--package",
                 "debaser",
+                "--features",
+                "slow-tests",
                 "--test",
                 "parity",
                 "--",

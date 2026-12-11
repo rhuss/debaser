@@ -11,6 +11,9 @@ workspace = true
 
 [features]
 schema = ["dep:schemars"]
+# The slow test tier: the suites that build git "test worlds" or time real
+# processes. `cargo test` leaves them out; `cargo test-all` runs everything.
+slow-tests = []
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -28,7 +31,40 @@ schemars = { version = "1", optional = true }
 jsonschema = "0.33"
 vt100 = "0.16"
 
+# Slow tier (feature slow-tests): each of these spawns many debaser and git
+# processes. smoke and recipe_schema stay in the default tier.
 [[test]]
 name = "parity"
 path = "tests/parity.rs"
 harness = false
+required-features = ["slow-tests"]
+
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+required-features = ["slow-tests"]
+
+[[test]]
+name = "signals"
+path = "tests/signals.rs"
+required-features = ["slow-tests"]
+
+[[test]]
+name = "live_cadence"
+path = "tests/live_cadence.rs"
+required-features = ["slow-tests"]
+
+[[test]]
+name = "upgrade"
+path = "tests/upgrade.rs"
+required-features = ["slow-tests"]
+
+[[test]]
+name = "git_process_count"
+path = "tests/git_process_count.rs"
+required-features = ["slow-tests"]
+
+[[test]]
+name = "fetch_timing"
+path = "tests/fetch_timing.rs"
+required-features = ["slow-tests"]

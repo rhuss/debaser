@@ -5,7 +5,8 @@
 pub mod render;
 pub mod version;
 
-#[cfg(test)]
+// Slow tier: these tests run guard.sh, which runs cargo itself.
+#[cfg(all(test, feature = "slow-tests"))]
 mod guard;
 
 use std::cmp::Ordering;

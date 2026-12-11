@@ -93,7 +93,8 @@ fn split_cells(line: &str) -> Vec<String> {
 struct Known {
     /// Parity scenario ids that have a scenario file.
     scenarios: HashSet<String>,
-    /// Test names from `cargo test --workspace -- --list`.
+    /// Test names from `cargo test --workspace -- --list`, the slow tier
+    /// included (see [`SLOW_TIER`]).
     rust_tests: HashSet<String>,
 }
 
@@ -228,10 +229,22 @@ fn scenario_ids(root: &Path) -> HashSet<String> {
         .collect()
 }
 
+/// The features that build the slow test tier, whose tests carried rows name
+/// as well (integration, signals, upgrade and others).
+const SLOW_TIER: &str = "debaser/slow-tests,xtask/slow-tests";
+
 fn rust_tests(root: &Path) -> Result<HashSet<String>, String> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let output = Command::new(cargo)
-        .args(["test", "--workspace", "--quiet", "--", "--list"])
+        .args([
+            "test",
+            "--workspace",
+            "--features",
+            SLOW_TIER,
+            "--quiet",
+            "--",
+            "--list",
+        ])
         .current_dir(root)
         .output()
         .map_err(|e| format!("cargo test -- --list: {e}"))?;

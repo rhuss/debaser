@@ -3,7 +3,7 @@
 debaser rewrites an earlier patched-build tool. That tool's integration suite pinned the behavior debaser keeps.
 Each of its 141 scenarios (one per `test(...)` case, counted from the frozen reference copy) is listed here as **carried** or **dropped**, per FR-012 and SC-003 of the Rust port (`specs/006-rust-port`).
 
-A **carried** row names what covers the scenario in debaser 0.2: a Rust test, as `cargo test --workspace -- --list` prints it, or a parity scenario (`parity:<id>`, `crates/debaser/tests/parity/scenarios/<id>.toml`), with ` + ` joining several.
+A **carried** row names what covers the scenario in debaser 0.2: a Rust test, as `cargo test --workspace --features debaser/slow-tests,xtask/slow-tests -- --list` prints it (the slow test tier included), or a parity scenario (`parity:<id>`, `crates/debaser/tests/parity/scenarios/<id>.toml`), with ` + ` joining several.
 A **dropped** row gives the reason.
 The parity scenarios that name a row in their `covers` key (`contract:<row>`, counted from 1) are listed with it.
 

@@ -417,8 +417,10 @@ Only one command that changes things runs per checkout at a time; `status`,
 ## Development
 
 ```bash
-cargo test --workspace         # unit, integration and parity tests (temporary "test world" repositories)
-cargo clippy --workspace --all-targets -- -D warnings
+cargo test                     # fast tier: unit, smoke and schema tests, about 15 s
+cargo test-all                 # every test: adds integration, parity, signals, timing and release guard tests
+cargo test -p debaser --features slow-tests --test integration publish::   # one integration module
+cargo clippy --workspace --all-targets --features debaser/slow-tests,xtask/slow-tests -- -D warnings
 cargo fmt --check
 cargo build --release          # writes target/release/debaser
 cargo xtask size-check target/release/debaser

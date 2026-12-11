@@ -38,8 +38,10 @@ would pass the guard and publish a pre-release named after it.
 `cargo xtask release` (`xtask/src/release/`) owns the rules, and
 `scripts/release/guard.sh` applies them in the `guard` job. The guard reads the
 version with `cargo metadata --no-deps --format-version 1` and `jq`.
-`cargo test -p xtask` covers the rules, the templates and the guard's
-refusals without network.
+`cargo test -p xtask` covers the rules and the templates, and
+`cargo test -p xtask --features slow-tests` adds the guard's refusals (they
+run `cargo` themselves, so they belong to the slow test tier); none needs a
+network.
 
 ## What the release publishes
 
@@ -118,7 +120,7 @@ created by the workflows.
 These run without any credential or published release:
 
 ```bash
-cargo test -p xtask
+cargo test -p xtask --features slow-tests
 cargo build --release
 cargo xtask size-check target/release/debaser
 DEBASER_BINARY=target/release/debaser DEBASER_EXPECTED_VERSION=0.2.0 cargo test --test smoke
@@ -228,7 +230,7 @@ channel, so a pre-release reaches early testers through mise alone.
 
 What was checked locally, and what still needs a published release.
 
-- **Rules and templates**: `cargo test -p xtask` covers tag parsing, the
+- **Rules and templates**: `cargo test -p xtask --features slow-tests` covers tag parsing, the
   pre-release rule, asset names, the downgrade comparison, checksum formatting,
   license refusal, every template's rendered text and the guard's refusals.
 - **Template rendering**: `cargo xtask release render --version 0.1.0

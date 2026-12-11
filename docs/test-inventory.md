@@ -1,7 +1,7 @@
 # Test inventory
 
 Every TypeScript test of debaser 0.1.x, and what became of it in the Rust port (FR-012a, research R20).
-A **carried** row names the Rust test (its path as `cargo test --workspace -- --list` prints it) or the parity scenario (`parity:<id>`) that covers it, with ` + ` joining several targets.
+A **carried** row names the Rust test (its path as `cargo test --workspace --features debaser/slow-tests,xtask/slow-tests -- --list` prints it, the slow test tier included) or the parity scenario (`parity:<id>`) that covers it, with ` + ` joining several targets.
 A **dropped** row gives the reason.
 
 The TypeScript tree was removed after the port (FR-026), so this table is frozen at one row per test; the file paths in the Reference column name files of debaser 0.1.x (last in commit `4a26da8`).

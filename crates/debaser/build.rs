@@ -30,7 +30,20 @@ fn main() {
         println!("cargo:rerun-if-changed={path}");
     }
     let dev = version.split('+').next().unwrap_or("").contains("-dev");
-    if dev && let Some(commit) = git(&["rev-parse", "--short=7", "HEAD"]) {
+    // An empty answer counts as none: a version must never end in a bare `+`.
+    let commit = if dev {
+        git(&["rev-parse", "--short=7", "HEAD"]).filter(|c| !c.is_empty())
+    } else {
+        None
+    };
+    if dev && commit.is_none() && git(&["rev-parse", "--git-dir"]).is_some() {
+        // Inside a repository git should have named the commit; when it did
+        // not (seen when two builds of this crate ran it at once), a path
+        // that never exists makes cargo run this script again on the next
+        // build instead of keeping the version without the commit.
+        println!("cargo:rerun-if-changed=.debaser-version-retry");
+    }
+    if let Some(commit) = commit {
         // A new commit changes HEAD (a detached checkout) or the branch it names.
         for name in ["HEAD", "packed-refs"] {
             if let Some(path) = git(&["rev-parse", "--path-format=absolute", "--git-path", name]) {
@@ -43,7 +56,9 @@ fn main() {
         {
             println!("cargo:rerun-if-changed={path}");
         }
-        let mut args = vec!["status", "--porcelain", "--"];
+        // --no-optional-locks: never refresh the index from a build script,
+        // which may run next to another build of this crate.
+        let mut args = vec!["--no-optional-locks", "status", "--porcelain", "--"];
         args.extend(SOURCES);
         let dirty = git(&args).is_some_and(|s| !s.is_empty());
         shown = format!("{version}+{commit}{}", if dirty { ".dirty" } else { "" });

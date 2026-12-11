@@ -1,2 +1,11 @@
 [alias]
 xtask = "run --quiet --package xtask --"
+# Every test, the slow tier included (integration, parity, signals, timing and
+# the release guard). Plain `cargo test` runs the fast tier only.
+test-all = "test --workspace --locked --features debaser/slow-tests,xtask/slow-tests"
+
+[env]
+# At most four tests at once: the slow tier starts a git "test world" and
+# many short-lived processes per test, which loads the whole machine when
+# every core runs one. An explicitly set RUST_TEST_THREADS still wins.
+RUST_TEST_THREADS = { value = "4", force = false }

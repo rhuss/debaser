@@ -9,6 +9,11 @@ publish = false
 [lints]
 workspace = true
 
+[features]
+# The slow test tier: the release guard tests run `cargo xtask` and
+# `cargo metadata` themselves. `cargo test-all` turns it on.
+slow-tests = []
+
 [dependencies]
 debaser = { path = "../crates/debaser", features = ["schema"] }
 serde_json = "1"
