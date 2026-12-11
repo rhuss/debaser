@@ -1,7 +1,7 @@
 //! The usage text: `src/cli/usage.ts` (0.1.2) byte for byte, plus the
 //! `recipe schema` line (FR-002a, FR-029) and the publish lines of spec 009
-//! (`build --publish [--adopt]` and `publish [--adopt] [--json]`), each a
-//! block of whole lines the parity runner removes.
+//! (`build --publish [--adopt]` and `publish [--adopt] [--json]`), plus the
+//! `--agent-help` option. The parity runner removes these whole lines.
 
 /// The text `debaser --help` prints.
 pub const USAGE: &str = r#"usage: debaser [--dir <path>] <command> [options]
@@ -54,6 +54,7 @@ options:
   --dir <path>          debaser's directory (default: <git-common-dir>/debaser,
                         or DEBASER_DIR)
   --version, --help
+  --agent-help          show the agent workflow for adding a PR and rebuilding
 
 build, continue and rollback work in the build directory (patch list "tree",
 default ../<checkout>-debaser), never in the checkout they are started from.

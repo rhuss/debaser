@@ -171,14 +171,15 @@ pub fn mask_git_versions(input: &[u8]) -> Vec<u8> {
 }
 
 /// The usage lines the Rust port adds (allowed difference `usage`): the
-/// `recipe schema` line, and the publish lines of spec 009 (SC-006).
-pub const ADDED_USAGE_LINES: [&[u8]; 6] = [
+/// `recipe schema` line, the publish lines of spec 009 (SC-006), and the agent help option.
+pub const ADDED_USAGE_LINES: [&[u8]; 7] = [
     b"  recipe schema         print the JSON Schema of recipe files\n",
     b"  build --publish [--adopt]\n",
     b"                        also publish the build to the patch list's publish\n",
     b"                        target; --adopt replaces what debaser did not publish\n",
     b"  publish [--adopt] [--json]\n",
     b"                        publish the last build to the publish target\n",
+    b"  --agent-help          show the agent workflow for adding a PR and rebuilding\n",
 ];
 
 /// The added line `input` starts with, without its line end, if any.

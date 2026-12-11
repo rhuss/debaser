@@ -252,13 +252,16 @@ pub fn read(verb: &Verb, args: &mut Vec<String>) -> Result<Options> {
 
 /// The arguments that end before any command runs: `--version`, help, or none.
 pub fn is_builtin(command: &str) -> bool {
-    matches!(command, "" | "help" | "--help" | "-h" | "--version" | "-V")
+    matches!(
+        command,
+        "" | "help" | "--help" | "-h" | "--agent-help" | "--version" | "-V"
+    )
 }
 
 /// The command and its options from the whole argument list: the global
 /// `--dir` (anywhere), the command, and the options the command accepts. For
-/// `--version`, `-V`, `help`, `--help`, `-h` and no command, the command is
-/// returned as given (empty for none) and the rest is not read.
+/// built-ins and no command, the command is returned as given (empty for
+/// none) and the rest is not read.
 pub fn parse(argv: &[String]) -> Result<(String, Options)> {
     let mut args = argv.to_vec();
     let dir = option(&mut args, "dir")?;

@@ -110,6 +110,10 @@ pub fn run(argv: &[String], io: &Io) -> i32 {
             io.output.out(format!("{USAGE}\n").as_bytes());
             return Exit::Ok.code();
         }
+        "--agent-help" => {
+            io.output.out(include_str!("agent-help.md").as_bytes());
+            return Exit::Ok.code();
+        }
         _ => {}
     }
     let Some(verb) = verb(&command) else {
@@ -280,6 +284,30 @@ mod tests {
             debaser(outside(), &["--dir", "x"]),
             (1, String::new(), format!("{USAGE}\n"))
         );
+    }
+
+    #[test]
+    fn agent_help_is_discoverable_and_needs_no_repository() {
+        let (code, out, err) = debaser(outside(), &["--help"]);
+        assert_eq!(code, 0);
+        assert!(err.is_empty(), "{err}");
+        let option = "  --agent-help          show the agent workflow for adding a PR and rebuilding";
+        assert!(out.lines().any(|line| line == option), "{out}");
+
+        for argv in [&["--agent-help"][..], &["--dir", "nowhere", "--agent-help"]] {
+            let (code, out, err) = debaser(outside(), argv);
+            assert_eq!(code, 0, "{argv:?}: {err}");
+            assert!(err.is_empty(), "{argv:?}: {err}");
+            assert!(out.starts_with("# Using Debaser as a coding agent\n"));
+            for command in [
+                "debaser status --json",
+                "debaser list --json",
+                "debaser add '<PR URL>'",
+                "debaser build --json",
+            ] {
+                assert!(out.contains(command), "missing {command}");
+            }
+        }
     }
 
     #[test]
