@@ -23,6 +23,7 @@ use crate::run::harness_resume::resume_harness_call;
 use crate::run::leftover::Leftovers;
 use crate::run::live;
 use crate::run::mergeloop::{advance, merge_item, resolved};
+use crate::run::preflight::publish_preflight;
 use crate::run::rebase_phase::resume_rebase;
 use crate::run::rollback::rollback;
 use crate::run::stop_view::{ByHand, Command as StopCommand, Detail, StopView};
@@ -56,6 +57,7 @@ pub fn resume(ctx: &mut Context, skip_branch: bool) -> Result<Outcome> {
     if run.phase == Phase::Rollback {
         return rollback(ctx);
     }
+    publish_preflight(ctx)?;
     // The time the run sat stopped isn't its time: counting starts again here.
     timings::resume(&mut run.timing, ms());
     if run.command == Command::Rebase {

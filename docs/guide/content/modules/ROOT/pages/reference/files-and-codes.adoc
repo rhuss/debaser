@@ -46,6 +46,9 @@
 // debaser:src/cli/commands/index.ts:101-130
 // debaser:src/cli/commands/status.ts:80-86
 // debaser:src/views/status.ts:49-56
+// debaser:crates/debaser/src/publish/record.rs:1-170
+// debaser:crates/debaser/src/report/report.rs:600-640
+// debaser:crates/debaser/src/run/finish.rs:160-300
 
 This page lists the files debaser keeps, what a run's report holds, the Git refs debaser writes, the exit codes, and the environment variables debaser reads and sets.
 
@@ -78,7 +81,7 @@ debaser removes it when a build or rebase run finishes, after a rollback, and wh
 
 |`lock`
 |The run lock, a JSON object with `pid`, `command`, and `startedAt`.
-`add`, `remove`, `build`, `rebase`, `continue`, `rollback`, and `trust` take it and release it when they end.
+`add`, `remove`, `build`, `rebase`, `continue`, `rollback`, `publish`, and `trust` take it and release it when they end.
 The next command takes over a lock whose process no longer runs.
 
 |`timings.json`
@@ -86,6 +89,15 @@ The next command takes over a lock whose process no longer runs.
 
 |`manifest.json`
 |The build's identity, written when the recipe steps start in the build directory, see xref:reference/manifest-json.adoc[`manifest.json`] for its fields.
+
+|`builds/`
+|Only with a xref:user/publish.adoc[publish target]: one record per finished build, `<tip>.json`, named after the integration branch tip the build finished at, with the build commit that passed every check (the tip itself, unless the after-build command committed), the upstream commit, and the merged patches that the publish commit message lists.
+`debaser publish` reads it.
+debaser keeps the ten newest records and always the ones of the last finished build and of the previous build.
+
+|`published.json`
+|Only with a xref:user/publish.adoc[publish target]: what debaser last saw of the published branch where the publish remote pushes to, `remote`, `branch`, and `head` (`null` when the branch did not exist).
+Every fetch of the published branch and every publish write it; `debaser status` reads it.
 
 |`work/`
 |Scratch space of a run, see <<work>>.
@@ -297,6 +309,11 @@ The Build and Rebase columns say when a section appears in the report of a build
 |yes
 |yes
 
+|`Publish`
+|With a publish target: the target, the publication outcome, the build, the published head before, the publish commit, the number of commits debaser did not publish, and the reason when nothing was published
+|when the run has a publication
+|no
+
 |`Rollback`
 |What `debaser rollback` returns to
 |yes
@@ -347,6 +364,9 @@ xref:user/headless.adoc#json[The JSON result] lists the top-level keys.
 
 A retired patch's entry has only `source`, `display`, `state`, and `acceptance`.
 
+With a publish target, the result of a finished build also has a `publication` object with `outcome` (`published`, `unchanged`, `not-requested`, `declined`, `refused`, or `failed`), `remote`, `branch`, `build`, `head`, `commit`, `foreign`, and `reason`.
+xref:user/publish.adoc#ci[Publish from a nightly CI job] describes each key.
+
 For a build run, each entry of `steps` has `name`, `log` (the path of `steps/<name>.log`), and `result`.
 `report.md` shows each `result` under `Verification` as follows.
 
@@ -379,7 +399,7 @@ For a build run, each entry of `steps` has `name`, `log` (the path of `steps/<na
 [#refs]
 == Git refs
 
-debaser writes its own refs under `refs/debaser/` and two branches under `refs/heads/`.
+debaser writes its own refs under `refs/debaser/` and two branches under `refs/heads/`, and with a publish target the remote-tracking ref of the published branch when the publish remote fetches from where it pushes.
 
 [cols="2,4",options="header"]
 |===
@@ -411,6 +431,15 @@ debaser writes its own refs under `refs/debaser/` and two branches under `refs/h
 
 |`refs/heads/<branch>-prev`
 |The previous build: the integration branch's tip at the start of the last finished build; deleted when the branch did not exist at that start
+
+|`refs/debaser/last_build`
+|Only with a publish target: the integration branch tip of the last build debaser finished (after its after-build command), or the build `debaser rollback` restored; `debaser publish` publishes the integration branch only when its tip is this commit
+
+|`refs/debaser/published_head`
+|Only with a publish target: the published head debaser last saw where the publish remote pushes to, the commit `published.json` names; deleted when the branch did not exist
+
+|`refs/remotes/<remote>/<branch>`
+|Only with a publish target, and only when `<remote>` fetches from the repository it pushes to: the published head as of the last fetch or publish
 |===
 
 After a successful push of a rebased branch, debaser deletes its `rebase-backup`, `rebased`, and `rebase-lease` refs.
@@ -433,7 +462,8 @@ xref:user/stops.adoc[When a build stops] explains each stop and what to do about
 A failed precondition, such as no Git repository, no patch list, Git older than {debaser-git-min}, no matching recipe, an untrusted project recipe, or another command holding the lock. +
 A failed fetch or reset. +
 Any other error that ends the command. +
-Also a finished build or rebase whose push of a rebased branch was refused, and a finished build whose push of the integration branch failed; both write a report.
+Also a finished build or rebase whose push of a rebased branch was refused, a finished build whose push of the integration branch failed, and a finished build whose publish was refused or failed; each writes a report. +
+`debaser publish` with a refused or failed publish.
 
 |xref:user/stops.adoc#exit-2[2]
 |A merge conflict.

@@ -9,12 +9,15 @@ use crate::cli::outcome::Outcome;
 use crate::core::clock::now_iso;
 use crate::core::context::Context;
 use crate::core::errors::{Exit, Result};
+use crate::core::patchlist::PublishTarget;
 use crate::core::paths::{relative, resolve};
-use crate::core::runstate::{FixBy, RunState, clear_run};
-use crate::git::git::{branch_exists, git, must};
+use crate::core::runstate::{FixBy, Publication, PublishOutcome, PublishRun, RunState, Seen, clear_run};
+use crate::git::git::{branch_exists, git, must, rev_parse};
 use crate::live::events::{Stage, StageState};
+use crate::publish::record::{self, BuildRecord};
+use crate::publish::{Adopt, Consent};
 use crate::report::report::{InstalledArtifact, write_report};
-use crate::run::common::{end_item, install_path, ms, replace_file, short, stage, start_item};
+use crate::run::common::{ask, end_item, install_path, ms, replace_file, short, stage, start_item};
 use crate::run::end::end_run;
 use crate::run::rebase_phase::offer_push;
 use crate::steps::run::{StepRun, run_step};
@@ -45,6 +48,13 @@ pub fn finish(ctx: &Context, run: &mut RunState) -> Result<Outcome> {
         .filter(|p| !p.is_empty())
         .map(|p| resolve(&repo, Path::new(p)));
     let after_install = recipe.after_install().map(<[String]>::to_vec);
+    // The build every step and check passed: what a publish publishes, even
+    // if the after-build command commits on the integration branch (SC-002).
+    let verified = run
+        .verified
+        .clone()
+        .or_else(|| rev_parse(&repo, &format!("refs/heads/{}", list.branch)))
+        .unwrap_or_default();
     let mut warnings: Vec<String> = Vec::new();
     let pushed = offer_push(ctx, run)?;
     // The installed copy changes only now, after every check passed.
@@ -157,6 +167,29 @@ pub fn finish(ctx: &Context, run: &mut RunState) -> Result<Outcome> {
             code = Exit::Usage;
         }
     }
+    // Publishing comes last, after the build is installed and pushed (FR-005, FR-017).
+    if let Some(publish_to) = list.publish.clone() {
+        // A recipe that names an artifact must have installed it: only then is the run fully successful.
+        let not_installed = target.is_some() && output.is_some() && installed.is_none();
+        let publication = publish_step(ctx, run, &verified, &publish_to, not_installed)?;
+        let line = publication.line();
+        if publication.exit() == Exit::Ok {
+            brief.push(format!("  {line}"));
+        } else {
+            brief.push(format!("  warning: {line}"));
+            reason.push(if publication.outcome == PublishOutcome::Refused {
+                format!(
+                    "the publish to {} was refused: it has commits debaser did not publish",
+                    publish_to.display()
+                )
+            } else {
+                format!("the publish to {} failed", publish_to.display())
+            });
+            code = publication.exit();
+        }
+        lines.push(line);
+        run.publication = Some(publication);
+    }
     // The report and result.json carry the final exit code, push included.
     let artifact = InstalledArtifact {
         installed: installed.clone(),
@@ -176,6 +209,110 @@ pub fn finish(ctx: &Context, run: &mut RunState) -> Result<Outcome> {
         ..Outcome::new(code, lines)
     };
     Ok(end_run(ctx, run, outcome))
+}
+
+/// The publish step of a finished run (spec 009): publishes the build `built`
+/// with the run's choices, then records it as the last one debaser finished
+/// (an interrupted publish leaves the record of the build before). The record
+/// and `refs/debaser/last_build` go by the integration branch tip as it is now,
+/// after the after-build command, so `debaser publish` accepts that tip and
+/// publishes `built` (FR-008, SC-002). What goes wrong here is the
+/// publication's outcome: the build is installed already and the run must
+/// still end cleanly (FR-017). Only a question that cannot be answered is an
+/// error, as the push question's is.
+fn publish_step(
+    ctx: &Context,
+    run: &mut RunState,
+    built: &str,
+    target: &PublishTarget,
+    not_installed: bool,
+) -> Result<Publication> {
+    let asked = run.publish.clone().unwrap_or(PublishRun {
+        requested: false,
+        adopt: false,
+        seen: None,
+    });
+    let repo = ctx.repo.as_path();
+    let built = built.to_string();
+    let unpublished = |outcome: PublishOutcome, why: String| Publication {
+        outcome,
+        remote: target.remote().to_string(),
+        branch: target.branch.clone(),
+        build: built.clone(),
+        head: None,
+        commit: None,
+        foreign: 0,
+        reason: Some(why),
+        no_terminal: false,
+    };
+    // A publish that cannot even start: failed when the run asked for it,
+    // with its stage shown as failed (FR-021); not requested otherwise.
+    let cannot = |run: &mut RunState, why: String| {
+        if !asked.requested {
+            return unpublished(PublishOutcome::NotRequested, why);
+        }
+        start_item(run, "publish");
+        stage(ctx, Stage::Publish, StageState::Start, None);
+        stage(ctx, Stage::Publish, StageState::Done, Some("failed"));
+        end_item(run, "publish", 0);
+        unpublished(PublishOutcome::Failed, why)
+    };
+    // Not fully successful: nothing is recorded as publishable, nothing is published (FR-005).
+    if not_installed {
+        return Ok(cannot(
+            run,
+            "the build output was not installed, so the build is not published".to_string(),
+        ));
+    }
+    let build = match BuildRecord::of_run(ctx, run, &built) {
+        Ok(build) => build,
+        Err(e) => return Ok(cannot(run, format!("cannot record the build: {e}"))),
+    };
+    let branch = ctx.list_of().map(|l| l.branch.clone()).unwrap_or_default();
+    let tip = rev_parse(repo, &format!("refs/heads/{branch}")).unwrap_or_else(|| built.clone());
+    if let Err(e) = record::save(&ctx.dir, &tip, &build) {
+        ctx.progress(&format!("warning: cannot record the build for debaser publish: {e}"));
+    }
+    let prev = run.start.tip.clone().unwrap_or_default();
+    record::prune(&ctx.dir, record::KEEP, &[&tip, &prev]);
+    let consent = Consent {
+        requested: asked.requested,
+        adopt: if asked.adopt {
+            Adopt::Seen(asked.seen.clone().unwrap_or(Seen::Absent))
+        } else {
+            Adopt::No
+        },
+        terminal: ctx.asker.terminal(),
+    };
+    let publication = crate::publish::publish(ctx, &build, target, &consent, &mut RunHooks { ctx, run })?;
+    if !record::set_built(repo, &tip) {
+        ctx.progress(&format!(
+            "warning: cannot record the build for debaser publish: {} was not updated",
+            crate::git::refs::built()
+        ));
+    }
+    Ok(publication)
+}
+
+/// A run's side of a publish: its questions pause the run's clock, and the
+/// publish, once it begins, is timed as the run's `publish` item (FR-021).
+struct RunHooks<'a> {
+    ctx: &'a Context,
+    run: &'a mut RunState,
+}
+
+impl crate::publish::Hooks for RunHooks<'_> {
+    fn ask(&mut self, q: &crate::ask::Question) -> Result<crate::ask::Answer> {
+        ask(self.ctx, self.run, q)
+    }
+
+    fn begin(&mut self) {
+        start_item(self.run, "publish");
+    }
+
+    fn end(&mut self) {
+        end_item(self.run, "publish", 0);
+    }
 }
 
 /// The events of `kind`, as `(patch, detail)`.

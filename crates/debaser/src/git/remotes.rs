@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use crate::git::git::git;
+use crate::git::git::{failure, git};
 use crate::git::query::RepoSnapshot;
 use crate::proc::ProcOutput;
 
@@ -18,6 +18,30 @@ pub enum Direction {
 /// the remote configuration (R16), as `git remote get-url [--push]` prints it.
 pub fn remote_target(snap: &RepoSnapshot, name: &str, direction: Direction) -> String {
     repository_of(snap.remote_url(name, direction == Direction::Push).unwrap_or(""))
+}
+
+/// The URLs `name` fetches from or pushes to, as git itself resolves them
+/// (`git remote get-url [--push] --all`: for a push `pushurl`, else `url`,
+/// with `insteadOf` and `pushInsteadOf` applied). A name that is no configured
+/// remote is where git goes then: the name itself, read as a URL or path.
+pub fn resolved_urls(cwd: &Path, name: &str, direction: Direction) -> Vec<String> {
+    let mut args = vec!["remote", "get-url"];
+    if direction == Direction::Push {
+        args.push("--push");
+    }
+    args.extend(["--all", name]);
+    let out = git(cwd, &args);
+    let urls: Vec<String> = if out.success() {
+        out.stdout_text()
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .map(String::from)
+            .collect()
+    } else {
+        Vec::new()
+    };
+    if urls.is_empty() { vec![name.to_string()] } else { urls }
 }
 
 /// The URL `name` pushes to: the first push URL, else the fetch URL.
@@ -136,7 +160,7 @@ pub fn same_repository(repo: &str, target: &str) -> bool {
 /// The commit `ref` points at on `remote` (a name or URL): `Ok("")` when it
 /// doesn't exist there, `Err` with the error text when the remote can't be read.
 pub fn remote_tip(cwd: &Path, remote: &str, r#ref: &str) -> Result<String, String> {
-    let out = git(cwd, &["ls-remote", "--refs", remote, r#ref]);
+    let out = git(cwd, &["ls-remote", "--refs", "--end-of-options", remote, r#ref]);
     if !out.success() {
         let text = if out.stderr.is_empty() {
             out.stdout_text()
@@ -166,6 +190,18 @@ pub fn push_with_lease(cwd: &Path, remote: &str, branch: &str, commit: &str, lea
     let lease_arg = format!("--force-with-lease=refs/heads/{branch}:{lease}");
     let refspec = format!("{commit}:refs/heads/{branch}");
     git(cwd, &["push", "--quiet", &lease_arg, remote, &refspec])
+}
+
+/// Pushes `commit` to `branch` on `remote` without force: no `--force`, no
+/// `+`, no lease, so the remote takes it only as a fast-forward (or a new
+/// branch). `Err` with git's reason when it is rejected or fails.
+pub fn push_ff(cwd: &Path, remote: &str, commit: &str, branch: &str) -> Result<(), String> {
+    let refspec = format!("{commit}:refs/heads/{branch}");
+    let out = git(cwd, &["push", "--quiet", "--end-of-options", remote, &refspec]);
+    if out.success() {
+        return Ok(());
+    }
+    Err(failure(&out, "git push"))
 }
 
 /// A URL with any user name and password dropped, so a token in origin's push
@@ -230,6 +266,30 @@ mod tests {
         assert_eq!(repository_of("host:path"), "host/path");
         assert_eq!(repository_of("https://h:x/p"), "https://h:x/p");
         assert!(!same_repository("", "x"));
+    }
+
+    #[test]
+    fn a_push_without_force_takes_only_a_fast_forward() {
+        use crate::git::git::tests::Repo;
+        let r = Repo::new("remotes-push");
+        let remote = r.dir.join("bare.git").display().to_string();
+        r.run(&["init", "-q", "--bare", "-b", "main", &remote]);
+        r.write(".gitignore", "bare.git/\n");
+        r.write("a.txt", "a\n");
+        r.run(&["add", "."]);
+        r.run(&["commit", "-q", "-m", "one"]);
+        let one = r.run(&["rev-parse", "HEAD"]);
+        assert_eq!(push_ff(&r.dir, &remote, &one, "main"), Ok(()));
+        r.write("a.txt", "b\n");
+        r.run(&["commit", "-q", "-a", "-m", "two"]);
+        let two = r.run(&["rev-parse", "HEAD"]);
+        assert_eq!(push_ff(&r.dir, &remote, &two, "main"), Ok(()));
+        assert_eq!(remote_tip(&r.dir, &remote, "refs/heads/main"), Ok(two.clone()));
+        // Back to `one` is not a fast-forward: rejected, the branch stays.
+        let err = push_ff(&r.dir, &remote, &one, "main").unwrap_err();
+        assert!(err.contains("rejected") || err.contains("fast-forward"), "{err}");
+        assert_eq!(remote_tip(&r.dir, &remote, "refs/heads/main"), Ok(two));
+        assert!(push_ff(&r.dir, "/nowhere/missing.git", &one, "main").is_err());
     }
 
     #[test]

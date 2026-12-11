@@ -46,6 +46,8 @@
 // debaser:src/rebase/rebase.ts:177-253
 // debaser:README.md:173
 // debaser:README.md:177
+// debaser:crates/debaser/src/cli/commands/status.rs:100-170
+// debaser:crates/debaser/src/views/status.rs:85-135
 // visual:status
 
 `debaser status` tells you how each patch stands against the latest upstream you have, without touching your branches or the build directory.
@@ -56,13 +58,15 @@ xref:overview/concepts.adoc[Key concepts] defines the terms, and xref:user/first
 
 == What status reads and what it leaves alone
 
-`debaser status` never changes your clone, the build directory, or debaser's files.
+Plain `debaser status` never changes your clone, the build directory, or debaser's files.
 It reports on the build directory but never creates it.
-Only `--fetch` writes anything, and it updates nothing but Git's copy of the upstream branch.
+Only `--fetch` writes anything: Git's copy of the upstream branch and, when the patch list has a publish target, what debaser saw of the published branch.
+That record is `published.json` in the data directory and the ref `refs/debaser/published_head`, plus Git's copy of the published branch when the publish remote fetches from the repository it pushes to.
 Without `--fetch`, it works from what Git already has (see <<fetch>>).
 
-Commands that change your clone or debaser's files take a lock in the data directory: `add`, `remove`, `build`, `rebase`, `continue`, `rollback`, and `trust`.
+Commands that change your clone or debaser's files take a lock in the data directory: `add`, `remove`, `build`, `rebase`, `continue`, `rollback`, `publish`, and `trust`.
 `debaser status` takes no lock, so it never waits for these commands, never blocks them, and you can run it during a build.
+When a publish records a newer head while `debaser status --fetch` fetches the published branch, the fetch records nothing, and the publish's record stays.
 
 When it can show the status, `debaser status` ends with exit 0.
 Without a patch list, it refuses with exit 1 and the message `+there is no patch list yet; add a patch first with `debaser add <source>`+`.
@@ -95,6 +99,8 @@ The output starts with the same three lines as `debaser list`: `data` for the da
 The `config` line ends with your xref:recipe-author/recipes.adoc[local recipe] in parentheses, as `(local recipe: <path>)`, or `(local recipe: none)` when there is none.
 When the build directory needs attention, the `build` line adds a note in parentheses, such as `not created yet` or `on <branch>, not <integration branch>`.
 xref:user/build-directory.adoc#what-list-and-status-show[The build directory] lists every note and its meaning.
+
+With a xref:user/publish.adoc[publish target], a fourth line `publish <remote>/<branch>` names it.
 
 When the build directory has modified tracked files, `debaser status` lists up to ten of them below the `build` line, each as `modified: <file>`, followed by `and <n> more` for the rest.
 
@@ -134,6 +140,36 @@ When a run is stopped, or another command holds the lock, indented lines below t
 It is left out while another command holds the lock.
 
 xref:user/stops.adoc[When a build stops] explains what to do with a stopped run.
+
+[#publish]
+=== The published branch
+
+With a publish target, the next line says where the published branch stands, as debaser last saw it where the publish remote pushes to (`debaser status --fetch`, a build with `--publish`, or a publish):
+
+[cols="2,3"]
+|===
+|Line |Meaning
+
+|`published <short commit> (<age>) · holds the last build`
+|The published head has the same content as the last build, the integration branch tip.
+
+|`published <short commit> (<age>) · differs from the last build`
+|The last build is not published yet: you declined, the push failed, you rolled back, or the build ran without `--publish`.
+
+|`· <n> commits debaser did not publish`
+|Added to either line when commits sit on the published branch that debaser did not publish; the next publish needs consent.
+
+|`published: <remote>/<branch> not fetched yet; status --fetch fetches it`
+|debaser has not looked at the published branch yet.
+
+|`published: <remote>/<branch> does not exist yet`
+|The last fetch found no such branch, and plain `debaser status` keeps saying so until a fetch finds one; the first publish creates it.
+
+|`published <short commit> (not in this repository; status --fetch fetches it)`
+|debaser recorded this head, but its commit is gone from your clone (the ref `refs/debaser/published_head` that kept it was deleted); the next fetch records the head again.
+|===
+
+xref:user/publish.adoc[Publishing to an append-only branch] explains publishing and consent.
 
 When the upstream branch has not been fetched yet, the status line has no upstream part, and a single line follows: `<remote>/<branch> not fetched yet; build to check patches`.
 `debaser status` then prints no patch table.
@@ -269,7 +305,7 @@ Your own branches, including pull requests from your fork, count at the tip a re
 
 To compare against what upstream has now, fetch it first with `--fetch`.
 
-`--fetch` fetches only the upstream branch, from the patch list's `upstream.remote`.
+`--fetch` fetches the upstream branch, from the patch list's `upstream.remote`, and the published branch when the patch list has a publish target.
 The default name is `upstream`; when the name is `upstream` and the clone has no such remote, debaser uses `origin`.
 It does not fetch the patches or your branches on `origin`, so debaser keeps comparing them at the commits listed above.
 If the fetch fails, debaser prints `debaser: warning: cannot fetch <remote>/<branch>: <error>` on stderr and goes on with the tip it had.
@@ -312,7 +348,7 @@ The object has these keys:
 |Key |Content
 
 |`config`
-|The header's facts: `dir` (data directory), `patchList`, `localRecipe` (a path or `null`), and `tree`, the build directory with `path`, `recorded`, `exists`, `ours`, `inPlace`, `branch`, and `modified`.
+|The header's facts: `dir` (data directory), `patchList`, `localRecipe` (a path or `null`), and `tree`, the build directory with `path`, `recorded`, `exists`, `ours`, `inPlace`, `branch`, and `modified`; with a publish target also `publish`, with `remote` and `branch`.
 
 |`run`
 |The stopped run with `where`, `next`, `startedAt`, and `report`, or `null`.
@@ -322,6 +358,9 @@ The object has these keys:
 
 |`upstream`
 |`name` (`<remote>/<branch>`), `tip` (the full commit id, or `null` when not fetched), and `newCommitsSinceBuild` (a number, or `null` without a build or before upstream is fetched).
+
+|`publish`
+|Only with a publish target: `remote`, `branch`, `head` and `headAt` (the published head debaser last saw and its commit time, `null` when not fetched or the branch is missing; `headAt` alone is `null` when the head's commit is not in your clone), `exists` (`true` or `false` as the last fetch found the branch, `null` when debaser has not looked yet), `holdsLastBuild` (its content equals the integration branch tip's), `foreignCommits` (the commits debaser did not publish), and `fetched` (whether this `--fetch` fetched it).
 
 |`patches`
 |One object per table row, or an empty list when upstream is not fetched yet.

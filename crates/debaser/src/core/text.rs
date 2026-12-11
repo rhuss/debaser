@@ -150,6 +150,22 @@ fn line_terminator(c: char) -> bool {
     matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}')
 }
 
+/// Control and bidi characters made visible as `\u....`, so a question shows
+/// what really runs or what really goes (the trust question, the publish
+/// consent): no escape sequence in text from outside can redraw it.
+pub fn visible(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        let n = c as u32;
+        if n <= 0x1f || (0x7f..=0x9f).contains(&n) || (0x202a..=0x202e).contains(&n) || (0x2066..=0x2069).contains(&n) {
+            out.push_str(&format!("\\u{n:04x}"));
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 /// Text from outside (step output, harness text) without escape sequences, and
 /// with control characters turned into spaces (`src/live/render.ts:43-45`):
 /// CSI sequences, OSC sequences (to BEL, ST or the next escape) and any other

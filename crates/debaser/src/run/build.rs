@@ -9,14 +9,14 @@ use crate::core::context::Context;
 use crate::core::errors::{Error, Result};
 use crate::core::patchlist::RebaseMode;
 use crate::core::paths::Paths;
-use crate::core::runstate::{Phase, RunState, Start, UpstreamTip, clear_run, load_run};
+use crate::core::runstate::{Phase, PublishRun, RunState, Start, UpstreamTip, clear_run, load_run};
 use crate::core::tree::prepare;
 use crate::git::git::{current_branch, head, must, require_version, rev_parse, valid_branch_name};
 use crate::recipes::load::load_recipe;
 use crate::report::order_note::order_changed;
 use crate::run::accept::{Accepted, accept_loop};
 use crate::run::common::{install_path, ms, new_report_dir, save, short, work};
-use crate::run::fetch::{fetch_phase, jobs as fetch_jobs};
+use crate::run::fetch::{fetch_phase, jobs as fetch_jobs, publish_start_check};
 use crate::run::finish::finish;
 use crate::run::live;
 use crate::run::mergeloop::merge_loop;
@@ -32,6 +32,10 @@ pub struct BuildOptions {
     pub push: bool,
     pub rebase: Option<RebaseMode>,
     pub in_worktree: bool,
+    /// Publish the build to the publish target without asking (spec 009).
+    pub publish: bool,
+    /// Consent to replace what debaser did not publish, as the start check finds it.
+    pub adopt: bool,
 }
 
 /// Starts a full run: preflight, fetch everything, reset the integration
@@ -55,10 +59,17 @@ pub fn build(ctx: &mut Context, o: &BuildOptions) -> Result<Outcome> {
             "note: the merge order changed since the last successful build; recorded conflict resolutions may not apply",
         );
     }
+    // The publish start check refuses before anything is written, the build directory included (FR-013).
+    let requested = o.publish || o.adopt;
+    let seen = match &list.publish {
+        Some(target) if requested => Some(publish_start_check(ctx, target, &remote, o.adopt)?),
+        _ => None,
+    };
     // The run works in the build directory, never in the checkout it was started
     // from (FR-001, FR-005): checked, and created when missing, after the
-    // preflight refusals. The upstream fetch and the recipe trust check come
-    // later and can still refuse, leaving a newly created directory behind.
+    // preflight refusals and the publish start check. The upstream fetch and the
+    // recipe trust check come later and can still refuse, leaving a newly
+    // created directory behind.
     ctx.repo = prepare(ctx)?;
     let repo = ctx.repo.clone();
     ctx.progress(&format!(
@@ -83,6 +94,14 @@ pub fn build(ctx: &mut Context, o: &BuildOptions) -> Result<Outcome> {
         Phase::Merge { cursor: 0 },
     );
     run.push = o.push;
+    // The publish choices go with the run, so `continue` honors them (FR-006).
+    if list.publish.is_some() {
+        run.publish = Some(PublishRun {
+            requested,
+            adopt: o.adopt,
+            seen,
+        });
+    }
     let mode = o.rebase.or(list.rebase).unwrap_or(RebaseMode::All);
     timings::resume(&mut run.timing, ms());
     // The view's plan comes from the recipe as last known; the run resolves it again after the fetch.
@@ -152,6 +171,9 @@ pub fn proceed(ctx: &Context, mut run: RunState) -> Result<Outcome> {
             Accepted::Passed => {}
         }
         run.phase = Phase::Report;
+        if ctx.list_of()?.publish.is_some() {
+            run.verified = rev_parse(&ctx.repo, &format!("refs/heads/{}", ctx.list_of()?.branch));
+        }
         save(ctx, &mut run)?;
     }
     finish(ctx, &mut run)

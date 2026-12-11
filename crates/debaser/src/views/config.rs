@@ -36,7 +36,7 @@ fn tree_note(info: &ConfigInfo, branch: &str, branch_exists: bool) -> Option<Str
     modified
 }
 
-/// The three header lines.
+/// The three header lines, and a fourth naming the publish target when one is set (FR-003).
 pub fn config_header(info: &ConfigInfo, color: bool, branch: &str, branch_exists: bool) -> Vec<String> {
     let local = info
         .local_recipe
@@ -46,7 +46,7 @@ pub fn config_header(info: &ConfigInfo, color: bool, branch: &str, branch_exists
     let note = tree_note(info, branch, branch_exists)
         .map(|n| format!("  {}", dim(&format!("({n})"), color)))
         .unwrap_or_default();
-    vec![
+    let mut lines = vec![
         format!("{}  {}", dim("data  ", color), info.dir.display()),
         format!(
             "{}  {}  {}",
@@ -55,7 +55,12 @@ pub fn config_header(info: &ConfigInfo, color: bool, branch: &str, branch_exists
             dim(&format!("(local recipe: {local})"), color)
         ),
         format!("{}  {}{note}", dim("build ", color), info.tree.path.display()),
-    ]
+    ];
+    if let Some(p) = &info.publish {
+        // The value starts in the column the others' do.
+        lines.push(format!("{} {}/{}", dim("publish", color), p.remote, p.branch));
+    }
+    lines
 }
 
 #[cfg(test)]
@@ -70,6 +75,7 @@ mod tests {
             patch_list: "/r/.git/debaser/patches.json".into(),
             local_recipe: None,
             tree,
+            publish: None,
         }
     }
 
@@ -100,6 +106,33 @@ mod tests {
         assert_eq!(
             config_header(&with_recipe, true, "debaser", true)[1],
             "\x1b[2mconfig\x1b[0m  /r/.git/debaser/patches.json  \x1b[2m(local recipe: /r/.git/debaser/recipe.toml)\x1b[0m"
+        );
+    }
+
+    #[test]
+    fn a_publish_target_adds_a_fourth_line_and_none_leaves_three() {
+        use crate::core::tree::PublishInfo;
+        let plain = config_header(&info(tree()), false, "debaser", true);
+        assert_eq!(plain.len(), 3);
+        let mut with = info(tree());
+        with.publish = Some(PublishInfo {
+            remote: "downstream".into(),
+            branch: "main".into(),
+        });
+        let lines = config_header(&with, false, "debaser", true);
+        assert_eq!(&lines[..3], &plain[..]);
+        assert_eq!(lines[3], "publish downstream/main");
+        // The value lines up with the others'.
+        assert_eq!(lines[3].find("downstream"), lines[0].find("/r/"));
+        assert_eq!(
+            config_header(&with, true, "debaser", true)[3],
+            "\x1b[2mpublish\x1b[0m downstream/main"
+        );
+        let json = serde_json::to_value(info(tree())).unwrap();
+        assert!(json.get("publish").is_none());
+        assert_eq!(
+            serde_json::to_value(&with).unwrap()["publish"],
+            serde_json::json!({ "remote": "downstream", "branch": "main" })
         );
     }
 

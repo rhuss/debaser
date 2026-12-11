@@ -12,7 +12,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::core::errors::{Error, Result};
+use crate::core::errors::{Error, Exit, Result};
 use crate::core::json::{require_version, write_json_atomic};
 use crate::core::patchlist::{AcceptanceCheck, Source};
 use crate::core::paths::Paths;
@@ -413,6 +413,100 @@ pub struct RebaseStop {
     pub problem: Option<String>,
 }
 
+/// The published head a run's start check found (FR-013), tagged by `kind`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Seen {
+    /// The published branch did not exist.
+    Absent,
+    /// It was at `commit`.
+    At { commit: String },
+}
+
+/// What a run was asked to do about publishing (spec 009), kept so `continue`
+/// honors it (FR-006). Present only when the patch list has a publish target.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PublishRun {
+    /// `--publish` or `--adopt` was given; false when only a target is set (a terminal may still ask).
+    pub requested: bool,
+    /// `--adopt` was given: consent for the foreign commits up to the head the start check saw.
+    pub adopt: bool,
+    /// The published head the start check found; `None` when the check did not run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen: Option<Seen>,
+}
+
+/// What a run did about publishing (data-model.md "Publication").
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PublishOutcome {
+    /// A publish commit was pushed.
+    Published,
+    /// The published head already holds this build's content.
+    Unchanged,
+    /// No `--publish`, and no terminal to ask (or the published branch could not be fetched to ask).
+    NotRequested,
+    /// A no to the publish or consent question.
+    Declined,
+    /// Consent was needed, none given, and no terminal to ask.
+    Refused,
+    /// Fetching, committing or pushing failed.
+    Failed,
+}
+
+impl PublishOutcome {
+    /// The outcome as `result.json` spells it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            PublishOutcome::Published => "published",
+            PublishOutcome::Unchanged => "unchanged",
+            PublishOutcome::NotRequested => "not-requested",
+            PublishOutcome::Declined => "declined",
+            PublishOutcome::Refused => "refused",
+            PublishOutcome::Failed => "failed",
+        }
+    }
+}
+
+/// The publication record of a run or of `debaser publish` (FR-020): kept in
+/// `run.json` until the report is written, and printed in `result.json`'s shape.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Publication {
+    pub outcome: PublishOutcome,
+    /// The publish remote.
+    pub remote: String,
+    /// The published branch.
+    pub branch: String,
+    /// The build commit.
+    pub build: String,
+    /// The published head the publish was based on; `None` for a new branch or one that could not be fetched.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head: Option<String>,
+    /// The publish commit pushed (`published` only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
+    /// Commits on the published branch debaser did not publish.
+    pub foreign: usize,
+    /// Why it was not published.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// A `not-requested` publish of a run with no terminal to ask: its summary
+    /// line says how to publish rather than why it could not. Only for the
+    /// line; the record carries the reason.
+    #[serde(skip)]
+    pub no_terminal: bool,
+}
+
+impl Publication {
+    /// The exit code the outcome gives (Key Entities "Publication outcome").
+    pub fn exit(&self) -> Exit {
+        match self.outcome {
+            PublishOutcome::Refused | PublishOutcome::Failed => Exit::Usage,
+            _ => Exit::Ok,
+        }
+    }
+}
+
 /// A run's state, saved after every step so `continue` and `rollback` can pick it up.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RunState {
@@ -449,6 +543,18 @@ pub struct RunState {
     /// build that rebased nothing (`--rebase off`), which the report tells apart.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rebased: Option<Vec<RebaseResult>>,
+    /// What the run was asked to do about publishing; only with a publish target (spec 009).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub publish: Option<PublishRun>,
+    /// What the run did about publishing, once it finished.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub publication: Option<Publication>,
+    /// With a publish target: the integration branch tip every step and check
+    /// passed, kept once the run reaches its report, so a `finish` that
+    /// `continue` runs again publishes it and not what an after-build command
+    /// committed since (SC-002).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verified: Option<String>,
 }
 
 impl RunState {
@@ -475,6 +581,9 @@ impl RunState {
             harness: Harness::default(),
             timing: Timing::default(),
             rebased: None,
+            publish: None,
+            publication: None,
+            verified: None,
         }
     }
 
@@ -664,6 +773,83 @@ mod tests {
         assert_eq!(raw["timing"]["active_ms"], json!(1500));
         for key in ["startedAt", "reportDir", "stopFailure", "harnessUsage", "kind"] {
             assert!(raw.get(key).is_none(), "{key}");
+        }
+    }
+
+    #[test]
+    fn a_run_without_publishing_has_no_publish_keys_and_an_old_run_json_still_loads() {
+        let s = Scratch::new("publish-absent");
+        save_run(&s.0, &sample()).unwrap();
+        let text = std::fs::read_to_string(s.0.join("run.json")).unwrap();
+        let raw: Value = serde_json::from_str(&text).unwrap();
+        assert!(raw.get("publish").is_none() && raw.get("publication").is_none() && raw.get("verified").is_none());
+        // A run.json written before publishing existed loads, with neither set.
+        let loaded = load_run(&s.0).unwrap().unwrap();
+        assert_eq!((loaded.publish, loaded.publication), (None, None));
+    }
+
+    #[test]
+    fn a_run_with_publishing_round_trips_with_tagged_seen_and_kebab_case_outcomes() {
+        let s = Scratch::new("publish-roundtrip");
+        let mut run = sample();
+        run.publish = Some(PublishRun {
+            requested: true,
+            adopt: true,
+            seen: Some(Seen::At { commit: "a".repeat(40) }),
+        });
+        run.publication = Some(Publication {
+            outcome: PublishOutcome::NotRequested,
+            remote: "downstream".into(),
+            branch: "main".into(),
+            build: "b".repeat(40),
+            head: None,
+            commit: None,
+            foreign: 0,
+            reason: Some("x".into()),
+            no_terminal: false,
+        });
+        run.verified = Some("c".repeat(40));
+        save_run(&s.0, &run).unwrap();
+        let raw: Value = serde_json::from_str(&std::fs::read_to_string(s.0.join("run.json")).unwrap()).unwrap();
+        assert_eq!(raw["verified"], json!("c".repeat(40)));
+        assert_eq!(
+            raw["publish"],
+            json!({ "requested": true, "adopt": true, "seen": { "kind": "at", "commit": "a".repeat(40) } })
+        );
+        assert_eq!(raw["publication"]["outcome"], json!("not-requested"));
+        assert!(raw["publication"].get("head").is_none() && raw["publication"].get("commit").is_none());
+        assert_eq!(load_run(&s.0).unwrap(), Some(run.clone()));
+        run.publish.as_mut().unwrap().seen = Some(Seen::Absent);
+        assert_eq!(serde_json::to_value(Seen::Absent).unwrap(), json!({ "kind": "absent" }));
+        run.publish.as_mut().unwrap().seen = None;
+        assert!(serde_json::to_value(&run.publish).unwrap().get("seen").is_none());
+    }
+
+    #[test]
+    fn refused_and_failed_publications_exit_1_the_others_0() {
+        let all = [
+            (PublishOutcome::Published, "published", Exit::Ok),
+            (PublishOutcome::Unchanged, "unchanged", Exit::Ok),
+            (PublishOutcome::NotRequested, "not-requested", Exit::Ok),
+            (PublishOutcome::Declined, "declined", Exit::Ok),
+            (PublishOutcome::Refused, "refused", Exit::Usage),
+            (PublishOutcome::Failed, "failed", Exit::Usage),
+        ];
+        for (outcome, name, exit) in all {
+            let p = Publication {
+                outcome,
+                remote: "origin".into(),
+                branch: "main".into(),
+                build: "c".repeat(40),
+                head: None,
+                commit: None,
+                foreign: 0,
+                reason: None,
+                no_terminal: false,
+            };
+            assert_eq!(p.exit(), exit, "{name}");
+            assert_eq!(outcome.as_str(), name);
+            assert_eq!(serde_json::to_value(outcome).unwrap(), json!(name));
         }
     }
 

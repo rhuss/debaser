@@ -22,6 +22,8 @@ pub enum Stage {
     Accept,
     AfterBuild,
     Push,
+    /// Publishing the build to the publish target (spec 009, FR-021).
+    Publish,
 }
 
 impl Stage {
@@ -35,6 +37,7 @@ impl Stage {
             Stage::Accept => "accept",
             Stage::AfterBuild => "after-build",
             Stage::Push => "push",
+            Stage::Publish => "publish",
         }
     }
 }
@@ -374,10 +377,20 @@ mod tests {
             Stage::Accept,
             Stage::AfterBuild,
             Stage::Push,
+            Stage::Publish,
         ];
         assert_eq!(
             all.map(Stage::as_str),
-            ["fetch", "rebase", "merge", "verify", "accept", "after-build", "push"]
+            [
+                "fetch",
+                "rebase",
+                "merge",
+                "verify",
+                "accept",
+                "after-build",
+                "push",
+                "publish"
+            ]
         );
         let mut sorted = all;
         sorted.sort();

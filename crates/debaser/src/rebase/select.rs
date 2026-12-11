@@ -21,6 +21,7 @@ use crate::git::remotes::{Direction, origin_tracks_fork, remote_target, remote_t
 use crate::github::gh::pr_info;
 use crate::plugins::sources::branch::push_pending;
 use crate::plugins::sources::parse::display;
+use crate::publish::target::published_own_branch;
 
 pub const NO_FORK: &str = "rebasing is off: origin is upstream itself, so there is no fork to push to";
 pub const NO_ORIGIN: &str = "rebasing is off: there is no origin remote to push rebased branches to";
@@ -146,6 +147,8 @@ pub fn select(e: &SelectEnv, mode: RebaseMode, o: &SelectOpts) -> Result<Selecti
         format!("{}-prev", e.config.branch),
         e.config.upstream.branch.clone(),
     ];
+    // The published branch only ever moves by fast-forward: merged as it is, never rewritten (FR-016).
+    let published = published_own_branch(e.repo, e.config);
     // A branch named by two patches (say, itself and a PR opened from it) is rebased once.
     let mut first: BTreeMap<String, String> = BTreeMap::new();
     let mut unknown: Vec<String> = Vec::new();
@@ -187,6 +190,17 @@ pub fn select(e: &SelectEnv, mode: RebaseMode, o: &SelectOpts) -> Result<Selecti
                 "",
                 "",
                 format!("the branch name {quoted} can't be rebased"),
+            ));
+            continue;
+        }
+        if published == Some(branch.as_str()) {
+            let quoted = serde_json::to_string(&branch).unwrap_or_default();
+            sel.results.push(skipped(
+                &patch,
+                &branch,
+                "",
+                "",
+                format!("{quoted} is the published branch; it is merged as it is"),
             ));
             continue;
         }

@@ -43,6 +43,9 @@
 // debaser:crates/debaser/src/core/patchlist.rs:342-640
 // debaser:crates/debaser/src/core/json.rs:187-206
 // debaser:crates/debaser/src/core/upgrade.rs:40-105
+// debaser:crates/debaser/src/core/patchlist.rs:262-300
+// debaser:crates/debaser/src/core/patchlist.rs:480-540
+// debaser:crates/debaser/src/publish/target.rs:40-95
 
 `patches.json` holds the patch list and the per-project settings.
 It lives in debaser's xref:overview/concepts.adoc#data-directory[data directory], by default `<git-common-dir>/debaser/patches.json` (see xref:user/patch-list.adoc#where[Where the patch list lives]).
@@ -150,6 +153,12 @@ See xref:user/build-directory.adoc[The build directory].
 |none: no agent
 |See <<harness>>.
 
+|`publish`
+|object
+|none: no publishing
+|The publish target.
+See <<publish>>.
+
 |`patches`
 |array
 |`[]`
@@ -251,6 +260,46 @@ See xref:recipe-author/harness.adoc#per-task[A different agent per task].
 |`plain`, not the top-level `kind`
 |As `harness.kind`.
 |===
+
+[#publish]
+== `publish`
+
+The publish target: the remote and branch that receive a publish commit after each published build.
+Without it, debaser publishes nothing and adds no publish output.
+xref:user/publish.adoc[Publishing to an append-only branch] explains publishing.
+
+[cols="1,1,2,3",options="header"]
+|===
+|Key |Type |Default |Rule and message
+
+|`publish`
+|object
+|none
+|Anything but an object: `publish must be an object with a branch and an optional remote`.
+
+|`publish.remote`
+|string
+|`origin`
+|The Git remote debaser pushes publish commits to.
+debaser writes the key only when you wrote it.
+A value that is not a name Git accepts for a remote (empty, a leading `-` or `/`, whitespace, `:`, `..`, or another character a ref name cannot hold): `publish.remote must be the name of a git remote`.
+debaser reads the published head where the remote pushes to; a remote with several push URLs is refused when debaser fetches it.
+
+|`publish.branch`
+|string
+|required
+|The branch on that remote.
+A missing value, or one that is not a valid Git branch name: `publish.branch must be a valid branch name`.
+|===
+
+Reading the file checks only this shape, so `debaser list` and `debaser status` keep working with any target.
+`debaser build`, `debaser rebase`, `debaser continue`, and `debaser publish` refuse, before they change anything, a target that is the upstream branch (`publish target <remote>/<branch> is the upstream branch; nothing was changed`) or the integration branch on `origin` (`publish target origin/<branch> is the integration branch, which --push force-pushes; nothing was changed`).
+They compare where the remotes push as well, with the URLs as Git resolves them for the publish itself, so a remote under another name that pushes to the upstream repository, or to where `origin` pushes, is refused the same way.
+
+[source,json]
+----
+"publish": { "remote": "downstream", "branch": "main" }
+----
 
 [#patch-entries]
 == Patch entries
@@ -405,7 +454,7 @@ Your original text is not kept:
 * Defaults that debaser filled in while reading are written out: `$schema`, `upstream.remote`, `upstream.branch`, `branch`, `added`, and for retired entries `retired` and `reason`.
 * `harness.attempts` is written rounded down.
 * The key order is debaser's own and can differ from yours.
-Every write puts the top-level keys in this order: `$schema`, `version`, `upstream`, `branch`, `base_recipe`, `rebase`, `harness`, `tree`, `patches`, `retired`, leaving out the optional keys that are not set.
+Every write puts the top-level keys in this order: `$schema`, `version`, `upstream`, `branch`, `base_recipe`, `rebase`, `harness`, `tree`, `publish`, `patches`, `retired`, leaving out the optional keys that are not set.
 The entries of `harness.tasks` follow the order `conflict`, `check`, `acceptance`, `rebase`.
 * The JSON is indented by two spaces and ends with a newline.
 

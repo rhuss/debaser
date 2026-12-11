@@ -112,6 +112,18 @@ rules:
       - '--trust-recipe'
       - '--push'
       - 'result\.json'
+  - glob: content/modules/ROOT/pages/user/publish.adoc
+    require:
+      - 'debaser build --publish'
+      - 'debaser build --adopt'
+      - 'debaser publish'
+      - 'publication'
+      - 'xref:user/headless\.adoc'
+    require_order:
+      - '\[#configure\]'
+      - '\[#build\]'
+      - '\[#take-over\]'
+      - '\[#ci\]'
   - glob: content/modules/ROOT/pages/recipe-author/recipes.adoc
     require:
       - 'visuals/recipe\.svg'

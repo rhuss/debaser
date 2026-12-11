@@ -13,6 +13,7 @@ use crate::core::context::Context;
 use crate::core::errors::{Error, Result};
 use crate::core::json::write_json_atomic;
 use crate::core::paths::Paths;
+use crate::core::text::visible;
 use crate::git::git::git;
 use crate::recipes::format::RecipeFile;
 use crate::recipes::resolve::Layer;
@@ -122,20 +123,6 @@ fn prompt_files(recipe: &RecipeFile) -> Vec<&str> {
         .flat_map(|p| p.iter())
         .filter_map(|(_, over)| over.file.as_deref())
         .collect()
-}
-
-/// Control and bidi characters made visible, so the trust question shows what really runs.
-fn visible(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for c in text.chars() {
-        let n = c as u32;
-        if n <= 0x1f || (0x7f..=0x9f).contains(&n) || (0x202a..=0x202e).contains(&n) || (0x2066..=0x2069).contains(&n) {
-            out.push_str(&format!("\\u{n:04x}"));
-        } else {
-            out.push(c);
-        }
-    }
-    out
 }
 
 /// What a recipe would run or write, for the trust question.

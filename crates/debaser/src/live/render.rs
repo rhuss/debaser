@@ -352,6 +352,7 @@ fn stage_of_key(key: &str) -> Option<Stage> {
         "accept" => Some(Stage::Accept),
         "after-build" => Some(Stage::AfterBuild),
         "push" => Some(Stage::Push),
+        "publish" => Some(Stage::Publish),
         _ => None,
     }
 }
@@ -488,7 +489,7 @@ fn stretches(s: &LiveState, now_ms: f64) -> Stretches {
     }
 }
 
-const STAGE_ORDER: [Stage; 7] = [
+const STAGE_ORDER: [Stage; 8] = [
     Stage::Fetch,
     Stage::Rebase,
     Stage::Merge,
@@ -496,6 +497,7 @@ const STAGE_ORDER: [Stage; 7] = [
     Stage::Accept,
     Stage::AfterBuild,
     Stage::Push,
+    Stage::Publish,
 ];
 
 fn bar_cells(width: i64, rights: i64) -> i64 {

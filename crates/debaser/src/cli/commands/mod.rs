@@ -9,6 +9,7 @@ pub mod build;
 pub mod continue_cmd;
 pub mod list;
 pub mod move_cmd;
+pub mod publish;
 pub mod rebase;
 pub mod recipe;
 pub mod remove;
@@ -58,6 +59,7 @@ pub fn run(verb: &Verb, ctx: &mut Context, o: &Options) -> Result<Outcome> {
         "rebase" => rebase::run(ctx, o),
         "continue" => continue_cmd::run(ctx, o),
         "rollback" => rollback::run(ctx, o),
+        "publish" => publish::run(ctx, o),
         "status" => status::run(ctx, o),
         "recipe" => recipe::run(ctx, o),
         "trust" => trust::run(ctx),

@@ -43,7 +43,7 @@ This page installs debaser version {debaser-version}.
 
 Git {debaser-git-min} or newer::
 debaser needs Git at run time.
-The commands that change something (`add`, `remove`, `build`, `rebase`, `continue`, `rollback`, and `trust`) check the Git version when they start.
+The commands that change something (`add`, `remove`, `build`, `rebase`, `continue`, `rollback`, `publish`, and `trust`) check the Git version when they start.
 With an older Git, they stop with the message `git {debaser-git-min} or newer is required`, followed by the version they found.
 
 Rust {debaser-rust-toolchain}::

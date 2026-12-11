@@ -12,6 +12,7 @@
 ** xref:user/status.adoc[Reading status]
 ** xref:user/own-branches.adoc[Rebasing your own branches]
 ** xref:user/headless.adoc[Running headless]
+** xref:user/publish.adoc[Publishing to an append-only branch]
 * xref:recipe-author/index.adoc[Recipe author guide]
 ** xref:recipe-author/quickstart.adoc[Quickstart: write a recipe]
 ** xref:recipe-author/recipes.adoc[Recipes and their layers]

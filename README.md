@@ -190,8 +190,9 @@ resolutions may not apply to the new order.
 
 The list also holds the integration branch name (default `debaser`, with
 `debaser-prev` as the previous build), the rebase mode (`all`, `conflicting`
-or `off`), the harness settings, the build directory (`tree`), and optional
-per-patch acceptance checks.
+or `off`), the harness settings, the build directory (`tree`), optional
+per-patch acceptance checks, and an optional publish target (`publish`, see
+[Publishing to an append-only branch](#publishing-to-an-append-only-branch)).
 
 ## Build directory
 
@@ -297,6 +298,62 @@ worktrees, checked alone, and backed up under `refs/debaser/rebase-backup/`.
 `debaser rebase` does only that. Pushes always use a lease and need `--push`
 or a yes on the terminal. Other people's branches are never rewritten.
 
+## Publishing to an append-only branch
+
+The integration branch is rebuilt from upstream on every build, which is what
+you want for your own patched tool. A downstream `main` that CI systems build
+images from, that release branches are cut from and that forbids force-pushes
+needs the opposite: it may only ever move forward. A publish target lets the
+rebuild feed such a branch.
+
+Name the remote and branch in `patches.json` (the remote defaults to
+`origin`):
+
+```json
+"publish": { "remote": "downstream", "branch": "main" }
+```
+
+After a fully successful build (every step and acceptance check passed and
+the artifact was installed), `debaser build --publish` adds one publish
+commit on top of the published branch and pushes it without force. The
+commit's content is exactly the build; its first parent is the published
+head and its second parent is the build, so consumers see a fast-forward
+and `git blame` still reaches each patch's commits. Its message names the
+upstream commit and every merged patch, and ends with `Debaser-Build`,
+`Debaser-Branch` and `Debaser-Upstream` trailers; a commit counts as one of
+debaser's publishes only when it carries them and holds exactly the build
+they name. When the build's content
+equals the published head's, nothing is pushed. A rejected push ends the run
+with exit 1, with the artifact already installed; the next build tries again.
+
+- Without `--publish`, a build on a terminal asks whether to publish
+  (default no); headless, it says how to publish later.
+- `debaser publish` publishes the last finished build without rebuilding, for
+  example after you declined, after a rejected push, or after `rollback`
+  (which never touches the published branch).
+- Commits on the published branch that debaser did not publish (or the
+  history of a branch it never published to) are never dropped silently.
+  debaser lists them and what the build would change, and publishes only with
+  consent: a yes on a terminal, or `--adopt` (`build --adopt`,
+  `publish --adopt`). A headless `build --publish` refuses before it creates
+  the build directory or fetches any patch. Carry those commits as patches,
+  or take the branch over once with `--adopt` after checking them.
+- A target that is the upstream branch, or the integration branch that
+  `--push` force-pushes, is refused before anything changes, even when a
+  remote under another name pushes there.
+
+A nightly CI job publishes with:
+
+```bash
+debaser build --publish --json < /dev/null
+```
+
+`debaser status` shows the published head, whether it holds the last build,
+and how many commits that debaser did not publish sit on top of it;
+`status --fetch` fetches the published branch too. `result.json` and `--json` carry a
+`publication` record with the outcome (`published`, `unchanged`,
+`not-requested`, `declined`, `refused` or `failed`).
+
 ## Commands
 
 | Command | What it does |
@@ -310,10 +367,12 @@ or a yes on the terminal. Other people's branches are never rewritten.
 | `move --propose [--fetch] [--yes]` | propose an order with fewer merge conflicts and apply it on yes |
 | `list [--verbose] [--retired] [--json]` | show the patches; `--verbose` or `--retired` lists the retired ones |
 | `build [--push] [--rebase all\|conflicting\|off] [--in-worktree] [--trust-recipe] [--verbose] [--json]` | merge the patches onto upstream, run the checks and install the artifact |
+| `build --publish [--adopt]` | also publish the build to the publish target; `--adopt` replaces what debaser did not publish |
 | `rebase [--push] [--rebase all\|conflicting] [--in-worktree] [--trust-recipe] [--verbose] [--json]` | only rebase own branches |
 | `rebase --skip-branch [--verbose]` | give up the branch a rebase run stopped at |
 | `continue [--skip-branch] [--trust-recipe] [--verbose]` | resume a stopped run |
 | `rollback [--verbose]` | return to the last good build |
+| `publish [--adopt] [--json]` | publish the last build to the publish target |
 | `status [--fetch] [--json]` | show each patch and upstream drift, read only |
 | `recipe [--json]` | print the effective recipe with each value's layer |
 | `trust` | trust the project's own recipe |
@@ -327,7 +386,7 @@ Only one command that changes things runs per checkout at a time; `status`,
 | Code | Meaning |
 |---|---|
 | 0 | success |
-| 1 | usage or precondition error (modified files in the build directory, a run stopped or running, git too old, fetch failure, untrusted project recipe in a headless run, no matching recipe), a refused push of a rebased branch, or a failed push of the integration branch with `build --push` (after the artifact was installed) |
+| 1 | usage or precondition error (modified files in the build directory, a run stopped or running, git too old, fetch failure, untrusted project recipe in a headless run, no matching recipe), a refused push of a rebased branch, a failed push of the integration branch with `build --push`, or a refused or failed publish (the last three after the artifact was installed) |
 | 2 | stopped at an unresolved merge conflict, or a rebase conflict in `rebase` |
 | 3 | stopped at a step that fails only on the patched tree |
 | 4 | the step fails on plain upstream too: upstream is broken |
@@ -346,6 +405,10 @@ Only one command that changes things runs per checkout at a time; `status`,
 ├── run.json          a running or stopped run
 ├── timings.json      timing history for the live view's estimates
 ├── manifest.json     the last build's manifest
+├── builds/           records of finished builds for `debaser publish` (only
+│                     with a publish target), the ten newest kept
+├── published.json    what debaser last saw of the published branch (only
+│                     with a publish target)
 ├── work/             throwaway worktrees and the saved start artifact
 └── reports/          one directory per run (report.md, result.json, logs,
                       prompts, handoffs), `latest`, the ten newest kept

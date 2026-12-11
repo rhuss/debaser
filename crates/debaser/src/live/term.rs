@@ -143,6 +143,7 @@ pub fn stage_color(stage: Stage) -> &'static str {
         Stage::Accept => "#ff9e64",
         Stage::AfterBuild => "#73daca",
         Stage::Push => "#7dcfff",
+        Stage::Publish => "#9d7cd8",
     }
 }
 
@@ -330,6 +331,7 @@ mod tests {
             "\x1b]9;debaser: build finished[0m in 2m\x07"
         );
         assert_eq!(stage_color(Stage::AfterBuild), "#73daca");
+        assert_eq!(stage_color(Stage::Publish), "#9d7cd8");
         assert_eq!(stage_gradient(Stage::Merge), Some(("#9ece6a", "#bb9af7")));
         assert_eq!(stage_gradient(Stage::Verify), None);
     }

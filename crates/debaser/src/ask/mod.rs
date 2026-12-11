@@ -42,6 +42,18 @@ pub enum Question {
     /// Why the patch `display` is retired (`remove` without `--reason`); the
     /// answer is [`Answer::Text`].
     RetireReason { display: String },
+    /// Whether to publish the build `build` (short) to `target`
+    /// (`<remote>/<branch>`); with `consent`, a yes also consents to replacing
+    /// what debaser did not publish there (spec 009, FR-007, FR-012). `shown`
+    /// are the lines above the question (the commits debaser did not publish
+    /// and what the build changes), part of it like a recipe's commands are,
+    /// so the live view shows them too.
+    Publish {
+        target: String,
+        build: String,
+        consent: bool,
+        shown: Vec<String>,
+    },
 }
 
 impl Question {
@@ -62,6 +74,19 @@ impl Question {
             Question::MoveAnother => "Move another patch? [y/N] ".into(),
             Question::ApplyProposal => "Apply this order? [y/N] ".into(),
             Question::RetireReason { display } => format!("Why is {display} retired? "),
+            Question::Publish {
+                target,
+                build,
+                consent,
+                shown,
+            } => {
+                let question = if *consent {
+                    format!("Publish {build} to {target}, replacing what debaser did not publish? [y/N] ")
+                } else {
+                    format!("Publish {build} to {target}? [y/N] ")
+                };
+                shown.iter().map(|l| format!("{l}\n")).collect::<String>() + &question
+            }
         }
     }
 
@@ -70,7 +95,10 @@ impl Question {
     fn prompted(&self) -> bool {
         matches!(
             self,
-            Question::TrustRecipe { .. } | Question::ForcePush { .. } | Question::RetireReason { .. }
+            Question::TrustRecipe { .. }
+                | Question::ForcePush { .. }
+                | Question::RetireReason { .. }
+                | Question::Publish { .. }
         )
     }
 }
@@ -272,7 +300,7 @@ impl Asker for NoTerminalAsker {
                     )],
                 ))
             }
-            Question::ForcePush { .. } | Question::ApplyProposal => Ok(Answer::No),
+            Question::ForcePush { .. } | Question::ApplyProposal | Question::Publish { .. } => Ok(Answer::No),
             // `remove` then refuses without `--reason`.
             Question::RetireReason { .. } => Ok(Answer::Text(String::new())),
             Question::MovePick { .. } | Question::MoveTarget { .. } | Question::MoveAnother => Err(Error::Usage(
@@ -335,6 +363,47 @@ mod tests {
             "Move which patch? (1-3, Enter to finish) "
         );
         assert_eq!(Question::MoveTarget { count: 3 }.text(), "To which position? (1-3) ");
+    }
+
+    #[test]
+    fn the_publish_question_names_the_build_and_target_and_says_when_it_replaces_content() {
+        let q = |consent| Question::Publish {
+            target: "downstream/main".into(),
+            build: "1b2c3d4".into(),
+            consent,
+            shown: Vec::new(),
+        };
+        assert_eq!(q(false).text(), "Publish 1b2c3d4 to downstream/main? [y/N] ");
+        assert_eq!(
+            q(true).text(),
+            "Publish 1b2c3d4 to downstream/main, replacing what debaser did not publish? [y/N] "
+        );
+        // What would be replaced comes first, as part of the question.
+        let listed = Question::Publish {
+            target: "downstream/main".into(),
+            build: "1b2c3d4".into(),
+            consent: true,
+            shown: vec![
+                "downstream/main has 1 commit debaser did not publish:".into(),
+                "  abc1234 hotfix".into(),
+            ],
+        };
+        assert_eq!(
+            listed.text(),
+            "downstream/main has 1 commit debaser did not publish:\n  abc1234 hotfix\nPublish 1b2c3d4 to downstream/main, replacing what debaser did not publish? [y/N] "
+        );
+        let (a, buf) = asker("y\n");
+        assert_eq!(a.ask(&q(false)).unwrap(), Answer::Yes);
+        assert_eq!(
+            buf.lock().unwrap().stdout_text(),
+            "Publish 1b2c3d4 to downstream/main? [y/N]  "
+        );
+        let (a, _) = asker("\n");
+        assert_eq!(a.ask(&q(true)).unwrap(), Answer::No);
+        let none = NoTerminalAsker {
+            offers_trust_recipe: false,
+        };
+        assert_eq!(none.ask(&q(true)).unwrap(), Answer::No);
     }
 
     #[test]

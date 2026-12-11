@@ -42,6 +42,9 @@
 // debaser:src/live/worker.ts:50-61
 // debaser:src/live/live.ts:119
 // debaser:src/views/list.ts:32-72
+// debaser:crates/debaser/src/cli/args.rs:125-210
+// debaser:crates/debaser/src/cli/commands/publish.rs:1-55
+// debaser:crates/debaser/src/cli/commands/build.rs:1-40
 
 A debaser command line has the form `debaser [--dir <path>] <command> [options]`.
 `debaser --help` prints the usage text.
@@ -183,11 +186,14 @@ See xref:user/patch-list.adoc[Managing the patch list].
 `--in-worktree` +
 `--trust-recipe` +
 `--verbose` +
-`--json`
+`--json` +
+`--publish` +
+`--adopt`
 |Lock: yes +
 JSON: yes
 |Asks to trust a new or changed xref:recipe-author/recipes.adoc#trust[project recipe], which `--trust-recipe` answers.
 Asks to force-push your rebased xref:overview/concepts.adoc#own-patch[own branches], which `--push` answers.
+With a publish target, asks whether to publish the build, which `--publish` answers, and asks for consent to replace commits debaser did not publish, which `--adopt` answers.
 Works in the build directory.
 See xref:user/first-build.adoc[Your first build] and xref:user/build-directory.adoc[The build directory].
 
@@ -226,6 +232,16 @@ JSON: no
 Undoes a stopped run, or restores the previous build.
 A build is undone or restored in the build directory.
 See xref:user/stops.adoc#rollback[Roll back].
+
+|`publish`
+|`--adopt` +
+`--json`
+|Lock: yes +
+JSON: yes
+|Asks for consent to replace commits debaser did not publish, which `--adopt` answers; without a terminal and without `--adopt`, the publish is refused with exit 1.
+Publishes the last build debaser finished, or the build `debaser rollback` restored, to the publish target; refuses without a publish target, while a run is stopped or running, and for any other tip of the integration branch.
+Writes no report.
+See xref:user/publish.adoc#publish-later[Publish later with `debaser publish`].
 
 |`status`
 |`--fetch` +
@@ -319,7 +335,7 @@ It wins over the second positional.
 |off
 
 |`--json`
-|`list`, `build`, `rebase`, `status`, `recipe`
+|`list`, `build`, `rebase`, `status`, `recipe`, `publish`
 |Prints JSON on standard output (see <<json>>).
 |off
 
@@ -356,9 +372,24 @@ With any other stopped run, including a stopped `build`, debaser refuses the opt
 See xref:user/own-branches.adoc#conflicts[Conflicts inside a build and in a rebase run].
 |off
 
+|`--publish`
+|`build`
+|Publishes the build to the patch list's publish target at the end of a fully successful run, without asking.
+A usage error without a publish target.
+See xref:user/publish.adoc#build[Publish a build].
+|asked on a terminal, else not published
+
+|`--adopt`
+|`build`, `publish`
+|Consents to replacing the commits on the published branch that debaser did not publish, after debaser lists them and what the build changes.
+With `build`, it implies `--publish` and covers the commits the run found when it started; with `publish`, it covers the commits that command finds.
+A usage error with `build` without a publish target.
+See xref:user/publish.adoc#take-over[Take over an existing branch].
+|asked on a terminal, else refused
+
 |`--fetch`
 |`status`
-|Fetches the upstream branch first; a failed fetch prints a warning and the command goes on.
+|Fetches the upstream branch first, and the published branch when the patch list has a publish target; a failed fetch prints a warning and the command goes on.
 See xref:user/status.adoc#fetch[Check against the latest upstream].
 |no fetch
 |===
@@ -408,4 +439,8 @@ A command that ends in an error before it has a result, such as a refusal, print
 
 |`build --json`, `rebase --json`
 |The run's `result.json`; xref:user/headless.adoc#json[Running headless] and xref:reference/files-and-codes.adoc[Files, exit codes, and environment].
+With a publish target, a build's result has a `publication` object.
+
+|`publish --json`
+|The `publication` object alone, without a report; xref:user/publish.adoc#ci[Publish from a nightly CI job].
 |===

@@ -633,6 +633,9 @@ pub fn planned_keys(
     if run.push {
         keys.push("push".into());
     }
+    if run.publish.as_ref().is_some_and(|p| p.requested) {
+        keys.push("publish".into());
+    }
     keys.retain(|key| !o.skipped.contains(key));
     keys
 }
@@ -684,6 +687,10 @@ pub fn stages_of(run: &RunState, after_build: bool, rebasing: Option<bool>) -> V
     }
     if run.push {
         stages.push(Stage::Push);
+    }
+    // Planned only when asked for; a publish confirmed at the terminal adds the stage when it starts.
+    if run.publish.as_ref().is_some_and(|p| p.requested) {
+        stages.push(Stage::Publish);
     }
     stages
 }
@@ -1675,6 +1682,30 @@ mod tests {
                 stop: None,
             })
         );
+    }
+
+    #[test]
+    fn a_requested_publish_is_planned_as_the_last_stage_and_timing_key() {
+        use crate::core::runstate::PublishRun;
+        let mut run = stopped();
+        run.push = true;
+        let plain = stages_of(&run, true, Some(false));
+        assert_eq!(plain.last(), Some(&Stage::Push));
+        let keys = planned_keys(&run, &list(), &steps(), &History::default(), &Planning::default());
+        assert!(!keys.contains(&"publish".to_string()), "{keys:?}");
+        // Only a target set: a terminal may still ask, so nothing is planned.
+        run.publish = Some(PublishRun {
+            requested: false,
+            adopt: false,
+            seen: None,
+        });
+        assert_eq!(stages_of(&run, true, Some(false)), plain);
+        run.publish.as_mut().unwrap().requested = true;
+        let mut with = plain.clone();
+        with.push(Stage::Publish);
+        assert_eq!(stages_of(&run, true, Some(false)), with);
+        let keys = planned_keys(&run, &list(), &steps(), &History::default(), &Planning::default());
+        assert_eq!(&keys[keys.len() - 2..], ["push", "publish"]);
     }
 
     fn list() -> PatchList {

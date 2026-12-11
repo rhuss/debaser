@@ -384,9 +384,9 @@ impl Run {
 /// Options of `run_with`.
 #[derive(Default)]
 pub struct With {
-    /// Run on a terminal (100 columns, 40 rows, `NO_COLOR=1`) and type these
-    /// answers, each once the output has been quiet for 400 ms. Without them
-    /// the run has no terminal, so debaser asks nothing.
+    /// Run on a terminal (100 columns, 40 rows, `NO_COLOR=1` unless `live`)
+    /// and type these answers, each once the output has been quiet for 400 ms.
+    /// Without them the run has no terminal, so debaser asks nothing.
     pub answers: Option<Vec<String>>,
     /// The working directory, relative to the world root (default the clone).
     pub cwd: Option<String>,
@@ -461,7 +461,10 @@ pub fn run_with(w: &mut World, o: With, args: &[&str]) -> Run {
         inv.tty = Some((100, 40));
         inv.answers = answers;
         inv.answer_after = o.answer_after;
-        inv.env.insert("NO_COLOR".into(), "1".into());
+        // With `live` too, the answers are typed below the live view.
+        if !o.live {
+            inv.env.insert("NO_COLOR".into(), "1".into());
+        }
     } else if o.live {
         inv.tty = Some((100, 40));
     }
@@ -713,4 +716,44 @@ pub fn refs(w: &World) -> String {
         });
     }
     out.join("\n")
+}
+
+/// The `ls-remote` line of `refs/heads/<name>` in the bare repository `bare`
+/// (`<commit>\trefs/heads/<name>`), or "".
+pub fn ls_remote(w: &World, bare: &Path, name: &str) -> String {
+    git(
+        w,
+        &w.clone,
+        &["ls-remote", &bare.display().to_string(), &format!("refs/heads/{name}")],
+    )
+}
+
+/// The bare repository others consume the published branch from
+/// (`<root>/github/team/widget.git`), created on first use and added to the
+/// clone as remote `downstream`.
+pub fn downstream(w: &World) -> PathBuf {
+    let bare = w.github.join("team/widget.git");
+    if !bare.exists() {
+        fs::create_dir_all(&bare).unwrap();
+        git(w, &bare, &["init", "-q", "--bare", "-b", "main"]);
+        git(
+            w,
+            &w.clone,
+            &["remote", "add", "downstream", &bare.display().to_string()],
+        );
+    }
+    bare
+}
+
+/// Sets the patch list's publish target, as a user would by hand; `None` for
+/// the remote leaves it out (the default, `origin`).
+pub fn set_publish(w: &World, remote: Option<&str>, branch: &str) {
+    edit_list(w, |list| {
+        let mut target = Map::new();
+        if let Some(remote) = remote {
+            target.insert("remote".into(), json!(remote));
+        }
+        target.insert("branch".into(), json!(branch));
+        list.insert("publish".into(), Value::Object(target));
+    });
 }

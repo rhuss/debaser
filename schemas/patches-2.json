@@ -105,6 +105,23 @@
         "../widget-debaser"
       ]
     },
+    "publish": {
+      "description": "Where `build --publish` and `debaser publish` publish builds; absent: no publishing.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PublishTarget"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "examples": [
+        {
+          "remote": "downstream",
+          "branch": "main"
+        }
+      ]
+    },
     "patches": {
       "description": "The patches, in merge order.",
       "type": "array",
@@ -404,6 +421,32 @@
       },
       "required": [
         "command"
+      ]
+    },
+    "PublishTarget": {
+      "description": "Where builds are published (spec 009): a branch that only ever moves by\nfast-forward, distinct from the upstream branch and the integration branch.",
+      "type": "object",
+      "properties": {
+        "remote": {
+          "description": "The git remote to push publish commits to (default `origin`); written only when set.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "examples": [
+            "downstream"
+          ]
+        },
+        "branch": {
+          "description": "The branch on that remote that receives publish commits.",
+          "type": "string",
+          "examples": [
+            "main"
+          ]
+        }
+      },
+      "required": [
+        "branch"
       ]
     },
     "Patch": {

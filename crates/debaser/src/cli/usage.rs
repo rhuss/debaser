@@ -1,5 +1,7 @@
 //! The usage text: `src/cli/usage.ts` (0.1.2) byte for byte, plus the
-//! `recipe schema` line (FR-002a, FR-029).
+//! `recipe schema` line (FR-002a, FR-029) and the publish lines of spec 009
+//! (`build --publish [--adopt]` and `publish [--adopt] [--json]`), each a
+//! block of whole lines the parity runner removes.
 
 /// The text `debaser --help` prints.
 pub const USAGE: &str = r#"usage: debaser [--dir <path>] <command> [options]
@@ -29,6 +31,9 @@ commands:
           [--trust-recipe] [--json]
                         rebase own branches, merge the patches onto upstream,
                         run the recipe's checks and install the artifact
+  build --publish [--adopt]
+                        also publish the build to the patch list's publish
+                        target; --adopt replaces what debaser did not publish
   rebase [--verbose] [--push] [--rebase all|conflicting] [--in-worktree]
           [--trust-recipe] [--json]
                         only rebase own branches onto upstream
@@ -37,6 +42,8 @@ commands:
   continue [--skip-branch] [--trust-recipe] [--verbose]
                         resume a stopped run
   rollback [--verbose]  return to the last successful build
+  publish [--adopt] [--json]
+                        publish the last build to the publish target
   status [--fetch] [--json]
                         show each patch's state and how far upstream moved
   recipe [--json]       print the effective recipe and the layer of each value
@@ -74,5 +81,28 @@ mod tests {
             "  recipe schema         print the JSON Schema of recipe files\n",
         )));
         assert_eq!(USAGE.matches("recipe schema").count(), 1);
+    }
+
+    /// The publish lines (spec 009) are whole lines right after the `build`
+    /// and `rollback` entries, so removing them gives 0.1.2's text back; the
+    /// parity runner removes them, so only this test pins them.
+    #[test]
+    fn the_publish_lines_follow_the_build_and_rollback_entries() {
+        assert!(USAGE.contains(concat!(
+            "                        run the recipe's checks and install the artifact\n",
+            "  build --publish [--adopt]\n",
+            "                        also publish the build to the patch list's publish\n",
+            "                        target; --adopt replaces what debaser did not publish\n",
+            "  rebase [--verbose]",
+        )));
+        assert!(USAGE.contains(concat!(
+            "  rollback [--verbose]  return to the last successful build\n",
+            "  publish [--adopt] [--json]\n",
+            "                        publish the last build to the publish target\n",
+            "  status [--fetch]",
+        )));
+        for line in USAGE.lines().filter(|l| l.contains("publish")) {
+            assert!(line.len() <= 80, "{line}");
+        }
     }
 }

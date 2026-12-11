@@ -299,6 +299,13 @@ pub fn run_tree(ctx: &Context, run: &RunState) -> Result<Option<PathBuf>> {
     }
 }
 
+/// Where builds are published (spec 009), the remote resolved.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PublishInfo {
+    pub remote: String,
+    pub branch: String,
+}
+
 /// Where debaser's configuration lives, as paths only (FR-017, FR-021).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -308,6 +315,9 @@ pub struct ConfigInfo {
     /// The local recipe, when there is one.
     pub local_recipe: Option<PathBuf>,
     pub tree: BuildDirectory,
+    /// The publish target, when the patch list sets one (FR-003); left out otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub publish: Option<PublishInfo>,
 }
 
 pub fn config_info(ctx: &Context, snap: &RepoSnapshot) -> Result<ConfigInfo> {
@@ -318,6 +328,10 @@ pub fn config_info(ctx: &Context, snap: &RepoSnapshot) -> Result<ConfigInfo> {
         patch_list: paths.patch_list(),
         local_recipe: local.exists().then_some(local),
         tree: inspect(ctx, snap)?,
+        publish: ctx.list.as_ref().and_then(|l| l.publish.as_ref()).map(|p| PublishInfo {
+            remote: p.remote().to_string(),
+            branch: p.branch.clone(),
+        }),
     })
 }
 

@@ -10,7 +10,8 @@ use crate::cli::usage::USAGE;
 #[repr(i32)]
 pub enum Exit {
     Ok = 0,
-    /// Usage or precondition error; also a finished run whose push of a rebased branch was refused.
+    /// Usage or precondition error; also a finished run whose push of a rebased branch was
+    /// refused or failed, or whose publish was refused or failed (spec 009).
     Usage = 1,
     /// Stopped at an unresolved merge conflict, or at a rebase conflict in `rebase`.
     Conflict = 2,

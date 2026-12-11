@@ -57,15 +57,6 @@ fn upstream_commit(w: &World, f: Files, message: &str) -> String {
     sha
 }
 
-/// The commit of `refs/heads/<name>` in the bare repository `bare`, or "".
-fn ls_remote(w: &World, bare: &Path, name: &str) -> String {
-    git(
-        w,
-        &w.clone,
-        &["ls-remote", &bare.display().to_string(), &format!("refs/heads/{name}")],
-    )
-}
-
 fn current_branch(w: &World) -> String {
     git(w, &w.clone, &["branch", "--show-current"])
 }

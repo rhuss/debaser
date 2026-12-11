@@ -25,10 +25,10 @@ use std::sync::mpsc;
 
 use crate::core::context::{Context, signal};
 use crate::core::errors::{Error, Result};
-use crate::core::patchlist::{Patch, PatchList, Source};
+use crate::core::patchlist::{Patch, PatchList, PublishTarget, Source};
 use crate::core::paths::Env;
-use crate::core::runstate::{Event, PlannedPatch, RunState, Skip};
-use crate::git::git::{fetch_refs, fetch_remote, is_ancestor, rev_parse};
+use crate::core::runstate::{Event, PlannedPatch, RunState, Seen, Skip};
+use crate::git::git::{fetch_refs, fetch_remote, first_line, is_ancestor, rev_parse};
 use crate::git::query::RepoSnapshot;
 use crate::git::remotes::push_url;
 use crate::github::gh::{PrState, ask_ahead};
@@ -37,6 +37,9 @@ use crate::plugins::sources::github::github_base;
 use crate::plugins::sources::parse::{display, fetch_spec, fetched_source, link};
 use crate::plugins::sources::{FetchContext, FetchSpec, FetchUpstream};
 use crate::proc::Canceller;
+use crate::publish::marker::is_own_publish;
+use crate::publish::summary::ForeignSummary;
+use crate::publish::{Head, fetch_head};
 use crate::run::common::{end_item, load_run_recipe, start_item};
 use crate::run::live;
 
@@ -76,6 +79,43 @@ pub fn fetch_phase(ctx: &mut Context, run: &mut RunState, jobs: usize) -> Result
     end_item(run, "fetch", 0);
     let fetched = run.plan.len();
     live::fetched(ctx, run, Some(fetched))
+}
+
+/// The start check of `build --publish` (FR-013): fetches the published
+/// branch before the run writes anything of its own (the build directory, the
+/// patch list's `tree`, `run.json`, a report or the integration branch; what
+/// it fetches is recorded as any fetch records it) and returns the
+/// head it found, which the run keeps so `--adopt` covers exactly that head
+/// (FR-012). A fetch that fails, and (without `adopt` and without a terminal)
+/// a head this patch list did not publish, refuse the run here, with nothing
+/// changed; for that refusal it fetches upstream's tip from `remote` too, to
+/// tell the commits upstream does not contain.
+pub fn publish_start_check(ctx: &Context, target: &PublishTarget, remote: &str, adopt: bool) -> Result<Seen> {
+    let list = ctx.list_of()?;
+    ctx.progress(&format!("fetching {} {}", target.remote(), target.branch));
+    let head = fetch_head(ctx, target).map_err(|e| {
+        Error::explained(
+            format!("cannot fetch {}: {}", target.display(), first_line(&e)),
+            vec!["  nothing was changed; check the publish remote, then build again".into()],
+        )
+    })?;
+    let head = match head {
+        Head::Absent => return Ok(Seen::Absent),
+        Head::At(head) => head,
+    };
+    // Consent comes at the end of the run, from --adopt or a question.
+    if adopt || ctx.asker.terminal() || is_own_publish(&ctx.repo, &head, list) {
+        return Ok(Seen::At { commit: head });
+    }
+    // Without consent and no one to ask, the run would build only to be refused.
+    let upstream_tip = fetch_remote(&ctx.repo, remote, &list.upstream.branch)?;
+    let mut lines = ForeignSummary::of(&ctx.repo, &head, &upstream_tip, list).lines(target);
+    let first = lines.remove(0);
+    lines.push(
+        "  add their change as a patch, or run build --adopt to publish over them (it lists what the build changes first)"
+            .into(),
+    );
+    Err(Error::explained(first, lines))
 }
 
 /// What fetching patches needs, as plain data the pool's threads share (the

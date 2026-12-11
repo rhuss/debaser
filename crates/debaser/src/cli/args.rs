@@ -69,6 +69,10 @@ pub struct Options {
     pub retired: bool,
     pub yes: bool,
     pub propose: bool,
+    /// `build --publish`: publish the build without asking (spec 009).
+    pub publish: bool,
+    /// `--adopt`: consent to replace what debaser did not publish; implies `--publish`.
+    pub adopt: bool,
     pub index: Option<String>,
     pub reason: Option<String>,
     pub description: Option<String>,
@@ -100,6 +104,8 @@ pub enum Opt {
     Before,
     Propose,
     Yes,
+    Publish,
+    Adopt,
 }
 
 /// A command and what it accepts.
@@ -122,7 +128,7 @@ impl Verb {
 use Opt::*;
 
 /// Every command, as `src/cli/commands/index.ts:110-122` lists them.
-pub const VERBS: [Verb; 11] = [
+pub const VERBS: [Verb; 12] = [
     Verb {
         name: "add",
         accepts: &[Pin, Upstream, Description, After, Before],
@@ -149,7 +155,7 @@ pub const VERBS: [Verb; 11] = [
     },
     Verb {
         name: "build",
-        accepts: &[Push, Rebase, InWorktree, TrustRecipe, Verbose, Json],
+        accepts: &[Push, Rebase, InWorktree, TrustRecipe, Verbose, Json, Publish, Adopt],
         positionals: 0,
         locks: true,
     },
@@ -168,6 +174,12 @@ pub const VERBS: [Verb; 11] = [
     Verb {
         name: "rollback",
         accepts: &[Verbose],
+        positionals: 0,
+        locks: true,
+    },
+    Verb {
+        name: "publish",
+        accepts: &[Adopt, Json],
         positionals: 0,
         locks: true,
     },
@@ -221,6 +233,8 @@ pub fn read(verb: &Verb, args: &mut Vec<String>) -> Result<Options> {
         before: option_if(args, Before, "before")?,
         propose: flag_if(args, Propose, "propose"),
         yes: flag_if(args, Yes, "yes"),
+        publish: flag_if(args, Publish, "publish"),
+        adopt: flag_if(args, Adopt, "adopt"),
         ..Options::default()
     };
     if let Some(mode) = option_if(args, Rebase, "rebase")? {
@@ -387,12 +401,34 @@ mod tests {
     }
 
     #[test]
+    fn publish_and_adopt_go_with_build_and_publish_only() {
+        let o = read(verb("build").unwrap(), &mut strings(&["--adopt", "--publish"])).unwrap();
+        assert!(o.publish && o.adopt);
+        let o = read(verb("publish").unwrap(), &mut strings(&["--json", "--adopt"])).unwrap();
+        assert!(o.json && o.adopt && !o.publish);
+        for name in ["rebase", "continue"] {
+            assert_eq!(
+                usage(parse(&strings(&[name, "--publish"]))),
+                "unexpected --publish",
+                "{name}"
+            );
+            assert_eq!(
+                usage(parse(&strings(&[name, "--adopt"]))),
+                "unexpected --adopt",
+                "{name}"
+            );
+        }
+        assert_eq!(usage(parse(&strings(&["publish", "--push"]))), "unexpected --push");
+        assert_eq!(usage(parse(&strings(&["publish", "x"]))), "unexpected x");
+    }
+
+    #[test]
     fn the_verbs_that_change_something_take_the_lock() {
         let locking: Vec<&str> = VERBS.iter().filter(|v| v.locks).map(|v| v.name).collect();
         assert_eq!(
             locking,
             [
-                "add", "remove", "move", "build", "rebase", "continue", "rollback", "trust"
+                "add", "remove", "move", "build", "rebase", "continue", "rollback", "publish", "trust"
             ]
         );
     }

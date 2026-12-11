@@ -87,6 +87,54 @@ pub struct Running {
     pub started_at: String,
 }
 
+/// The published branch as of the last fetch (spec 009, FR-019).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Published {
+    /// `<remote>/<branch>`.
+    pub target: String,
+    /// The head's short commit and age, when the branch was fetched and exists.
+    pub head: Option<(String, String)>,
+    /// The short head debaser recorded, when its commit is not in the repository.
+    pub missing: Option<String>,
+    /// The last fetch found that the branch does not exist.
+    pub absent: bool,
+    /// The head's content is the last build's.
+    pub holds: bool,
+    /// Commits on it debaser did not publish.
+    pub foreign: usize,
+}
+
+impl Published {
+    /// The one line `status` shows under its header.
+    pub fn line(&self) -> String {
+        let Some((short, age)) = &self.head else {
+            return if let Some(short) = &self.missing {
+                format!("published {short} (not in this repository; status --fetch fetches it)")
+            } else if self.absent {
+                format!("published: {} does not exist yet", self.target)
+            } else {
+                format!("published: {} not fetched yet; status --fetch fetches it", self.target)
+            };
+        };
+        let mut parts = vec![
+            format!("published {short} ({age})"),
+            if self.holds {
+                "holds the last build".to_string()
+            } else {
+                "differs from the last build".to_string()
+            },
+        ];
+        if self.foreign > 0 {
+            parts.push(format!(
+                "{} {} debaser did not publish",
+                self.foreign,
+                if self.foreign == 1 { "commit" } else { "commits" }
+            ));
+        }
+        parts.join(" · ")
+    }
+}
+
 /// What `status` shows.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct View {
@@ -104,6 +152,8 @@ pub struct View {
     /// Why own branches aren't rebased at all, if so.
     pub note: Option<String>,
     pub home: String,
+    /// The published branch, only with a publish target.
+    pub publish: Option<Published>,
 }
 
 /// How many conflicting files a row lists before it counts the rest.
@@ -224,6 +274,9 @@ pub fn render(v: &View, color: bool) -> Vec<String> {
         if running.is_none() {
             lines.push(format!("  {}  {}", dim("next   "), run.next));
         }
+    }
+    if let Some(p) = &v.publish {
+        lines.push(p.line());
     }
     if v.upstream_tip.is_none() {
         lines.push(String::new());
@@ -372,6 +425,46 @@ mod tests {
             .to_vec();
         assert_eq!(file_summary(&files), "a.ts, b.ts, c.ts, … +2");
         assert_eq!(file_summary(&files[..2]), "a.ts, locales/de.json");
+    }
+
+    #[test]
+    fn the_published_line_says_where_the_published_branch_stands() {
+        let mut p = Published {
+            target: "downstream/main".into(),
+            ..Published::default()
+        };
+        assert_eq!(
+            p.line(),
+            "published: downstream/main not fetched yet; status --fetch fetches it"
+        );
+        p.absent = true;
+        assert_eq!(p.line(), "published: downstream/main does not exist yet");
+        p.absent = false;
+        p.missing = Some("1b2c3d4".into());
+        assert_eq!(
+            p.line(),
+            "published 1b2c3d4 (not in this repository; status --fetch fetches it)"
+        );
+        p.missing = None;
+        p.head = Some(("1b2c3d4".into(), "12m ago".into()));
+        p.holds = true;
+        assert_eq!(p.line(), "published 1b2c3d4 (12m ago) · holds the last build");
+        p.holds = false;
+        assert_eq!(p.line(), "published 1b2c3d4 (12m ago) · differs from the last build");
+        p.foreign = 2;
+        assert_eq!(
+            p.line(),
+            "published 1b2c3d4 (12m ago) · differs from the last build · 2 commits debaser did not publish"
+        );
+        p.foreign = 1;
+        assert!(p.line().ends_with(" · 1 commit debaser did not publish"));
+        // Shown right under the header, before anything about upstream.
+        let v = View {
+            upstream_name: "upstream/main".into(),
+            publish: Some(p.clone()),
+            ..View::default()
+        };
+        assert_eq!(render(&v, false)[1], p.line());
     }
 
     #[test]

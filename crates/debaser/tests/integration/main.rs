@@ -23,6 +23,7 @@ mod live;
 mod live_parallel_fetch;
 mod order;
 mod patchlist;
+mod publish;
 mod rebase;
 mod recipes;
 mod rename;
@@ -31,9 +32,9 @@ mod stop_layout;
 mod stops;
 mod tree;
 
-use support::mask::RECIPE_SCHEMA_LINE;
+use support::mask::ADDED_USAGE_LINES;
 
-/// The line the `usage` allowed difference removes is the one the binary prints.
+/// The lines the `usage` allowed difference removes are the ones the binary prints.
 #[test]
 fn the_removed_usage_line_is_the_binarys() {
     let out = std::process::Command::new(env!("CARGO_BIN_EXE_debaser"))
@@ -42,9 +43,12 @@ fn the_removed_usage_line_is_the_binarys() {
         .unwrap();
     assert!(out.status.success());
     let text = out.stdout;
-    assert!(
-        text.windows(RECIPE_SCHEMA_LINE.len()).any(|w| w == RECIPE_SCHEMA_LINE),
-        "{}",
-        String::from_utf8_lossy(&text)
-    );
+    for line in ADDED_USAGE_LINES {
+        assert!(
+            text.windows(line.len()).any(|w| w == line),
+            "{:?} not in\n{}",
+            String::from_utf8_lossy(line),
+            String::from_utf8_lossy(&text)
+        );
+    }
 }

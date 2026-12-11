@@ -14,6 +14,7 @@ use crate::core::tree::{prepare, refuse_rollback_in, run_tree, tree_path};
 use crate::git::git::{branch_exists, current_branch, git, is_clean, must, rev_parse};
 use crate::git::merge::merge_in_progress;
 use crate::git::worktree::{remove_worktree, worktree_at};
+use crate::publish::record::{load as load_record, set_built};
 use crate::recipes::load::load_recipe;
 use crate::report::report::prune;
 use crate::run::common::{install_path, new_report_dir, replace_file, save, short, step_vars};
@@ -281,16 +282,42 @@ fn restore_previous(ctx: &mut Context) -> Result<Outcome> {
         restore_dependencies(ctx, &Path::new(&dir).join("steps").join("install.log"))?;
         prune(&Paths::new(&ctx.dir).reports(), 10);
     }
+    // With a publish target, the restored build is the one `debaser publish`
+    // publishes (FR-018), once everything is restored: when it finished with a
+    // publish target, so its record is there.
+    let recorded = match (&list.publish, &prev) {
+        (Some(_), Some(prev)) => set_built(&repo, prev),
+        _ => false,
+    };
+    let publishable = recorded && prev.as_deref().is_some_and(|p| load_record(&ctx.dir, p).is_some());
     let also = match prev_artifact.as_ref().filter(|p| p.exists()) {
         Some(p) => format!(" and {}", relative(&repo, p)),
         None => String::new(),
     };
-    Ok(Outcome::new(
-        Exit::Ok,
-        vec![format!(
-            "debaser: rolled back to {}-prev ({}){also}",
-            list.branch,
-            short(prev.as_deref())
-        )],
-    ))
+    let mut lines = vec![format!(
+        "debaser: rolled back to {}-prev ({}){also}",
+        list.branch,
+        short(prev.as_deref())
+    )];
+    // The published branch is never touched (FR-018); `debaser publish` is
+    // suggested only when it would take the restored build.
+    if let (Some(target), Some(_)) = (list.publish.as_ref(), prev.as_deref()) {
+        lines.push(if publishable {
+            format!(
+                "  the published branch {} still holds the build it had; run debaser publish to publish this one",
+                target.display()
+            )
+        } else if recorded {
+            format!(
+                "  the published branch {} still holds the build it had; the restored build cannot be published with debaser publish (build again to publish)",
+                target.display()
+            )
+        } else {
+            format!(
+                "  warning: the published branch {} still holds the build it had, and the restored build could not be recorded for debaser publish",
+                target.display()
+            )
+        });
+    }
+    Ok(Outcome::new(Exit::Ok, lines))
 }

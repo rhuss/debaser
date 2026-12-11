@@ -54,6 +54,8 @@
 // debaser:src/report/report.ts:226-273
 // debaser:src/report/report.ts:281-306
 // debaser:src/run/harness-common.ts:10-11
+// debaser:crates/debaser/src/publish/mod.rs:1-330
+// debaser:crates/debaser/src/run/fetch.rs:80-140
 
 A build that runs on a schedule or from a CI job keeps the patched tool current without you starting it by hand.
 Such a run has no terminal: nobody reads the live view (the progress card debaser redraws on a color terminal), and nobody answers a question.
@@ -81,7 +83,7 @@ A `--json` run started on a terminal still asks, because its standard input is a
 [#questions-and-the-flags-that-replace-them]
 === Questions and the flags that replace them
 
-Three of debaser's questions have a flag that gives the answer up front.
+Five of debaser's questions have a flag that gives the answer up front.
 Off a terminal, each one falls back to a fixed behavior.
 
 [cols="2,2,3,2",options="header"]
@@ -104,6 +106,17 @@ The run's exit code does not change.
 |`debaser remove`
 |The command refuses with exit 1: `removing <name> needs --reason`.
 |`--reason <text>`
+
+|Publish the build to the xref:user/publish.adoc[publish target]: `Publish <build> to <remote>/<branch>? [y/N]`
+|`debaser build` at the end of a fully successful run, with a publish target
+|Nothing is published.
+The summary reads `not published: run debaser publish, or build --publish next time`, and the exit code does not change.
+|`--publish` (`build`)
+
+|Replace commits on the published branch that debaser did not publish: `Publish <build> to <remote>/<branch>, replacing what debaser did not publish? [y/N]`
+|`debaser build` and `debaser publish`, after listing those commits and what the build changes
+|Refused with exit 1; `debaser build --publish` refuses even before it fetches any patch.
+|`--adopt` (`build`, `publish`)
 |===
 
 [#trust-the-projects-recipe]
@@ -256,8 +269,8 @@ xref:user/stops.adoc[When a build stops] explains each stop code and what to do 
 |The result, with `"outcome": "success"`
 
 |1
-|debaser refused to start, failed before the run wrote its report, or a push at the end of a finished run failed or was refused.
-|The result with `"outcome": "failed"` after a failed or refused push; otherwise nothing
+|debaser refused to start, failed before the run wrote its report, or a push or publish at the end of a finished run failed or was refused.
+|The result with `"outcome": "failed"` after a failed or refused push or publish; otherwise nothing
 
 |2 to 6
 |The run stopped.
@@ -303,7 +316,8 @@ exit $code
 ----
 
 Set `clone` to your clone, `result` to the file that receives the JSON, and `log` to the file that receives the progress and summary lines.
-An exit 1 with a non-empty result file means the build finished but a push failed or was refused.
+A job that publishes each build to an append-only branch adds `--publish`; xref:user/publish.adoc#ci[Publish from a nightly CI job] shows the `publication` object it then reads.
+An exit 1 with a non-empty result file means the build finished but a push or publish failed or was refused.
 An exit 1 with an empty file means debaser refused or failed.
 
 [#reports]
@@ -326,7 +340,7 @@ xref:user/patch-list.adoc#where[Where the patch list lives] explains both settin
 [#one-run-at-a-time]
 == One run at a time
 
-debaser takes a lock in its data directory for the commands that change something: `add`, `remove`, `build`, `rebase`, `continue`, `rollback`, and `trust`.
+debaser takes a lock in its data directory for the commands that change something: `add`, `remove`, `build`, `rebase`, `continue`, `rollback`, `publish`, and `trust`.
 A second such command refuses with exit 1 while the first one runs:
 
 [source,text]
@@ -340,7 +354,7 @@ A lock left by a process that no longer runs is taken over by the next command.
 `debaser status` takes no lock, so a script can call it at any time; the `running` key of `debaser status --json` names the command that holds the lock.
 
 A stopped run blocks the next one, too.
-While a build or rebase run is stopped, `debaser build` and `debaser rebase` refuse with exit 1 and the message `+a run is stopped or in progress; resume it with `continue` or undo it with `rollback`+`.
+While a build or rebase run is stopped, `debaser build`, `debaser rebase`, and `debaser publish` refuse with exit 1 and the message `+a run is stopped or in progress; resume it with `continue` or undo it with `rollback`+`.
 A scheduled build therefore keeps failing until someone continues or rolls back the stopped run.
 The `run` key of `debaser status --json` shows the stopped run, with its `next` commands.
 xref:user/stops.adoc#one-command-at-a-time[When a build stops] covers the lock and the refusal in plain output.

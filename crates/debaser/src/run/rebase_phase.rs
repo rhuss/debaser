@@ -27,6 +27,7 @@ use crate::harness::verify::HARNESS_DOWN;
 use crate::live::events::{BeginCommand, ItemState, RunEvent, Stage, StageState};
 use crate::live::state::{rebase_item, rebase_summary};
 use crate::proc::interrupt::on_interrupt;
+use crate::publish::target::published_own_branch;
 use crate::rebase::push::{attention, lines, push, push_command};
 use crate::rebase::rebase::{
     Driven, Env, abandon, clean_leftovers, rebase_target, result_of, resume_target, undo_interrupted,
@@ -41,6 +42,7 @@ use crate::run::end::end_run;
 use crate::run::finish::record_timings;
 use crate::run::harness_common::{Broken, failed_tries, harness_cause, last_call};
 use crate::run::live;
+use crate::run::preflight::publish_preflight;
 use crate::run::stop::rerun;
 use crate::run::stop_view::{ByHand, Command as StopCommand, Detail, StopView};
 use crate::run::r#where::in_progress;
@@ -216,7 +218,9 @@ pub fn offer_push(ctx: &Context, run: &mut RunState) -> Result<Pushed> {
     ctx.progress(&format!("pushing {names} to origin"));
     let report_dir = run.report_dir.clone();
     let mut targets: Vec<&mut RebaseResult> = run.rebased.iter_mut().flatten().filter(|r| due(r)).collect();
-    let pushed_lines = push(&ctx.repo, &report_dir, &mut targets)?;
+    let list = ctx.list_of()?;
+    let published = published_own_branch(&ctx.repo, list);
+    let pushed_lines = push(&ctx.repo, &report_dir, &mut targets, published)?;
     let pushed = targets.iter().filter(|r| r.push == Some(PushOutcome::Pushed)).count();
     let refused = targets.iter().any(|r| r.push == Some(PushOutcome::Refused));
     end_item(run, "push", 0);
@@ -262,6 +266,7 @@ pub fn rebase_command(ctx: &mut Context, mode: Option<RebaseMode>, push: bool, i
     if let Some(busy) = load_run(&ctx.dir)? {
         return Err(in_progress(&busy));
     }
+    publish_preflight(ctx)?;
     let remote = ctx.upstream_remote()?;
     if !ctx.snapshot()?.has_remote(&remote) {
         return Err(Error::explained(

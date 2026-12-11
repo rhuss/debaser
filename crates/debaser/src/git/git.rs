@@ -342,6 +342,133 @@ pub fn matches_head(cwd: &Path) -> bool {
     git(cwd, &["diff", "--quiet", "--cached", "HEAD"]).success() && git(cwd, &["diff", "--quiet"]).success()
 }
 
+/// git's error text of a failed call: stderr, else stdout, trimmed.
+pub(crate) fn failure(out: &ProcOutput, what: &str) -> String {
+    let text = if out.stderr.is_empty() {
+        out.stdout_text()
+    } else {
+        out.stderr_text()
+    };
+    let text = text.trim();
+    if text.is_empty() {
+        format!("{what} failed")
+    } else {
+        text.to_string()
+    }
+}
+
+/// The first line of `text` that is not blank, trimmed: the gist of git's
+/// error text for a one-line message, which may start with an empty line.
+pub fn first_line(text: &str) -> &str {
+    text.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("")
+}
+
+/// A commit's identity is never guessed from the user and host names (spec
+/// 009, edge case "no committer identity"): only the configuration, the
+/// `GIT_AUTHOR_*` and `GIT_COMMITTER_*` variables, or `EMAIL` give one.
+/// `user.useConfigOnly` would also ignore `EMAIL`, so it is set only without it.
+fn identity_args() -> Vec<&'static str> {
+    if std::env::var_os("EMAIL").is_some_and(|e| !e.is_empty()) {
+        Vec::new()
+    } else {
+        vec!["-c", "user.useConfigOnly=true"]
+    }
+}
+
+/// A new commit with `tree` and `parents` (in order) and `message`, made with
+/// the user's own git identity; the commit, or git's error text.
+pub fn commit_tree(cwd: &Path, tree: &str, parents: &[&str], message: &str) -> std::result::Result<String, String> {
+    let mut args = identity_args();
+    args.extend(["commit-tree", tree]);
+    for p in parents {
+        args.extend(["-p", p]);
+    }
+    args.extend(["-F", "-"]);
+    let o = GitOpts {
+        stdin: Some(message.as_bytes().to_vec()),
+        ..GitOpts::default()
+    };
+    let out = git_with(cwd, &args, &o);
+    if !out.success() {
+        return Err(failure(&out, "git commit-tree"));
+    }
+    Ok(out.stdout_text().trim().to_string())
+}
+
+/// Whether git knows who commits here: the author and committer identity a
+/// commit needs, as [`identity_args`] allows them, never guessed from the user
+/// and host names; git's error text when it doesn't.
+pub fn committer_ident(cwd: &Path) -> std::result::Result<(), String> {
+    for var in ["GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"] {
+        let mut args = identity_args();
+        args.extend(["var", var]);
+        let out = git(cwd, &args);
+        if !out.success() {
+            return Err(failure(&out, "git var"));
+        }
+    }
+    Ok(())
+}
+
+/// The tree of the commit `rev` names, or `None`.
+pub fn tree_of(cwd: &Path, rev: &str) -> Option<String> {
+    let spec = format!("{rev}^{{tree}}");
+    let out = git(cwd, &["rev-parse", "--verify", "--quiet", &spec]);
+    out.success().then(|| out.stdout_text().trim().to_string())
+}
+
+/// How many commits `range` holds (`rev-list --count`); 0 when git can't tell.
+pub fn count(cwd: &Path, range: &str) -> usize {
+    git(cwd, &["rev-list", "--count", "--end-of-options", range])
+        .stdout_text()
+        .trim()
+        .parse()
+        .unwrap_or(0)
+}
+
+/// The newest `n` commits of `range` as `(short commit, subject)`, newest
+/// first. Signatures are not checked or shown (`log.showSignature`).
+pub fn newest(cwd: &Path, range: &str, n: usize) -> Vec<(String, String)> {
+    let limit = format!("-n{n}");
+    let out = git(
+        cwd,
+        &[
+            "log",
+            "--no-show-signature",
+            "--format=%h%x1f%s",
+            &limit,
+            "--end-of-options",
+            range,
+        ],
+    );
+    if !out.success() {
+        return Vec::new();
+    }
+    lines(&out.stdout_text())
+        .into_iter()
+        .map(|l| match l.split_once('\x1f') {
+            Some((sha, subject)) => (sha.to_string(), subject.to_string()),
+            None => (l, String::new()),
+        })
+        .collect()
+}
+
+/// The paths that differ from `a` to `b`, with their status letter (`A`, `D`,
+/// `M`, `T`, ...); renames show as a removal and an addition.
+pub fn name_status(cwd: &Path, a: &str, b: &str) -> Vec<(char, String)> {
+    let out = git(cwd, &["diff", "--name-status", "--no-renames", "-z", a, b]);
+    if !out.success() {
+        return Vec::new();
+    }
+    let text = out.stdout_text();
+    let fields: Vec<&str> = text.split('\0').filter(|f| !f.is_empty()).collect();
+    fields
+        .chunks(2)
+        .filter(|pair| pair.len() == 2)
+        .map(|pair| (pair[0].chars().next().unwrap_or('M'), pair[1].to_string()))
+        .collect()
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -460,5 +587,88 @@ pub(crate) mod tests {
         assert!(require_version(&r.dir).is_ok());
         assert!(repo_root(&r.dir).is_ok());
         assert_eq!(lines("a\n\nb\n"), vec!["a", "b"]);
+    }
+
+    #[test]
+    fn the_first_line_of_an_error_skips_blank_lines() {
+        assert_eq!(first_line("\n  \n  fatal: gone  \nmore\n"), "fatal: gone");
+        assert_eq!(first_line("one"), "one");
+        assert_eq!(first_line(" \n\n"), "");
+    }
+
+    #[test]
+    fn commit_tree_makes_a_commit_with_the_tree_and_parents_given_in_order() {
+        let r = Repo::new("git-commit-tree");
+        r.write("a.txt", "a\n");
+        r.run(&["add", "."]);
+        r.run(&["commit", "-q", "-m", "one"]);
+        let one = r.run(&["rev-parse", "HEAD"]);
+        r.write("a.txt", "b\n");
+        r.run(&["commit", "-q", "-a", "-m", "two"]);
+        let two = r.run(&["rev-parse", "HEAD"]);
+        let tree = tree_of(&r.dir, &two).unwrap();
+        assert_eq!(tree, r.run(&["rev-parse", "HEAD^{tree}"]));
+        assert_eq!(tree_of(&r.dir, "nope"), None);
+        let message = "subject line\n\nbody\n\nKey: value\n";
+        let made = commit_tree(&r.dir, &tree, &[&one, &two], message).unwrap();
+        assert_eq!(r.run(&["log", "-1", "--format=%P", &made]), format!("{one} {two}"));
+        assert_eq!(r.run(&["log", "-1", "--format=%B", &made]), message.trim_end());
+        assert_eq!(
+            r.run(&["log", "-1", "--format=%an %ae", &made]),
+            "Test test@example.invalid"
+        );
+        let only = commit_tree(&r.dir, &tree, &[&two], "x").unwrap();
+        assert_eq!(r.run(&["log", "-1", "--format=%P", &only]), two);
+        let err = commit_tree(&r.dir, "0000000", &[], "x").unwrap_err();
+        assert!(!err.is_empty());
+    }
+
+    #[test]
+    fn a_missing_identity_is_told_before_a_commit_is_attempted() {
+        let r = Repo::new("git-ident");
+        assert_eq!(committer_ident(&r.dir), Ok(()));
+        // Set empty here, which wins over any global identity of whoever runs the tests.
+        r.run(&["config", "user.name", ""]);
+        r.run(&["config", "user.email", ""]);
+        r.run(&["config", "user.useConfigOnly", "true"]);
+        let err = committer_ident(&r.dir).unwrap_err();
+        assert!(!err.is_empty());
+    }
+
+    #[test]
+    fn ranges_are_counted_listed_newest_first_and_diffed_by_kind() {
+        let r = Repo::new("git-ranges");
+        r.write("keep.txt", "k\n");
+        r.write("old.txt", "o\n");
+        r.run(&["add", "."]);
+        r.run(&["commit", "-q", "-m", "base"]);
+        let base = r.run(&["rev-parse", "HEAD"]);
+        for i in 1..=3 {
+            r.write("keep.txt", &format!("k{i}\n"));
+            r.run(&["commit", "-q", "-a", "-m", &format!("change {i}")]);
+        }
+        r.run(&["rm", "-q", "old.txt"]);
+        r.write("new file.txt", "n\n");
+        r.run(&["add", "."]);
+        r.run(&["commit", "-q", "-m", "swap"]);
+        let range = format!("{base}..HEAD");
+        assert_eq!(count(&r.dir, &range), 4);
+        assert_eq!(count(&r.dir, "nope..HEAD"), 0);
+        let two = newest(&r.dir, &range, 2);
+        assert_eq!(two.len(), 2);
+        assert_eq!(two[0].1, "swap");
+        assert_eq!(two[1].1, "change 3");
+        assert_eq!(two[0].0.len(), 7);
+        let mut changes = name_status(&r.dir, &base, "HEAD");
+        changes.sort();
+        assert_eq!(
+            changes,
+            vec![
+                ('A', "new file.txt".to_string()),
+                ('D', "old.txt".to_string()),
+                ('M', "keep.txt".to_string())
+            ]
+        );
+        assert!(name_status(&r.dir, "HEAD", "HEAD").is_empty());
     }
 }

@@ -6,6 +6,7 @@ use crate::core::errors::{Error, Result};
 use crate::core::patchlist::Source;
 use crate::git::remotes::{Direction, remote_target, repository_of, same_repository};
 use crate::plugins::sources::parse::display;
+use crate::publish::target::destination_problem;
 
 /// Why own branches can't be rebased or pushed: no origin, or origin pushes to
 /// upstream (compared by repository, however the URLs are spelled).
@@ -64,7 +65,24 @@ pub fn preflight(ctx: &Context, push: bool) -> Result<String> {
             Vec::new(),
         ));
     }
+    publish_preflight(ctx)?;
     Ok(remote)
+}
+
+/// Refuses a publish target that is the upstream branch, or the integration
+/// branch `--push` force-pushes, by name or by where its remote pushes
+/// (FR-002), before `build`, `rebase`, `continue` or `publish` change
+/// anything. Without a publish target there is nothing to check.
+pub fn publish_preflight(ctx: &Context) -> Result<()> {
+    let list = ctx.list_of()?;
+    if list.publish.is_none() {
+        return Ok(());
+    }
+    let remote = ctx.upstream_remote()?;
+    match destination_problem(&ctx.home, list, &remote) {
+        Some(problem) => Err(Error::explained(format!("{problem}; nothing was changed"), Vec::new())),
+        None => Ok(()),
+    }
 }
 
 #[cfg(test)]
@@ -162,5 +180,50 @@ mod tests {
         ctx.snapshot = OnceLock::new();
         assert_eq!(fork_problem(&ctx).unwrap(), Some("origin pushes to upstream"));
         assert_eq!(preflight(&ctx, true).unwrap_err().to_string(), refused);
+    }
+
+    #[test]
+    fn a_publish_target_that_names_or_pushes_to_upstream_is_refused_before_anything_changes() {
+        use crate::core::patchlist::PublishTarget;
+        let repo = Repo::new("preflight-publish");
+        repo.run(&["remote", "add", "upstream", "https://github.com/acme/widget.git"]);
+        repo.run(&["remote", "add", "origin", "https://github.com/me/widget.git"]);
+        let mut ctx = context(&repo);
+        // No target: nothing to check.
+        assert!(publish_preflight(&ctx).is_ok());
+        let target = |remote: Option<&str>, branch: &str| {
+            Some(PublishTarget {
+                remote: remote.map(String::from),
+                branch: branch.into(),
+            })
+        };
+        ctx.list.as_mut().unwrap().publish = target(Some("upstream"), "main");
+        assert_eq!(
+            publish_preflight(&ctx).unwrap_err().to_string(),
+            "publish target upstream/main is the upstream branch; nothing was changed"
+        );
+        // `build` refuses it in its preflight too.
+        assert_eq!(
+            preflight(&ctx, false).unwrap_err().to_string(),
+            "publish target upstream/main is the upstream branch; nothing was changed"
+        );
+        ctx.list.as_mut().unwrap().publish = target(None, "debaser");
+        assert_eq!(
+            publish_preflight(&ctx).unwrap_err().to_string(),
+            "publish target origin/debaser is the integration branch, which --push force-pushes; nothing was changed"
+        );
+        // A remote named anything whose push URL is upstream.
+        repo.run(&["remote", "add", "downstream", "git@github.com:acme/widget.git"]);
+        ctx.snapshot = OnceLock::new();
+        ctx.list.as_mut().unwrap().publish = target(Some("downstream"), "main");
+        assert!(
+            publish_preflight(&ctx)
+                .unwrap_err()
+                .to_string()
+                .ends_with("downstream pushes to the upstream repository; nothing was changed")
+        );
+        ctx.list.as_mut().unwrap().publish = target(Some("downstream"), "release");
+        assert!(publish_preflight(&ctx).is_ok());
+        assert_eq!(preflight(&ctx, false).unwrap(), "upstream");
     }
 }

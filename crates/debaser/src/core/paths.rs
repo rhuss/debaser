@@ -163,6 +163,14 @@ impl Paths {
     pub fn start_artifact(&self) -> PathBuf {
         self.dir.join("work").join("artifact.start")
     }
+    /// The records of finished builds, kept only with a publish target (spec 009).
+    pub fn builds(&self) -> PathBuf {
+        self.dir.join("builds")
+    }
+    /// What debaser last saw of the published branch, only with a publish target (spec 009).
+    pub fn published(&self) -> PathBuf {
+        self.dir.join("published.json")
+    }
 }
 
 #[cfg(test)]
@@ -230,6 +238,7 @@ mod tests {
             (p.reports(), "/d/reports"),
             (p.latest(), "/d/reports/latest"),
             (p.start_artifact(), "/d/work/artifact.start"),
+            (p.builds(), "/d/builds"),
         ];
         for (got, want) in all {
             assert_eq!(got, PathBuf::from(want));

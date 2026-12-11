@@ -17,7 +17,9 @@ use crate::core::json::js_number_string;
 use crate::core::json::{JsNumber, value_to_pretty, write_atomic};
 use crate::core::patchlist::Source;
 use crate::core::paths::Paths;
-use crate::core::runstate::{AcceptanceOutcome, FixBy, HarnessTask, HarnessUse, Phase, RebaseOutcome, RunState, Skip};
+use crate::core::runstate::{
+    AcceptanceOutcome, FixBy, HarnessTask, HarnessUse, Phase, Publication, RebaseOutcome, RunState, Skip,
+};
 use crate::core::text::to_fixed;
 use crate::git::git::{must, rev_parse};
 use crate::git::merge::{files_touched_by_merge, merge_tree_check};
@@ -592,6 +594,9 @@ fn report_text(
         "none",
     ));
     out.extend(handoff_section);
+    if let Some(p) = &run.publication {
+        out.extend(section("Publish", publish_lines(p), "none"));
+    }
     out.extend(section(
         "Rollback",
         vec![if code == Exit::Ok {
@@ -602,6 +607,29 @@ fn report_text(
         "none",
     ));
     Ok(out.join("\n"))
+}
+
+/// The report's `Publish` section: what the run did about publishing (FR-020).
+fn publish_lines(p: &Publication) -> Vec<String> {
+    let mut out = vec![
+        format!("- Target: {}/{}", p.remote, p.branch),
+        format!("- Outcome: {}", p.outcome.as_str()),
+        format!("- Build: {}", short(Some(&p.build))),
+        format!(
+            "- Published head before: {}",
+            p.head.as_deref().map_or("none".to_string(), |h| short(Some(h)))
+        ),
+    ];
+    if let Some(commit) = &p.commit {
+        out.push(format!("- Publish commit: {}", short(Some(commit))));
+    }
+    if p.foreign > 0 {
+        out.push(format!("- Commits debaser did not publish: {}", p.foreign));
+    }
+    if let Some(reason) = &p.reason {
+        out.push(format!("- Reason: {reason}"));
+    }
+    out
 }
 
 fn acceptance_word(o: AcceptanceOutcome) -> &'static str {
@@ -773,6 +801,10 @@ fn result(
             "artifact".into(),
             json!({ "installed": a.installed, "previous": a.previous }),
         );
+    }
+    // Only with a publish target, once the run finished (contracts/json.md).
+    if let Some(p) = &run.publication {
+        doc.insert("publication".into(), serde_json::to_value(p).unwrap_or(Value::Null));
     }
     doc.insert(
         "report".into(),

@@ -441,7 +441,7 @@ debaser: a run is stopped or in progress; resume it with `continue` or undo it w
 After an exit 4, the `next:` line reads `debaser rollback, then build once upstream is fixed`.
 
 While a command runs, it holds a lock in debaser's data directory.
-Every command that changes something takes that lock: `add`, `remove`, `build`, `rebase`, `continue`, `rollback`, and `trust`.
+Every command that changes something takes that lock: `add`, `remove`, `build`, `rebase`, `continue`, `rollback`, `publish`, and `trust`.
 A second one refuses with exit 1 while the first runs.
 In plain output, the refusal reads:
 

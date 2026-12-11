@@ -17,13 +17,23 @@ use crate::rebase::select::origin_push_url;
 /// Pushes each rebased branch to origin with its lease; a pushed branch drops
 /// its backup. A refusal keeps git's output in the report's `rebase/`. Returns
 /// the lines that report the pushes.
-pub fn push(repo: &Path, report_dir: &str, results: &mut [&mut RebaseResult]) -> Result<Vec<String>> {
+pub fn push(
+    repo: &Path,
+    report_dir: &str,
+    results: &mut [&mut RebaseResult],
+    published: Option<&str>,
+) -> Result<Vec<String>> {
     let mut lines = Vec::new();
     let url = origin_push_url(repo)?;
     // `origin/<branch>` tracks the fork this pushes to only when origin
     // fetches from it too; without that, git's own push would update it.
     let tracked = git(repo, &["remote", "get-url", "origin"]).stdout_text().trim() == url;
     for r in results.iter_mut() {
+        // Never the published branch, however it got here (FR-016).
+        if published == Some(r.branch.as_str()) {
+            lines.push(format!("  not pushed {}: it is the published branch", r.branch));
+            continue;
+        }
         let to = r.to.clone().unwrap_or_default();
         let out = push_with_lease(repo, &url, &r.branch, &to, &r.lease);
         if out.success() {
@@ -233,6 +243,43 @@ mod tests {
             "git push --force-with-lease='refs/heads/it'\\''s:b' origin 'c:refs/heads/it'\\''s'"
         );
         assert_eq!(word("a=b"), "'a=b'");
+    }
+
+    /// The selection never picks the published branch, but a run stopped
+    /// before the publish target was set keeps the targets it selected then:
+    /// `continue` must still not push it (FR-016).
+    #[test]
+    fn the_published_branch_is_never_pushed_however_it_got_here() {
+        use crate::git::git::tests::Repo;
+        use crate::git::remotes::remote_tip;
+        let r = Repo::new("push-published");
+        let origin = r.dir.join("origin.git").display().to_string();
+        r.run(&["init", "-q", "--bare", "-b", "main", &origin]);
+        r.write(".gitignore", "origin.git/\n");
+        r.run(&["add", "."]);
+        r.run(&["commit", "-q", "-m", "one"]);
+        r.run(&["remote", "add", "origin", &origin]);
+        let one = r.run(&["rev-parse", "HEAD"]);
+        let rebased = |branch: &str| {
+            let mut x = skipped(branch, branch, &one, "", String::new());
+            x.outcome = RebaseOutcome::Rebased;
+            x.reason = None;
+            x.to = Some(one.clone());
+            x
+        };
+        let (mut release, mut mine) = (rebased("release"), rebased("mine"));
+        let report = r.dir.join("report").display().to_string();
+        let lines = push(&r.dir, &report, &mut [&mut release, &mut mine], Some("release")).unwrap();
+        assert_eq!(
+            lines,
+            [
+                "  not pushed release: it is the published branch",
+                "  pushed mine to origin"
+            ]
+        );
+        assert_eq!((release.push, mine.push), (None, Some(PushOutcome::Pushed)));
+        assert_eq!(remote_tip(&r.dir, &origin, "refs/heads/release"), Ok(String::new()));
+        assert_eq!(remote_tip(&r.dir, &origin, "refs/heads/mine"), Ok(one.clone()));
     }
 
     #[test]

@@ -37,6 +37,17 @@ pub fn branch(b: &str) -> String {
 pub fn prev(b: &str) -> String {
     format!("refs/heads/{b}-prev")
 }
+/// The last build debaser finished, or the one `rollback` restored (spec 009).
+/// Its name holds `_`, which no GitHub owner and no fork slug can, so it never
+/// collides with the patch refs under `refs/debaser/<owner>/`.
+pub fn built() -> String {
+    format!("{ROOT}/last_build")
+}
+/// The published head debaser last saw where the publish remote pushes to
+/// (spec 009, FR-019); `_` keeps it apart from the patch refs as in [`built`].
+pub fn published_head() -> String {
+    format!("{ROOT}/published_head")
+}
 
 /// What a ref must hold before an update.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,11 +64,13 @@ pub enum Old {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RefUpdate {
     pub name: String,
+    /// The new value; [`ZERO`] deletes the ref.
     pub value: String,
     pub old: Old,
 }
 
-const ZERO: &str = "0000000000000000000000000000000000000000";
+/// No object: as a [`RefUpdate`]'s value, the ref is deleted.
+pub const ZERO: &str = "0000000000000000000000000000000000000000";
 
 /// The `update-ref --stdin` script for `updates`.
 fn script(updates: &[RefUpdate]) -> String {
@@ -100,6 +113,8 @@ mod tests {
         assert_eq!(fork("b"), "refs/debaser/fork/b");
         assert_eq!(branch("b"), "refs/heads/b");
         assert_eq!(prev("b"), "refs/heads/b-prev");
+        assert_eq!(built(), "refs/debaser/last_build");
+        assert_eq!(published_head(), "refs/debaser/published_head");
     }
 
     #[test]
@@ -126,5 +141,15 @@ mod tests {
         ));
         assert!(crate::git::git::rev_parse(&r.dir, "refs/debaser/z").is_none());
         assert!(update_refs(&r.dir, &[up("refs/debaser/x", Old::Is(tip.clone()))]));
+        // ZERO deletes, after the same checks; an absent ref stays absent.
+        let delete = |name: &str, old: Old| RefUpdate {
+            name: name.into(),
+            value: ZERO.into(),
+            old,
+        };
+        assert!(!update_refs(&r.dir, &[delete("refs/debaser/x", Old::Absent)]));
+        assert!(update_refs(&r.dir, &[delete("refs/debaser/x", Old::Is(tip.clone()))]));
+        assert!(crate::git::git::rev_parse(&r.dir, "refs/debaser/x").is_none());
+        assert!(update_refs(&r.dir, &[delete("refs/debaser/x", Old::Absent)]));
     }
 }

@@ -11,6 +11,7 @@ pub mod harness;
 pub mod live;
 pub mod plugins;
 pub mod proc;
+pub mod publish;
 pub mod rebase;
 pub mod recipes;
 pub mod report;

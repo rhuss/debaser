@@ -39,3 +39,4 @@ Come back to these once your build runs:
 * xref:user/status.adoc[Reading status]: see each patch's state and how far upstream moved, without changing anything.
 * xref:user/own-branches.adoc[Rebasing your own branches]: how debaser rebases your own branches onto upstream, during a build or with `debaser rebase` alone, and pushes them to your fork when you ask.
 * xref:user/headless.adoc[Running headless]: run debaser without a terminal (for example, from a script), read its result as JSON, and act on its exit code.
+* xref:user/publish.adoc[Publishing to an append-only branch]: feed each successful build to a branch that only moves forward, such as a downstream `main` that others build from, and take over such a branch safely.

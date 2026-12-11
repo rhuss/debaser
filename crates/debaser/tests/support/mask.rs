@@ -170,17 +170,34 @@ pub fn mask_git_versions(input: &[u8]) -> Vec<u8> {
     out
 }
 
-/// The usage line the Rust port adds (allowed difference `usage`).
-pub const RECIPE_SCHEMA_LINE: &[u8] = b"  recipe schema         print the JSON Schema of recipe files\n";
+/// The usage lines the Rust port adds (allowed difference `usage`): the
+/// `recipe schema` line, and the publish lines of spec 009 (SC-006).
+pub const ADDED_USAGE_LINES: [&[u8]; 6] = [
+    b"  recipe schema         print the JSON Schema of recipe files\n",
+    b"  build --publish [--adopt]\n",
+    b"                        also publish the build to the patch list's publish\n",
+    b"                        target; --adopt replaces what debaser did not publish\n",
+    b"  publish [--adopt] [--json]\n",
+    b"                        publish the last build to the publish target\n",
+];
 
-/// Removes the `recipe schema` usage line, in plain (`\n`) and terminal
-/// (`\r\n`) form.
+/// The added line `input` starts with, without its line end, if any.
+fn added_line_at(input: &[u8]) -> Option<&'static [u8]> {
+    ADDED_USAGE_LINES
+        .iter()
+        .map(|l| &l[..l.len() - 1])
+        .find(|line| input.starts_with(line))
+}
+
+/// Removes the usage lines the port adds, in plain (`\n`) and terminal
+/// (`\r\n`) form; only whole lines.
 pub fn drop_usage_line(input: &[u8]) -> Vec<u8> {
-    let line = &RECIPE_SCHEMA_LINE[..RECIPE_SCHEMA_LINE.len() - 1];
     let mut out = Vec::with_capacity(input.len());
     let mut i = 0;
     while i < input.len() {
-        if input[i..].starts_with(line) && (i == 0 || input[i - 1] == b'\n') {
+        if (i == 0 || input[i - 1] == b'\n')
+            && let Some(line) = added_line_at(&input[i..])
+        {
             let rest = &input[i + line.len()..];
             if rest.starts_with(b"\r\n") {
                 i += line.len() + 2;
@@ -439,6 +456,24 @@ mod tests {
         assert_eq!(drop_usage_line(plain), b"  recipe [--json]       x\n  trust\n");
         let tty = b"a\r\n  recipe schema         print the JSON Schema of recipe files\r\nb\r\n";
         assert_eq!(drop_usage_line(tty), b"a\r\nb\r\n");
+        // The publish lines go too, whole lines only, in both forms.
+        let mut with_publish = b"  build [x]\n".to_vec();
+        for line in &ADDED_USAGE_LINES[1..4] {
+            with_publish.extend_from_slice(line);
+        }
+        with_publish.extend_from_slice(b"  rollback\n");
+        with_publish.extend_from_slice(ADDED_USAGE_LINES[4]);
+        with_publish.extend_from_slice(ADDED_USAGE_LINES[5]);
+        with_publish.extend_from_slice(b"  status\n");
+        assert_eq!(drop_usage_line(&with_publish), b"  build [x]\n  rollback\n  status\n");
+        let tty: Vec<u8> = String::from_utf8(with_publish)
+            .unwrap()
+            .replace('\n', "\r\n")
+            .into_bytes();
+        assert_eq!(drop_usage_line(&tty), b"  build [x]\r\n  rollback\r\n  status\r\n");
+        // Not inside a line, and not without its line end.
+        let inside = b"x  publish [--adopt] [--json]\n  publish [--adopt] [--json]";
+        assert_eq!(drop_usage_line(inside), inside.to_vec());
     }
 
     #[test]

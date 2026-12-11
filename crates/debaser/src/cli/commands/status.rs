@@ -7,28 +7,33 @@ use serde_json::{Value, json};
 
 use crate::cli::args::Options;
 use crate::cli::outcome::Outcome;
+use crate::core::clock::now_ms;
 use crate::core::context::Context;
 use crate::core::errors::{Exit, Result};
 use crate::core::lock::live_holder;
-use crate::core::patchlist::{PatchList, RebaseMode, Source};
+use crate::core::patchlist::{PatchList, PublishTarget, RebaseMode, Source};
 use crate::core::paths::{Env, Paths};
 use crate::core::runstate::{RebaseOutcome, RebaseResult, load_run};
 use crate::core::tree::config_info;
-use crate::git::git::{fetch, git};
+use crate::git::git::{GitOpts, fetch, first_line, git, git_with, rev_parse};
 use crate::git::query::RepoSnapshot;
 use crate::git::refs;
 use crate::git::remotes::{Direction, remote_target};
 use crate::github::gh::{ask_ahead, pr_info};
 use crate::live::term::{Tone, paint};
+use crate::publish::observed;
+use crate::publish::summary::foreign_count;
+use crate::publish::{fetch_head, same_content};
 use crate::rebase::push::push_command;
 use crate::rebase::select::{SelectEnv, SelectOpts, select};
 use crate::report::report::last_build_result;
+use crate::run::common::short;
 use crate::run::fetch::JOBS;
 use crate::run::known::known_commits;
-use crate::run::r#where::where_stopped;
+use crate::run::r#where::{span, where_stopped};
 use crate::views::config::config_header;
 use crate::views::list::patch_link;
-use crate::views::status::{Own, Row, RunInfo, Running, View, render};
+use crate::views::status::{Own, Published, Row, RunInfo, Running, View, render};
 
 /// The commands that can run an in-worktree rebase check.
 const REBASING: [&str; 3] = ["build", "rebase", "continue"];
@@ -99,6 +104,80 @@ fn merge_base(ctx: &Context, a: &str, b: &str) -> String {
     git(&ctx.repo, &["merge-base", a, b]).stdout_text().trim().to_string()
 }
 
+/// Where the published branch stands as of the last fetch (FR-019), as
+/// debaser saw it where the publish remote pushes to ([`observed`]), and its
+/// `status --json` key; `fetched`: `--fetch` fetched it just now.
+fn published(
+    ctx: &Context,
+    list: &PatchList,
+    target: &PublishTarget,
+    built: Option<&str>,
+    upstream: Option<&str>,
+    fetched: bool,
+) -> (Published, Value) {
+    let repo = &ctx.repo;
+    let seen = observed::read(&ctx.dir, repo, target);
+    let head = seen.clone().flatten();
+    // A recorded head whose commit is gone from the repository: shown as
+    // recorded, without its time, content or history.
+    let here = head.as_deref().filter(|h| rev_parse(repo, h).is_some());
+    let utc = GitOpts {
+        env: vec![("TZ".into(), "UTC".into())],
+        ..GitOpts::default()
+    };
+    let field = |format: &str, head: &str| {
+        git_with(
+            repo,
+            &[
+                "log",
+                "-1",
+                "--no-show-signature",
+                "--date=format-local:%Y-%m-%dT%H:%M:%SZ",
+                format,
+                "--end-of-options",
+                head,
+            ],
+            &utc,
+        )
+        .stdout_text()
+        .trim()
+        .to_string()
+    };
+    let holds = match (here, built) {
+        (Some(h), Some(b)) => same_content(repo, h, b),
+        _ => false,
+    };
+    // Without a build or upstream to compare with, only what follows an own publish is counted.
+    let foreign = here.map_or(0, |h| foreign_count(repo, h, built.or(upstream).unwrap_or(h), list));
+    let (at, age) = match here {
+        Some(h) => {
+            let seconds: i64 = field("--format=%ct", h).parse().unwrap_or(0);
+            let age = format!("{} ago", span(now_ms() as i64 - seconds * 1000));
+            (Some(field("--format=%cd", h)), Some(age))
+        }
+        None => (None, None),
+    };
+    let json = json!({
+        "remote": target.remote(),
+        "branch": target.branch,
+        "head": head,
+        "headAt": at,
+        "exists": seen.as_ref().map(Option::is_some),
+        "holdsLastBuild": holds,
+        "foreignCommits": foreign,
+        "fetched": fetched,
+    });
+    let view = Published {
+        target: target.display(),
+        head: here.zip(age).map(|(h, age)| (short(Some(h)), age)),
+        missing: head.as_deref().filter(|_| here.is_none()).map(|h| short(Some(h))),
+        absent: seen == Some(None),
+        holds,
+        foreign,
+    };
+    (view, json)
+}
+
 /// Asks gh about every PR of the list, as many at once as the fetch pool
 /// fetches, so the rows (and the own-branch selection) read the answers in
 /// list order from `pr_info`'s cache.
@@ -126,6 +205,20 @@ pub fn run(ctx: &Context, o: &Options) -> Result<Outcome> {
         )
     {
         ctx.progress(&format!("warning: cannot fetch {name}: {failed}"));
+    }
+    // The published branch too, with a publish target (FR-019); a failure is a warning likewise.
+    let mut publish_fetched = false;
+    if o.fetch
+        && let Some(target) = &list.publish
+    {
+        match fetch_head(ctx, target) {
+            Ok(_) => publish_fetched = true,
+            Err(failed) => ctx.progress(&format!(
+                "warning: cannot fetch {}: {}",
+                target.display(),
+                first_line(&failed)
+            )),
+        }
     }
     // Read only: the command's snapshot answers every question (R16), read
     // afresh after a `--fetch`.
@@ -162,6 +255,11 @@ pub fn run(ctx: &Context, o: &Options) -> Result<Outcome> {
         home: ctx.env.get("HOME").cloned().unwrap_or_default(),
         ..View::default()
     };
+    let publish = list
+        .publish
+        .as_ref()
+        .map(|t| published(ctx, list, t, built.as_deref(), upstream.as_deref(), publish_fetched));
+    v.publish = publish.as_ref().map(|(view, _)| view.clone());
     if let Some(upstream) = &upstream {
         ask_gh_ahead(list, &ctx.env);
         // Own branches: read the remote state git records (FR-037), never fetching.
@@ -274,7 +372,7 @@ pub fn run(ctx: &Context, o: &Options) -> Result<Outcome> {
             })
         })
         .collect();
-    let json = json!({
+    let mut json = json!({
         "config": config,
         "run": v.run,
         "running": v.running,
@@ -286,6 +384,18 @@ pub fn run(ctx: &Context, o: &Options) -> Result<Outcome> {
         "patches": rows,
         "note": v.note,
     });
+    // Only with a publish target, right after `upstream` (contracts/json.md).
+    if let (Some((_, published)), Value::Object(doc)) = (publish, &mut json) {
+        let mut ordered = serde_json::Map::new();
+        for (key, value) in std::mem::take(doc) {
+            let after = key == "upstream";
+            ordered.insert(key, value);
+            if after {
+                ordered.insert("publish".into(), published.clone());
+            }
+        }
+        *doc = ordered;
+    }
     Ok(Outcome {
         json: Some(json),
         ..Outcome::new(Exit::Ok, lines)

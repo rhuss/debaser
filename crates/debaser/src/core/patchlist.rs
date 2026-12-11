@@ -259,6 +259,20 @@ pub struct Upstream {
     pub branch: String,
 }
 
+/// Where builds are published (spec 009): a branch that only ever moves by
+/// fast-forward, distinct from the upstream branch and the integration branch.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct PublishTarget {
+    /// The git remote to push publish commits to (default `origin`); written only when set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(example = &"downstream"))]
+    pub remote: Option<String>,
+    /// The branch on that remote that receives publish commits.
+    #[cfg_attr(feature = "schema", schemars(example = &"main"))]
+    pub branch: String,
+}
+
 /// The patch list: what to build and how (data-model.md "Patch list").
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -292,6 +306,10 @@ pub struct PatchList {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(example = &"../widget-debaser"))]
     pub tree: Option<String>,
+    /// Where `build --publish` and `debaser publish` publish builds; absent: no publishing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(example = examples::publish()))]
+    pub publish: Option<PublishTarget>,
     /// The patches, in merge order.
     #[cfg_attr(feature = "schema", schemars(example = examples::patches()))]
     pub patches: Vec<Patch>,
@@ -326,6 +344,9 @@ mod examples {
     pub fn harness() -> Value {
         json!({ "command": ["claude", "-p"], "kind": "claude", "attempts": 2, "tasks": tasks() })
     }
+    pub fn publish() -> Value {
+        json!({ "remote": "downstream", "branch": "main" })
+    }
     pub fn patches() -> Value {
         json!([{ "source": source(), "description": "Jump to the blocked task", "added": "2026-11-04" }])
     }
@@ -350,6 +371,7 @@ pub fn create(upstream: Upstream) -> PatchList {
         rebase: Some(RebaseMode::All),
         harness: None,
         tree: None,
+        publish: None,
         patches: Vec::new(),
         retired: Vec::new(),
     }
@@ -432,6 +454,7 @@ pub fn validate(raw: &Value, path: &str) -> Result<PatchList> {
         rebase: None,
         harness: None,
         tree: None,
+        publish: None,
         patches,
         retired,
     };
@@ -459,7 +482,67 @@ pub fn validate(raw: &Value, path: &str) -> Result<PatchList> {
     if let Some(v) = r.get("harness") {
         list.harness = Some(harness(v, path)?);
     }
+    if let Some(v) = r.get("publish") {
+        list.publish = Some(publish(v, path)?);
+    }
     Ok(list)
+}
+
+/// The publish target's shape only: whether it names upstream or the
+/// integration branch is refused before a command changes anything, so `list`
+/// and `status` still show it (FR-002).
+fn publish(v: &Value, path: &str) -> Result<PublishTarget> {
+    let Some(p) = v.as_object() else {
+        return Err(fail(format!(
+            "{path}: publish must be an object with a branch and an optional remote"
+        )));
+    };
+    let branch = match p.get("branch").and_then(Value::as_str) {
+        Some(b) if is_branch_name(b) => b.to_string(),
+        _ => return Err(fail(format!("{path}: publish.branch must be a valid branch name"))),
+    };
+    let remote = match p.get("remote") {
+        None => None,
+        Some(Value::String(r)) if is_remote_name(r) => Some(r.clone()),
+        Some(_) => return Err(fail(format!("{path}: publish.remote must be the name of a git remote"))),
+    };
+    Ok(PublishTarget { remote, branch })
+}
+
+/// A remote's name, as git accepts one: `refs/remotes/<name>/<branch>` is a
+/// valid ref (no leading `/`, no `..`, ...), and never read as an option or a
+/// URL (no leading `-`, no whitespace or `:`).
+fn is_remote_name(name: &str) -> bool {
+    !name.chars().any(char::is_whitespace) && is_branch_name(&format!("{name}/x"))
+}
+
+/// A name `git check-ref-format --branch` accepts, checked without git:
+/// `refs/heads/<name>` is a valid ref and the name does not start with `-`.
+///
+/// Not a second validator beside `git::valid_branch_name`, which asks git and
+/// decides wherever a command names or creates a branch: [`validate`] is a
+/// pure function of the patch list's JSON that every command runs on load, so
+/// it checks the publish target's shape without starting git. It is used for
+/// that shape only.
+fn is_branch_name(name: &str) -> bool {
+    if name.is_empty()
+        || name.starts_with('-')
+        || name == "@"
+        || name == "HEAD"
+        || name.contains("@{")
+        || name.contains("..")
+    {
+        return false;
+    }
+    if name.ends_with('/') || name.ends_with('.') || name.starts_with('/') || name.contains("//") {
+        return false;
+    }
+    let bad_char = |c: char| c.is_ascii_control() || matches!(c, ' ' | '~' | '^' | ':' | '?' | '*' | '[' | '\\');
+    if name.chars().any(bad_char) {
+        return false;
+    }
+    name.split('/')
+        .all(|part| !part.is_empty() && !part.starts_with('.') && !part.ends_with(".lock"))
 }
 
 fn harness(v: &Value, path: &str) -> Result<HarnessConfig> {
@@ -921,6 +1004,119 @@ mod tests {
         raw["tree"] = json!("");
         s.write(&raw);
         assert!(err(&s.0).ends_with("patches.json: tree must be a non-empty path to the build directory"));
+    }
+
+    #[test]
+    fn the_publish_target_reads_back_as_written_and_an_absent_one_stays_absent() {
+        let s = Scratch::new("publish");
+        let base = create(widget());
+        save(&s.0, &base).unwrap();
+        assert_eq!(load(&s.0).unwrap().unwrap().publish, None);
+        assert!(!std::fs::read_to_string(s.file()).unwrap().contains("publish"));
+        for target in [
+            PublishTarget {
+                remote: Some("downstream".into()),
+                branch: "main".into(),
+            },
+            PublishTarget {
+                remote: None,
+                branch: "release/2026".into(),
+            },
+        ] {
+            let mut list = base.clone();
+            list.publish = Some(target.clone());
+            save(&s.0, &list).unwrap();
+            let raw: Value = serde_json::from_str(&std::fs::read_to_string(s.file()).unwrap()).unwrap();
+            assert_eq!(raw["publish"]["branch"], json!(target.branch));
+            // The remote is written only when the user wrote it.
+            assert_eq!(raw["publish"].get("remote").is_some(), target.remote.is_some());
+            // After `tree` and before `patches`, as the file lists keys.
+            let keys: Vec<&String> = raw.as_object().unwrap().keys().collect();
+            let at = |k: &str| keys.iter().position(|x| *x == k).unwrap();
+            assert!(
+                at("rebase") < at("publish") && at("publish") < at("patches"),
+                "{keys:?}"
+            );
+            let loaded = load(&s.0).unwrap().unwrap();
+            assert_eq!(loaded.publish, Some(target));
+            // A command that loads and saves the list (add, remove, move) keeps it.
+            let mut again = loaded.clone();
+            again.patches.push(Patch {
+                source: Source::Branch { name: "mine".into() },
+                description: "Mine".into(),
+                added: "2026-12-10".into(),
+                pin: None,
+                acceptance: None,
+            });
+            save(&s.0, &again).unwrap();
+            assert_eq!(load(&s.0).unwrap().unwrap().publish, loaded.publish);
+        }
+    }
+
+    #[test]
+    fn a_publish_target_of_the_wrong_shape_is_refused_one_naming_upstream_is_not() {
+        let s = Scratch::new("publish-shape");
+        let with = |publish: Value| s.write(&json!({ "version": 2, "upstream": up(), "publish": publish }));
+        with(json!("downstream/main"));
+        assert!(err(&s.0).ends_with(": publish must be an object with a branch and an optional remote"));
+        for branch in [
+            json!(null),
+            json!(""),
+            json!("bad..name"),
+            json!("-x"),
+            json!("a b"),
+            json!("x.lock"),
+            json!(3),
+        ] {
+            s.write(&json!({ "version": 2, "upstream": up(), "publish": { "branch": branch } }));
+            assert!(
+                err(&s.0).ends_with(": publish.branch must be a valid branch name"),
+                "{branch}"
+            );
+        }
+        for remote in [
+            json!(""),
+            json!(" "),
+            json!(1),
+            json!("--upload-pack=touch x"),
+            json!("my remote"),
+            json!("git@github.com:me/widget.git"),
+            json!("https://github.com/me/widget"),
+            json!("a\nb"),
+            json!("/srv/git/widget.git"),
+            json!("../widget"),
+            json!("a..b"),
+        ] {
+            with(json!({ "remote": remote, "branch": "main" }));
+            assert!(
+                err(&s.0).ends_with(": publish.remote must be the name of a git remote"),
+                "{remote}"
+            );
+        }
+        // Loading checks the shape only: `list` and `status` must still show a target to fix (FR-002).
+        with(json!({ "remote": "upstream", "branch": "main" }));
+        assert_eq!(
+            load(&s.0).unwrap().unwrap().publish,
+            Some(PublishTarget {
+                remote: Some("upstream".into()),
+                branch: "main".into()
+            })
+        );
+        with(json!({ "branch": "debaser" }));
+        assert_eq!(load(&s.0).unwrap().unwrap().publish.unwrap().remote, None);
+    }
+
+    #[test]
+    fn branch_names_follow_gits_rules() {
+        for good in ["main", "release/2026", "feature/x-y_z", "v1.2", "a@b"] {
+            assert!(is_branch_name(good), "{good}");
+        }
+        for bad in [
+            "", "-x", "@", "HEAD", "a@{1}", "a..b", "a/", "/a", "a//b", "a.", ".a", "a/.b", "a.lock", "a b", "a~1",
+            "a^", "a:b", "a?", "a*", "a[", "a\\b", "a\tb",
+        ] {
+            assert!(!is_branch_name(bad), "{bad:?}");
+        }
     }
 
     #[test]
