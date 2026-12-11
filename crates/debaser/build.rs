@@ -45,8 +45,13 @@ fn main() {
     }
     if let Some(commit) = commit {
         // A new commit changes HEAD (a detached checkout) or the branch it names.
+        // Only files that exist are watched: cargo counts a missing file as
+        // always changed, so a repository without packed-refs (most fresh
+        // clones) would rerun this script and rebuild debaser on every build.
         for name in ["HEAD", "packed-refs"] {
-            if let Some(path) = git(&["rev-parse", "--path-format=absolute", "--git-path", name]) {
+            if let Some(path) = git(&["rev-parse", "--path-format=absolute", "--git-path", name])
+                && Path::new(&path).exists()
+            {
                 println!("cargo:rerun-if-changed={path}");
             }
         }
