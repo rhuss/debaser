@@ -44,6 +44,15 @@ fn guard(env: &[(&str, String)], remove: &[&str], path_prefix: Option<&Path>) ->
         let path = vars.get("PATH").cloned().unwrap_or_default();
         vars.insert("PATH".into(), format!("{}:{path}", prefix.display()));
     }
+    // guard.sh runs `cargo xtask`. These tests only exist in the slow tier,
+    // which `cargo test-all` builds with the features below; the same
+    // features let that inner build reuse the outer one instead of compiling
+    // debaser and xtask again (about 100 s per CI run). A config value set in
+    // the environment takes precedence over the alias in .cargo/config.toml.
+    vars.insert(
+        "CARGO_ALIAS_XTASK".into(),
+        "run --quiet --package xtask --features debaser/slow-tests,xtask/slow-tests --".into(),
+    );
     command.env_clear().envs(vars).output().unwrap()
 }
 
