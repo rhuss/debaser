@@ -1,6 +1,6 @@
 # Brainstorm Overview
 
-Last updated: 2026-12-10
+Last updated: 2026-12-12
 
 ## Sessions
 
@@ -10,7 +10,7 @@ Last updated: 2026-12-10
 | 02 | 2026-11-23 | acceptance-labels | approved | - | - |
 | 03 | 2026-11-23 | remote-test-runner | idea | - | - |
 | 04 | 2026-11-26 | patch-ordering | spec-created | 003 | - |
-| 05 | 2026-11-26 | propose-merged-state | active | - | - |
+| 05 | 2026-11-26 | propose-merged-state | merged | 010 | - |
 | 06 | 2026-11-27 | release-pipeline | active | - | [#12](https://github.com/rhuss/debaser/issues/12), [#13](https://github.com/rhuss/debaser/issues/13) |
 | 07 | 2026-11-29 | remove-by-index | approved | - | - |
 | 08 | 2026-11-30 | rust-port | spec-created | 006 | - |
@@ -26,9 +26,6 @@ Last updated: 2026-12-10
 - Should `status` hint when another order would avoid conflicts? (from #04)
 - How does the proposal treat pinned patches and patches with acceptance checks? (from #04)
 - Is a run in progress detected from the lock as well as the stopped run state? (from #04)
-- Batch the `gh` PR-state lookups for long lists? (from #05)
-- Distinguish gh missing, not logged in and network errors in the fallback note? (from #05)
-- Hint at `--fetch` when a merged PR's merge commit is not in the last fetch? (from #05)
 - Where do the apt repository and its signing key live? (from #06)
 - Which tokens write to the tap, COPR and AUR, and how are they held? (from #06)
 - Which runner serves x64 macOS now that `macos-13` is retired? (from #06)
