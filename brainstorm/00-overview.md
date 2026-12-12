@@ -15,6 +15,7 @@ Last updated: 2026-12-12
 | 07 | 2026-11-29 | remove-by-index | approved | - | - |
 | 08 | 2026-11-30 | rust-port | spec-created | 006 | - |
 | 09 | 2026-12-10 | append-only-publish | spec-created | 009 | - |
+| 10 | 2026-12-12 | older-copy-worktrees | active | - | - |
 
 ## Open Threads
 - Which host runs the remote suite, and may the script install Bun there? (from #03)
@@ -48,5 +49,12 @@ Last updated: 2026-12-12
 - Publishing to PR-only branches: side branch plus PR, or left to the user? (from #09)
 - Signed publish commits (`commit-tree -S`)? (from #09)
 - History growth per publish for long patch lists; offer the single-parent squash later? (from #09)
+- With `--in-worktree`, move a worktree holding an older copy to origin's copy even when no rebase follows? (from #10)
+- After an in-worktree move plus a rebase that stops on a conflict, what does `rollback` restore? (from #10)
+- How is "same added and removed lines" computed in one git call per branch? (from #10)
+- Short hash length for the printed commands: seven characters or longer? (from #10)
+- Fall back to the absolute worktree path when a relative one would be longer or unclear? (from #10)
+- Does an older copy left alone in a rebase-only run still count as a problem for the end card? (from #10)
+- Which parity scenarios and expected-v2 recordings change with the new wording? (from #10)
 
 ## Parked Ideas
