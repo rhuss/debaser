@@ -183,7 +183,12 @@ conflicts: a patch goes after the patch it only merges cleanly on, and your own
 branches go after the patches they clash with. It shows each move with its
 reason and the conflicts no order avoids, and asks before it saves the order.
 It uses the commits of the last fetch; add `--fetch` to fetch first, or `--yes`
-to apply without asking. Reordering never resolves conflicts: the next `build`
+to apply without asking. Without `--fetch`, it also asks `gh` for the state of
+every unpinned PR on the upstream repository, so it leaves out the patches that were
+merged there since the last build the same way `--fetch` does; when it could
+not ask (no `gh`, not logged in, offline, or one unreadable PR), it falls back
+to the last build report and says so in a one-line note before the proposal.
+Reordering never resolves conflicts: the next `build`
 does that. While a run is stopped, finish it with `continue` or `rollback`
 before you reorder. After a reorder, `build` notes that recorded conflict
 resolutions may not apply to the new order.

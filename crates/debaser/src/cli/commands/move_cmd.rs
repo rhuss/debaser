@@ -127,15 +127,17 @@ fn interactive(ctx: &mut Context) -> Result<Outcome> {
 
 /// `move --propose` (FR-013 to FR-021): shows a conflict-reducing order and
 /// applies it on yes, or with `--yes`; it never starts a build (FR-018).
-/// `compute` is the proposal's git work, replaceable in tests.
+/// `compute` is the proposal's git work, replaceable in tests. The notes lead
+/// stdout on every outcome (FR-006 of spec 010).
 pub fn proposed(
     ctx: &mut Context,
     fetch: bool,
     yes: bool,
-    compute: impl Fn(&Context, bool) -> Result<(Proposal, Vec<String>)>,
+    compute: impl Fn(&Context, bool) -> Result<(Proposal, Vec<String>, Vec<String>)>,
 ) -> Result<Outcome> {
-    let (p, names) = compute(ctx, fetch)?;
-    let shown = render(&p, &names, ctx.color);
+    let (p, names, notes) = compute(ctx, fetch)?;
+    let mut shown = notes;
+    shown.extend(render(&p, &names, ctx.color));
     let moved: Vec<usize> = p
         .proposed
         .iter()
@@ -247,7 +249,10 @@ mod tests {
             };
             let mut ctx = Context::new(dir.clone(), dir.clone(), Env::new(), Output::capture().0, asker);
             ctx.list = Some(list.clone());
-            let r = proposed(&mut ctx, false, yes, |_, _| Ok((proposal.clone(), names.clone()))).unwrap();
+            let r = proposed(&mut ctx, false, yes, |_, _| {
+                Ok((proposal.clone(), names.clone(), Vec::new()))
+            })
+            .unwrap();
             assert_eq!(r.code, Exit::Ok);
             assert_eq!(
                 r.lines.last().unwrap(),
@@ -260,6 +265,94 @@ mod tests {
                     .contains(&"  conflicts: current order 1, proposed order 2".to_string())
             );
             assert_eq!(std::fs::read_to_string(dir.join("patches.json")).unwrap(), was);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Answers no to everything, as a terminal would with "n" typed.
+    struct No;
+    impl Asker for No {
+        fn ask(&self, _: &Question) -> Result<Answer> {
+            Ok(Answer::No)
+        }
+    }
+
+    #[test]
+    fn the_note_line_precedes_the_proposal_in_every_outcome() {
+        let dir = std::env::temp_dir().join(format!("debaser-move-note-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // The applied outcome shows the reordered list, which reads the repository.
+        std::process::Command::new("git")
+            .arg("init")
+            .arg("-q")
+            .arg(&dir)
+            .status()
+            .unwrap();
+        let mut list = create(Upstream {
+            repo: "acme/widget".into(),
+            remote: "upstream".into(),
+            branch: "main".into(),
+        });
+        list.patches = ["a", "b"].map(patch).to_vec();
+        save_list(&dir, &list).unwrap();
+        let proposal = |kept: bool, best: bool| {
+            let (current, proposed) = ([0, 1], if best { vec![0, 1] } else { vec![1, 0] });
+            Proposal {
+                current: current.to_vec(),
+                proposed,
+                reasons: vec![],
+                unavoidable: vec![],
+                upstream: vec![],
+                skipped: vec![],
+                counts: Counts {
+                    current: 1,
+                    proposed: 2,
+                },
+                kept,
+            }
+        };
+        let names: Vec<String> = ["a", "b"].map(String::from).to_vec();
+        let note = "note: PR states unavailable (gh: not logged in); a PR squash-merged since the last build may be test-merged";
+        let outcomes: Vec<(&'static str, bool, bool, bool)> = vec![
+            ("kept", true, false, false),
+            ("kept with --yes", true, false, true),
+            ("already best", false, true, false),
+            ("off a terminal", false, false, false),
+            ("declined", false, false, false),
+            ("applied with --yes", false, false, true),
+        ];
+        for (name, kept, best, yes) in outcomes {
+            let asker: Box<dyn Asker> = if yes {
+                Box::new(Yes)
+            } else if name == "declined" {
+                Box::new(No)
+            } else {
+                Box::new(NoTerminalAsker {
+                    offers_trust_recipe: false,
+                })
+            };
+            let (output, shown) = Output::capture();
+            let mut ctx = Context::new(dir.clone(), dir.clone(), Env::new(), output, asker);
+            ctx.list = Some(list.clone());
+            let p = if kept {
+                proposal(true, false)
+            } else {
+                proposal(false, best)
+            };
+            let r = proposed(&mut ctx, false, yes, |_, _| {
+                Ok((p.clone(), names.clone(), vec![note.to_string()]))
+            })
+            .unwrap();
+            assert_eq!(r.code, Exit::Ok, "{name}");
+            if name == "declined" {
+                // The note went out on stdout with the proposal before the question.
+                let text = shown.lock().unwrap_or_else(|e| e.into_inner()).stdout_text();
+                assert!(text.starts_with(&format!("{note}\n")), "{name}: {text}");
+                assert_eq!(r.lines.first().unwrap(), "the order is unchanged", "{name}");
+            } else {
+                assert_eq!(r.lines.first().unwrap(), note, "{name}");
+            }
         }
         let _ = std::fs::remove_dir_all(&dir);
     }

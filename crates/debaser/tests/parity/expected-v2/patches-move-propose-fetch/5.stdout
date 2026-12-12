@@ -1,0 +1,16 @@
+merge order proposal (merge conflicts only; checks were not run)
+
+  CURRENT                  PROPOSED
+  1 acme/widget#121        1 acme/widget#121
+  2 mine                   2 acme/widget#120
+  3 acme/widget#120        3 mine
+
+  moved:
+    #2 mine after #3 acme/widget#120: both change base.txt; mine is your branch
+
+  conflicts no order avoids (the next build hands them to the harness):
+    mine and acme/widget#120: base.txt
+
+  conflicts: current order 1, proposed order 1
+
+run debaser move --propose --yes to apply it

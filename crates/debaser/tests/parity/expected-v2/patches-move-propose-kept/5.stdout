@@ -1,0 +1,17 @@
+note: PR states unavailable (gh failed); a PR squash-merged since the last build may be test-merged
+merge order proposal (merge conflicts only; checks were not run)
+
+  CURRENT                  PROPOSED
+  1 acme/widget#130        1 acme/widget#130
+  2 stale                  2 stale
+  3 acme/widget#131        3 acme/widget#131
+
+  conflicts no order avoids (the next build hands them to the harness):
+    acme/widget#130 and acme/widget#131: base.txt
+
+  conflicts with upstream alone (no order avoids them; rebase or fix the patch):
+    stale: up.txt
+
+  conflicts: current order 2, proposed order 2
+
+the current order is already the best order found

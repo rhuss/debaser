@@ -3,6 +3,11 @@
 id = "patches-move-propose-fetch"
 title = "move --propose refuses unfetched patches, --fetch fetches them and --yes applies"
 
+# Spec 010: the plain `move --propose` now prints a merged-state note (gh is
+# "none" here, so it falls back); the 0.1.x reference never had it. The note
+# line is cut from the reference comparison and pinned in expected-v2/.
+tags = ["propose-note"]
+
 [world]
 gh = "none"
 

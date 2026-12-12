@@ -62,6 +62,11 @@ pub enum GhMode {
     None,
     /// No `gh` at all.
     Missing,
+    /// A `gh` that is not logged in, unavailable for the rest of the run.
+    NotLoggedIn,
+    /// A `gh` that answers the first lookup like the stub, then is not logged
+    /// in for the rest of the run: unavailable partway through.
+    GoneAfterFirst,
 }
 
 /// A text in both formats; the world picks the one of its binary.
@@ -1120,6 +1125,18 @@ impl World {
         self.write_tools()
     }
 
+    /// The PR lookups the stub `gh` logged (`repo#number` each), and clears
+    /// the log.
+    pub fn gh_calls(&self) -> Res<Vec<String>> {
+        let log = self.root.join("gh-calls");
+        if !log.exists() {
+            return Ok(Vec::new());
+        }
+        let text = fs::read_to_string(&log).map_err(|e| format!("{}: {e}", log.display()))?;
+        fs::write(&log, "").map_err(|e| format!("{}: {e}", log.display()))?;
+        Ok(text.lines().map(str::to_string).collect())
+    }
+
     /// `<root>/bin/gh` and `<root>/bin/git` for the current settings, and
     /// `PATH` to match.
     fn write_tools(&mut self) -> Res<()> {
@@ -1129,14 +1146,35 @@ impl World {
         match self.gh {
             GhMode::Stub => {
                 let answers = self.root.join("gh").display().to_string();
+                let calls = self.root.join("gh-calls").display().to_string();
                 write_exec(
                     &gh,
                     &format!(
-                        "#!/bin/sh\n# gh pr view N --repo R --json ...\nkey=$(printf '%s#%s' \"$5\" \"$3\" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9][^a-z0-9]*/-/g')\n[ -f \"{answers}/$key.json\" ] || exit 1\ncat \"{answers}/$key.json\"\n"
+                        "#!/bin/sh\n# gh pr view N --repo R --json ...\nprintf '%s#%s\\n' \"$5\" \"$3\" >> {calls}\nkey=$(printf '%s#%s' \"$5\" \"$3\" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9][^a-z0-9]*/-/g')\nif [ -f \"{answers}/$key.json\" ]; then cat \"{answers}/$key.json\"; else echo \"GraphQL: Could not resolve to a PullRequest with the number of $3.\" >&2; exit 1; fi\n"
                     ),
                 )?;
             }
             GhMode::None => write_exec(&gh, "#!/bin/sh\nexit 1\n")?,
+            GhMode::NotLoggedIn => {
+                let calls = self.root.join("gh-calls").display().to_string();
+                write_exec(
+                    &gh,
+                    &format!(
+                        "#!/bin/sh\nprintf '%s#%s\\n' \"$5\" \"$3\" >> {calls}\necho \"To get started with GitHub CLI, please run: gh auth login\" >&2\nexit 1\n"
+                    ),
+                )?;
+            }
+            GhMode::GoneAfterFirst => {
+                let answers = self.root.join("gh").display().to_string();
+                let calls = self.root.join("gh-calls").display().to_string();
+                let gone = self.root.join("gh-gone").display().to_string();
+                write_exec(
+                    &gh,
+                    &format!(
+                        "#!/bin/sh\nprintf '%s#%s\\n' \"$5\" \"$3\" >> {calls}\nif [ -f {gone} ]; then echo \"To get started with GitHub CLI, please run: gh auth login\" >&2; exit 1; fi\necho x > {gone}\nkey=$(printf '%s#%s' \"$5\" \"$3\" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9][^a-z0-9]*/-/g')\nif [ -f \"{answers}/$key.json\" ]; then cat \"{answers}/$key.json\"; else echo \"GraphQL: Could not resolve to a PullRequest with the number of $3.\" >&2; exit 1; fi\n"
+                    ),
+                )?;
+            }
             GhMode::Missing => {}
         }
         let git = bin.join("git");

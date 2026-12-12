@@ -13,6 +13,7 @@ pub mod harness_resume;
 pub mod known;
 pub mod leftover;
 pub mod live;
+pub mod merged_state;
 pub mod mergeloop;
 pub mod preflight;
 pub mod propose;

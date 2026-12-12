@@ -280,3 +280,21 @@ Ideas captured from code reviews for future brainstorming.
 - **Summary**: Equivalence drops hunk headers, as git's patch id does, so the same edit to a different copy of a repeated block counts as the same change.
 
 > One-to-one matching limits it; a location check would have to tell a hunk a rebase shifted from one applied elsewhere.
+
+### aggregate-lookup-budget
+
+- **Source**: deep-review
+- **Date**: 2026-12-12
+- **Reference**: 010-propose-merged-state
+- **Summary**: The plain `move --propose` looks up each upstream PR with a 15-second per-call cap but no aggregate budget, so a degraded-but-answering GitHub can hold a large proposal for N times ~15 seconds.
+
+> SC-003 bounds the unreachable case (one timed-out lookup) and SC-004 the healthy one; the degraded middle ground is unbudgeted. A phase-wide deadline (the remaining part of spec 003's 30-second run budget) after which later PRs fall back would close it.
+
+### lookup-answers-not-cached
+
+- **Source**: deep-review
+- **Date**: 2026-12-12
+- **Reference**: 010-propose-merged-state
+- **Summary**: The plain proposal's classified `lookup_pr` bypasses the `ANSWERS` memo cache, so nothing else in the same run can reuse the answers it pays for.
+
+> Today nothing on the plain path re-asks, verified; but a future in-run `pr_info` caller for the same PR would re-ask gh and quietly break FR-001's "once per PR per run". Inserting its answered results under the same key would make the invariant structural.

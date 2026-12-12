@@ -478,6 +478,7 @@ fn compare_run(sc: &Scenario, n: usize, a: &RunRecord, b: &RunRecord, how: Stric
         match how {
             Strictness::RepoRecipe => mask::mask_hex(&mask::drop_trust_recipe_text(x)),
             Strictness::StopLayout => mask::cut_stop_block(x),
+            Strictness::ProposeNote => mask::cut_propose_note(x),
             _ => x.to_vec(),
         }
     };
@@ -560,8 +561,8 @@ fn reference_expectations(sc: &Scenario, records: &[RunRecord]) -> Vec<String> {
     expectations(sc, "reference", records)
 }
 
-/// The full Rust output pinned in `expected-v2/` for `recipe-format` and
-/// `stop-layout` scenarios.
+/// The full Rust output pinned in `expected-v2/` for `recipe-format`,
+/// `stop-layout` and `propose-note` scenarios.
 fn expected_v2(sc: &Scenario, subject: &Bin, records: &[RunRecord]) -> Res<Vec<String>> {
     let dir = parity_dir().join("expected-v2").join(&sc.id);
     if subject.format != Format::V2 || !sc.pins_v2() {
@@ -569,7 +570,10 @@ fn expected_v2(sc: &Scenario, subject: &Bin, records: &[RunRecord]) -> Res<Vec<S
     }
     if !dir.exists() {
         // Without a full 0.1.2 comparison, expected-v2/ is what pins the new output.
-        if sc.strictness() == Strictness::Nothing || sc.has_tag("stop-layout") {
+        if matches!(
+            sc.strictness(),
+            Strictness::Nothing | Strictness::StopLayout | Strictness::ProposeNote
+        ) {
             return Err(format!(
                 "no recorded results in {}; record them with cargo xtask parity record --v2",
                 dir.display()

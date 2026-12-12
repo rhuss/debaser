@@ -242,6 +242,40 @@ pub fn cut_stop_block(input: &[u8]) -> Vec<u8> {
     input.to_vec()
 }
 
+/// The output of a plain `move --propose` without the notes spec 010 added
+/// (`propose-note` scenarios): the unavailable-states note and the
+/// unreadable-PR note, one stdout line each, and the merged-away progress
+/// note on stderr, none of which the 0.1.x reference printed. Everything
+/// else is compared in full; an output without the notes comes back as it is.
+/// A limitation to know when authoring such a scenario: the mask is applied
+/// to every run of it, so a `--fetch` run's merged-away note (printed before
+/// spec 010 too) is cut as well; `expected-v2/` pins the unmasked output.
+pub fn cut_propose_note(input: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(input.len());
+    let mut at = 0;
+    while at < input.len() {
+        let end = input[at..]
+            .iter()
+            .position(|b| *b == b'\n')
+            .map_or(input.len(), |n| at + n);
+        let line = String::from_utf8_lossy(&input[at..end]);
+        let is_note = (line.starts_with("note: PR states unavailable (")
+            && line.ends_with("); a PR squash-merged since the last build may be test-merged"))
+            || (line.starts_with("note: PR state unavailable for ") && line.ends_with("; using the last build report"))
+            || (line.starts_with("debaser: note: ")
+                && line.ends_with("; merging it")
+                && line.contains("the PR is merged, but not into the fetched "));
+        if !is_note {
+            out.extend_from_slice(line.as_bytes());
+            if end < input.len() {
+                out.push(b'\n');
+            }
+        }
+        at = end + 1;
+    }
+    out
+}
+
 /// Every run of 7 to 40 lowercase hex digits that stands alone becomes
 /// `<SHA>` (repository-recipe scenarios, allowed difference `recipe-format`).
 /// The end of a CSI sequence counts as a boundary, so a colored id
@@ -368,6 +402,40 @@ mod tests {
         assert_eq!(cut_stop_block(stdout), stdout, "the JSON is compared in full");
         let stderr = b"debaser: running test\ndebaser stopped: test failed\n  log: x\n";
         assert_eq!(cut_stop_block(stderr), b"debaser: running test\n");
+    }
+
+    #[test]
+    fn the_merged_state_note_line_is_cut_whatever_its_reason() {
+        let out = b"note: PR states unavailable (gh failed); a PR squash-merged since the last build may be test-merged\nmerge order proposal (merge conflicts only; checks were not run)\n";
+        assert_eq!(
+            cut_propose_note(out),
+            b"merge order proposal (merge conflicts only; checks were not run)\n"
+        );
+        let reason = b"note: PR states unavailable (gh: not logged in); a PR squash-merged since the last build may be test-merged\n";
+        assert_eq!(cut_propose_note(reason), b"");
+        // A note in the middle keeps both sides.
+        let mid = b"before\nnote: PR states unavailable (gh: timed out); a PR squash-merged since the last build may be test-merged\nafter\n";
+        assert_eq!(cut_propose_note(mid), b"before\nafter\n");
+        // The unreadable-PR note and the merged-away progress note are cut too.
+        let per_pr = b"note: PR state unavailable for acme/widget#12, acme/widget#15; using the last build report\n";
+        assert_eq!(cut_propose_note(per_pr), b"");
+        let stderr = b"debaser: note: acme/widget#1: the PR is merged, but not into the fetched main; merging it\n";
+        assert_eq!(cut_propose_note(stderr), b"");
+    }
+
+    #[test]
+    fn other_note_lines_and_no_note_stay() {
+        // Similar lines that are none of spec 010's notes stay.
+        let merged_pin =
+            b"debaser: note: acme/widget#1: the PR is merged; main doesn't contain the pinned commit, so merging it\n";
+        assert_eq!(
+            cut_propose_note(merged_pin),
+            merged_pin,
+            "the pinned variant is --fetch's"
+        );
+        let out = b"no note here\nno newline at the end";
+        assert_eq!(cut_propose_note(out), out);
+        assert_eq!(cut_propose_note(b""), b"");
     }
 
     #[test]

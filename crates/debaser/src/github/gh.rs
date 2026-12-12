@@ -9,7 +9,8 @@ use std::time::Duration;
 use serde_json::Value;
 
 use crate::core::paths::Env;
-use crate::proc::{Canceller, Cmd, interrupt, run, run_in_group, which_in};
+use crate::core::text;
+use crate::proc::{Canceller, Cmd, ProcOutput, interrupt, run, run_in_group, which_in};
 
 /// A pull request's state, spelled as gh spells it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -62,15 +63,42 @@ pub fn pr_info(repo: &str, number: u64, env: &Env) -> Option<PrInfo> {
     pr_info_with(repo, number, env, None)
 }
 
+/// One PR lookup with the failures told apart (spec 010, FR-001, FR-007,
+/// research R1): `Answered` when gh returned a valid PR, `Missing` when this
+/// PR cannot be read (gh stays usable), `Unavailable` when gh cannot be used
+/// at all and its reason, for the rest of the run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PrLookup {
+    Answered(PrInfo),
+    Missing,
+    Unavailable(String),
+}
+
+/// [`pr_info`] for one PR, classified, without the answer memo cache, bounded
+/// by `timeout`: a stalled gh costs its caller one `timeout` at most.
+pub fn lookup_pr(repo: &str, number: u64, env: &Env, timeout: Duration, cancel: Option<&Canceller>) -> PrLookup {
+    match which_in("gh", env.get("PATH").map(String::as_str).unwrap_or("")) {
+        None => PrLookup::Unavailable("gh: not installed".into()),
+        Some(gh) => lookup_pr_with(&gh, repo, number, env, timeout, cancel),
+    }
+}
+
 /// [`pr_info`], with the lookup ended by `cancel` (the fetch pool's, R15):
-/// a cancelled lookup answers `None`.
+/// a cancelled lookup answers `None` and is not memorized.
 pub fn pr_info_with(repo: &str, number: u64, env: &Env, cancel: Option<&Canceller>) -> Option<PrInfo> {
     let gh = which_in("gh", env.get("PATH").map(String::as_str).unwrap_or(""))?;
     let key = format!("{}\0{}#{number}", gh.display(), repo.to_lowercase());
     if let Some(found) = answers().get_or_insert_with(HashMap::new).get(&key) {
         return found.clone();
     }
-    let info = ask_gh(&gh, repo, number, env, cancel);
+    let lookup = lookup_pr_with(&gh, repo, number, env, Duration::from_secs(60), cancel);
+    if cancel.is_some_and(Canceller::cancelled) {
+        return None;
+    }
+    let info = match lookup {
+        PrLookup::Answered(info) => Some(info),
+        _ => None,
+    };
     answers().get_or_insert_with(HashMap::new).insert(key, info.clone());
     info
 }
@@ -102,30 +130,154 @@ pub fn forget_pr_info() {
     *answers() = None;
 }
 
-fn ask_gh(gh: &Path, repo: &str, number: u64, env: &Env, cancel: Option<&Canceller>) -> Option<PrInfo> {
+fn lookup_pr_with(
+    gh: &Path,
+    repo: &str,
+    number: u64,
+    env: &Env,
+    timeout: Duration,
+    cancel: Option<&Canceller>,
+) -> PrLookup {
     let fields = "state,title,body,mergeCommit,headRepositoryOwner,headRepository,headRefName,url";
     // Bounded and never prompting: an offline or stalled gh doesn't hang the run.
     let mut cmd = Cmd::new(gh)
         .args(["pr", "view", &number.to_string(), "--repo", repo, "--json", fields])
         .env_clear()
-        .timeout(Duration::from_secs(60));
+        .timeout(timeout);
     if !env.contains_key("GH_PROMPT_DISABLED") {
         cmd = cmd.env("GH_PROMPT_DISABLED", "1");
     }
     cmd = cmd.envs(env.iter());
     let out = match cancel {
-        Some(c) => run_in_group(&cmd, Some(c)).ok()?,
-        None => run(&cmd).ok()?,
+        Some(c) => run_in_group(&cmd, Some(c)),
+        None => run(&cmd),
+    };
+    let out = match out {
+        Ok(out) => out,
+        Err(_) => return PrLookup::Unavailable("gh failed".into()),
     };
     // A lookup someone else interrupted stops debaser; one the pool cancelled doesn't.
     if cancel.is_some_and(Canceller::cancelled) {
-        return None;
+        return PrLookup::Unavailable("gh failed".into());
     }
     let _ = interrupt::stop_if_interrupted(&out);
-    if !out.success() {
-        return None;
+    classify(&out, repo, number)
+}
+
+/// Tells this PR's failures apart from gh's (spec 010, research R1): a
+/// not-found or inaccessible PR is answerable about (`Missing`); a rate limit,
+/// a missing binary, a login problem, a timeout and every unknown failure make
+/// gh unusable for the rest of the run, with the reason for the note.
+fn classify(out: &ProcOutput, repo: &str, number: u64) -> PrLookup {
+    if out.timed_out {
+        return PrLookup::Unavailable("gh: timed out".into());
     }
-    parse(&out.stdout_text(), repo, number)
+    if out.success() {
+        return match parse(&out.stdout_text(), repo, number) {
+            Some(info) => PrLookup::Answered(info),
+            None => PrLookup::Missing,
+        };
+    }
+    let err = String::from_utf8_lossy(&out.stderr);
+    if names_the_pr(&err, number) {
+        return PrLookup::Missing;
+    }
+    let lower = err.to_lowercase();
+    if lower.contains("gh auth login") || lower.contains("not logged") {
+        return PrLookup::Unavailable("gh: not logged in".into());
+    }
+    PrLookup::Unavailable(reason_of(&err))
+}
+
+/// Whether `gh`'s error names this PR as not found or not accessible (FR-007,
+/// as spec 004's review narrowed it): GraphQL's "Could not resolve to a
+/// PullRequest", a "not found" or "not accessible" GraphQL error on the
+/// `repository.pullRequest` field, or a REST 404 on the PR's own URL.
+/// Repository, permission, SSO, rate limit and host errors that name no PR
+/// fail every PR alike, so they make `gh` unavailable instead.
+fn names_the_pr(err: &str, number: u64) -> bool {
+    let lower = err.to_lowercase();
+    for line in lower.lines() {
+        if line.contains("could not resolve to a pullrequest") {
+            return true;
+        }
+        if line.contains("(repository.pullrequest)") && (line.contains("not found") || line.contains("not accessible"))
+        {
+            return true;
+        }
+        if let Some(at) = line.find("http 404") {
+            let before_ok = at == 0 || !line.as_bytes()[at - 1].is_ascii_alphanumeric();
+            let after_404 = &line[at + 8..];
+            // `\b` on both sides of the 404: another digit or letter continues
+            // a different code.
+            if before_ok && after_404.starts_with(|c: char| !c.is_ascii_alphanumeric()) {
+                let needle = format!("/pulls/{number}");
+                if let Some(found) = line.find(&needle) {
+                    let end = found + needle.len();
+                    if line[end..].chars().next().is_none_or(|c| !c.is_ascii_alphanumeric()) {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+/// `gh`'s first error line as a note reason: no escape sequences, control or
+/// bidi characters, or URL credentials, and short, as it is printed on
+/// stdout (FR-006; the note's reason is text from outside debaser).
+fn reason_of(err: &str) -> String {
+    let first = err
+        .lines()
+        .map(|line| mask_credentials(&without_bidi(&text::clean(line))).trim().to_owned())
+        .find(|l| !l.is_empty());
+    match first {
+        None => "gh failed".into(),
+        Some(line) if line.chars().count() > 120 => {
+            format!("gh: {}...", line.chars().take(117).collect::<String>())
+        }
+        Some(line) => format!("gh: {line}"),
+    }
+}
+
+/// `clean` output without the `C1` controls and every bidi control that
+/// disguises text (the embedding, direction, isolate and Arabic letter marks):
+/// none is a `C0` control, so all survive `clean`'s spaces.
+fn without_bidi(text: &str) -> String {
+    text.chars()
+        .filter(|c| {
+            let n = *c as u32;
+            !(0x80..=0x9f).contains(&n)
+                && !(0x200e..=0x200f).contains(&n)
+                && !(0x202a..=0x202e).contains(&n)
+                && !(0x2066..=0x2069).contains(&n)
+                && !matches!(c, '\u{61c}')
+        })
+        .collect()
+}
+
+/// URL credentials (`https://token@host/`) masked to `***@`, so an error
+/// echoing a URL cannot leak what is in it.
+fn mask_credentials(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find("//") {
+        out.push_str(&rest[..at + 2]);
+        let after = &rest[at + 2..];
+        let user_end = after
+            .find(|c: char| c == '/' || c == '@' || c.is_whitespace())
+            .unwrap_or(after.len());
+        if user_end > 0 && after[user_end..].starts_with('@') {
+            out.push_str("***@");
+            rest = &after[user_end + 1..];
+        } else {
+            out.push_str(&after[..user_end]);
+            rest = &after[user_end..];
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 /// The answer of `gh pr view --json …`.
@@ -233,9 +385,125 @@ mod tests {
         assert!(parse("not json", "a/b", 1).is_none());
     }
 
+    /// A gh that answers OPEN by PR number and has one failure mode per
+    /// number, on a fresh PATH.
+    fn classified_gh(tag: &str, body: &str) -> Env {
+        let dir = std::env::temp_dir().join(format!("debaser-gh-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let gh = dir.join("gh");
+        std::fs::write(&gh, format!("#!/bin/sh\n[ \"$1\" = warm ] && exit 0\n{body}")).unwrap();
+        std::fs::set_permissions(&gh, std::fs::Permissions::from_mode(0o755)).unwrap();
+        // The first run of a new script can take a while (macOS checks it): not timed.
+        std::process::Command::new(&gh).arg("warm").status().unwrap();
+        [("PATH".to_string(), format!("{}:/bin:/usr/bin", dir.display()))]
+            .into_iter()
+            .collect()
+    }
+
+    #[test]
+    fn a_lookup_tells_this_prs_failures_apart_from_ghs() {
+        let env = classified_gh(
+            "classify",
+            "case \"$3\" in\n\
+             2) echo \"GraphQL: Could not resolve to a PullRequest with the number of $3.\" >&2; exit 1;;\n\
+             3) echo \"HTTP 404: Not Found (https://api.github.com/repos/acme/widget/pulls/3)\" >&2; exit 1;;\n\
+             4) echo \"not accessible (repository.pullRequest)\" >&2; exit 1;;\n\
+             5) echo \"HTTP 403: API rate limit exceeded\" >&2; exit 1;;\n\
+             6) echo \"To get started with GitHub CLI, please run: gh auth login\" >&2; exit 4;;\n\
+             7) echo \"weird network error\" >&2; exit 1;;\n\
+             8) exit 1;;\n\
+             9) echo '{\"state\":\"DRAFT\"}';;\n\
+             12) echo \"HTTP 404: Not Found (https://api.github.com/repos/acme/widget/pulls/120)\" >&2; exit 1;;\n\
+             13) echo \"HTTP 404: Not Found\" >&2; exit 1;;\n\
+             14) echo \"HTTP 403: Resource not accessible\" >&2; exit 1;;\n\
+             15) echo \"HTTP 403: proxy access denied\" >&2; exit 1;;\n\
+             *) echo '{\"state\":\"OPEN\",\"title\":\"t\"}';;\n\
+             esac\n",
+        );
+        let lookup = |n: u64| lookup_pr("acme/widget", n, &env, Duration::from_secs(60), None);
+        assert!(matches!(lookup(1), PrLookup::Answered(_)));
+        assert_eq!(
+            lookup(1),
+            PrLookup::Answered(PrInfo {
+                state: PrState::Open,
+                title: "t".into(),
+                body: String::new(),
+                url: "https://github.com/acme/widget/pull/1".into(),
+                merge_commit: None,
+                head: None,
+            })
+        );
+        // Errors that name this PR: not readable, gh stays available.
+        for n in [2, 3, 4, 9] {
+            assert_eq!(lookup(n), PrLookup::Missing, "PR {n} not readable");
+        }
+        // Errors that name no PR: every PR would fail this way, so gh is unavailable.
+        assert_eq!(
+            lookup(5),
+            PrLookup::Unavailable("gh: HTTP 403: API rate limit exceeded".into())
+        );
+        assert_eq!(lookup(6), PrLookup::Unavailable("gh: not logged in".into()));
+        // The 404 with another PR's URL names that PR, not this one.
+        assert_eq!(
+            lookup(12),
+            PrLookup::Unavailable(
+                "gh: HTTP 404: Not Found (https://api.github.com/repos/acme/widget/pulls/120)".into()
+            )
+        );
+        assert_eq!(lookup(13), PrLookup::Unavailable("gh: HTTP 404: Not Found".into()));
+        assert_eq!(
+            lookup(14),
+            PrLookup::Unavailable("gh: HTTP 403: Resource not accessible".into())
+        );
+        assert_eq!(
+            lookup(15),
+            PrLookup::Unavailable("gh: HTTP 403: proxy access denied".into())
+        );
+        assert_eq!(lookup(7), PrLookup::Unavailable("gh: weird network error".into()));
+        assert_eq!(lookup(8), PrLookup::Unavailable("gh failed".into()));
+        assert_eq!(
+            lookup_pr("acme/widget", 1, &Env::new(), Duration::from_secs(60), None),
+            PrLookup::Unavailable("gh: not installed".into()),
+            "no gh on the PATH"
+        );
+    }
+
+    #[test]
+    fn a_note_reason_is_inert_and_short() {
+        assert_eq!(
+            reason_of("colored \u{1b}[31merror\u{1b}[0m, control \u{1}\u{7f}\u{9b}, bidi \u{2066}and\u{202e}"),
+            "gh: colored error, control   , bidi and"
+        );
+        // Credentials in a URL the error echoes are masked.
+        assert_eq!(
+            reason_of("failed to fetch https://secret-token@github.com/x: boom"),
+            "gh: failed to fetch https://***@github.com/x: boom"
+        );
+        // Only the first non-empty line, and a long one is clamped.
+        assert_eq!(reason_of("\nfirst line\nsecond"), "gh: first line");
+        assert_eq!(
+            reason_of(&format!("{}{}", "x".repeat(150), "/api")),
+            format!("gh: {}...", "x".repeat(117))
+        );
+        assert_eq!(reason_of("   \n"), "gh failed");
+    }
+
+    #[test]
+    fn a_stalled_gh_times_out_quickly_and_says_so() {
+        let (_dir, env) = slow_gh("stall", "5");
+        let started = std::time::Instant::now();
+        assert_eq!(
+            lookup_pr("acme/widget", 9, &env, Duration::from_millis(300), None),
+            PrLookup::Unavailable("gh: timed out".into())
+        );
+        assert!(started.elapsed() < Duration::from_secs(2), "{:?}", started.elapsed());
+    }
+
     #[test]
     fn a_stub_gh_is_asked_once_per_command_and_failures_give_nothing() {
         let dir = std::env::temp_dir().join(format!("debaser-gh-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let gh = dir.join("gh");
         let count = dir.join("count");

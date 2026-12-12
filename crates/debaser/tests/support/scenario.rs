@@ -10,9 +10,11 @@ use std::time::Duration;
 
 use super::world::{Action, GhMode, InterruptAfter, Invocation, Resize, Variants};
 
-/// The tags a scenario may carry: `recipe-format` (FR-031 of spec 006) and
-/// `stop-layout` (spec 007: the stop block changed on purpose).
-pub const TAGS: &[&str] = &["recipe-format", "stop-layout"];
+/// The tags a scenario may carry: `recipe-format` (FR-031 of spec 006),
+/// `stop-layout` (spec 007: the stop block changed on purpose) and
+/// `propose-note` (spec 010: the plain `move --propose` prints a merged-state
+/// note the 0.1.x reference never had).
+pub const TAGS: &[&str] = &["recipe-format", "stop-layout", "propose-note"];
 
 /// How strictly two records of a scenario are compared.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,6 +32,10 @@ pub enum Strictness {
     /// out of standard output and standard error; terminal frames are left
     /// to `expected-v2/`
     StopLayout,
+    /// `propose-note` (spec 010): everything, but the plain `move --propose`'s
+    /// merged-state note line, which the reference never printed and is cut;
+    /// the whole new output is pinned in `expected-v2/`
+    ProposeNote,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -168,13 +174,14 @@ impl Scenario {
             (true, false) => Strictness::CodeOnly,
             (true, true) => Strictness::RepoRecipe,
             (false, _) if self.has_tag("stop-layout") => Strictness::StopLayout,
+            (false, _) if self.has_tag("propose-note") => Strictness::ProposeNote,
             (false, _) => Strictness::Full,
         }
     }
 
     /// Whether its full Rust output is pinned in `expected-v2/` too.
     pub fn pins_v2(&self) -> bool {
-        self.has_tag("recipe-format") || self.has_tag("stop-layout")
+        self.has_tag("recipe-format") || self.has_tag("stop-layout") || self.has_tag("propose-note")
     }
 
     /// Whether any part of the scenario commits a repository recipe.
@@ -386,6 +393,10 @@ resize = [{ after_event = 3, cols = 80, rows = 24, touch = "held" }]
         let stop = load(&format!("tags = [\"stop-layout\"]\n{MINIMAL}"));
         assert_eq!(stop.strictness(), Strictness::StopLayout);
         assert!(stop.pins_v2());
+        // Spec 010's merged-state note: cut from the 0.1.2 comparison, pinned in expected-v2/.
+        let note = load(&format!("tags = [\"propose-note\"]\n{MINIMAL}"));
+        assert_eq!(note.strictness(), Strictness::ProposeNote);
+        assert!(note.pins_v2());
         let recipe = load(&format!("tags = [\"recipe-format\"]\n{MINIMAL}"));
         assert_eq!(recipe.strictness(), Strictness::CodeOnly);
         // The recipe format's allowed difference is the wider one.

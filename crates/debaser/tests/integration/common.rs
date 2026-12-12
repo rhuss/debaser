@@ -132,6 +132,27 @@ pub fn no_gh(w: &mut World) {
     w.set_gh(GhMode::None).unwrap();
 }
 
+/// A `gh` that is not logged in: unavailable for the rest of the run.
+pub fn gh_not_logged_in(w: &mut World) {
+    w.set_gh(GhMode::NotLoggedIn).unwrap();
+}
+
+/// No `gh` at all on the run's `PATH`.
+pub fn gh_missing(w: &mut World) {
+    w.set_gh(GhMode::Missing).unwrap();
+}
+
+/// A `gh` that answers the first lookup like the stub, then is not logged in
+/// for the rest of the run.
+pub fn gh_gone_after_first(w: &mut World) {
+    w.set_gh(GhMode::GoneAfterFirst).unwrap();
+}
+
+/// The PR lookups the stub `gh` logged (`repo#number` each), and clears the log.
+pub fn gh_calls(w: &World) -> Vec<String> {
+    w.gh_calls().unwrap_or_else(|e| panic!("{e}"))
+}
+
 /// The debaser directory.
 pub fn dir_of(w: &World) -> PathBuf {
     w.dir()

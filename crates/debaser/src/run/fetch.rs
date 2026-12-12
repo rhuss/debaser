@@ -42,6 +42,7 @@ use crate::publish::summary::ForeignSummary;
 use crate::publish::{Head, fetch_head};
 use crate::run::common::{end_item, load_run_recipe, start_item};
 use crate::run::live;
+use crate::run::merged_state::{merge_commit_in, merged_not_into, merged_on_upstream};
 
 /// Patch fetches at a time: enough to hide network latency without opening
 /// many connections to one host (R15).
@@ -275,15 +276,12 @@ impl<'a> Fetcher<'a> {
         let commit = planned.commit.clone().unwrap_or_default();
         if let (Source::Pr { repo, .. }, Some(pr)) = (&patch.source, &fetched.pr) {
             // MERGED on another repository means merged there, not upstream; on upstream it
-            // counts once the fetched branch has the merge.
-            let merged_upstream = repo.eq_ignore_ascii_case(&list.upstream.repo) && pr.state == PrState::Merged;
+            // counts once the fetched branch has the merge (the shared rule, spec 010).
+            let merged_upstream = merged_on_upstream(pr.state, repo, &list.upstream.repo);
             // A pinned patch merges its own commit: only whether upstream contains that commit counts.
             let into_upstream = patch.pin.is_none()
                 && merged_upstream
-                && pr
-                    .merge_commit
-                    .as_deref()
-                    .is_some_and(|m| is_ancestor(self.repo, m, upstream_tip));
+                && merge_commit_in(self.repo, pr.merge_commit.as_deref(), upstream_tip);
             if into_upstream {
                 planned.skip = Some(Skip::Merged);
             } else if merged_upstream && !is_ancestor(self.repo, &commit, upstream_tip) {
@@ -293,10 +291,7 @@ impl<'a> Fetcher<'a> {
                         list.upstream.branch
                     )
                 } else {
-                    format!(
-                        "the PR is merged, but not into the fetched {}; merging it",
-                        list.upstream.branch
-                    )
+                    merged_not_into(&list.upstream.branch)
                 };
                 event(events, "note", Some(&shown), Some(detail));
             } else if pr.state == PrState::Closed {
