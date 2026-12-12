@@ -67,6 +67,7 @@ A relative path in `--dir` or `DEBASER_DIR` counts from the current directory.
 
 |`--version`, `-V`
 |Prints `debaser {debaser-version}` and exits 0.
+With `--verbose`, a second line gives the date of the commit the binary was built from (for a release, the tagged commit), for example `date: 2026-12-12`.
 |`--version` only
 
 |`--help`, `-h`, `help`
