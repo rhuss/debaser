@@ -46,6 +46,17 @@ fn own_state(r: &RebaseResult, snap: &RepoSnapshot, checking: bool) -> Own {
     if checking && snap.ref_sha(&refs::rebase_checking(&r.branch)).is_some() {
         return Own::Checking;
     }
+    // An older copy of origin's (spec 008): the next run takes origin's copy,
+    // unless a worktree has it checked out (or rebases or bisects it); the row
+    // describes origin's commit, the one a build merges either way.
+    if r.replaced.is_some() {
+        return Own::Stale { blocked: None };
+    }
+    if r.stale == Some(true) {
+        return Own::Stale {
+            blocked: Some(r.reason.clone().unwrap_or_default()),
+        };
+    }
     if r.pending == Some(true) {
         return Own::Pending {
             command: push_command(r),
@@ -282,7 +293,13 @@ pub fn run(ctx: &Context, o: &Options) -> Result<Outcome> {
         let mut owns: BTreeMap<String, Own> = BTreeMap::new();
         let mut tips: BTreeMap<String, String> = BTreeMap::new();
         for t in &own.targets {
-            owns.insert(t.patch.clone(), Own::Behind { conflicts: t.conflicts });
+            let state = if t.replaced.is_some() {
+                Own::Stale { blocked: None }
+            } else {
+                Own::Behind { conflicts: t.conflicts }
+            };
+            owns.insert(t.patch.clone(), state);
+            // Where the rebase starts: origin's commit for an older copy.
             tips.insert(t.patch.clone(), t.from.clone());
         }
         for r in &own.results {

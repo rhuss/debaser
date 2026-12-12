@@ -119,6 +119,10 @@ pub fn result_of(t: &RebaseTarget, outcome: RebaseOutcome, reason: Option<String
         created: None,
         push: None,
         push_detail: None,
+        // The move to origin's copy the target was planned with happened before it ran.
+        replaced: t.replaced.clone(),
+        stale: None,
+        divergence: None,
     }
 }
 

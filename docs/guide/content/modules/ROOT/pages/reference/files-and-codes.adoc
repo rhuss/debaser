@@ -349,6 +349,9 @@ xref:user/headless.adoc#json[The JSON result] lists the top-level keys.
 |`rebase`
 |For an own patch of the rebase phase: `rebased`, `current`, `skipped`, or `failed`
 
+|`replacedLocal`
+|Only in a build run that moved the patch's branch to origin's copy (an older local copy, see xref:user/own-branches.adoc#origin-copy[Take origin's copy of an older branch]): the local commit before the move
+
 |`merges`
 |`true` when the patch's commit merges cleanly onto the fetched upstream commit alone, `false` when it conflicts; absent when debaser could not check it
 

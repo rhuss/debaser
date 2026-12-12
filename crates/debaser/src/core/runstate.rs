@@ -117,6 +117,45 @@ pub struct PlannedPatch {
     /// Its merge commit on the integration branch, once merged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub merge: Option<String>,
+    /// The fetch found the local branch an older copy of the copy it fetched
+    /// from origin, and planned that copy: the local commit (spec 008). Never
+    /// set on a pinned patch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub older: Option<String>,
+    /// The run moved the patch's branch to origin's copy (spec 008, FR-010):
+    /// the source of `replacedLocal` in the result.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaced: Option<Replaced>,
+}
+
+/// A move of an own branch's older local copy to origin's commit (spec 008,
+/// data-model.md "Replaced"): planned by the rebase phase's selection, done
+/// before the branch is rebased or merged. Only a branch no worktree has
+/// checked out is ever moved.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Replaced {
+    /// The local branch's commit before the move (`replacedLocal`).
+    pub local: String,
+    /// Origin's commit the branch was moved to.
+    pub origin: String,
+}
+
+/// What a real divergence of an own branch from origin's copy holds (spec
+/// 008, FR-008): the commits only the local branch has.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Divergence {
+    /// Up to five local-only commits, `<short7> <subject>`, newest first.
+    pub local_only: Vec<String>,
+    /// How many local-only commits are not in `local_only`.
+    pub more: usize,
+    /// Git's first error line when the commits could not be compared;
+    /// `local_only` is then empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// The worktree that has the branch checked out, for the "take origin's
+    /// copy" command.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree: Option<String>,
 }
 
 /// A patch merged into the build, as the report and the harness prompts name it.
@@ -385,6 +424,18 @@ pub struct RebaseResult {
     pub push: Option<PushOutcome>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub push_detail: Option<String>,
+    /// The branch was moved to origin's copy before this result (spec 008).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaced: Option<Replaced>,
+    /// `true`: an older copy of origin's that was not moved (a worktree has
+    /// it checked out, rebases or bisects it, or the move failed); `reason`
+    /// says why (spec 008).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stale: Option<bool>,
+    /// With `diverged`: the local-only commits and how to resolve it (spec 008).
+    /// Kept apart from `worktree`, which `status` reads as "in worktree".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub divergence: Option<Divergence>,
 }
 
 /// An own branch the rebase phase is about to rebase.
@@ -400,6 +451,10 @@ pub struct RebaseTarget {
     pub worktree: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pending: Option<bool>,
+    /// The move to origin's copy this target was planned with (spec 008);
+    /// once the targets are saved, the move has happened.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaced: Option<Replaced>,
 }
 
 /// The rebase a run stopped at, in its own worktree.
@@ -696,6 +751,8 @@ mod tests {
             acceptance: None,
             skip: None,
             merge: Some("e".repeat(40)),
+            older: None,
+            replaced: None,
         });
         run.conflicts.push(Conflict {
             patch: "acme/widget#109".into(),
@@ -864,6 +921,7 @@ mod tests {
             conflicts: true,
             worktree: None,
             pending: None,
+            replaced: None,
         };
         let phases = [
             (
@@ -896,6 +954,77 @@ mod tests {
             serde_json::to_value(Phase::Report).unwrap(),
             json!({ "name": "report" })
         );
+    }
+
+    /// Spec 008: the older-copy fields are optional, absent when unset, and
+    /// snake_case in `run.json` like every other key.
+    #[test]
+    fn older_copy_fields_are_optional_and_snake_case_and_a_run_without_them_is_unchanged() {
+        // Values written before spec 008 read back and write out byte for byte as before.
+        let result = json!({
+            "patch": "mine", "branch": "mine", "from": "a", "to": null, "lease": "b",
+            "outcome": "skipped", "reason": "x", "diverged": true, "push": null,
+        });
+        let target = json!({
+            "patch": "mine", "branch": "mine", "from": "a", "lease": "b", "local": "c", "conflicts": false,
+        });
+        let planned = json!({
+            "source": { "kind": "branch", "name": "mine" }, "display": "mine", "description": "d",
+            "commit": "a", "ref": "refs/heads/mine", "pr_link": null, "skip": null,
+        });
+        let r: RebaseResult = serde_json::from_value(result.clone()).unwrap();
+        let t: RebaseTarget = serde_json::from_value(target.clone()).unwrap();
+        let p: PlannedPatch = serde_json::from_value(planned.clone()).unwrap();
+        assert_eq!((&r.replaced, r.stale, &r.divergence), (&None, None, &None));
+        assert_eq!((&t.replaced, &p.older, &p.replaced), (&None, &None, &None));
+        assert_eq!(serde_json::to_value(&r).unwrap(), result);
+        assert_eq!(serde_json::to_value(&t).unwrap(), target);
+        assert_eq!(serde_json::to_value(&p).unwrap(), planned);
+        // With them: snake_case keys that round-trip through run.json.
+        let replaced = Replaced {
+            local: "1".repeat(40),
+            origin: "2".repeat(40),
+        };
+        let mut moved = r.clone();
+        moved.replaced = Some(replaced.clone());
+        moved.stale = Some(true);
+        moved.divergence = Some(Divergence {
+            local_only: vec!["4c5d6e7 Fix the jump".into()],
+            more: 2,
+            error: Some("fatal: bad revision".into()),
+            worktree: None,
+        });
+        let raw = serde_json::to_value(&moved).unwrap();
+        assert_eq!(
+            raw["replaced"],
+            json!({ "local": "1".repeat(40), "origin": "2".repeat(40) })
+        );
+        assert_eq!(raw["stale"], json!(true));
+        assert_eq!(
+            raw["divergence"],
+            json!({ "local_only": ["4c5d6e7 Fix the jump"], "more": 2, "error": "fatal: bad revision" })
+        );
+        let mut t = t;
+        t.replaced = Some(replaced.clone());
+        let mut p = p;
+        p.older = Some("1".repeat(40));
+        p.replaced = Some(replaced.clone());
+        assert_eq!(
+            serde_json::to_value(&t).unwrap()["replaced"]["origin"],
+            json!("2".repeat(40))
+        );
+        assert_eq!(serde_json::to_value(&p).unwrap()["older"], json!("1".repeat(40)));
+        let s = Scratch::new("older-copy");
+        let mut run = sample();
+        run.plan[0] = p;
+        run.phase = Phase::Rebase {
+            targets: vec![t],
+            cursor: 0,
+            stop: None,
+        };
+        run.rebased = Some(vec![moved]);
+        save_run(&s.0, &run).unwrap();
+        assert_eq!(load_run(&s.0).unwrap(), Some(run));
     }
 
     #[test]

@@ -158,6 +158,8 @@ mod tests {
             acceptance: None,
             skip,
             merge: merge.map(String::from),
+            older: None,
+            replaced: None,
         }
     }
 

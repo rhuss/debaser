@@ -18,13 +18,15 @@ use crate::core::json::{JsNumber, value_to_pretty, write_atomic};
 use crate::core::patchlist::Source;
 use crate::core::paths::Paths;
 use crate::core::runstate::{
-    AcceptanceOutcome, FixBy, HarnessTask, HarnessUse, Phase, Publication, RebaseOutcome, RunState, Skip,
+    AcceptanceOutcome, FixBy, HarnessTask, HarnessUse, Phase, PlannedPatch, Publication, RebaseOutcome, RebaseResult,
+    RunState, Skip,
 };
 use crate::core::text::to_fixed;
 use crate::git::git::{must, rev_parse};
 use crate::git::merge::{files_touched_by_merge, merge_tree_check};
 use crate::plugins::harness::Usage;
 use crate::plugins::sources::parse::{display, source_key};
+use crate::rebase::origin_copy::move_line;
 use crate::rebase::push::lines as rebase_lines;
 use crate::run::common::{merged_patches, save, short};
 use crate::steps::attribute::attribute;
@@ -374,6 +376,64 @@ fn basename(path: &str) -> String {
         .unwrap_or_default()
 }
 
+/// The items of report.md's "Rebased branches": each own patch's line, a
+/// move to origin's copy right before it; a divergence's block (entries that
+/// start with a space) stays under its item.
+fn rebased_items(results: &[RebaseResult]) -> Vec<String> {
+    rebase_lines(results, true)
+        .into_iter()
+        .map(|l| if l.starts_with(' ') { l } else { format!("- {l}") })
+        .collect()
+}
+
+/// A note or warning of several lines as report items: the first after
+/// `head`, each further line two spaces in, under it.
+fn spread(head: &str, detail: &str) -> Vec<String> {
+    let mut lines = detail.split('\n');
+    let mut out = vec![format!("{head}{}", lines.next().unwrap_or(""))];
+    out.extend(lines.map(|l| format!("  {l}")));
+    out
+}
+
+/// The own branch a planned patch names, for its move line.
+fn branch_of(p: &PlannedPatch) -> &str {
+    match &p.source {
+        Source::Branch { name } => name,
+        _ => &p.display,
+    }
+}
+
+/// The items of a build report's "Warnings and notes": with rebasing off,
+/// the moves to origin's copy first (spec 008); then warnings and notes.
+fn notes_items(run: &RunState) -> Vec<String> {
+    let of = |kind: &'static str| run.events.iter().filter(move |e| e.kind == kind);
+    let patch_of = |e: &crate::core::runstate::Event| e.patch.clone().unwrap_or_default();
+    let detail_of = |e: &crate::core::runstate::Event| e.detail.clone().unwrap_or_default();
+    let mut notes: Vec<String> = Vec::new();
+    if run.rebased.is_none() {
+        notes.extend(
+            run.plan
+                .iter()
+                .filter_map(|p| p.replaced.as_ref().map(|r| format!("- {}", move_line(branch_of(p), r)))),
+        );
+    }
+    notes.extend(of("closed-warning").map(|e| format!("- {}: {}", patch_of(e), detail_of(e))));
+    notes.extend(of("warning").flat_map(|e| spread(&format!("- warning: {}: ", patch_of(e)), &detail_of(e))));
+    notes.extend(of("note").flat_map(|e| spread(&format!("- {}: ", patch_of(e)), &detail_of(e))));
+    notes.extend(of("rebase-note").map(|e| format!("- {}", detail_of(e))));
+    notes.extend(of("flaky").map(|e| {
+        let what = match &e.patch {
+            Some(patch) => format!("acceptance check of {patch}"),
+            None => e.step.clone().unwrap_or_default(),
+        };
+        format!(
+            "- {what} failed once and passed when run again; it may be flaky (log: {})",
+            basename(&detail_of(e))
+        )
+    }));
+    notes
+}
+
 fn report_text(
     ctx: &Context,
     run: &RunState,
@@ -399,14 +459,11 @@ fn report_text(
         reason.join("; ")
     );
     let rebased = match &run.rebased {
-        Some(results) => section(
-            "Rebased branches",
-            rebase_lines(results, true)
-                .into_iter()
-                .map(|l| format!("- {l}"))
-                .collect(),
-            "no own branch needed a rebase",
-        ),
+        Some(results) => {
+            let mut items = rebased_items(results);
+            items.extend(unfinished_moves(run));
+            section("Rebased branches", items, "no own branch needed a rebase")
+        }
         None => Vec::new(),
     };
     let harness = if run.harness.uses.is_empty() {
@@ -506,23 +563,7 @@ fn report_text(
         .collect();
     skipped.extend(of("skipped-contained").map(|e| format!("- {}: already contained in the branch", patch_of(e))));
     out.extend(section("Skipped", skipped, "none"));
-    let mut notes: Vec<String> = of("closed-warning")
-        .map(|e| format!("- {}: {}", patch_of(e), detail_of(e)))
-        .collect();
-    notes.extend(of("warning").map(|e| format!("- warning: {}: {}", patch_of(e), detail_of(e))));
-    notes.extend(of("note").map(|e| format!("- {}: {}", patch_of(e), detail_of(e))));
-    notes.extend(of("rebase-note").map(|e| format!("- {}", detail_of(e))));
-    notes.extend(of("flaky").map(|e| {
-        let what = match &e.patch {
-            Some(patch) => format!("acceptance check of {patch}"),
-            None => e.step.clone().unwrap_or_default(),
-        };
-        format!(
-            "- {what} failed once and passed when run again; it may be flaky (log: {})",
-            basename(&detail_of(e))
-        )
-    }));
-    out.extend(section("Warnings and notes", notes, "none"));
+    out.extend(section("Warnings and notes", notes_items(run), "none"));
     out.extend(section(
         "Agent-resolved merges",
         of("agent-resolved")
@@ -689,6 +730,68 @@ fn handoff_of<'h>(handoffs: &'h [String], shown: &str) -> Option<&'h String> {
     handoffs.iter().find(|h| basename(h).starts_with(slug))
 }
 
+/// One planned patch's entry in the result's `patches`: `rebase` for an own
+/// patch of the rebase phase, then `replacedLocal` when the run moved its
+/// branch to origin's copy (spec 008), before `merges`.
+fn plan_entry(
+    p: &PlannedPatch,
+    rebased: Option<&RebaseResult>,
+    clean: Option<bool>,
+    checks: Option<&str>,
+    acceptance: &str,
+    handoff: Option<&str>,
+) -> Value {
+    let mut o = Map::new();
+    o.insert("source".into(), serde_json::to_value(&p.source).unwrap_or(Value::Null));
+    o.insert("display".into(), json!(p.display));
+    let state = match p.skip {
+        Some(Skip::Merged) => "skipped-merged",
+        Some(Skip::Contained) => "skipped-contained",
+        None if p.merge.is_some() => "merged",
+        None => "not-merged",
+    };
+    o.insert("state".into(), json!(state));
+    if let Some(link) = p.pr_link.as_ref().filter(|l| !l.is_empty()) {
+        if matches!(p.source, Source::Pr { .. }) {
+            let state = p.pr_state.map_or("UNKNOWN", |s| s.as_str());
+            o.insert("pr".into(), json!({ "state": state, "url": link }));
+        } else {
+            o.insert("link".into(), json!(link));
+        }
+    }
+    if let Some(r) = rebased {
+        o.insert("rebase".into(), json!(rebase_word(r.outcome)));
+    }
+    if let Some(r) = &p.replaced {
+        o.insert("replacedLocal".into(), json!(r.local));
+    }
+    if let Some(clean) = clean {
+        o.insert("merges".into(), json!(clean));
+    }
+    if let Some(checks) = checks {
+        o.insert("checks".into(), json!(checks));
+    }
+    o.insert("acceptance".into(), json!(acceptance));
+    if let Some(h) = handoff {
+        o.insert("handoff".into(), json!(h));
+    }
+    Value::Object(o)
+}
+
+/// The move lines, as report items, of a stopped rebase run's targets it moved
+/// to origin's copy and has not rebased yet: the one it stopped at and those
+/// after it (research R7).
+fn unfinished_moves(run: &RunState) -> Vec<String> {
+    match &run.phase {
+        Phase::Rebase { targets, cursor, .. } => targets
+            .iter()
+            .skip(*cursor)
+            .filter_map(|t| t.replaced.as_ref().map(|r| format!("- {}", move_line(&t.branch, r))))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
 /// The result document (`report.ts`'s `result`): what `build --json` and
 /// `rebase --json` print, kept in 0.1.2's shape with its own `version` 1.
 fn result(
@@ -713,55 +816,28 @@ fn result(
     for p in &run.plan {
         let check = merge_check.iter().find(|c| c.display == p.display);
         let rebased = run.rebased.iter().flatten().find(|x| x.patch == p.display);
-        let mut o = Map::new();
-        o.insert("source".into(), serde_json::to_value(&p.source).unwrap_or(Value::Null));
-        o.insert("display".into(), json!(p.display));
-        let state = match p.skip {
-            Some(Skip::Merged) => "skipped-merged",
-            Some(Skip::Contained) => "skipped-contained",
-            None if p.merge.is_some() => "merged",
-            None => "not-merged",
-        };
-        o.insert("state".into(), json!(state));
-        if let Some(link) = p.pr_link.as_ref().filter(|l| !l.is_empty()) {
-            if matches!(p.source, Source::Pr { .. }) {
-                let state = p.pr_state.map_or("UNKNOWN", |s| s.as_str());
-                o.insert("pr".into(), json!({ "state": state, "url": link }));
-            } else {
-                o.insert("link".into(), json!(link));
-            }
-        }
-        if let Some(r) = rebased {
-            o.insert("rebase".into(), json!(rebase_word(r.outcome)));
-        }
-        match check.and_then(|c| c.clean) {
-            Some(false) => {
-                o.insert("merges".into(), json!(false));
-            }
-            Some(true) => {
-                o.insert("merges".into(), json!(true));
-            }
-            None => {}
-        }
-        if p.merge.is_some() {
-            let checks = if stopped_on.contains(&p.display.as_str()) {
+        let checks = p.merge.is_some().then(|| {
+            if stopped_on.contains(&p.display.as_str()) {
                 "fail"
             } else if code == Exit::Ok || acceptance_stop {
                 "pass"
             } else {
                 "unknown"
-            };
-            o.insert("checks".into(), json!(checks));
-        }
+            }
+        });
         let shown = acceptance
             .iter()
             .find(|(d, _)| *d == p.display)
             .map_or("none", |(_, r)| r.as_str());
-        o.insert("acceptance".into(), json!(shown));
-        if let Some(h) = handoff_of(handoffs, &p.display) {
-            o.insert("handoff".into(), json!(h));
-        }
-        patches.push(Value::Object(o));
+        let handoff = handoff_of(handoffs, &p.display).map(String::as_str);
+        patches.push(plan_entry(
+            p,
+            rebased,
+            check.and_then(|c| c.clean),
+            checks,
+            shown,
+            handoff,
+        ));
     }
     for p in &list.retired {
         patches.push(json!({
@@ -1046,5 +1122,257 @@ mod tests {
         assert_eq!(handoff_of(&handoffs, "acme/widget#7"), Some(&handoffs[0]));
         assert_eq!(handoff_of(&handoffs, "Mine"), Some(&handoffs[1]));
         assert_eq!(handoff_of(&handoffs, "other"), None);
+    }
+
+    // --- spec 008: replacedLocal and the move lines ---------------------------
+
+    use crate::core::runstate::{PlannedPatch, RebaseResult, Replaced, Start, UpstreamTip};
+
+    fn old() -> String {
+        "1".repeat(40)
+    }
+
+    fn moved() -> Replaced {
+        Replaced {
+            local: old(),
+            origin: "2".repeat(40),
+        }
+    }
+
+    fn result_for(patch: &str, outcome: &str, replaced: bool) -> RebaseResult {
+        let mut r: RebaseResult = serde_json::from_value(json!({
+            "patch": patch, "branch": patch, "from": "2".repeat(40), "to": null, "lease": "", "outcome": outcome,
+        }))
+        .unwrap();
+        r.replaced = replaced.then(moved);
+        r
+    }
+
+    fn planned(source: Source, display: &str, replaced: bool) -> PlannedPatch {
+        PlannedPatch {
+            source,
+            display: display.into(),
+            description: String::new(),
+            commit: Some("2".repeat(40)),
+            r#ref: "refs/heads/x".into(),
+            pr_link: None,
+            pr_body: None,
+            pr_state: None,
+            pin: None,
+            acceptance: None,
+            skip: None,
+            merge: Some("3".repeat(40)),
+            older: None,
+            replaced: replaced.then(moved),
+        }
+    }
+
+    fn branch(name: &str) -> Source {
+        Source::Branch { name: name.into() }
+    }
+
+    fn keys_of(v: &Value) -> Vec<&str> {
+        v.as_object().unwrap().keys().map(String::as_str).collect()
+    }
+
+    #[test]
+    fn replaced_local_comes_right_after_rebase_or_where_rebase_would_be_and_before_merges() {
+        let p = planned(branch("one"), "one", true);
+        let r = result_for("one", "current", true);
+        let e = plan_entry(&p, Some(&r), Some(true), Some("pass"), "none", None);
+        assert_eq!(
+            keys_of(&e),
+            [
+                "source",
+                "display",
+                "state",
+                "rebase",
+                "replacedLocal",
+                "merges",
+                "checks",
+                "acceptance"
+            ]
+        );
+        assert_eq!(e["replacedLocal"], json!(old()));
+        // Rebasing off: no rebase key.
+        let e = plan_entry(&p, None, Some(true), Some("pass"), "none", None);
+        assert_eq!(
+            keys_of(&e),
+            [
+                "source",
+                "display",
+                "state",
+                "replacedLocal",
+                "merges",
+                "checks",
+                "acceptance"
+            ]
+        );
+        // A PR opened from the moved branch: after its `pr`.
+        let mut pr = planned(
+            Source::Pr {
+                repo: "acme/widget".into(),
+                number: 5,
+            },
+            "acme/widget#5",
+            true,
+        );
+        pr.pr_link = Some("https://github.com/acme/widget/pull/5".into());
+        let e = plan_entry(&pr, None, None, Some("pass"), "none", None);
+        assert_eq!(
+            keys_of(&e),
+            [
+                "source",
+                "display",
+                "state",
+                "pr",
+                "replacedLocal",
+                "checks",
+                "acceptance"
+            ]
+        );
+        // Nothing moved: the entry is as it was.
+        let p = planned(branch("one"), "one", false);
+        let r = result_for("one", "current", false);
+        let e = plan_entry(
+            &p,
+            Some(&r),
+            Some(true),
+            Some("pass"),
+            "none",
+            Some("/r/handoffs/one.md"),
+        );
+        assert_eq!(
+            keys_of(&e),
+            [
+                "source",
+                "display",
+                "state",
+                "rebase",
+                "merges",
+                "checks",
+                "acceptance",
+                "handoff"
+            ]
+        );
+    }
+
+    fn a_run(command: Command) -> RunState {
+        RunState::new(
+            command,
+            "t".into(),
+            Start::default(),
+            UpstreamTip::default(),
+            Phase::Report,
+        )
+    }
+
+    #[test]
+    fn the_report_lists_a_move_before_the_branchs_line_or_with_rebasing_off_among_the_notes() {
+        let line = format!(
+            "took origin's copy of one (1111111 to 2222222); undo: git branch -f one {}",
+            old()
+        );
+        assert_eq!(
+            rebased_items(&[result_for("one", "current", true)]),
+            [format!("- {line}"), "- one: current".to_string()]
+        );
+        assert_eq!(
+            rebased_items(&[result_for("one", "current", false)]),
+            ["- one: current"]
+        );
+        let mut run = a_run(Command::Build);
+        run.plan = vec![
+            planned(branch("one"), "one", true),
+            planned(branch("two"), "two", false),
+        ];
+        run.events.push(crate::core::runstate::Event {
+            kind: "note".into(),
+            patch: Some("two".into()),
+            step: None,
+            detail: Some("a note".into()),
+        });
+        assert_eq!(notes_items(&run), [format!("- {line}"), "- two: a note".to_string()]);
+        run.plan[0].replaced = None;
+        assert_eq!(notes_items(&run), ["- two: a note"]);
+        // With rebasing on, the move is in the rebase section, not the notes.
+        run.plan[0].replaced = Some(moved());
+        run.rebased = Some(vec![result_for("one", "current", true)]);
+        assert_eq!(notes_items(&run), ["- two: a note"]);
+    }
+
+    #[test]
+    fn continuation_lines_stay_under_their_item_in_the_report() {
+        use crate::core::runstate::Divergence;
+        let mut r = result_for("one", "skipped", false);
+        r.reason = Some("the local branch and origin/one have diverged".into());
+        r.diverged = Some(true);
+        r.lease = "9".repeat(40);
+        r.divergence = Some(Divergence {
+            local_only: vec!["4c5d6e7 Fix it".into()],
+            more: 0,
+            error: None,
+            worktree: None,
+        });
+        let items = rebased_items(&[r]);
+        assert_eq!(
+            items[0],
+            "- one: skipped: the local branch and origin/one have diverged"
+        );
+        assert_eq!(items[1], "  local only: 4c5d6e7 Fix it");
+        assert_eq!(items.len(), 4);
+        let mut run = a_run(Command::Build);
+        run.events.push(crate::core::runstate::Event {
+            kind: "warning".into(),
+            patch: Some("one".into()),
+            step: None,
+            detail: Some("diverged; using the local branch\nlocal only: 4c5d6e7 Fix it\ntake: x".into()),
+        });
+        assert_eq!(
+            notes_items(&run),
+            [
+                "- warning: one: diverged; using the local branch",
+                "  local only: 4c5d6e7 Fix it",
+                "  take: x"
+            ]
+        );
+    }
+
+    /// A stopped rebase run's report names the moves of the targets it has
+    /// not rebased yet (research R7).
+    #[test]
+    fn a_stopped_rebase_runs_report_names_the_moves_of_targets_not_reached_yet() {
+        use crate::core::runstate::RebaseTarget;
+        let mut run = a_run(Command::Rebase);
+        let target = |name: &str| RebaseTarget {
+            patch: name.into(),
+            branch: name.into(),
+            from: "2".repeat(40),
+            lease: String::new(),
+            local: Some("2".repeat(40)),
+            conflicts: true,
+            worktree: None,
+            pending: None,
+            replaced: Some(moved()),
+        };
+        run.phase = Phase::Rebase {
+            targets: vec![target("two")],
+            cursor: 0,
+            stop: None,
+        };
+        assert_eq!(
+            unfinished_moves(&run),
+            [format!(
+                "- took origin's copy of two (1111111 to 2222222); undo: git branch -f two {}",
+                old()
+            )]
+        );
+        // Past the cursor, the target's result tells.
+        run.phase = Phase::Rebase {
+            targets: vec![target("two")],
+            cursor: 1,
+            stop: None,
+        };
+        assert!(unfinished_moves(&run).is_empty());
     }
 }

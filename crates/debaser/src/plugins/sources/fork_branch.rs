@@ -246,6 +246,7 @@ pub fn fetched(
         r#ref,
         pr: None,
         notes: Vec::new(),
+        older: None,
     })
 }
 

@@ -1,5 +1,6 @@
 //! Every git helper (port of `src/git/`). git always runs as a child process.
 
+pub mod cherry;
 // `git/git.rs` mirrors `src/git/git.ts` (tasks.md path conventions).
 #[allow(clippy::module_inception)]
 pub mod git;

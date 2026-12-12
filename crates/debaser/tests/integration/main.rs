@@ -22,6 +22,7 @@ mod harness;
 mod live;
 mod live_parallel_fetch;
 mod order;
+mod origin_copy;
 mod patchlist;
 mod publish;
 mod rebase;

@@ -10,12 +10,14 @@ use crate::core::clock::now_iso;
 use crate::core::context::Context;
 use crate::core::errors::{Exit, Result};
 use crate::core::patchlist::PublishTarget;
+use crate::core::patchlist::Source;
 use crate::core::paths::{relative, resolve};
 use crate::core::runstate::{FixBy, Publication, PublishOutcome, PublishRun, RunState, Seen, clear_run};
 use crate::git::git::{branch_exists, git, must, rev_parse};
 use crate::live::events::{Stage, StageState};
 use crate::publish::record::{self, BuildRecord};
 use crate::publish::{Adopt, Consent};
+use crate::rebase::origin_copy::move_line;
 use crate::report::report::{InstalledArtifact, write_report};
 use crate::run::common::{ask, end_item, install_path, ms, replace_file, short, stage, start_item};
 use crate::run::end::end_run;
@@ -325,16 +327,46 @@ fn of<'r>(run: &'r RunState, kind: &'r str) -> impl Iterator<Item = (&'r str, &'
     })
 }
 
+/// With rebasing off, the moves to origin's copy the run made after the fetch
+/// (spec 008), indented as the rebase lines are; with rebasing on they are
+/// among the rebase lines.
+fn planned_moves(run: &RunState) -> Vec<String> {
+    if run.rebased.is_some() {
+        return Vec::new();
+    }
+    run.plan
+        .iter()
+        .filter_map(|p| {
+            let branch = match &p.source {
+                Source::Branch { name } => name.as_str(),
+                _ => p.display.as_str(),
+            };
+            p.replaced.as_ref().map(|r| format!("  {}", move_line(branch, r)))
+        })
+        .collect()
+}
+
+/// A note or warning of several lines (a divergence's block, spec 008): its
+/// first line after `head`, each further line indented under it, one entry
+/// each, so no entry of a card holds a line break.
+fn spread(head: &str, detail: &str) -> Vec<String> {
+    let mut lines = detail.split('\n');
+    let mut out = vec![format!("{head}{}", lines.next().unwrap_or(""))];
+    out.extend(lines.map(|l| format!("    {l}")));
+    out
+}
+
 /// What of a finished run needs the user on a short summary.
 fn attention(run: &RunState) -> Vec<String> {
     let mut out = crate::rebase::push::attention(run.rebased.as_deref().unwrap_or_default());
+    out.extend(planned_moves(run));
     out.extend(of(run, "rebase-note").map(|(_, d)| format!("  note: {d}")));
     out.extend(
         of(run, "skipped-merged").map(|(p, _)| format!("  note: {p} is merged upstream; remove it from the list")),
     );
     out.extend(of(run, "closed-warning").map(|(p, d)| format!("  warning: {p} {d}")));
-    out.extend(of(run, "warning").map(|(p, d)| format!("  warning: {p}: {d}")));
-    out.extend(of(run, "note").map(|(p, d)| format!("  note: {p}: {d}")));
+    out.extend(of(run, "warning").flat_map(|(p, d)| spread(&format!("  warning: {p}: "), d)));
+    out.extend(of(run, "note").flat_map(|(p, d)| spread(&format!("  note: {p}: "), d)));
     out
 }
 
@@ -347,6 +379,7 @@ fn summary(run: &RunState, built: &str) -> Vec<String> {
         short(Some(&run.upstream.tip)),
         if n == 1 { "patch" } else { "patches" }
     )];
+    out.extend(planned_moves(run));
     out.extend(
         crate::rebase::push::lines(run.rebased.as_deref().unwrap_or_default(), false)
             .iter()
@@ -391,11 +424,56 @@ fn summary(run: &RunState, built: &str) -> Vec<String> {
         )
     }));
     out.extend(of(run, "closed-warning").map(|(p, d)| format!("  warning: {p} {d}")));
-    out.extend(of(run, "warning").map(|(p, d)| format!("  warning: {p}: {d}")));
-    out.extend(of(run, "note").map(|(p, d)| format!("  note: {p}: {d}")));
+    out.extend(of(run, "warning").flat_map(|(p, d)| spread(&format!("  warning: {p}: "), d)));
+    out.extend(of(run, "note").flat_map(|(p, d)| spread(&format!("  note: {p}: "), d)));
     out.push(format!(
         "  report: {}",
         Path::new(&run.report_dir).join("report.md").display()
     ));
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::runstate::{Event, Phase, Start, UpstreamTip};
+    use crate::timings::Command;
+
+    /// Spec 008: a note or warning of several lines prints its first line as
+    /// before and each further line indented under it, one entry each.
+    #[test]
+    fn a_warning_of_several_lines_prints_each_further_line_indented_under_it() {
+        let mut run = RunState::new(
+            Command::Build,
+            "t".into(),
+            Start::default(),
+            UpstreamTip::default(),
+            Phase::Report,
+        );
+        run.report_dir = "/r".into();
+        run.events.push(Event {
+            kind: "warning".into(),
+            patch: Some("one".into()),
+            step: None,
+            detail: Some("local branch and origin/one have diverged; using the local branch\nlocal only: 4c5d6e7 Fix it\ntake: x".into()),
+        });
+        run.events.push(Event {
+            kind: "note".into(),
+            patch: Some("two".into()),
+            step: None,
+            detail: Some("a note".into()),
+        });
+        let block = [
+            "  warning: one: local branch and origin/one have diverged; using the local branch".to_string(),
+            "    local only: 4c5d6e7 Fix it".into(),
+            "    take: x".into(),
+            "  note: two: a note".into(),
+        ];
+        let lines = summary(&run, "dist/widget");
+        let at = lines.iter().position(|l| l == &block[0]).expect("the warning");
+        assert_eq!(lines[at..at + 4], block);
+        assert!(lines.iter().all(|l| !l.contains('\n')));
+        let brief = attention(&run);
+        assert_eq!(brief, block);
+    }
 }

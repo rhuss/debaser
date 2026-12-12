@@ -15,6 +15,7 @@ use crate::live::events::{
 };
 use crate::plugins::harness::{HarnessKind, Usage};
 use crate::plugins::sources::parse::display;
+use crate::rebase::origin_copy::live_detail;
 use crate::run::stop_view::StopView;
 use crate::timings::{self, Command, Estimate, History};
 
@@ -709,7 +710,8 @@ fn skipped(outcome: &str) -> bool {
     matches!(outcome, "skipped-merged" | "skipped-contained" | "already-contained")
 }
 
-/// A rebase result as an item's end, with its time when it is known.
+/// A rebase result as an item's end, with its time when it is known. A move
+/// to origin's copy leads the detail (spec 008).
 pub fn rebase_item(r: &RebaseResult, ms: Option<u64>) -> RunEvent {
     let reason = r.reason.clone().filter(|d| !d.is_empty());
     let (state, outcome, detail) = match r.outcome {
@@ -718,6 +720,13 @@ pub fn rebase_item(r: &RebaseResult, ms: Option<u64>) -> RunEvent {
         RebaseOutcome::Skipped => (ItemState::Skipped, "left-alone", reason),
         // Not a failure of the run: the branch keeps its old tip and is merged as it is.
         RebaseOutcome::Failed => (ItemState::Skipped, "not-rebased", reason),
+    };
+    let detail = match &r.replaced {
+        Some(moved) => Some(match detail {
+            Some(reason) => format!("{}; {reason}", live_detail(moved)),
+            None => live_detail(moved),
+        }),
+        None => detail,
     };
     RunEvent::Item {
         stage: Stage::Rebase,
@@ -905,6 +914,21 @@ pub fn from_run(run: &RunState, list: &PatchList, steps: &[String], o: &FromRun)
         stage_event(Stage::Fetch, StageState::Start, None, None),
         stage_event(Stage::Fetch, StageState::Done, None, Some(ms("fetch").unwrap_or(0))),
     ];
+    // With rebasing off, a move to origin's copy shows on its patch's fetch row (spec 008).
+    if run.rebased.is_none() {
+        for p in &run.plan {
+            if let Some(moved) = &p.replaced {
+                events.push(RunEvent::Item {
+                    stage: Stage::Fetch,
+                    id: p.display.clone(),
+                    state: ItemState::Done,
+                    outcome: Some("fetched".into()),
+                    detail: Some(live_detail(moved)),
+                    ms: None,
+                });
+            }
+        }
+    }
     let calls = |stage: Stage| -> Vec<RunEvent> {
         let mut out = Vec::new();
         for u in &run.harness.uses {
@@ -1788,6 +1812,8 @@ mod tests {
                 acceptance: None,
                 skip: (*d == "b").then_some(Skip::Merged),
                 merge: None,
+                older: None,
+                replaced: None,
             })
             .collect();
         run.events = vec![
@@ -2167,5 +2193,71 @@ mod tests {
             unreachable!()
         };
         assert_eq!(detail.as_deref(), Some("checked out"));
+    }
+
+    // --- spec 008: a move's detail on its row ---------------------------------
+
+    fn moved(local: &str, origin: &str) -> crate::core::runstate::Replaced {
+        crate::core::runstate::Replaced {
+            local: local.repeat(40),
+            origin: origin.repeat(40),
+        }
+    }
+
+    #[test]
+    fn a_moved_branchs_row_says_it_took_origins_copy_before_its_reason() {
+        let detail = |r: &RebaseResult| match rebase_item(r, None) {
+            RunEvent::Item { outcome, detail, .. } => (outcome, detail),
+            e => panic!("{e:?}"),
+        };
+        let mut current = rebased("one", RebaseOutcome::Current, None);
+        current.replaced = Some(moved("1", "2"));
+        assert_eq!(
+            detail(&current),
+            (
+                Some("current".into()),
+                Some("took origin's copy (1111111 to 2222222)".into())
+            )
+        );
+        let mut done = rebased("two", RebaseOutcome::Rebased, None);
+        done.replaced = Some(moved("3", "4"));
+        assert_eq!(
+            detail(&done),
+            (
+                Some("rebased".into()),
+                Some("took origin's copy (3333333 to 4444444)".into())
+            )
+        );
+        let mut busy = rebased("three", RebaseOutcome::Skipped, Some("checked out in /w"));
+        busy.replaced = Some(moved("5", "6"));
+        assert_eq!(
+            detail(&busy).1.as_deref(),
+            Some("took origin's copy (5555555 to 6666666); checked out in /w")
+        );
+        // Without a move, as before.
+        assert_eq!(detail(&rebased("four", RebaseOutcome::Rebased, None)).1, None);
+    }
+
+    #[test]
+    fn continue_replays_the_fetch_rows_of_branches_moved_with_rebasing_off() {
+        let mut run = stopped();
+        run.rebased = None;
+        run.plan[0].replaced = Some(moved("1", "2"));
+        let (_, s) = replay(&run, &FromRun::default(), 0);
+        let a = item(&s, Stage::Fetch, "a").unwrap();
+        assert_eq!(
+            (a.state, a.outcome.as_deref(), a.detail.as_deref()),
+            (
+                ItemStatus::Done,
+                Some("fetched"),
+                Some("took origin's copy (1111111 to 2222222)")
+            )
+        );
+        assert!(item(&s, Stage::Fetch, "c").is_none());
+        // With rebasing on, the move shows on the rebase row; the fetch row stays as it was.
+        let mut run = stopped();
+        run.plan[0].replaced = Some(moved("1", "2"));
+        let (_, s) = replay(&run, &FromRun::default(), 0);
+        assert!(item(&s, Stage::Fetch, "a").is_none());
     }
 }

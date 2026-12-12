@@ -277,6 +277,8 @@ pub(crate) mod tests {
             acceptance: None,
             skip,
             merge: None,
+            older: None,
+            replaced: None,
         }
     }
 

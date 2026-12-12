@@ -219,6 +219,11 @@ xref:user/own-branches.adoc#modes[Rebase modes] explains the modes, such as `con
 A worktree under `.claude/worktrees/` shows by its name, and a path in your home directory starts with `~`.
 `(origin is ahead)` follows when `origin` has a newer copy of the branch than the worktree holds; `--in-worktree` then leaves the branch alone too.
 * `! diverged from origin`: the local branch and its copy on `origin` both have commits the other lacks.
+* `! older copy of origin`: every commit of the local branch also exists on `origin`, for example after another machine rebased and pushed the branch.
+The next `debaser build` or `debaser rebase` takes origin's copy (see xref:user/own-branches.adoc#origin-copy[Take origin's copy of an older branch]).
+The other columns describe origin's commit, the one the next run merges.
+* `! older copy, checked out`: the same, but a worktree has the branch checked out, or is rebasing or bisecting it.
+The next run merges origin's copy and leaves the branch and that worktree as they are; a hint below the table gives the command that updates them.
 * `· rebasing, checking`: a running `rebase --in-worktree` (or `build --in-worktree`) has rebased the branch and is still running its checks; the push, if any, follows once they pass.
 Without a running `build`, `rebase` or `continue`, the marker is left over from a killed run, and the branch shows its state as read, for example `! diverged from origin` or `✓ up to date`.
 * `! <reason>`: debaser leaves the branch alone for the reason given, for example `! no branch <branch> here or on origin`.
@@ -278,6 +283,9 @@ The last lines give hints about your own branches:
 * `<patch> was rebased earlier; push it with: <command>` for each branch with a push pending.
 * `+Branches behind upstream: `rebase` updates them.+` when a branch is behind upstream.
 * `+Branches in a worktree: `rebase --in-worktree` rebases them there.+` when a checked-out branch can be rebased in its worktree.
+* `Older copies of origin: the next build or rebase takes origin's copy.` when a branch is an older copy of its copy on `origin`.
+* `<patch>: the local branch is an older copy of origin/<branch>; a build merges origin's copy and leaves the branch and its worktree as they are: <why>` for each older copy that a worktree has checked out, rebases or bisects.
+For a checked-out branch, `<why>` ends with the command that updates the branch and the worktree: `git -C <path> reset --keep <origin commit>`.
 * `Own branches: <note>` when there is no fork to push rebased branches to, or `gh` cannot tell whose fork some pull requests come from.
 The note reads, for example, `rebasing is off: there is no origin remote to push rebased branches to`.
 
@@ -391,7 +399,7 @@ Each entry of `patches` holds:
 |All conflicting files, not only the three that the `Conflicts` section shows.
 
 |`rebase`
-|The OWN BRANCH state as one word: `current`, `pending`, `behind`, `worktree`, `diverged`, `checking`, or `other`; `null` for a patch that is not an own branch.
+|The OWN BRANCH state as one word: `current`, `pending`, `behind`, `worktree`, `diverged`, `stale` (an older copy of origin's, checked out in a worktree or not), `checking`, or `other`; `null` for a patch that is not an own branch.
 
 |`rebaseDetail`
 |The same state as an object: `kind` and, as the state has them, `reason`, `command`, `conflicts`, `path`, and `rebasableThere`; or `null`.

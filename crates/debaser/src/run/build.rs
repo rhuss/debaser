@@ -16,7 +16,7 @@ use crate::recipes::load::load_recipe;
 use crate::report::order_note::order_changed;
 use crate::run::accept::{Accepted, accept_loop};
 use crate::run::common::{install_path, ms, new_report_dir, save, short, work};
-use crate::run::fetch::{fetch_phase, jobs as fetch_jobs, publish_start_check};
+use crate::run::fetch::{end_fetch_stage, fetch_all, jobs as fetch_jobs, publish_start_check};
 use crate::run::finish::finish;
 use crate::run::live;
 use crate::run::mergeloop::merge_loop;
@@ -109,8 +109,13 @@ pub fn build(ctx: &mut Context, o: &BuildOptions) -> Result<Outcome> {
     live::begin(ctx, &run, live::stages_for(ctx, &run, mode != RebaseMode::Off))?;
     // The fetch pool's size: 8, or DEBASER_TEST_FETCH_JOBS (R15).
     let jobs = fetch_jobs(&ctx.env);
-    fetch_phase(ctx, &mut run, jobs)?;
+    fetch_all(ctx, &mut run, jobs)?;
     let ctx: &Context = ctx;
+    // With rebasing off, the moves to origin's copy below still belong to the fetch stage.
+    let off = mode == RebaseMode::Off;
+    if !off {
+        end_fetch_stage(ctx, &mut run)?;
+    }
     std::fs::create_dir_all(work(ctx))?;
     if let Some(installed) = install_path(ctx, &repo)?.filter(|p| p.exists()) {
         let start = Paths::new(&ctx.dir).start_artifact();
@@ -119,6 +124,9 @@ pub fn build(ctx: &mut Context, o: &BuildOptions) -> Result<Outcome> {
     }
     run.report_dir = new_report_dir(ctx, "")?;
     before_build(ctx, &mut run, mode, o.in_worktree)?;
+    if off {
+        end_fetch_stage(ctx, &mut run)?;
+    }
     save(ctx, &mut run)?;
     let remote_branch = format!("{remote}/{}", list.upstream.branch);
     ctx.progress(&format!(

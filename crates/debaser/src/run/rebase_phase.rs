@@ -16,8 +16,8 @@ use crate::core::context::{Context, signal};
 use crate::core::errors::{Error, Exit, Result};
 use crate::core::patchlist::{RebaseMode, Source};
 use crate::core::runstate::{
-    HarnessTask, Phase, PushOutcome, RebaseOutcome, RebaseResult, RebaseStop, RunState, Start, Stop, UpstreamTip,
-    clear_run, load_run,
+    HarnessTask, Phase, PushOutcome, RebaseOutcome, RebaseResult, RebaseStop, Replaced, RunState, Start, Stop,
+    UpstreamTip, clear_run, load_run,
 };
 use crate::git::git::{current_branch, fetch_remote, head, must, require_version};
 use crate::git::merge::unmerged_files;
@@ -28,6 +28,7 @@ use crate::live::events::{BeginCommand, ItemState, RunEvent, Stage, StageState};
 use crate::live::state::{rebase_item, rebase_summary};
 use crate::proc::interrupt::on_interrupt;
 use crate::publish::target::published_own_branch;
+use crate::rebase::origin_copy::{move_line, take_planned, take_selected, unmoved_note};
 use crate::rebase::push::{attention, lines, push, push_command};
 use crate::rebase::rebase::{
     Driven, Env, abandon, clean_leftovers, rebase_target, result_of, resume_target, undo_interrupted,
@@ -81,7 +82,8 @@ pub fn before_build(ctx: &Context, run: &mut RunState, mode: RebaseMode, in_work
     // A rebase never stops a build, and an interrupted one leaves each branch at a checked tip.
     clean_leftovers(&ctx.repo, &work(ctx));
     if mode == RebaseMode::Off {
-        return Ok(());
+        // Every patch was fetched: older copies move now, before the reset (FR-006).
+        return take_planned(ctx, run);
     }
     let e = env_of(ctx, run)?;
     stage(ctx, Stage::Rebase, StageState::Start, None);
@@ -93,7 +95,7 @@ pub fn before_build(ctx: &Context, run: &mut RunState, mode: RebaseMode, in_work
         .collect();
     let remote = ctx.upstream_remote()?;
     let snap = ctx.snapshot()?.fresh();
-    let chosen = select(
+    let mut chosen = select(
         &SelectEnv {
             repo: &ctx.repo,
             snap: &snap,
@@ -109,6 +111,8 @@ pub fn before_build(ctx: &Context, run: &mut RunState, mode: RebaseMode, in_work
             in_worktree,
         },
     )?;
+    // Older copies move to origin's copy before anything is rebased (spec 008).
+    take_selected(ctx, &mut chosen);
     if let Some(note) = &chosen.note {
         event(&mut run.events, "rebase-note", None, None, Some(note.clone()));
     }
@@ -146,34 +150,92 @@ pub fn before_build(ctx: &Context, run: &mut RunState, mode: RebaseMode, in_work
     }
     let rebased = run.rebased.clone().unwrap_or_default();
     stage(ctx, Stage::Rebase, StageState::Done, Some(&rebase_summary(&rebased)));
-    // Build what the own branches now hold: rebased in this run, or in an earlier
-    // one and not pushed yet; every patch naming the branch gets its new tip.
-    let moved_tip = |branch: &str| {
+    plan_own_branches(run, &rebased);
+    Ok(())
+}
+
+/// What the merge phase takes for an own branch after the rebase phase.
+enum Choice {
+    /// The branch's new tip: rebased in this run, or in an earlier one and not
+    /// pushed yet, or moved to origin's copy (and with which move).
+    Moved(String, Option<Replaced>),
+    /// Origin's commit, for an older copy left where it is (spec 008, FR-003).
+    Origin(String),
+    /// The local commit of a real divergence.
+    Local(String),
+}
+
+/// Sets every patch naming an own branch to what the branch now holds
+/// (research R9): its new tip, or origin's commit for an older copy that was
+/// not moved; a pinned patch keeps its commit (FR-053). A patch the fetch found
+/// to be an older copy keeps origin's commit unless the rebase phase found a
+/// divergence since, and gets a note when the rebase phase did not look at it.
+fn plan_own_branches(run: &mut RunState, rebased: &[RebaseResult]) {
+    let choice = |branch: &str| -> Option<Choice> {
+        let of = |m: &&RebaseResult| m.branch == branch;
+        if let Some(m) = rebased
+            .iter()
+            .filter(of)
+            .find(|m| m.to.is_some() && (m.outcome == RebaseOutcome::Rebased || m.pending == Some(true)))
+        {
+            return Some(Choice::Moved(m.to.clone().unwrap_or_default(), m.replaced.clone()));
+        }
+        if let Some(m) = rebased.iter().filter(of).find(|m| m.replaced.is_some()) {
+            return Some(Choice::Moved(m.from.clone(), m.replaced.clone()));
+        }
+        if let Some(m) = rebased.iter().filter(of).find(|m| m.stale == Some(true)) {
+            return Some(Choice::Origin(m.from.clone()));
+        }
         rebased
             .iter()
-            .find(|m| {
-                m.branch == branch && m.to.is_some() && (m.outcome == RebaseOutcome::Rebased || m.pending == Some(true))
-            })
-            .and_then(|m| m.to.clone())
+            .filter(of)
+            .find(|m| m.diverged == Some(true))
+            .map(|m| Choice::Local(m.from.clone()))
     };
-    for r in &rebased {
-        if let (Some(p), Some(to)) = (run.plan.iter_mut().find(|p| p.display == r.patch), moved_tip(&r.branch)) {
-            p.commit = Some(to);
-            p.r#ref = format!("refs/heads/{}", r.branch);
-        }
-    }
-    // A patch naming the same branch as another one gets its new tip too; a
-    // pinned one keeps its commit (FR-053).
+    let mut notes: Vec<(String, String)> = Vec::new();
     for p in &mut run.plan {
-        let name = match &p.source {
-            Source::Branch { name } if p.pin.is_none() => Some(name.clone()),
+        if p.pin.is_some() {
+            continue;
+        }
+        // A patch with a result of its own (an own PR among them), or a branch patch by its name.
+        let by_result = rebased.iter().find(|r| r.patch == p.display).map(|r| r.branch.clone());
+        let by_name = match &p.source {
+            Source::Branch { name } => Some(name.clone()),
             _ => None,
         };
-        if let Some(to) = name.and_then(|n| moved_tip(&n)) {
-            p.commit = Some(to);
+        let Some(branch) = by_result.clone().or(by_name) else {
+            continue;
+        };
+        let heads = format!("refs/heads/{branch}");
+        match choice(&branch) {
+            Some(Choice::Moved(to, replaced)) => {
+                p.commit = Some(to);
+                if by_result.is_some() || replaced.is_some() {
+                    p.r#ref = heads;
+                }
+                p.replaced = replaced;
+            }
+            Some(Choice::Origin(origin)) => p.commit = Some(origin),
+            // Origin moved on since the fetch took its copy: the local branch is merged, as for any divergence.
+            Some(Choice::Local(local)) if p.older.is_some() => {
+                p.commit = Some(local);
+                p.r#ref = heads;
+            }
+            // Every other patch of a diverged branch keeps the fetch's choice (a PR its head).
+            Some(Choice::Local(_)) => {}
+            None if p.older.is_some() => notes.push((p.display.clone(), branch)),
+            None => {}
         }
     }
-    Ok(())
+    for (patch, branch) in notes {
+        event(
+            &mut run.events,
+            "note",
+            Some(&patch),
+            None,
+            Some(unmoved_note(&branch, None)),
+        );
+    }
 }
 
 /// The lines a push offer adds to the summary, and whether a push was refused.
@@ -309,7 +371,7 @@ pub fn rebase_command(ctx: &mut Context, mode: Option<RebaseMode>, push: bool, i
     let e = env_of(ctx, &run)?;
     clean_leftovers(&e.repo, &e.work_dir);
     let snap = ctx.snapshot()?.fresh();
-    let chosen = select(
+    let mut chosen = select(
         &SelectEnv {
             repo: &repo,
             snap: &snap,
@@ -327,13 +389,16 @@ pub fn rebase_command(ctx: &mut Context, mode: Option<RebaseMode>, push: bool, i
     )?;
     end_item(&mut run, "fetch", 0);
     live::fetched(ctx, &mut run, None)?;
+    // The moves belong to the rebase stage, and happen before the run is first
+    // saved, so `continue` never moves a branch again (FR-006).
+    stage(ctx, Stage::Rebase, StageState::Start, None);
+    take_selected(ctx, &mut chosen);
     if let Some(note) = &chosen.note {
         event(&mut run.events, "rebase-note", None, None, Some(note.clone()));
     }
     run.rebased = Some(chosen.results.clone());
     *rebase_parts(&mut run).0 = chosen.targets.clone();
     save(ctx, &mut run)?;
-    stage(ctx, Stage::Rebase, StageState::Start, None);
     for r in &chosen.results {
         signal(ctx, rebase_item(r, None));
     }
@@ -391,6 +456,10 @@ fn rebase_loop(ctx: &Context, mut run: RunState) -> Result<Outcome> {
         Path::new(&run.report_dir).join("report.md").display()
     ));
     let mut brief = attention(&rebased);
+    // A divergence's block, one entry per line: the card shows each entry as one line.
+    for r in rebased.iter().filter(|r| r.divergence.is_some()) {
+        brief.extend(lines(std::slice::from_ref(r), false).iter().map(|l| format!("  {l}")));
+    }
     brief.extend(notes);
     brief.extend(pushed.lines.iter().filter(|l| l.starts_with("  push: ")).cloned());
     let outcome = Outcome {
@@ -614,6 +683,13 @@ pub fn rollback_rebase(ctx: &Context, mut run: RunState) -> Result<Outcome> {
         Some(_) => None,
         None => targets.get(*cursor).and_then(undo_interrupted),
     };
+    // Branches moved to origin's copy whose rebase never finished: no other
+    // output names their move (spec 008, research R7).
+    let unfinished: Vec<String> = targets
+        .iter()
+        .skip(*cursor)
+        .filter_map(|t| t.replaced.as_ref().map(|r| format!("  {}", move_line(&t.branch, r))))
+        .collect();
     if let Some(stop) = &stop {
         abandon(&ctx.repo, stop);
     }
@@ -633,6 +709,7 @@ pub fn rollback_rebase(ctx: &Context, mut run: RunState) -> Result<Outcome> {
         out.push(format!("  {undone}"));
     }
     out.extend(lines(&rebased, false).iter().map(|l| format!("  {l}")));
+    out.extend(unfinished);
     out.extend(
         rebased
             .iter()
@@ -659,6 +736,7 @@ mod tests {
             conflicts: false,
             worktree: None,
             pending: None,
+            replaced: None,
         };
         result_of(&t, outcome, None)
     }

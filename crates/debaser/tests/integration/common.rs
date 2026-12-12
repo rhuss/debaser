@@ -757,3 +757,71 @@ pub fn set_publish(w: &World, remote: Option<&str>, branch: &str) {
         list.insert("publish".into(), Value::Object(target));
     });
 }
+
+static FRESH: AtomicU64 = AtomicU64::new(0);
+
+/// A new empty directory `<name>-<n>` below the world root (the TypeScript
+/// suite's `fresh`). One counter for every module, so no two hand out the
+/// same directory.
+pub fn fresh(w: &World, name: &str) -> PathBuf {
+    let dir = w
+        .root
+        .join(format!("{name}-{}", FRESH.fetch_add(1, Ordering::Relaxed) + 1));
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+/// A path as text.
+pub fn text(p: &Path) -> String {
+    p.display().to_string()
+}
+
+/// A gh answer for an open PR from `head`.
+pub fn pr_from(title: &str, head: &str) -> GhAnswer {
+    GhAnswer {
+        head: Some(head.into()),
+        ..gh("OPEN", title)
+    }
+}
+
+/// Adds a worktree of `name` at `<fresh name>/tree`.
+pub fn checked_out(w: &World, name: &str) -> PathBuf {
+    let tree = fresh(w, name).join("tree");
+    git(w, &w.clone, &["worktree", "add", "-q", &text(&tree), name]);
+    tree
+}
+
+/// The other machine (the world's seed clone) fetches own branch `branch`
+/// from the fork, rebases it onto upstream's tip and force-pushes it back, as
+/// a debaser run there would; the commit it pushed. Upstream must have moved
+/// since the branch was made, or the rebase changes nothing.
+pub fn other_machine_rebases(w: &World, branch: &str) -> String {
+    on_the_other_machine(w, branch, |w| {
+        git(w, &w.seed, &["rebase", "-q", "main"]);
+    })
+}
+
+/// The other machine adds one commit of `f` to own branch `branch` on the
+/// fork; the commit it pushed.
+pub fn other_machine_commits(w: &World, branch: &str, f: Files, message: &str) -> String {
+    on_the_other_machine(w, branch, |w| {
+        commit(w, &w.seed, f, message);
+    })
+}
+
+/// Fetches `branch` from the fork into the seed, detached, runs `change`
+/// there, force-pushes the result and goes back to the seed's `main`.
+fn on_the_other_machine(w: &World, branch: &str, change: impl FnOnce(&World)) -> String {
+    let fork = text(&fork(w));
+    git(w, &w.seed, &["fetch", "-q", &fork, branch]);
+    git(w, &w.seed, &["checkout", "-q", "--detach", "FETCH_HEAD"]);
+    change(w);
+    let pushed = git(w, &w.seed, &["rev-parse", "HEAD"]);
+    git(
+        w,
+        &w.seed,
+        &["push", "-q", "-f", &fork, &format!("HEAD:refs/heads/{branch}")],
+    );
+    git(w, &w.seed, &["checkout", "-q", "main"]);
+    pushed
+}

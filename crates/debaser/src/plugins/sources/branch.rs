@@ -9,6 +9,7 @@ use crate::core::errors::{Error, Result};
 use crate::core::text::js_trim;
 use crate::git::git;
 use crate::git::{refs, remotes};
+use crate::rebase::origin_copy::{Comparison, compare, divergence_block};
 
 /// The source kind's name.
 pub const KIND: &str = "branch";
@@ -120,6 +121,7 @@ pub fn fetched(name: &str, ctx: &FetchContext, failed: Option<String>) -> Result
             r#ref: copy,
             pr: None,
             notes,
+            older: None,
         });
     };
     if let Some(pushed) = pushed.as_deref().filter(|p| *p != local) {
@@ -130,15 +132,40 @@ pub fn fetched(name: &str, ctx: &FetchContext, failed: Option<String>) -> Result
                 r#ref: copy,
                 pr: None,
                 notes,
+                older: None,
             });
         }
         // debaser's own rebase, not pushed yet, is not a divergence (the rebase phase pushes it).
         if push_pending(repo, |r| git::rev_parse(repo, r), name, Some(&local), Some(pushed)) {
             notes.push("rebased earlier, push pending; using the local branch".into());
         } else if !git::is_ancestor(repo, pushed, &local) {
-            notes.push(format!(
-                "warning: local branch and origin/{name} have diverged; using the local branch"
-            ));
+            // A name git would read as an option gets neither a move nor commands to copy.
+            match git::valid_branch_name(repo, name).then(|| compare(repo, pushed, &local)) {
+                // An older copy of what was fetched: merged at origin's commit, as
+                // a branch behind it is. The fetch never moves the branch (FR-006);
+                // whatever moves it, or keeps it, reports it.
+                Some(Comparison::Older) => {
+                    return Ok(FetchedPatch {
+                        commit: pushed.to_string(),
+                        r#ref: copy,
+                        pr: None,
+                        notes,
+                        older: Some(local),
+                    });
+                }
+                // The warning's first line as before, then what to do, one line each (FR-008).
+                Some(Comparison::Diverged(mut d)) => {
+                    d.worktree = ctx.snap.checked_out_in(name).map(|w| w.path.display().to_string());
+                    let mut lines = vec![format!(
+                        "warning: local branch and origin/{name} have diverged; using the local branch"
+                    )];
+                    lines.extend(divergence_block(name, pushed, &d));
+                    notes.push(lines.join("\n"));
+                }
+                None => notes.push(format!(
+                    "warning: local branch and origin/{name} have diverged; using the local branch"
+                )),
+            }
         }
     }
     Ok(FetchedPatch {
@@ -146,5 +173,6 @@ pub fn fetched(name: &str, ctx: &FetchContext, failed: Option<String>) -> Result
         r#ref: format!("refs/heads/{name}"),
         pr: None,
         notes,
+        older: None,
     })
 }

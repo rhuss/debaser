@@ -235,3 +235,48 @@ Ideas captured from code reviews for future brainstorming.
 - **Summary**: `--json` byte identity at a stop is pinned against 0.1.2 for a step stop only, and stop-layout frames only by expected-v2.
 
 > Cutting frames from the first `✗ stopped after` on, like the stream cut, would keep comparing the frames before a stop with 0.1.2.
+
+### status-older-copy-with-rebasing-off
+
+- **Source**: deep-review
+- **Date**: 2026-12-12
+- **Reference**: 008-adopt-stale-branches
+- **Summary**: With `"rebase": "off"` in the patch list, `status` shows no own-branch state, so it does not announce an older copy that the next build moves to origin's copy.
+
+> FR-009 has no mode qualifier; either status runs the read-only older-copy check in that mode too, or the spec says status does not predict moves with rebasing off.
+
+### build-rollback-prints-moves
+
+- **Source**: deep-review
+- **Date**: 2026-12-12
+- **Reference**: 008-adopt-stale-branches
+- **Summary**: A build that took origin's copy of branches, stopped in the merge phase and was rolled back names the undo commands only in report.md.
+
+> `rollback` of a rebase run lists them; doing the same for a build (or in the stop view) would keep the undo in plain sight.
+
+### divergence-block-printed-twice
+
+- **Source**: deep-review
+- **Date**: 2026-12-12
+- **Reference**: 008-adopt-stale-branches
+- **Summary**: With rebasing on, a real divergence's block appears under the rebase line and again under the fetch warning, in plain output and report.md.
+
+> The warning could keep only its first line and the two commands when the rebase phase already listed the local-only commits.
+
+### older-copy-naming
+
+- **Source**: deep-review
+- **Date**: 2026-12-12
+- **Reference**: 008-adopt-stale-branches
+- **Summary**: One concept carries five internal names (`older`, `stale`, `replaced`, `Hold`, `unmoved`), and `stale` means different things in `RebaseResult` and in status.
+
+> Using `older` internally and keeping `stale` only as the status JSON word would make the merge-phase choice easier to read.
+
+### patch-equivalence-ignores-location
+
+- **Source**: deep-review
+- **Date**: 2026-12-12
+- **Reference**: 008-adopt-stale-branches
+- **Summary**: Equivalence drops hunk headers, as git's patch id does, so the same edit to a different copy of a repeated block counts as the same change.
+
+> One-to-one matching limits it; a location check would have to tell a hunk a rebase shifted from one applied elsewhere.

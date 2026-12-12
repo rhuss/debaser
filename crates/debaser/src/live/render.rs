@@ -695,7 +695,9 @@ fn outcome(it: &ItemView) -> Line {
         )
     };
     match it.outcome.as_deref() {
-        Some(o @ ("merged" | "rebased" | "passed")) => with(vec![Seg::new(o)], &[&tok]),
+        Some(o @ ("merged" | "passed")) => with(vec![Seg::new(o)], &[&tok]),
+        // A branch moved to origin's copy before its rebase says so (spec 008).
+        Some("rebased") => with(vec![Seg::new(format!("rebased{detail}"))], &[&tok]),
         // An acceptance check's results.
         Some("pass") => with(vec![Seg::new("passed")], &[&tok]),
         Some("none") => vec![Seg::new("no acceptance check").dim()],
@@ -3850,5 +3852,29 @@ mod tests {
             has(&lines, |l| l.contains(" verify ") && l.contains(" 1/4 ")),
             "{lines:#?}"
         );
+    }
+
+    /// Spec 008: a rebased branch's row shows its detail, a move to origin's copy.
+    #[test]
+    fn a_rebased_row_shows_its_detail_after_the_outcome() {
+        let it = |detail: Option<&str>| ItemView {
+            id: "two".into(),
+            state: ItemStatus::Done,
+            outcome: Some("rebased".into()),
+            detail: detail.map(String::from),
+            started_ms: None,
+            ms: None,
+            tokens: None,
+            tries: Vec::new(),
+            files: Vec::new(),
+            retries: Vec::new(),
+            harness: None,
+        };
+        let text = |l: Line| l.iter().map(|s| s.text.as_str()).collect::<String>();
+        assert_eq!(
+            text(outcome(&it(Some("took origin's copy (1111111 to 2222222)")))),
+            "rebased: took origin's copy (1111111 to 2222222)"
+        );
+        assert_eq!(text(outcome(&it(None))), "rebased");
     }
 }

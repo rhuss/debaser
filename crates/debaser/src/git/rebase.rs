@@ -125,6 +125,31 @@ pub fn rebasing_branch(cwd: &Path) -> Option<String> {
     None
 }
 
+/// Whether a rebase in progress at `cwd` also rewrites `branch` below the one
+/// it rebases (`--update-refs`, or `rebase.updateRefs`): `rebase-merge/update-refs`
+/// lists each such ref with its old and new commit, three lines per ref.
+pub fn rebase_updates_branch(cwd: &Path, branch: &str) -> bool {
+    let Some(file) = git_path(cwd, "rebase-merge/update-refs") else {
+        return false;
+    };
+    let Ok(text) = std::fs::read_to_string(file) else {
+        return false;
+    };
+    let name = format!("refs/heads/{branch}");
+    text.lines().step_by(3).any(|l| l == name)
+}
+
+/// The branch a bisect in progress at `cwd` started from, as `BISECT_START`
+/// holds it (its short name); `None` without a bisect, or for one started
+/// from a detached HEAD, where the file holds a commit id.
+pub fn bisecting_branch(cwd: &Path) -> Option<String> {
+    let file = git_path(cwd, "BISECT_START")?;
+    let text = std::fs::read_to_string(file).ok()?;
+    let name = text.trim();
+    let commit = matches!(name.len(), 40 | 64) && name.chars().all(|c| c.is_ascii_hexdigit());
+    (!name.is_empty() && !commit).then(|| name.to_string())
+}
+
 /// The commit a stopped rebase is replaying, as `<sha>` and `<short sha> <subject>`.
 pub fn rebase_stopped_at(cwd: &Path) -> Result<Option<(String, String)>> {
     match rev_parse(cwd, "REBASE_HEAD") {
@@ -180,6 +205,56 @@ mod tests {
         rebase_abort(&r.dir);
         assert!(!rebase_in_progress(&r.dir));
         assert_eq!(rebase_stopped_at(&r.dir).unwrap(), None);
+    }
+
+    #[test]
+    fn a_stacked_rebase_names_the_branches_it_rewrites_below_its_own() {
+        let r = Repo::new("update-refs");
+        r.write("a.txt", "a\n");
+        r.run(&["add", "."]);
+        r.run(&["commit", "-q", "-m", "base"]);
+        r.run(&["checkout", "-q", "-b", "low"]);
+        r.write("l.txt", "l\n");
+        r.run(&["add", "."]);
+        r.run(&["commit", "-q", "-m", "low"]);
+        r.run(&["checkout", "-q", "-b", "top"]);
+        r.write("a.txt", "top\n");
+        r.run(&["commit", "-q", "-am", "top"]);
+        r.run(&["checkout", "-q", "main"]);
+        r.write("a.txt", "main\n");
+        r.run(&["commit", "-q", "-am", "clash"]);
+        r.run(&["checkout", "-q", "top"]);
+        assert!(!rebase_updates_branch(&r.dir, "low"));
+        let out = std::process::Command::new("git")
+            .args(["-C", r.dir.to_str().unwrap(), "rebase", "--update-refs", "main"])
+            .output()
+            .unwrap();
+        assert!(!out.status.success(), "stops at the clash");
+        assert!(rebase_updates_branch(&r.dir, "low"));
+        assert!(!rebase_updates_branch(&r.dir, "top"));
+        assert!(!rebase_updates_branch(&r.dir, "lo"));
+        r.run(&["rebase", "--abort"]);
+        assert!(!rebase_updates_branch(&r.dir, "low"));
+    }
+
+    #[test]
+    fn a_bisect_names_the_branch_it_started_from_and_none_when_detached() {
+        let r = Repo::new("bisect");
+        r.write("a.txt", "a\n");
+        r.run(&["add", "."]);
+        r.run(&["commit", "-q", "-m", "base"]);
+        r.write("a.txt", "b\n");
+        r.run(&["commit", "-q", "-am", "two"]);
+        r.run(&["checkout", "-q", "-b", "topic"]);
+        assert_eq!(bisecting_branch(&r.dir), None);
+        r.run(&["bisect", "start", "HEAD", "HEAD~1"]);
+        assert_eq!(bisecting_branch(&r.dir).as_deref(), Some("topic"));
+        r.run(&["bisect", "reset"]);
+        assert_eq!(bisecting_branch(&r.dir), None);
+        r.run(&["checkout", "-q", "--detach", "HEAD"]);
+        r.run(&["bisect", "start", "HEAD", "HEAD~1"]);
+        assert_eq!(bisecting_branch(&r.dir), None);
+        r.run(&["bisect", "reset"]);
     }
 
     #[test]

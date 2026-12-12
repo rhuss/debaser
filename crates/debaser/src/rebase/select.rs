@@ -12,7 +12,7 @@ use std::path::Path;
 use crate::core::errors::Result;
 use crate::core::patchlist::{PatchList, RebaseMode, Source};
 use crate::core::paths::Env;
-use crate::core::runstate::{RebaseOutcome, RebaseResult, RebaseTarget};
+use crate::core::runstate::{RebaseOutcome, RebaseResult, RebaseTarget, Replaced};
 use crate::git::git::{delete_ref, fetch, is_ancestor, must, valid_branch_name};
 use crate::git::query::RepoSnapshot;
 use crate::git::rebase::ssh_hostname;
@@ -22,6 +22,7 @@ use crate::github::gh::pr_info;
 use crate::plugins::sources::branch::push_pending;
 use crate::plugins::sources::parse::display;
 use crate::publish::target::published_own_branch;
+use crate::rebase::origin_copy::{Comparison, Hold, compare, held_reason, hold};
 
 pub const NO_FORK: &str = "rebasing is off: origin is upstream itself, so there is no fork to push to";
 pub const NO_ORIGIN: &str = "rebasing is off: there is no origin remote to push rebased branches to";
@@ -102,6 +103,9 @@ pub(crate) fn skipped(patch: &str, branch: &str, from: &str, lease: &str, reason
         created: None,
         push: None,
         push_detail: None,
+        replaced: None,
+        stale: None,
+        divergence: None,
     }
 }
 
@@ -224,7 +228,7 @@ pub fn select(e: &SelectEnv, mode: RebaseMode, o: &SelectOpts) -> Result<Selecti
             in_worktree: o.in_worktree,
         };
         match assess(e, mode, &a) {
-            Ok(Decision::Target(t)) => sel.targets.push(t),
+            Ok(Decision::Target(t)) => sel.targets.push(*t),
             Ok(Decision::Result(r)) => sel.results.push(*r),
             Err(err) => sel.results.push(skipped(&patch, &branch, "", "", err.to_string())),
         }
@@ -251,7 +255,7 @@ struct Assess<'a> {
 }
 
 enum Decision {
-    Target(RebaseTarget),
+    Target(Box<RebaseTarget>),
     Result(Box<RebaseResult>),
 }
 
@@ -314,7 +318,9 @@ fn assess(e: &SelectEnv, mode: RebaseMode, o: &Assess) -> Result<Decision> {
         local.as_deref(),
         pushed.as_deref(),
     );
-    let from = match (&local, &pushed) {
+    // An older local copy is planned to move to origin's commit (spec 008); the
+    // branch is then decided as if it were there already.
+    let (from, replaced) = match (&local, &pushed) {
         (None, None) => {
             return Ok(result(
                 "",
@@ -322,26 +328,53 @@ fn assess(e: &SelectEnv, mode: RebaseMode, o: &Assess) -> Result<Decision> {
                 &reason(format!("no branch {branch} here or on origin")),
             ));
         }
-        (None, Some(pushed)) => pushed.clone(),
-        (Some(local), None) => local.clone(),
+        (None, Some(pushed)) => (pushed.clone(), None),
+        (Some(local), None) => (local.clone(), None),
         (Some(local), Some(pushed)) => {
             if pushed == local || is_ancestor(e.repo, pushed, local) || pending {
-                local.clone()
+                (local.clone(), None)
             } else if is_ancestor(e.repo, local, pushed) {
-                pushed.clone()
+                (pushed.clone(), None)
             } else {
-                return Ok(result(local, &lease, &|r: &mut RebaseResult| {
-                    r.reason = Some(format!("the local branch and origin/{branch} have diverged"));
-                    r.diverged = Some(true);
-                }));
+                match compare(e.repo, pushed, local) {
+                    Comparison::Diverged(mut d) => {
+                        // For the "take origin's copy" command; not `worktree`, which status reads as checked out.
+                        d.worktree = e.snap.checked_out_in(branch).map(|w| w.path.display().to_string());
+                        return Ok(result(local, &lease, &|r: &mut RebaseResult| {
+                            r.reason = Some(format!("the local branch and origin/{branch} have diverged"));
+                            r.diverged = Some(true);
+                            r.divergence = Some(d.clone());
+                        }));
+                    }
+                    Comparison::Older => match hold(e.snap, branch) {
+                        Hold::Free => (
+                            pushed.clone(),
+                            Some(Replaced {
+                                local: local.clone(),
+                                origin: pushed.clone(),
+                            }),
+                        ),
+                        // Checked out, rebased or bisected in a worktree: never moved, left
+                        // alone here, and the merge phase takes origin's commit (FR-003).
+                        held => {
+                            return Ok(result(pushed, &lease, &|r: &mut RebaseResult| {
+                                r.reason = Some(held_reason(branch, pushed, &held));
+                                r.stale = Some(true);
+                            }));
+                        }
+                    },
+                }
             }
         }
     };
+    // Once moved, the local branch is at origin's commit.
+    let local = if replaced.is_some() { Some(from.clone()) } else { local };
     let conflicts = !e.snap.merge_check(e.upstream, &from)?.clean;
     let current = |why: Option<&str>| {
         result(&from, &lease, &|r: &mut RebaseResult| {
             r.outcome = RebaseOutcome::Current;
             r.reason = why.map(String::from);
+            r.replaced = replaced.clone();
             if pending {
                 r.to = Some(from.clone());
                 r.pending = Some(true);
@@ -366,6 +399,7 @@ fn assess(e: &SelectEnv, mode: RebaseMode, o: &Assess) -> Result<Decision> {
         conflicts,
         worktree,
         pending: pending.then_some(true),
+        replaced: replaced.clone(),
     };
     if let Some(busy) = e.snap.checked_out_in(branch).map(|w| w.path.display().to_string()) {
         // The worktree holds the local tip, so an in-worktree rebase starts there:
@@ -373,7 +407,7 @@ fn assess(e: &SelectEnv, mode: RebaseMode, o: &Assess) -> Result<Decision> {
         // the newer upstream like any other branch, not pushed at its old base.
         let rebasable_there = local.as_deref() == Some(from.as_str());
         if o.in_worktree && rebasable_there {
-            return Ok(Decision::Target(target(Some(busy))));
+            return Ok(Decision::Target(Box::new(target(Some(busy)))));
         }
         // Without `--in-worktree`, a pending push stays offered while the branch is checked out.
         let hint = if !o.in_worktree && rebasable_there {
@@ -392,5 +426,5 @@ fn assess(e: &SelectEnv, mode: RebaseMode, o: &Assess) -> Result<Decision> {
             }
         }));
     }
-    Ok(Decision::Target(target(None)))
+    Ok(Decision::Target(Box::new(target(None))))
 }

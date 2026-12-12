@@ -12,6 +12,7 @@ use crate::git::git::{delete_ref, git};
 use crate::git::refs::{self, Old, RefUpdate, update_refs};
 use crate::git::remotes::push_with_lease;
 use crate::plugins::sources::github::slug;
+use crate::rebase::origin_copy::{divergence_block, move_line};
 use crate::rebase::select::origin_push_url;
 
 /// Pushes each rebased branch to origin with its lease; a pushed branch drops
@@ -90,11 +91,15 @@ fn short7(sha: &str) -> String {
     sha.chars().take(7).collect()
 }
 
-/// What of the rebased branches needs the user on a short summary: harness
+/// What of the rebased branches needs the user on a short summary: moves to
+/// origin's copy with their undo (the live row has no room for it), harness
 /// fixes to review, and refused pushes with the command to retry.
 pub fn attention(results: &[RebaseResult]) -> Vec<String> {
     let mut out = Vec::new();
     for r in results {
+        if let Some(moved) = &r.replaced {
+            out.push(format!("  {}", move_line(&r.branch, moved)));
+        }
         if let Some(fixes) = r
             .fixes
             .as_ref()
@@ -146,59 +151,78 @@ fn how_word(how: Option<RebaseHow>) -> &'static str {
 }
 
 /// One line per own patch: what happened, how to undo it, flaky checks and
-/// the push. Without `current`, branches that were already current are left out.
+/// the push. Without `current`, branches that were already current are left
+/// out. A move to origin's copy gets its own line right before (spec 008),
+/// also for a branch whose own line is left out; a real divergence is
+/// followed by its block, each entry two spaces in (FR-008).
 pub fn lines(results: &[RebaseResult], current: bool) -> Vec<String> {
-    results
-        .iter()
-        .filter(|r| current || r.outcome != RebaseOutcome::Current || r.pending == Some(true))
-        .map(|r| {
-            let pushed = match r.push {
-                Some(PushOutcome::Pushed) => "; pushed",
-                Some(PushOutcome::Refused) => "; push refused",
-                None => "",
-            };
-            let flaky = match r.flaky.as_ref().filter(|f| !f.is_empty()) {
-                Some(f) => format!(
-                    "; {} failed once and passed when run again, it may be flaky ({})",
-                    f.iter().map(|x| x.step.as_str()).collect::<Vec<_>>().join(", "),
-                    f.iter().map(|x| x.log.as_str()).collect::<Vec<_>>().join(", ")
-                ),
-                None => String::new(),
-            };
-            // Kept for review on a rebased branch; on one that wasn't, still reachable for a look.
-            let fixes = match r.fixes.as_ref().filter(|f| !f.is_empty()) {
-                Some(f) => {
-                    let shown = f.iter().map(|c| short7(c)).collect::<Vec<_>>().join(", ");
-                    if r.outcome == RebaseOutcome::Rebased {
-                        format!("; the harness fixed its checks in {shown}, review before pushing")
-                    } else {
-                        format!("; the harness's tries: {shown}")
-                    }
-                }
-                None => String::new(),
-            };
-            let reason = r.reason.as_deref().unwrap_or("undefined");
-            match r.outcome {
-                RebaseOutcome::Rebased => format!(
-                    "rebased {}: {} to {} ({}){fixes}{}{flaky}{pushed}",
-                    r.patch,
-                    short7(&r.from),
-                    short7(r.to.as_deref().unwrap_or("")),
-                    how_word(r.how),
-                    undo_hint(r)
-                ),
-                _ if r.pending == Some(true) => {
-                    format!("{}: rebased earlier, push pending{}{pushed}", r.patch, undo_hint(r))
-                }
-                RebaseOutcome::Current => match r.reason.as_deref().filter(|x| !x.is_empty()) {
-                    Some(why) => format!("{}: current ({why})", r.patch),
-                    None => format!("{}: current", r.patch),
-                },
-                RebaseOutcome::Failed => format!("{}: not rebased: {reason}{fixes}{flaky}", r.patch),
-                RebaseOutcome::Skipped => format!("{}: skipped: {reason}{flaky}", r.patch),
+    let mut out = Vec::new();
+    for r in results {
+        if let Some(moved) = &r.replaced {
+            out.push(move_line(&r.branch, moved));
+        }
+        if current || r.outcome != RebaseOutcome::Current || r.pending == Some(true) {
+            out.push(line_of(r));
+        }
+        if let Some(d) = r.divergence.as_ref().filter(|_| r.diverged == Some(true)) {
+            // The lease is the origin commit the rebase phase compared with.
+            out.extend(
+                divergence_block(&r.branch, &r.lease, d)
+                    .iter()
+                    .map(|l| format!("  {l}")),
+            );
+        }
+    }
+    out
+}
+
+/// A rebase result's own line.
+fn line_of(r: &RebaseResult) -> String {
+    let pushed = match r.push {
+        Some(PushOutcome::Pushed) => "; pushed",
+        Some(PushOutcome::Refused) => "; push refused",
+        None => "",
+    };
+    let flaky = match r.flaky.as_ref().filter(|f| !f.is_empty()) {
+        Some(f) => format!(
+            "; {} failed once and passed when run again, it may be flaky ({})",
+            f.iter().map(|x| x.step.as_str()).collect::<Vec<_>>().join(", "),
+            f.iter().map(|x| x.log.as_str()).collect::<Vec<_>>().join(", ")
+        ),
+        None => String::new(),
+    };
+    // Kept for review on a rebased branch; on one that wasn't, still reachable for a look.
+    let fixes = match r.fixes.as_ref().filter(|f| !f.is_empty()) {
+        Some(f) => {
+            let shown = f.iter().map(|c| short7(c)).collect::<Vec<_>>().join(", ");
+            if r.outcome == RebaseOutcome::Rebased {
+                format!("; the harness fixed its checks in {shown}, review before pushing")
+            } else {
+                format!("; the harness's tries: {shown}")
             }
-        })
-        .collect()
+        }
+        None => String::new(),
+    };
+    let reason = r.reason.as_deref().unwrap_or("undefined");
+    match r.outcome {
+        RebaseOutcome::Rebased => format!(
+            "rebased {}: {} to {} ({}){fixes}{}{flaky}{pushed}",
+            r.patch,
+            short7(&r.from),
+            short7(r.to.as_deref().unwrap_or("")),
+            how_word(r.how),
+            undo_hint(r)
+        ),
+        _ if r.pending == Some(true) => {
+            format!("{}: rebased earlier, push pending{}{pushed}", r.patch, undo_hint(r))
+        }
+        RebaseOutcome::Current => match r.reason.as_deref().filter(|x| !x.is_empty()) {
+            Some(why) => format!("{}: current ({why})", r.patch),
+            None => format!("{}: current", r.patch),
+        },
+        RebaseOutcome::Failed => format!("{}: not rebased: {reason}{fixes}{flaky}", r.patch),
+        RebaseOutcome::Skipped => format!("{}: skipped: {reason}{flaky}", r.patch),
+    }
 }
 
 /// A branch name as a shell word, quoted when it needs it (`/^[\w./@+:-]+$/`).
@@ -316,6 +340,78 @@ mod tests {
         assert_eq!(
             attention(&all[..1]),
             vec!["  review mine: the harness fixed its checks in ccccccc".to_string()]
+        );
+    }
+
+    #[test]
+    fn a_moved_branch_gets_its_move_line_right_before_its_own_line_even_when_current() {
+        use crate::core::runstate::Replaced;
+        let old = "1".repeat(40);
+        let moved = || Replaced {
+            local: old.clone(),
+            origin: "2".repeat(40),
+        };
+        let mut current = skipped("one", "one", &"2".repeat(40), "", String::new());
+        current.outcome = RebaseOutcome::Current;
+        current.reason = None;
+        current.replaced = Some(moved());
+        let mut rebased = skipped("two", "two", &"2".repeat(40), "", String::new());
+        rebased.outcome = RebaseOutcome::Rebased;
+        rebased.reason = None;
+        rebased.to = Some("3".repeat(40));
+        rebased.how = Some(RebaseHow::Clean);
+        rebased.replaced = Some(moved());
+        let plain = skipped("three", "three", "a", "", "checked out in /w".into());
+        let move_of =
+            |b: &str| format!("took origin's copy of {b} (1111111 to 2222222); undo: git branch -f {b} {old}");
+        let all = [current.clone(), rebased.clone(), plain.clone()];
+        assert_eq!(
+            lines(&all, false),
+            vec![
+                move_of("one"),
+                move_of("two"),
+                "rebased two: 2222222 to 3333333 (clean); undo: git branch -f two refs/debaser/rebase-backup/two"
+                    .into(),
+                "three: skipped: checked out in /w".to_string(),
+            ]
+        );
+        assert_eq!(lines(&all[..1], true), vec![move_of("one"), "one: current".to_string()]);
+        // The card's short summary has the move lines: the live row has no room for the undo.
+        assert_eq!(
+            attention(&all),
+            vec![format!("  {}", move_of("one")), format!("  {}", move_of("two"))]
+        );
+        assert!(attention(&all[2..]).is_empty());
+    }
+
+    #[test]
+    fn a_diverged_branchs_line_is_followed_by_its_block_two_spaces_in() {
+        use crate::core::runstate::Divergence;
+        let lease = "9".repeat(40);
+        let mut r = skipped(
+            "one",
+            "one",
+            &"1".repeat(40),
+            &lease,
+            "the local branch and origin/one have diverged".into(),
+        );
+        r.diverged = Some(true);
+        r.divergence = Some(Divergence {
+            local_only: vec!["4c5d6e7 Fix it".into()],
+            more: 0,
+            error: None,
+            worktree: None,
+        });
+        assert_eq!(
+            lines(&[r], false),
+            vec![
+                "one: skipped: the local branch and origin/one have diverged".to_string(),
+                "  local only: 4c5d6e7 Fix it".into(),
+                format!("  take origin's copy (drops the local-only commits): git branch -f one {lease}"),
+                format!(
+                    "  keep the local commits (replaces origin's): git push --force-with-lease=refs/heads/one:{lease} origin one:refs/heads/one"
+                ),
+            ]
         );
     }
 }

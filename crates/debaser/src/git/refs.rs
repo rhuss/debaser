@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use crate::git::git::{GitOpts, git_with};
+use crate::git::git::{GitOpts, failure, first_line, git_with};
 
 pub const ROOT: &str = "refs/debaser";
 
@@ -97,6 +97,20 @@ pub fn update_refs(cwd: &Path, updates: &[RefUpdate]) -> bool {
     git_with(cwd, &["update-ref", "--stdin"], &o).success()
 }
 
+/// Applies ref updates all or nothing, with `message` in the reflogs; git's
+/// first error line when it refuses (a moved ref, a lock file in the way).
+pub fn try_update_refs(cwd: &Path, updates: &[RefUpdate], message: &str) -> Result<(), String> {
+    let o = GitOpts {
+        stdin: Some(script(updates).into_bytes()),
+        ..GitOpts::default()
+    };
+    let out = git_with(cwd, &["update-ref", "-m", message, "--stdin"], &o);
+    if out.success() {
+        return Ok(());
+    }
+    Err(first_line(&failure(&out, "git update-ref")).to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -115,6 +129,46 @@ mod tests {
         assert_eq!(prev("b"), "refs/heads/b-prev");
         assert_eq!(built(), "refs/debaser/last_build");
         assert_eq!(published_head(), "refs/debaser/published_head");
+    }
+
+    #[test]
+    fn a_ref_transaction_with_a_message_says_why_it_failed() {
+        let r = Repo::new("refs-try");
+        r.write("a", "a\n");
+        r.run(&["add", "."]);
+        r.run(&["commit", "-q", "-m", "base"]);
+        let one = r.run(&["rev-parse", "HEAD"]);
+        r.write("a", "b\n");
+        r.run(&["commit", "-q", "-am", "two"]);
+        let two = r.run(&["rev-parse", "HEAD"]);
+        r.run(&["branch", "b", &one]);
+        let set = |name: &str, value: &str, old: Old| RefUpdate {
+            name: name.into(),
+            value: value.into(),
+            old,
+        };
+        // The branch moves from the commit given, with the reflog message given.
+        let moved = try_update_refs(
+            &r.dir,
+            &[set("refs/heads/b", &two, Old::Is(one.clone()))],
+            "debaser: took origin's copy of b",
+        );
+        assert_eq!(moved, Ok(()));
+        assert_eq!(r.run(&["rev-parse", "b"]), two);
+        assert_eq!(
+            r.run(&["reflog", "show", "-1", "--format=%gs", "refs/heads/b"]),
+            "debaser: took origin's copy of b"
+        );
+        // The branch moved since: nothing changes, and git says why.
+        let err = try_update_refs(&r.dir, &[set("refs/heads/b", &one, Old::Is(one.clone()))], "x").unwrap_err();
+        assert!(!err.is_empty() && !err.contains('\n'), "{err}");
+        assert_eq!(r.run(&["rev-parse", "b"]), two);
+        // A lock file in the way: the error names it.
+        let lock = r.dir.join(".git/refs/heads/b.lock");
+        std::fs::write(&lock, "").unwrap();
+        let err = try_update_refs(&r.dir, &[set("refs/heads/b", &one, Old::Any)], "x").unwrap_err();
+        assert!(err.contains("b.lock"), "{err}");
+        assert_eq!(r.run(&["rev-parse", "b"]), two);
     }
 
     #[test]

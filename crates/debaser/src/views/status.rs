@@ -27,6 +27,13 @@ pub enum Own {
         rebasable_there: bool,
     },
     Diverged,
+    /// The local branch is an older copy of origin's (spec 008): the next run
+    /// takes origin's copy, unless a worktree has it checked out, rebases or
+    /// bisects it (`blocked`, the reason with the command that updates it).
+    Stale {
+        #[serde(skip)]
+        blocked: Option<String>,
+    },
     Checking,
     Other {
         reason: String,
@@ -41,6 +48,7 @@ impl Own {
             Own::Behind { .. } => "behind",
             Own::Worktree { .. } => "worktree",
             Own::Diverged => "diverged",
+            Own::Stale { .. } => "stale",
             Own::Checking => "checking",
             Own::Other { .. } => "other",
         }
@@ -228,6 +236,8 @@ fn own_cell(own: Option<&Own>, home: &str) -> Cell {
             if *rebasable_there { "" } else { " (origin is ahead)" }
         )),
         Own::Diverged => Cell::toned("! diverged from origin", Some(Tone::Yellow)),
+        Own::Stale { blocked: None } => Cell::toned("! older copy of origin", Some(Tone::Yellow)),
+        Own::Stale { blocked: Some(_) } => Cell::toned("! older copy, checked out", Some(Tone::Yellow)),
         Own::Checking => Cell::plain("· rebasing, checking"),
         Own::Other { reason } => Cell::toned(format!("! {reason}"), Some(Tone::Yellow)),
     }
@@ -396,6 +406,18 @@ pub fn render(v: &View, color: bool) -> Vec<String> {
     }) {
         hints.push("Branches in a worktree: `rebase --in-worktree` rebases them there.".into());
     }
+    if v.rows
+        .iter()
+        .any(|r| matches!(r.own, Some(Own::Stale { blocked: None })))
+    {
+        hints.push("Older copies of origin: the next build or rebase takes origin's copy.".into());
+    }
+    // Ends in the command that updates the branch: no period after it.
+    for r in &v.rows {
+        if let Some(Own::Stale { blocked: Some(reason) }) = &r.own {
+            hints.push(format!("{}: {reason}", r.patch));
+        }
+    }
     if let Some(note) = &v.note {
         hints.push(format!("Own branches: {note}"));
     }
@@ -479,6 +501,67 @@ mod tests {
                 "debaser · no run in progress",
                 "",
                 "upstream/main not fetched yet; build to check patches"
+            ]
+        );
+    }
+
+    /// Spec 008: an own branch that is an older copy of origin's.
+    #[test]
+    fn an_older_copy_shows_as_such_with_its_hints() {
+        let free = Own::Stale { blocked: None };
+        let held = Own::Stale {
+            blocked: Some("the local branch is an older copy of origin/b; a build merges origin's copy and leaves the branch and its worktree as they are: it is checked out in /w; update both with: git -C /w reset --keep 2222222222222222222222222222222222222222".into()),
+        };
+        let cell = own_cell(Some(&free), "");
+        assert_eq!(
+            (cell.text.as_str(), cell.tone),
+            ("! older copy of origin", Some(Tone::Yellow))
+        );
+        let cell = own_cell(Some(&held), "");
+        assert_eq!(
+            (cell.text.as_str(), cell.tone),
+            ("! older copy, checked out", Some(Tone::Yellow))
+        );
+        assert_eq!((free.kind(), held.kind()), ("stale", "stale"));
+        assert_eq!(
+            serde_json::to_value(&free).unwrap(),
+            serde_json::json!({ "kind": "stale" })
+        );
+        assert_eq!(
+            serde_json::to_value(&held).unwrap(),
+            serde_json::json!({ "kind": "stale" })
+        );
+        let row = |patch: &str, own: Own| Row {
+            patch: patch.into(),
+            clean: Some(true),
+            own: Some(own),
+            ..Row::default()
+        };
+        let v = View {
+            upstream_name: "upstream/main".into(),
+            upstream_tip: Some("a".repeat(40)),
+            rows: vec![
+                row("a", free.clone()),
+                row("b", held),
+                row("c", Own::Behind { conflicts: false }),
+                row("d", free),
+            ],
+            note: Some("a note".into()),
+            ..View::default()
+        };
+        let lines = render(&v, false);
+        let hints: Vec<&str> = lines
+            .iter()
+            .map(String::as_str)
+            .skip_while(|l| !l.starts_with("Branches behind upstream"))
+            .collect();
+        assert_eq!(
+            hints,
+            [
+                "Branches behind upstream: `rebase` updates them.",
+                "Older copies of origin: the next build or rebase takes origin's copy.",
+                "b: the local branch is an older copy of origin/b; a build merges origin's copy and leaves the branch and its worktree as they are: it is checked out in /w; update both with: git -C /w reset --keep 2222222222222222222222222222222222222222",
+                "Own branches: a note",
             ]
         );
     }

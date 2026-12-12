@@ -98,5 +98,6 @@ pub fn fetched(repo: &str, number: u64, ctx: &FetchContext, failed: Option<Strin
             body: i.body,
         }),
         notes,
+        older: None,
     })
 }

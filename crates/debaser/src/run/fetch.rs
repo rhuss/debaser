@@ -60,13 +60,25 @@ fn event(events: &mut Vec<Event>, kind: &str, patch: Option<&str>, detail: Optio
     crate::run::common::event(events, kind, patch, None, detail)
 }
 
+/// The whole fetch phase as the tests drive it: [`fetch_all`], then
+/// [`end_fetch_stage`]. A build calls the two itself, because with rebasing
+/// off it moves older copies in between (spec 008).
+#[cfg(test)]
+fn fetch_phase(ctx: &mut Context, run: &mut RunState, jobs: usize) -> Result<()> {
+    fetch_all(ctx, run, jobs)?;
+    end_fetch_stage(ctx, run)
+}
+
 /// The fetch phase of a run (FR-005, FR-007): fetches upstream, resolves the
 /// run's recipe from the fetched tip (never from a patch, FR-042), then fetches
-/// every patch into `run.plan`, with `jobs` fetches at a time.
+/// every patch into `run.plan`, with `jobs` fetches at a time. It does not end
+/// the fetch stage in the live view: a build with rebasing off moves older
+/// copies to origin's copy first, and their rows belong to the fetch stage
+/// (spec 008); [`end_fetch_stage`] ends it.
 ///
 /// It takes `&mut Context` (the Interfaces table says `&Context`) because the
 /// recipe it resolves is kept on the context.
-pub fn fetch_phase(ctx: &mut Context, run: &mut RunState, jobs: usize) -> Result<()> {
+pub fn fetch_all(ctx: &mut Context, run: &mut RunState, jobs: usize) -> Result<()> {
     let list = ctx.list_of()?.clone();
     let remote = ctx.upstream_remote()?;
     start_item(run, "fetch");
@@ -77,6 +89,11 @@ pub fn fetch_phase(ctx: &mut Context, run: &mut RunState, jobs: usize) -> Result
     let plan = fetch_patches(ctx, &list.patches, &tip, jobs, &mut run.events)?;
     run.plan.extend(plan);
     end_item(run, "fetch", 0);
+    Ok(())
+}
+
+/// Ends the fetch stage in the live view with the patches fetched.
+pub fn end_fetch_stage(ctx: &Context, run: &mut RunState) -> Result<()> {
     let fetched = run.plan.len();
     live::fetched(ctx, run, Some(fetched))
 }
@@ -202,6 +219,7 @@ impl<'a> Fetcher<'a> {
                     r#ref: pin.clone(),
                     pr: None,
                     notes: vec![format!("warning: {e}; using the pinned commit")],
+                    older: None,
                 },
             },
         };
@@ -224,6 +242,9 @@ impl<'a> Fetcher<'a> {
             acceptance: patch.acceptance.clone(),
             skip: None,
             merge: None,
+            // A pinned patch merges its pin: never an older copy to move or note.
+            older: fetched.older.clone().filter(|_| patch.pin.is_none()),
+            replaced: None,
         };
         if let Some(pin) = &patch.pin {
             // A pinned patch merges exactly its commit, fetched by its id when the source's tip moved past it.

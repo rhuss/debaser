@@ -7,7 +7,6 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use debaser::core::runstate::RebaseOutcome;
 use regex_lite::Regex;
@@ -15,24 +14,8 @@ use serde_json::{Value, json};
 
 use crate::common::*;
 
-static FRESH: AtomicU64 = AtomicU64::new(0);
-
-/// A new empty directory `<name>-<n>` below the world root (the TypeScript
-/// suite's `fresh`).
-fn fresh(w: &World, name: &str) -> PathBuf {
-    let dir = w
-        .root
-        .join(format!("{name}-{}", FRESH.fetch_add(1, Ordering::Relaxed) + 1));
-    fs::create_dir_all(&dir).unwrap();
-    dir
-}
-
 fn short(sha: &str) -> &str {
     &sha[..7]
-}
-
-fn text(p: &Path) -> String {
-    p.display().to_string()
 }
 
 /// Panics with the whole text unless `hay` contains `needle`.
@@ -108,14 +91,6 @@ fn rebase_dirs(w: &World) -> Vec<String> {
         .collect()
 }
 
-/// A gh answer for an open PR from `head`.
-fn pr_from(title: &str, head: &str) -> GhAnswer {
-    GhAnswer {
-        head: Some(head.into()),
-        ..gh("OPEN", title)
-    }
-}
-
 /// A test that fails while mine.txt still says "old" and upstream's up.txt is there.
 fn clashes_with_upstream() -> StubRecipe {
     with_step(
@@ -137,13 +112,6 @@ fn test_step(script: &str) -> StubRecipe {
 fn counting(calls: &Path, then: &str) -> String {
     let calls = text(calls);
     format!("n=$(cat \"{calls}\" 2>/dev/null || echo 0); n=$((n+1)); echo $n > \"{calls}\"\n{then}")
-}
-
-/// Adds a worktree of `name` at `<fresh name>/tree`.
-fn checked_out(w: &World, name: &str) -> PathBuf {
-    let tree = fresh(w, name).join("tree");
-    git(w, &w.clone, &["worktree", "add", "-q", &text(&tree), name]);
-    tree
 }
 
 #[test]

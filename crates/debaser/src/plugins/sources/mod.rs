@@ -76,4 +76,7 @@ pub struct FetchedPatch {
     pub pr: Option<FetchedPr>,
     /// Notes for the report: which copy of an own branch was used and why.
     pub notes: Vec<String>,
+    /// The local branch is an older copy of the copy fetched; holds the local
+    /// commit (spec 008).
+    pub older: Option<String>,
 }

@@ -296,7 +296,11 @@ Your own branches (local branches, and PRs or branches whose head repository
 is the one `origin` pushes to) are rebased onto upstream in throwaway
 worktrees, checked alone, and backed up under `refs/debaser/rebase-backup/`.
 `debaser rebase` does only that. Pushes always use a lease and need `--push`
-or a yes on the terminal. Other people's branches are never rewritten.
+or a yes on the terminal. Other people's branches are never rewritten. A
+local branch that is only an older copy of its copy on `origin` (another
+machine rebased and pushed it) is moved to origin's copy unless a worktree
+has it checked out, and the build merges origin's copy either way; a real
+divergence is left alone, with the commands that resolve it.
 
 ## Publishing to an append-only branch
 
