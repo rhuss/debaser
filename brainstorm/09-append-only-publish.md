@@ -1,7 +1,7 @@
 # Brainstorm: Publishing builds to an append-only branch
 
 **Date:** 2026-12-10
-**Status:** active
+**Status:** spec-created (specs/009-append-only-publish, merged in 2ff43dd)
 
 ## Problem Framing
 

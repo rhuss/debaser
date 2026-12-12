@@ -13,8 +13,8 @@ Last updated: 2026-12-10
 | 05 | 2026-11-26 | propose-merged-state | active | - | - |
 | 06 | 2026-11-27 | release-pipeline | active | - | [#12](https://github.com/rhuss/debaser/issues/12), [#13](https://github.com/rhuss/debaser/issues/13) |
 | 07 | 2026-11-29 | remove-by-index | approved | - | - |
-| 08 | 2026-11-30 | rust-port | active | - | - |
-| 09 | 2026-12-10 | append-only-publish | active | - | - |
+| 08 | 2026-11-30 | rust-port | spec-created | 006 | - |
+| 09 | 2026-12-10 | append-only-publish | spec-created | 009 | - |
 
 ## Open Threads
 - Which host runs the remote suite, and may the script install Bun there? (from #03)

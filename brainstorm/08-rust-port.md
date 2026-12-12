@@ -1,7 +1,7 @@
 # Brainstorm: Port debaser from TypeScript/Bun to Rust
 
 **Date:** 2026-11-30
-**Status:** active
+**Status:** spec-created (specs/006-rust-port, merged in 9cd2d0b)
 
 ## Problem Framing
 
