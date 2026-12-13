@@ -1,7 +1,7 @@
 # Brainstorm: Older copies in worktrees, and notes that say what to do
 
 **Date:** 2026-12-12
-**Status:** active
+**Status:** spec-created (specs/011-older-copy-worktrees, merged in 9395c3a)
 
 ## Problem Framing
 

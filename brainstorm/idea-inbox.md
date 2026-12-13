@@ -326,15 +326,6 @@ Ideas captured from code reviews for future brainstorming.
 
 > After such a failure the branch is no longer an older copy; re-comparing and reporting a divergence, or a failure kind without an update command, would match how the spec treats new local work.
 
-### status-hint-says-commit
-
-- **Source**: deep-review
-- **Date**: 2026-12-13
-- **Reference**: 011-older-copy-worktrees
-- **Summary**: The status hint "or build with --in-worktree once its tracked files are committed" (FR-017) and US3 AS2 suggest committing in a held older copy's worktree.
-
-> A commit there turns the older copy into a divergence that `--in-worktree` then leaves alone and the paired update command would drop; the dirty label already moved to "stash" for this reason.
-
 ### end-card-command-lines-by-indent
 
 - **Source**: deep-review
