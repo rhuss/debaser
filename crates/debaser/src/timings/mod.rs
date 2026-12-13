@@ -41,7 +41,9 @@ pub enum Tick {
 pub struct Timing {
     pub active_ms: u64,
     /// Finished items: `fetch`, `rebase:<branch>`, `merge:<patch>` (without its harness
-    /// calls), `step:<name>`, `after-build`, `push`. An item run again adds to its time.
+    /// calls), `step:<name>` and its upstream reruns, `attribute` for stage time,
+    /// `attribute-rerun:<sequence>:<fix>:<step>:<candidate>` for per-patch estimates, `after-build`,
+    /// `push`. An item run again adds to its time.
     pub items: Items,
     /// Each harness call's duration, in order.
     pub harness_ms: Vec<u64>,
@@ -329,7 +331,12 @@ pub fn estimate(h: &History, command: Command, planned: &[String], done: &Items,
             median(&without_outliers(&peers)).unwrap_or(0.0)
         })
         .collect();
-    let total_ms = done.values().map(|&v| v as f64).sum::<f64>() + left.iter().sum::<f64>();
+    let total_ms = done
+        .iter()
+        .filter(|(key, _)| !key.starts_with("attribute-rerun:"))
+        .map(|(_, &duration)| duration as f64)
+        .sum::<f64>()
+        + left.iter().sum::<f64>();
     let usual = typical(&runs.iter().map(|r| r.active_ms as f64).collect::<Vec<_>>());
     let last = runs
         .iter()
@@ -340,6 +347,7 @@ pub fn estimate(h: &History, command: Command, planned: &[String], done: &Items,
     let ahead_ms = last.as_ref().map(|last| {
         let shared = done
             .keys()
+            .filter(|key| !key.starts_with("attribute-rerun:"))
             .filter_map(|key| last.items.get(key).map(|&v| (v, done[key])));
         let (was, now) = shared.fold((0.0, 0.0), |(was, now), (a, b)| (was + a as f64, now + b as f64));
         was - now
@@ -362,6 +370,22 @@ pub fn harness_median(h: &History, command: Command) -> Option<f64> {
         .flat_map(|r| r.harness_ms.iter().map(|&v| v as f64))
         .collect();
     median(tail(&without_outliers(&calls), WINDOW))
+}
+
+/// The latest duration for one isolated attribution rerun, if history has a
+/// finished run that recorded candidate timings.
+pub fn attribute_rerun_latest(h: &History, command: Command) -> Option<f64> {
+    let rerun = |key: &str| key.starts_with("attribute-rerun:");
+    let run = h
+        .runs
+        .iter()
+        .rev()
+        .find(|r| r.command == command && !r.partial && r.items.keys().any(|key| rerun(key)))?;
+    run.items
+        .iter()
+        .filter(|(key, _)| rerun(key))
+        .next_back()
+        .map(|(_, &duration)| duration as f64)
 }
 
 #[cfg(test)]
@@ -496,6 +520,35 @@ mod tests {
         // Another command's runs are no history for this one.
         let e = estimate(&history(merges()), Command::Rebase, &keys(&["fetch"]), &done(&[]), 0);
         assert_eq!(e.total_ms, None);
+    }
+
+    #[test]
+    fn attribute_rerun_estimate_uses_the_latest_candidate_timing() {
+        let hist = history(vec![past(&[
+            ("attribute", 80_000),
+            ("attribute-rerun:000000:000001:test:#231", 1_000),
+            ("attribute-rerun:000001:000001:test:#232", 3_000),
+        ])]);
+        assert_eq!(attribute_rerun_latest(&hist, Command::Build), Some(3_000.0));
+        let no_candidates = history(vec![past(&[("attribute", 500)])]);
+        assert_eq!(attribute_rerun_latest(&no_candidates, Command::Build), None);
+    }
+
+    #[test]
+    fn attribute_rerun_details_do_not_double_count_the_attribute_stage_in_ahead_comparisons() {
+        let last = past(&[
+            ("attribute", 10_000),
+            ("attribute-rerun:000000:000001:test:#231", 3_000),
+        ]);
+        let estimate = estimate(
+            &history(vec![last]),
+            Command::Build,
+            &keys(&["attribute"]),
+            &done(&[("attribute", 12_000), ("attribute-rerun:000000:000001:test:#231", 500)]),
+            12_000,
+        );
+        assert_eq!(estimate.ahead_ms, Some(-2_000.0));
+        assert_eq!(estimate.total_ms, Some(12_000.0));
     }
 
     #[test]

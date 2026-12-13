@@ -73,6 +73,72 @@ pub fn send_estimate(ctx: &Context, run: &mut RunState) -> Result<()> {
     Ok(())
 }
 
+/// Sends fix-level attribution progress and grows the estimate for the
+/// remaining candidate reruns when comparable history is available.
+pub fn attribute_progress(
+    ctx: &Context,
+    run: &RunState,
+    step: &str,
+    patch: Option<String>,
+    index: Option<usize>,
+    total: Option<usize>,
+) {
+    if ctx.sink.is_none() {
+        return;
+    }
+    signal(
+        ctx,
+        RunEvent::AttributeProgress {
+            step: step.to_string(),
+            patch,
+            index,
+            total,
+        },
+    );
+    let history = history(ctx);
+    let Ok(list) = ctx.list_of() else {
+        return;
+    };
+    let mut estimate = live_estimate(run, list, &step_names(ctx), history, &Planning::default());
+    let Some(total) = total else {
+        signal(ctx, RunEvent::Estimate { estimate });
+        return;
+    };
+    let remaining = match index {
+        Some(index) => total.saturating_sub(index).saturating_add(1),
+        None => total,
+    };
+    let upstream_prefix = format!("step:{step}:upstream:");
+    let current_rerun = run
+        .timing
+        .items
+        .iter()
+        .filter(|(key, _)| key.starts_with(&upstream_prefix))
+        .next_back()
+        .map(|(_, duration)| *duration as f64);
+    let per_patch = current_rerun.or_else(|| timings::attribute_rerun_latest(history, run.command));
+    let stage_estimate = if run.timing.open.contains_key("attribute") {
+        let keys = ["attribute".to_string()];
+        timings::estimate(history, run.command, &keys, &timings::Items::new(), 0).total_ms
+    } else {
+        None
+    };
+    if run.timing.open.contains_key("attribute") {
+        let prior_left = (estimate.left_ms.unwrap_or(0.0) - stage_estimate.unwrap_or(0.0)).max(0.0);
+        let remaining_ms = if remaining > 0 {
+            per_patch.map_or(0.0, |duration| duration * remaining as f64)
+        } else {
+            0.0
+        };
+        let left_ms = prior_left + remaining_ms;
+        if estimate.total_ms.is_some() || remaining_ms > 0.0 {
+            estimate.total_ms = Some(run.timing.active_ms as f64 + left_ms);
+            estimate.left_ms = Some(left_ms);
+        }
+    }
+    signal(ctx, RunEvent::Estimate { estimate });
+}
+
 /// The upstream as the view's header names it: how many commits it has beyond the last build.
 pub fn upstream_of(ctx: &Context, run: &RunState, tip: &str) -> Result<Upstream> {
     let list = ctx.list_of()?;

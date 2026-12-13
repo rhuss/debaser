@@ -353,6 +353,7 @@ fn stage_of_key(key: &str) -> Option<Stage> {
         "after-build" => Some(Stage::AfterBuild),
         "push" => Some(Stage::Push),
         "publish" => Some(Stage::Publish),
+        "attribute" => Some(Stage::Attribute),
         _ => None,
     }
 }
@@ -489,7 +490,7 @@ fn stretches(s: &LiveState, now_ms: f64) -> Stretches {
     }
 }
 
-const STAGE_ORDER: [Stage; 8] = [
+const STAGE_ORDER: [Stage; 9] = [
     Stage::Fetch,
     Stage::Rebase,
     Stage::Merge,
@@ -498,6 +499,7 @@ const STAGE_ORDER: [Stage; 8] = [
     Stage::AfterBuild,
     Stage::Push,
     Stage::Publish,
+    Stage::Attribute,
 ];
 
 fn bar_cells(width: i64, rights: i64) -> i64 {
@@ -894,7 +896,7 @@ fn folded(items: &[ItemView]) -> Line {
 
 /// Each stage's lines in the checklist: its mark, name and summary, list or
 /// progress, a long summary or list wrapped under itself.
-fn stage_heads(s: &LiveState, width: usize, now_ms: f64, color: bool) -> Vec<Vec<String>> {
+fn stage_heads(s: &LiveState, width: usize, now_ms: f64, color: bool, attribute_summary: bool) -> Vec<Vec<String>> {
     let edge = width.min(72) as i64;
     let name_col = s.stages.iter().map(|st| st.name.as_str().len()).max().unwrap_or(0) + 3;
     let body_col = 3 + name_col;
@@ -948,6 +950,12 @@ fn stage_heads(s: &LiveState, width: usize, now_ms: f64, color: bool) -> Vec<Vec
                     )));
                 }
                 body = vec![bar];
+                if attribute_summary
+                    && st.name == Stage::Attribute
+                    && let Some(summary) = st.summary.as_deref()
+                {
+                    body.push(vec![Seg::new(summary.to_string()).dim()]);
+                }
                 right = vec![Seg::new(clock(stage_ms(st, now_ms))).dim()];
             } else {
                 if st.state == StageStatus::Done {
@@ -1184,8 +1192,8 @@ pub struct FrameOpts {
 }
 
 /// The live region while the run goes on, in at most `rows` lines when given.
-/// Header, timeline, stage lines and footer always show; the blank lines, then
-/// the activity line give way before a running stage's items fold up.
+/// Header, timeline, running stages and footer stay visible; completed stage
+/// heads fold before the blank lines, activity and running items give way.
 pub fn frame(s: &LiveState, o: &FrameOpts) -> Vec<String> {
     let width = o.width;
     let now_ms = o.now_ms as f64;
@@ -1218,7 +1226,35 @@ pub fn frame(s: &LiveState, o: &FrameOpts) -> Vec<String> {
         .filter(|st| st.state == StageStatus::Running)
         .map(|st| items_of(s, st.name).len())
         .sum();
-    let heads = stage_heads(s, width, now_ms, color);
+    let static_rows = (1 + times.len() + 2) as i64;
+    let required_item_rows = if items > 0 { 1 } else { 0 };
+    let mut hidden: Vec<bool> = vec![false; s.stages.len()];
+    let mut heads = stage_heads(s, width, now_ms, color, false);
+    let mut stage_rows = heads.iter().map(Vec::len).sum::<usize>() as i64;
+    let has_attribute = s.stages.iter().any(|stage| stage.name == Stage::Attribute);
+    while has_attribute && static_rows + stage_rows + required_item_rows > rows {
+        let Some((index, _)) = s
+            .stages
+            .iter()
+            .enumerate()
+            .find(|(index, stage)| stage.state == StageStatus::Done && !heads[*index].is_empty())
+        else {
+            break;
+        };
+        hidden[index] = true;
+        stage_rows -= heads[index].len() as i64;
+        heads[index].clear();
+    }
+    let base_fixed = static_rows + stage_rows;
+    let show_attribute_summary = base_fixed + 1 + required_item_rows <= rows;
+    if show_attribute_summary {
+        heads = stage_heads(s, width, now_ms, color, true);
+        for (index, is_hidden) in hidden.iter().enumerate() {
+            if *is_hidden {
+                heads[index].clear();
+            }
+        }
+    }
     let fixed = (1 + times.len() + heads.iter().map(Vec::len).sum::<usize>() + 2) as i64;
     // The items want at least a line before, the running one and one after.
     let fits = |extra: i64| fixed + extra + items.min(3) as i64 <= rows;
@@ -3876,5 +3912,128 @@ mod tests {
             "rebased: took origin's copy (1111111 to 2222222)"
         );
         assert_eq!(text(outcome(&it(None))), "rebased");
+    }
+
+    #[test]
+    fn a_running_attribute_stage_shows_the_fix_and_candidate() {
+        let state = running(B::default());
+        let state = apply(&state, &stage(Stage::Attribute, StageState::Start), NOW);
+        let state = apply(
+            &state,
+            &RunEvent::AttributeProgress {
+                step: "test".into(),
+                patch: Some("#231".into()),
+                index: Some(2),
+                total: Some(5),
+            },
+            NOW + s(1),
+        );
+        let lines: Vec<String> = frame_of(&state, 100, NOW + s(2), false, false, None)
+            .iter()
+            .map(|line| plain(line))
+            .collect();
+        assert!(
+            lines.iter().any(|line| line.contains("attribute"))
+                && lines.iter().any(|line| line.contains("test: patch 2 of 5 · #231")),
+            "{lines:#?}"
+        );
+
+        let mut crowded = running(B {
+            stages: vec![
+                Stage::Fetch,
+                Stage::Rebase,
+                Stage::Merge,
+                Stage::Verify,
+                Stage::Accept,
+                Stage::AfterBuild,
+            ],
+            ..B::default()
+        });
+        for completed in [
+            Stage::Fetch,
+            Stage::Rebase,
+            Stage::Merge,
+            Stage::Verify,
+            Stage::Accept,
+            Stage::AfterBuild,
+        ] {
+            crowded = apply(&crowded, &stage(completed, StageState::Done), NOW);
+        }
+        let crowded = apply(&crowded, &stage(Stage::Attribute, StageState::Start), NOW);
+        let crowded = apply(
+            &crowded,
+            &RunEvent::AttributeProgress {
+                step: "test".into(),
+                patch: Some("#231".into()),
+                index: Some(1),
+                total: Some(5),
+            },
+            NOW + s(1),
+        );
+        let limited = frame_of(&crowded, 100, NOW + s(2), false, false, Some(13));
+        assert!(limited.len() <= 13, "{limited:#?}");
+
+        let busy = running(B {
+            stages: vec![
+                Stage::Fetch,
+                Stage::Rebase,
+                Stage::Merge,
+                Stage::Verify,
+                Stage::Accept,
+                Stage::AfterBuild,
+            ],
+            ..B::default()
+        });
+        let busy = apply(&busy, &stage(Stage::Attribute, StageState::Start), NOW);
+        let busy = apply(
+            &busy,
+            &RunEvent::AttributeProgress {
+                step: "test".into(),
+                patch: Some("#231".into()),
+                index: Some(1),
+                total: Some(5),
+            },
+            NOW + s(1),
+        );
+        let busy_limited = frame_of(&busy, 100, NOW + s(2), false, false, Some(14));
+        assert!(
+            busy_limited.len() <= 14 && has(&busy_limited, |line| line.contains("attribute")),
+            "{busy_limited:#?}"
+        );
+
+        let mut crowded = running(B {
+            stages: vec![
+                Stage::Fetch,
+                Stage::Rebase,
+                Stage::Merge,
+                Stage::Verify,
+                Stage::Accept,
+                Stage::AfterBuild,
+            ],
+            ..B::default()
+        });
+        for completed in [
+            Stage::Fetch,
+            Stage::Rebase,
+            Stage::Merge,
+            Stage::Verify,
+            Stage::Accept,
+            Stage::AfterBuild,
+        ] {
+            crowded = apply(&crowded, &stage(completed, StageState::Done), NOW);
+        }
+        let crowded = apply(&crowded, &stage(Stage::Attribute, StageState::Start), NOW);
+        let crowded = apply(
+            &crowded,
+            &RunEvent::AttributeProgress {
+                step: "test".into(),
+                patch: Some("#231".into()),
+                index: Some(1),
+                total: Some(5),
+            },
+            NOW + s(1),
+        );
+        let limited = frame_of(&crowded, 100, NOW + s(2), false, false, Some(13));
+        assert!(limited.len() <= 13, "{limited:#?}");
     }
 }

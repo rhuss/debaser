@@ -24,6 +24,8 @@ pub enum Stage {
     Push,
     /// Publishing the build to the publish target (spec 009, FR-021).
     Publish,
+    /// Attributing agent fixes after a finished build's report is written.
+    Attribute,
 }
 
 impl Stage {
@@ -38,6 +40,7 @@ impl Stage {
             Stage::AfterBuild => "after-build",
             Stage::Push => "push",
             Stage::Publish => "publish",
+            Stage::Attribute => "attribute",
         }
     }
 }
@@ -173,6 +176,15 @@ pub enum RunEvent {
     Log { text: String },
     /// A new estimate.
     Estimate { estimate: Estimate },
+    /// Progress while a finished build attributes one agent fix. Candidate
+    /// fields are absent while candidates are being discovered or when none
+    /// are implicated; `index` is one-based when present.
+    AttributeProgress {
+        step: String,
+        patch: Option<String>,
+        index: Option<usize>,
+        total: Option<usize>,
+    },
     /// The run ends.
     End {
         ok: bool,
@@ -378,6 +390,7 @@ mod tests {
             Stage::AfterBuild,
             Stage::Push,
             Stage::Publish,
+            Stage::Attribute,
         ];
         assert_eq!(
             all.map(Stage::as_str),
@@ -389,7 +402,8 @@ mod tests {
                 "accept",
                 "after-build",
                 "push",
-                "publish"
+                "publish",
+                "attribute"
             ]
         );
         let mut sorted = all;
