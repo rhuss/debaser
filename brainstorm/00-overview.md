@@ -1,6 +1,6 @@
 # Brainstorm Overview
 
-Last updated: 2026-12-12
+Last updated: 2026-12-13
 
 ## Sessions
 
@@ -16,6 +16,7 @@ Last updated: 2026-12-12
 | 08 | 2026-11-30 | rust-port | spec-created | 006 | - |
 | 09 | 2026-12-10 | append-only-publish | spec-created | 009 | - |
 | 10 | 2026-12-12 | older-copy-worktrees | active | - | - |
+| 11 | 2026-12-13 | attribute-stage | active | - | - |
 
 ## Open Threads
 - Which host runs the remote suite, and may the script install Bun there? (from #03)
@@ -56,5 +57,10 @@ Last updated: 2026-12-12
 - Fall back to the absolute worktree path when a relative one would be longer or unclear? (from #10)
 - Does an older copy left alone in a rebase-only run still count as a problem for the end card? (from #10)
 - Which parity scenarios and expected-v2 recordings change with the new wording? (from #10)
+- Does the `attribute` stage appear when no patch is implicated and attribution returns at once? (from #11)
+- Several unattributed agent fixes: one combined "i of n" or a counter per fix? (from #11)
+- Per-patch time for the estimate when the run had no plain-upstream rerun? (from #11)
+- How does the "last" bar compare runs with and without an `attribute` stage? (from #11)
+- Which parity scenarios and expected live-view recordings change? (from #11)
 
 ## Parked Ideas
