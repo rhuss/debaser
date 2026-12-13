@@ -298,3 +298,12 @@ Ideas captured from code reviews for future brainstorming.
 - **Summary**: The plain proposal's classified `lookup_pr` bypasses the `ANSWERS` memo cache, so nothing else in the same run can reuse the answers it pays for.
 
 > Today nothing on the plain path re-asks, verified; but a future in-run `pr_info` caller for the same PR would re-ask gh and quietly break FR-001's "once per PR per run". Inserting its answered results under the same key would make the invariant structural.
+
+### attribution-cost
+
+- **Source**: brainstorm
+- **Date**: 2026-12-13
+- **Reference**: brainstorm/11-attribute-stage.md
+- **Summary**: Attribution reruns the whole failing step (and every step before it) once per implicated patch, merged alone onto upstream; on the corgi run of 2026-12-12 that was 5 patches at about 3 minutes each, after the build was already installed and pushed. Think about how to cut its cost and time.
+
+> Candidates are every merged patch that touches a file the fix changed or the failure names (`steps/attribute.rs`); each rerun runs install, typecheck, native and the full test step in a fresh worktree (`steps/isolated.rs`). Ideas to weigh: rerun only the failing tests, reuse build outputs across reruns, run reruns in parallel, narrow the candidates, or defer attribution after a successful build.
