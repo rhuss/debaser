@@ -29,6 +29,7 @@ use crate::live::state::{rebase_item, rebase_summary};
 use crate::proc::interrupt::on_interrupt;
 use crate::publish::target::published_own_branch;
 use crate::rebase::origin_copy::{move_line, take_planned, take_selected, unmoved_note};
+use crate::rebase::own_block::{self, RunKind};
 use crate::rebase::push::{attention, lines, push, push_command};
 use crate::rebase::rebase::{
     Driven, Env, abandon, clean_leftovers, rebase_target, result_of, resume_target, undo_interrupted,
@@ -228,13 +229,7 @@ fn plan_own_branches(run: &mut RunState, rebased: &[RebaseResult]) {
         }
     }
     for (patch, branch) in notes {
-        event(
-            &mut run.events,
-            "note",
-            Some(&patch),
-            None,
-            Some(unmoved_note(&branch, None)),
-        );
+        event(&mut run.events, "note", Some(&patch), None, Some(unmoved_note(&branch)));
     }
 }
 
@@ -431,6 +426,26 @@ fn rebase_loop(ctx: &Context, mut run: RunState) -> Result<Outcome> {
     let handoffs = write_report(ctx, &mut run, code, &reason, None)?;
     clear_run(&ctx.dir)?;
     record_timings(ctx, &mut run);
+    let block = own_block::run_lines(ctx, &run, RunKind::Rebase);
+    let (out, brief) = rebase_run_lines(&run, &pushed, &handoffs, &block);
+    let outcome = Outcome {
+        brief: Some(brief),
+        handoffs: Some(handoffs.len() as u32),
+        ..Outcome::new(code, out)
+    };
+    Ok(end_run(ctx, &mut run, outcome))
+}
+
+/// The summary of a finished rebase run and the card's brief: what happened
+/// to each own branch, the notes and pushes, then the own-branch `block`
+/// (spec 011, FR-013) right before the report path; the brief ends in the
+/// same block.
+fn rebase_run_lines(
+    run: &RunState,
+    pushed: &Pushed,
+    handoffs: &[String],
+    block: &[String],
+) -> (Vec<String>, Vec<String>) {
     let rebased = run.rebased.clone().unwrap_or_default();
     let shown = lines(&rebased, false);
     let notes: Vec<String> = run
@@ -451,23 +466,45 @@ fn rebase_loop(ctx: &Context, mut run: RunState) -> Result<Outcome> {
     out.extend(notes.iter().cloned());
     out.extend(pushed.lines.iter().cloned());
     out.extend(handoffs.iter().map(|p| format!("  handoff: {p}")));
+    out.extend(block.iter().cloned());
     out.push(format!(
         "  report: {}",
         Path::new(&run.report_dir).join("report.md").display()
     ));
     let mut brief = attention(&rebased);
-    // A divergence's block, one entry per line: the card shows each entry as one line.
-    for r in rebased.iter().filter(|r| r.divergence.is_some()) {
-        brief.extend(lines(std::slice::from_ref(r), false).iter().map(|l| format!("  {l}")));
-    }
     brief.extend(notes);
     brief.extend(pushed.lines.iter().filter(|l| l.starts_with("  push: ")).cloned());
-    let outcome = Outcome {
-        brief: Some(brief),
-        handoffs: Some(handoffs.len() as u32),
-        ..Outcome::new(code, out)
-    };
-    Ok(end_run(ctx, &mut run, outcome))
+    brief.extend(block.iter().cloned());
+    (out, brief)
+}
+
+/// What ending a rebase run prints: each own branch's line, the moves of
+/// targets it did not reach, the pushes still due, then the own-branch
+/// `block` with the moves' undo commands (spec 011, FR-013a).
+fn ended_lines(
+    rebased: &[RebaseResult],
+    undone: Option<String>,
+    unfinished: Vec<String>,
+    block: &[String],
+) -> Vec<String> {
+    let mut out = vec![
+        "debaser: ended the rebase run; branches rebased before the stop keep their new tips and backups".to_string(),
+    ];
+    if let Some(undone) = undone {
+        out.push(format!("  {undone}"));
+    }
+    out.extend(lines(rebased, false).iter().map(|l| format!("  {l}")));
+    out.extend(unfinished);
+    out.extend(
+        rebased
+            .iter()
+            .filter(|r| {
+                (r.outcome == RebaseOutcome::Rebased || r.pending == Some(true)) && r.to.is_some() && r.push.is_none()
+            })
+            .map(|r| format!("  push: {}", push_command(r))),
+    );
+    out.extend(block.iter().cloned());
+    out
 }
 
 fn record_rebase(ctx: &Context, run: &mut RunState, result: RebaseResult) -> Result<()> {
@@ -684,7 +721,7 @@ pub fn rollback_rebase(ctx: &Context, mut run: RunState) -> Result<Outcome> {
         None => targets.get(*cursor).and_then(undo_interrupted),
     };
     // Branches moved to origin's copy whose rebase never finished: no other
-    // output names their move (spec 008, research R7).
+    // output names their move (spec 008, research R7); their undo is in the block.
     let unfinished: Vec<String> = targets
         .iter()
         .skip(*cursor)
@@ -699,26 +736,14 @@ pub fn rollback_rebase(ctx: &Context, mut run: RunState) -> Result<Outcome> {
         None => "rebase run ended".into(),
     };
     ctx.task("undo", TaskState::Done, Some(&done));
+    let block = own_block::run_lines(ctx, &run, RunKind::Rebase);
     clear_run(&ctx.dir)?;
     // A stopped run offers no push; the branches it moved still need one.
     let rebased = run.rebased.clone().unwrap_or_default();
-    let mut out = vec![
-        "debaser: ended the rebase run; branches rebased before the stop keep their new tips and backups".to_string(),
-    ];
-    if let Some(undone) = undone {
-        out.push(format!("  {undone}"));
-    }
-    out.extend(lines(&rebased, false).iter().map(|l| format!("  {l}")));
-    out.extend(unfinished);
-    out.extend(
-        rebased
-            .iter()
-            .filter(|r| {
-                (r.outcome == RebaseOutcome::Rebased || r.pending == Some(true)) && r.to.is_some() && r.push.is_none()
-            })
-            .map(|r| format!("  push: {}", push_command(r))),
-    );
-    Ok(Outcome::new(Exit::Ok, out))
+    Ok(Outcome::new(
+        Exit::Ok,
+        ended_lines(&rebased, undone, unfinished, &block),
+    ))
 }
 
 #[cfg(test)]
@@ -739,6 +764,85 @@ mod tests {
             replaced: None,
         };
         result_of(&t, outcome, None)
+    }
+
+    /// Spec 011, FR-013: a rebase run ends with the own-branch block right
+    /// before `report:`, and its brief with the same block, once.
+    #[test]
+    fn a_rebase_runs_summary_and_brief_end_in_the_block_once() {
+        let mut run = RunState::new(
+            Command::Rebase,
+            "t".into(),
+            Start::default(),
+            UpstreamTip {
+                r#ref: "refs/remotes/upstream/main".into(),
+                tip: "c".repeat(40),
+            },
+            Phase::Report,
+        );
+        run.report_dir = "/r".into();
+        let mut diverged = result(RebaseOutcome::Skipped);
+        diverged.reason = Some("the local branch and origin/mine have diverged".into());
+        diverged.diverged = Some(true);
+        diverged.divergence = Some(crate::core::runstate::Divergence {
+            local_only: vec!["4c5d6e7 Fix it".into()],
+            more: 0,
+            error: None,
+            worktree: None,
+            origin: "9".repeat(40),
+        });
+        run.rebased = Some(vec![diverged]);
+        let block = vec![
+            "  own branches:".to_string(),
+            "    mine: diverged, a build uses your local copy".into(),
+            "      local only: 4c5d6e7 Fix it".into(),
+        ];
+        let (out, brief) = rebase_run_lines(&run, &Pushed::default(), &[], &block);
+        assert_eq!(
+            out,
+            [
+                "debaser: rebased own branches onto upstream ccccccc".to_string(),
+                "  mine: skipped: the local branch and origin/mine have diverged".into(),
+                block[0].clone(),
+                block[1].clone(),
+                block[2].clone(),
+                "  report: /r/report.md".into(),
+            ]
+        );
+        assert_eq!(brief, block);
+    }
+
+    /// Ending a rebase run: the moves' undo commands come from the block,
+    /// not from the move lines.
+    #[test]
+    fn an_ended_rebase_run_lists_its_moves_without_undo_and_then_the_block() {
+        use crate::core::runstate::Replaced;
+        let mut moved = result(RebaseOutcome::Current);
+        moved.replaced = Some(Replaced {
+            local: "1".repeat(40),
+            origin: "2".repeat(40),
+            worktree: None,
+        });
+        let block = vec![
+            "  own branches:".to_string(),
+            "    mine: took origin's copy (1111111 to 2222222)".into(),
+            "      undo:".into(),
+            format!("        git branch -f mine {}", "1".repeat(7)),
+        ];
+        let out = ended_lines(
+            &[moved],
+            None,
+            vec!["  took origin's copy of two (3333333 to 4444444)".into()],
+            &block,
+        );
+        assert_eq!(
+            out[0],
+            "debaser: ended the rebase run; branches rebased before the stop keep their new tips and backups"
+        );
+        assert_eq!(out[1], "  took origin's copy of mine (1111111 to 2222222)");
+        assert_eq!(out[2], "  took origin's copy of two (3333333 to 4444444)");
+        assert_eq!(out[3..], block);
+        assert_eq!(out.iter().filter(|l| l.contains("git branch -f")).count(), 1);
     }
 
     #[test]

@@ -5,7 +5,8 @@
 //! adds a commit of its own (`other_machine_commits`), while the clone keeps
 //! its older copy. Each test names what it shows: a build or rebase that takes
 //! origin's copy, a checked-out branch that is never moved, the undo, the
-//! note for a real divergence, `status`, and rebasing off.
+//! note for a real divergence, `status`, and rebasing off. Spec 011: what is
+//! left to do is in one block at the end, each command on a line of its own.
 
 use std::fs;
 use std::path::Path;
@@ -65,13 +66,59 @@ fn progress(b: &str, old: &str, new: &str) -> String {
     format!("debaser: taking origin's copy of {b} ({} to {})", s7(old), s7(new))
 }
 
-/// The move line of a branch that is not checked out.
+/// The move line of a branch; its undo is in the end block (spec 011).
 fn moved(b: &str, old: &str, new: &str) -> String {
-    format!(
-        "took origin's copy of {b} ({} to {}); undo: git branch -f {b} {old}",
-        s7(old),
-        s7(new)
+    format!("took origin's copy of {b} ({} to {})", s7(old), s7(new))
+}
+
+/// Git's unique abbreviation of `sha`, as the end block's commands name it.
+fn short(w: &World, sha: &str) -> String {
+    git(w, &w.clone, &["rev-parse", "--short", sha])
+}
+
+/// One entry of the end block as the terminal shows it: its branch line,
+/// then each way out, a label and the command alone on the next line.
+fn entry_text(head: &str, ways: &[(&str, String)]) -> String {
+    let mut out = format!("    {head}\n");
+    for (label, command) in ways {
+        out.push_str(&format!("      {label}:\n        {command}\n"));
+    }
+    out
+}
+
+/// The end block's entry of a move of `b`, with its undo.
+fn moved_entry(w: &World, b: &str, old: &str, new: &str) -> String {
+    entry_text(
+        &format!("{b}: took origin's copy ({} to {})", short(w, old), short(w, new)),
+        &[("undo", format!("git branch -f {b} {}", short(w, old)))],
     )
+}
+
+/// The command under `label` in `b`'s entry of the end block in `out`.
+#[track_caller]
+fn command_of(out: &str, b: &str, label: &str) -> String {
+    let lines: Vec<&str> = out.lines().collect();
+    let at = lines
+        .iter()
+        .position(|l| l.starts_with(&format!("    {b}: ")) || l.starts_with(&format!("    {b} (")))
+        .unwrap_or_else(|| panic!("no entry of {b} in:\n{out}"));
+    for (i, l) in lines.iter().enumerate().skip(at + 1) {
+        if !l.starts_with("      ") {
+            break;
+        }
+        if l.trim_start().starts_with(label) && l.ends_with(':') {
+            return lines[i + 1].trim_start().to_string();
+        }
+    }
+    panic!("no {label:?} under {b} in:\n{out}")
+}
+
+/// Runs a printed command as pasted in the clone, where debaser ran (SC-003).
+#[track_caller]
+fn run_printed(w: &World, command: &str) {
+    let words: Vec<&str> = command.split(' ').collect();
+    assert_eq!(words[0], "git", "{command}");
+    git(w, &w.clone, &words[1..]);
 }
 
 /// A worktree's path as git lists it (and debaser prints it).
@@ -199,6 +246,24 @@ fn a_build_takes_origins_copy_of_older_copies_reports_each_move_and_merges_origi
         &rebased,
         &format!("- {}\n- rebased two: ", moved("two", &two, &two_new)),
     );
+    // The end block: each move once, with its undo, right before the report (FR-013, FR-016).
+    has(
+        &result.out,
+        &format!(
+            "  own branches:\n{}{}  report: ",
+            moved_entry(&w, "one", &one, &one_new),
+            moved_entry(&w, "two", &two, &two_new)
+        ),
+    );
+    has(
+        &section(&report, "Own branches"),
+        &format!(
+            "- one: took origin's copy ({} to {})\n  - undo:\n    ```\n    git branch -f one {}\n    ```\n",
+            short(&w, &one),
+            short(&w, &one_new),
+            short(&w, &one)
+        ),
+    );
     let doc = result_doc(&w);
     for (b, old, rebase) in [("one", &one, "current"), ("two", &two, "rebased")] {
         let e = entry(&doc, b);
@@ -299,29 +364,41 @@ fn older_in_worktree(w: &mut World) -> (String, String, std::path::PathBuf, Stri
     (one, new, tree, wt)
 }
 
-/// The rebase phase's line for an older copy a worktree keeps, `why` the
-/// worktree's part.
-fn held(b: &str, why: &str) -> String {
-    format!(
-        "  {b}: skipped: the local branch is an older copy of origin/{b}; a build merges origin's copy and leaves the branch and its worktree as they are: {why}\n"
+/// The rebase phase's line for an older copy a worktree keeps: no path, no
+/// command (spec 011, FR-013a).
+fn held(b: &str) -> String {
+    format!("  {b}: skipped: the local branch is an older copy of origin/{b}\n")
+}
+
+/// The end block's entry of an older copy checked out in `wt`.
+fn held_entry(w: &World, b: &str, used: &str, wt: &str, new: &str) -> String {
+    entry_text(
+        &format!("{b}: older copy, {used} origin's copy"),
+        &[(
+            "update the worktree",
+            format!("git -C {wt} reset --keep {}", short(w, new)),
+        )],
     )
 }
 
-/// A worktree's part of [`held`] for a branch checked out there.
-fn checked_out_there(wt: &str, new: &str) -> String {
-    format!("it is checked out in {wt}; update both with: git -C {wt} reset --keep {new}")
+/// The end block's entry of a move of `b` together with the worktree `wt`.
+fn moved_in_worktree_entry(w: &World, b: &str, old: &str, new: &str, wt: &str) -> String {
+    entry_text(
+        &format!("{b}: took origin's copy ({} to {})", short(w, old), short(w, new)),
+        &[("undo", format!("git -C {wt} reset --keep {}", short(w, old)))],
+    )
 }
 
 #[test]
-fn a_checked_out_older_copy_is_never_moved_the_build_merges_origins_commit_and_the_note_gives_the_update() {
+fn a_checked_out_older_copy_moves_only_with_in_worktree_and_otherwise_the_block_gives_the_update() {
     let mut w = world();
     let (one, new, tree, wt) = older_in_worktree(&mut w);
-    // Neither a build nor `rebase --in-worktree` moves it or touches the worktree.
-    let mut outs = Vec::new();
-    for args in [&["build"][..], &["rebase", "--in-worktree"]] {
+    // Without `--in-worktree`, neither a build nor a rebase run moves it or touches the worktree (FR-008).
+    for (args, used) in [(&["build"][..], "the build used"), (&["rebase"], "a build uses")] {
         let result = run(&mut w, args);
         code(&result, 0);
-        has(&result.out, &held("one", &checked_out_there(&wt, &new)));
+        has(&result.out, &held("one"));
+        has(&result.out, &held_entry(&w, "one", used, &wt, &new));
         lacks(&result.err, "taking origin's copy");
         lacks(&result.out, "took origin's copy");
         assert_eq!(
@@ -329,26 +406,28 @@ fn a_checked_out_older_copy_is_never_moved_the_build_merges_origins_commit_and_t
             [one.clone(), one.clone()]
         );
         assert_eq!(git(&w, &tree, &["status", "--short"]), "");
-        outs.push(result.out);
     }
     assert_eq!(merged(&w), std::slice::from_ref(&new));
-    // The printed command updates the branch and the worktree; the next run takes them as they are.
-    let line = outs[0]
-        .lines()
-        .find(|l| l.contains("update both with: "))
-        .unwrap_or_else(|| panic!("{}", outs[0]));
-    let command = line.split("update both with: ").nth(1).unwrap();
-    let words: Vec<&str> = command.split(' ').collect();
-    assert_eq!(words[..2], ["git", "-C"], "{command}");
-    git(&w, &w.clone, &words[1..]);
-    assert_eq!(
-        [tip_of(&w, "one"), git(&w, &tree, &["rev-parse", "HEAD"])],
-        [new.clone(), new]
+    // With it, the branch and its worktree take origin's copy, then are rebased there (FR-004).
+    let result = run(&mut w, &["rebase", "--in-worktree"]);
+    code(&result, 0);
+    has(
+        &result.err,
+        &format!(
+            "debaser: taking origin's copy of one in {wt} ({} to {})",
+            s7(&one),
+            s7(&new)
+        ),
     );
+    let rebased = tip_of(&w, "one");
+    assert_ne!(rebased, new);
+    assert!(!behind_upstream(&w, "one"));
+    assert_eq!(git(&w, &tree, &["rev-parse", "HEAD"]), rebased);
     assert_eq!(git(&w, &tree, &["status", "--short"]), "");
-    let again = run(&mut w, &["build"]);
-    code(&again, 0);
-    lacks(&again.all(), "older copy");
+    has(&result.out, &format!("  {}\n", moved("one", &one, &new)));
+    has(&result.out, &moved_in_worktree_entry(&w, "one", &one, &new, &wt));
+    lacks(&result.out, &held("one"));
+    lacks(&result.out, "update the worktree");
 }
 
 #[test]
@@ -362,7 +441,10 @@ fn the_main_checkout_with_the_branch_checked_out_is_never_moved_either() {
     configure_own(&w, &["one"], Extra::default());
     let result = run(&mut w, &["rebase"]);
     code(&result, 0);
-    has(&result.out, &held("one", &checked_out_there(&wt, &new)));
+    has(&result.out, &held("one"));
+    // The main checkout is the directory debaser ran in: `.`.
+    assert!(!wt.is_empty());
+    has(&result.out, &held_entry(&w, "one", "a build uses", ".", &new));
     assert_eq!(git(&w, &w.clone, &["rev-parse", "HEAD"]), one);
     assert_eq!(git(&w, &w.clone, &["branch", "--show-current"]), "one");
     assert_eq!(tip_of(&w, "one"), one);
@@ -394,25 +476,39 @@ fn a_worktree_with_changes_or_rebasing_or_bisecting_the_branch_keeps_it_and_the_
         }
         let tree = checked_out(&w, "one");
         let wt = listed_at(&w, &tree);
-        let why = match busy {
+        // Without `--in-worktree`, uncommitted changes are those of any checked-out branch.
+        let (why, label) = match busy {
             Busy::Uncommitted => {
                 write(&tree, &[("one.txt", "edited\n")]);
-                checked_out_there(&wt, &new)
+                ("", "update the worktree")
             }
             Busy::Rebasing => {
                 assert!(try_git(&w, &tree, &["rebase", "clash"]).is_none());
-                format!("{wt} is rebasing it")
+                (
+                    "; the worktree is rebasing it",
+                    "finish or abort that rebase, then update the worktree",
+                )
             }
             Busy::Bisecting => {
                 git(&w, &tree, &["bisect", "start", "HEAD", "HEAD~2"]);
                 assert!(try_git(&w, &tree, &["symbolic-ref", "-q", "HEAD"]).is_none());
-                format!("{wt} is bisecting it")
+                (
+                    "; the worktree is bisecting it",
+                    "finish the bisect (git bisect reset), then update the worktree",
+                )
             }
         };
         configure_own(&w, &["one"], Extra::default());
         let result = run(&mut w, &["build"]);
         code(&result, 0);
-        has(&result.out, &held("one", &why));
+        has(&result.out, &held("one"));
+        has(
+            &result.out,
+            &entry_text(
+                &format!("one: older copy, the build used origin's copy{why}"),
+                &[(label, format!("git -C {wt} reset --keep {}", short(&w, &new)))],
+            ),
+        );
         has(&result.out, &format!("  merged one {} about one", s7(&new)));
         assert_eq!(tip_of(&w, "one"), one, "{busy:?}");
         lacks(&result.err, "taking origin's copy");
@@ -421,16 +517,9 @@ fn a_worktree_with_changes_or_rebasing_or_bisecting_the_branch_keeps_it_and_the_
 
 // --- T014: undo and safety (US1 AS4, SC-004, FR-005, FR-005a) --------------
 
-/// Runs the undo command of `b`'s move line in `out` in the clone.
+/// Runs the undo command of `b`'s move in the end block of `out`, in the clone.
 fn undo(w: &World, out: &str, b: &str) {
-    let line = out
-        .lines()
-        .find(|l| l.contains(&format!("took origin's copy of {b} ")))
-        .unwrap_or_else(|| panic!("no move of {b} in:\n{out}"));
-    let command = line.split("; undo: ").nth(1).unwrap();
-    let words: Vec<&str> = command.split(' ').collect();
-    assert_eq!(words[0], "git", "{command}");
-    git(w, &w.clone, &words[1..]);
+    run_printed(w, &command_of(out, b, "undo"));
 }
 
 /// `one` pushed, upstream moved, the other machine rebased it: `(one, new)`.
@@ -469,11 +558,15 @@ fn a_move_that_fails_leaves_the_branch_and_the_build_merges_origins_commit() {
     let result = run(&mut w, &["build"]);
     fs::remove_file(&lock).unwrap();
     code(&result, 0);
-    has(
+    has(&result.out, &held("one"));
+    // git's error goes to the end block, with the command that updates the branch.
+    matches(
         &result.out,
-        "  one: skipped: the local branch is an older copy of origin/one, but taking origin's copy failed: ",
+        &format!(
+            r"(?m)^    one: older copy, the build used origin's copy\n      taking origin's copy failed: [^\n]*one\.lock[^\n]*; then update the branch:\n        git branch -f one {}$",
+            short(&w, &new)
+        ),
     );
-    matches(&result.out, r"taking origin's copy failed: [^\n]*one\.lock");
     has(&result.out, &format!("  merged one {} about one", s7(&new)));
     assert_eq!(tip_of(&w, "one"), one);
 }
@@ -503,10 +596,11 @@ fn failed_moves_of_branches_behind_upstream_leave_them_unrebased_and_merge_origi
     }
     code(&result, 0);
     for (b, old) in [("one", &one), ("three", &three)] {
-        has(
+        has(&result.out, &held(b));
+        matches(
             &result.out,
             &format!(
-                "  {b}: skipped: the local branch is an older copy of origin/{b}, but taking origin's copy failed: "
+                r"(?m)^      taking origin's copy failed: [^\n]*{b}\.lock[^\n]*; then update the branch:\n        git branch -f {b} "
             ),
         );
         lacks(&result.err, &format!("debaser: rebasing {b} onto upstream"));
@@ -594,6 +688,7 @@ fn with_rebasing_off_the_build_takes_origins_copy_after_fetching_and_before_rese
     assert!(lines[0].starts_with("debaser: built "), "{}", result.out);
     assert_eq!(lines[1], format!("  {}", moved("one", &one, &new)));
     assert_eq!([tip_of(&w, "one"), merged(&w)[0].clone()], [new.clone(), new.clone()]);
+    has(&result.out, &moved_entry(&w, "one", &one, &new));
     let report = read(latest(&w).join("report.md"));
     has(
         &section(&report, "Warnings and notes"),
@@ -607,9 +702,7 @@ fn with_rebasing_off_the_build_takes_origins_copy_after_fetching_and_before_rese
 }
 
 #[test]
-fn with_rebasing_off_a_checked_out_or_failing_move_notes_why_and_merges_origins_commit() {
-    let note =
-        "  note: one: local branch is an older copy of origin/one; using origin/one without moving the local branch: ";
+fn with_rebasing_off_a_checked_out_or_failing_move_is_in_the_block_and_merges_origins_commit() {
     // Checked out in a worktree: never moved.
     let mut w = world();
     let (one, new) = one_older(&mut w);
@@ -618,7 +711,8 @@ fn with_rebasing_off_a_checked_out_or_failing_move_notes_why_and_merges_origins_
     configure_own(&w, &["one"], Extra::default());
     let result = run(&mut w, &["build", "--rebase", "off"]);
     code(&result, 0);
-    has(&result.out, &format!("{note}{}\n", checked_out_there(&wt, &new)));
+    lacks(&result.out, "note: one");
+    has(&result.out, &held_entry(&w, "one", "the build used", &wt, &new));
     has(&result.out, &format!("  merged one {} about one", s7(&new)));
     assert_eq!(
         [tip_of(&w, "one"), git(&w, &tree, &["rev-parse", "HEAD"])],
@@ -634,8 +728,14 @@ fn with_rebasing_off_a_checked_out_or_failing_move_notes_why_and_merges_origins_
     let result = run(&mut w, &["build", "--rebase", "off"]);
     fs::remove_file(&lock).unwrap();
     code(&result, 0);
-    has(&result.out, &format!("{note}taking origin's copy failed: "));
-    matches(&result.out, r"taking origin's copy failed: [^\n]*one\.lock");
+    lacks(&result.out, "note: one");
+    matches(
+        &result.out,
+        &format!(
+            r"(?m)^      taking origin's copy failed: [^\n]*one\.lock[^\n]*; then update the branch:\n        git branch -f one {}$",
+            short(&w, &new)
+        ),
+    );
     has(&result.out, &format!("  merged one {} about one", s7(&new)));
     assert_eq!(tip_of(&w, "one"), one);
 }
@@ -701,7 +801,8 @@ fn with_the_conflicting_mode_an_older_copy_that_merges_cleanly_is_moved_but_not_
             }
             Some(tree) => {
                 let wt = listed_at(&w, &tree);
-                has(&result.out, &held("one", &checked_out_there(&wt, &new)));
+                has(&result.out, &held("one"));
+                has(&result.out, &held_entry(&w, "one", "the build used", &wt, &new));
                 lacks(&result.all(), "origin's copy of one");
                 assert_eq!(
                     [tip_of(&w, "one"), git(&w, &tree, &["rev-parse", "HEAD"])],
@@ -883,14 +984,20 @@ fn the_live_view_shows_each_move_on_its_row_and_continue_replays_it() {
 
 // --- T035: a real divergence says what to do (US2, FR-007, FR-008) --------
 
-/// The block that follows a divergence's line, as plain output indents it.
-fn block(b: &str, origin: &str, local_only: &[String], take: &str) -> String {
-    let mut lines: Vec<String> = local_only.iter().map(|c| format!("    local only: {c}")).collect();
-    lines.push(format!("    take origin's copy (drops the local-only commits): {take}"));
-    lines.push(format!(
-        "    keep the local commits (replaces origin's): git push --force-with-lease=refs/heads/{b}:{origin} origin {b}:refs/heads/{b}"
+/// A divergence's entry in the end block: its local-only commits, then both
+/// ways out; `origin` as the commands name it (short).
+fn block(b: &str, used: &str, origin: &str, local_only: &[String], take: &str) -> String {
+    let mut out = format!("    {b}: diverged, {used} your local copy\n");
+    for c in local_only {
+        out.push_str(&format!("      local only: {c}\n"));
+    }
+    out.push_str(&format!(
+        "      take origin's copy (drops the local-only commits):\n        {take}\n"
     ));
-    lines.join("\n") + "\n"
+    out.push_str(&format!(
+        "      keep the local commits (replaces origin's):\n        git push --force-with-lease=refs/heads/{b}:{origin} origin {b}:refs/heads/{b}\n"
+    ));
+    out
 }
 
 /// `one` pushed, then a commit of its own here and a different one on the
@@ -910,52 +1017,52 @@ fn a_real_divergence_is_left_alone_and_names_its_local_only_commits_and_both_way
     let (local, origin) = diverged(&mut w);
     configure_own(&w, &["one"], Extra::default());
     let only = [format!("{} one: local", s7(&local))];
-    let take = format!("git branch -f one {origin}");
+    let o = short(&w, &origin);
+    let take = format!("git branch -f one {o}");
+    let push = "git push --force-with-lease=refs/heads/one:";
     let rebased = run(&mut w, &["rebase"]);
     code(&rebased, 0);
     has(
         &rebased.out,
-        &format!(
-            "  one: skipped: the local branch and origin/one have diverged\n{}",
-            block("one", &origin, &only, &take)
-        ),
+        "  one: skipped: the local branch and origin/one have diverged\n",
     );
+    has(&rebased.out, &block("one", "a build uses", &o, &only, &take));
+    assert_eq!(rebased.out.matches(push).count(), 1, "{}", rebased.out);
     assert_eq!(tip_of(&w, "one"), local);
-    // The build says it twice: in the rebase line and in the merge warning.
+    // The build says it in the rebase line and the merge warning, one line
+    // each, and once in the block (FR-013a).
     let built = run(&mut w, &["build"]);
     code(&built, 0);
     has(
         &built.out,
-        &format!(
-            "  one: skipped: the local branch and origin/one have diverged\n{}",
-            block("one", &origin, &only, &take)
-        ),
+        "  one: skipped: the local branch and origin/one have diverged\n",
     );
     has(
         &built.out,
-        &format!(
-            "  warning: one: local branch and origin/one have diverged; using the local branch\n{}",
-            block("one", &origin, &only, &take)
-        ),
+        "  warning: one: diverged from origin/one; using the local copy (1 local-only commit)\n",
     );
+    has(&built.out, &block("one", "the build used", &o, &only, &take));
+    assert_eq!(built.out.matches(push).count(), 1, "{}", built.out);
+    assert_eq!(built.out.matches("local only:").count(), 1, "{}", built.out);
     assert_eq!(merged(&w), std::slice::from_ref(&local));
     assert_eq!(tip_of(&w, "one"), local);
     let report = read(latest(&w).join("report.md"));
-    let indented = |text: &str| text.replace("\n    ", "\n  ");
     has(
         &section(&report, "Rebased branches"),
-        &indented(&format!(
-            "- one: skipped: the local branch and origin/one have diverged\n{}",
-            block("one", &origin, &only, &take)
-        )),
+        "- one: skipped: the local branch and origin/one have diverged\n",
     );
     has(
         &section(&report, "Warnings and notes"),
-        &indented(&format!(
-            "- warning: one: local branch and origin/one have diverged; using the local branch\n{}",
-            block("one", &origin, &only, &take)
-        )),
+        "- warning: one: diverged from origin/one; using the local copy (1 local-only commit)\n",
     );
+    has(
+        &section(&report, "Own branches"),
+        &format!(
+            "- one: diverged, the build used your local copy\n  - local only: {}\n  - take origin's copy (drops the local-only commits):\n    ```\n    {take}\n    ```\n",
+            only[0]
+        ),
+    );
+    assert_eq!(report.matches(push).count(), 1, "{report}");
     // Checked out in a worktree: the take command resets it there.
     let mut w = world();
     let (local, origin) = diverged(&mut w);
@@ -964,13 +1071,15 @@ fn a_real_divergence_is_left_alone_and_names_its_local_only_commits_and_both_way
     configure_own(&w, &["one"], Extra::default());
     let result = run(&mut w, &["rebase"]);
     code(&result, 0);
+    let o = short(&w, &origin);
     has(
         &result.out,
         &block(
             "one",
-            &origin,
+            "a build uses",
+            &o,
             &[format!("{} one: local", s7(&local))],
-            &format!("git -C {wt} reset --keep {origin}"),
+            &format!("git -C {wt} reset --keep {o}"),
         ),
     );
 }
@@ -997,13 +1106,14 @@ fn more_than_five_local_only_commits_show_five_newest_first_and_count_the_rest()
         code(&result, 0);
         let shown: Vec<String> = (n - 4..=n)
             .rev()
-            .map(|i| format!("    local only: {} local {i}", s7(&made[i - 1])))
+            .map(|i| format!("      local only: {} local {i}", s7(&made[i - 1])))
             .collect();
         has(
             &result.out,
             &format!(
-                "diverged\n{}\n    {rest}\n    take origin's copy (drops the local-only commits): git branch -f one {origin}\n",
-                shown.join("\n")
+                "    one: diverged, a build uses your local copy\n{}\n      {rest}\n      take origin's copy (drops the local-only commits):\n        git branch -f one {}\n",
+                shown.join("\n"),
+                short(&w, &origin)
             ),
         );
     }
@@ -1029,7 +1139,7 @@ fn merges_rewordings_and_other_resolutions_on_either_side_leave_the_branch_alone
         &result.out,
         "one: skipped: the local branch and origin/one have diverged\n",
     );
-    has(&result.out, &format!("    local only: {} Merge side\n", s7(&merge)));
+    has(&result.out, &format!("      local only: {} Merge side\n", s7(&merge)));
     assert_eq!(tip_of(&w, "one"), merge);
     assert_ne!(one, tip_of(&w, "one"));
     // Reworded, or changed differently, on the other machine.
@@ -1056,7 +1166,7 @@ fn merges_rewordings_and_other_resolutions_on_either_side_leave_the_branch_alone
             &result.out,
             "one: skipped: the local branch and origin/one have diverged\n",
         );
-        has(&result.out, &format!("    local only: {} one: change\n", s7(&one)));
+        has(&result.out, &format!("      local only: {} one: change\n", s7(&one)));
         assert_eq!(tip_of(&w, "one"), one);
     }
 }
@@ -1080,16 +1190,9 @@ fn an_own_pr_opened_from_a_diverged_branch_still_merges_the_prs_head() {
 
 // --- T036: each way out works (SC-003), and the card lists the block -------
 
-/// Runs the command that follows `label` in `out`, in the clone.
+/// Runs the command under `label` in `one`'s entry of the block in `out`, in the clone.
 fn way_out(w: &World, out: &str, label: &str) {
-    let line = out
-        .lines()
-        .find(|l| l.trim_start().starts_with(label))
-        .unwrap_or_else(|| panic!("no {label:?} in:\n{out}"));
-    let command = line.split_once("): ").unwrap().1;
-    let words: Vec<&str> = command.split(' ').collect();
-    assert_eq!(words[0], "git", "{command}");
-    git(w, &w.clone, &words[1..]);
+    run_printed(w, &command_of(out, "one", label));
 }
 
 #[test]
@@ -1113,7 +1216,7 @@ fn following_either_printed_command_ends_the_divergence() {
     let origin = other_machine_commits(&w, "one", &[("remote2.txt", "r\n")], "one: remote again");
     let second = run(&mut w, &["rebase"]);
     code(&second, 0);
-    has(&second.out, &format!("    local only: {} one: again\n", s7(&again)));
+    has(&second.out, &format!("      local only: {} one: again\n", s7(&again)));
     way_out(&w, &second.out, "take origin's copy");
     assert_eq!(tip_of(&w, "one"), origin);
     let built = run(&mut w, &["build"]);
@@ -1135,14 +1238,15 @@ fn a_live_rebase_runs_card_lists_the_divergence_block() {
     let out = unpainted(&result.out);
     let card = &out[out.rfind("debaser rebase").expect("the view")..];
     has(card, &format!("local only: {} one: local", s7(&local)));
-    // The card may wrap the long commands: compare without the spaces.
-    let joined: String = card.split_whitespace().collect();
-    let want: String = format!(
-        "take origin's copy (drops the local-only commits): git branch -f one {origin}keep the local commits (replaces origin's): git push --force-with-lease=refs/heads/one:{origin} origin one:refs/heads/one"
-    )
-    .split_whitespace()
-    .collect();
-    has(&joined, &want);
+    // The card never wraps a command: each is a line of its own, whole (FR-013).
+    let o = short(&w, &origin);
+    for command in [
+        format!("git branch -f one {o}"),
+        format!("git push --force-with-lease=refs/heads/one:{o} origin one:refs/heads/one"),
+    ] {
+        has(card, &format!("\n        {command}\n"));
+        assert_eq!(card.matches(command.as_str()).count(), 1, "{card}");
+    }
 }
 
 // --- T045: status shows an older copy before the run (US3, FR-009) --------
@@ -1182,27 +1286,40 @@ fn status_shows_older_copies_and_divergences_and_moves_nothing() {
     let result = run(&mut w, &["status"]);
     code(&result, 0);
     let out = &result.out;
-    matches(out, r"(?m)^one .*! older copy of origin ");
-    matches(out, r"(?m)^two .*! older copy, checked out ");
+    // An older copy is no warning (spec 011, FR-017); a divergence is.
+    matches(out, r"(?m)^one .* older copy of origin ");
+    matches(out, r"(?m)^two .* older copy, checked out ");
     matches(out, r"(?m)^three .*! diverged from origin ");
-    matches(out, r"(?m)^four .*! older copy of origin ");
-    matches(out, r"(?m)^five .*! older copy, checked out ");
+    matches(out, r"(?m)^four .* older copy of origin ");
+    matches(out, r"(?m)^five .* older copy, checked out ");
+    lacks(out, "! older copy");
     assert_eq!(
         out.matches("Older copies of origin: the next build or rebase takes origin's copy.\n")
             .count(),
         1,
         "{out}"
     );
-    // FR-009: the next run merges origin's copy, leaves the branch and the worktree, and the command updates them.
+    // FR-009, FR-017: the next run merges origin's copy and leaves the branch
+    // and the worktree; the block's command updates them, or `--in-worktree`.
     for (b, at, new) in [("two", &wt, &two_new), ("five", &clean_wt, &five_new)] {
         has(
             out,
-            &format!(
-                "{b}: the local branch is an older copy of origin/{b}; a build merges origin's copy and leaves the branch and its worktree as they are: {}\n",
-                checked_out_there(at, new)
+            &entry_text(
+                &format!("{b}: older copy, the next build uses origin's copy"),
+                &[(
+                    "update the worktree, or build with --in-worktree once it has no uncommitted changes",
+                    format!("git -C {at} reset --keep {}", short(&w, new)),
+                )],
             ),
         );
     }
+    has(
+        out,
+        "    three: diverged, the next build uses your local copy\n      local only: ",
+    );
+    // Free older copies, which the next build moves, have no entry (FR-016).
+    lacks(out, "    one: ");
+    lacks(out, "    four: ");
     let doc: Value = {
         let r = run(&mut w, &["status", "--json"]);
         code(&r, 0);
@@ -1248,4 +1365,560 @@ fn with_rebasing_off_status_shows_no_own_branch_state_as_before() {
     let doc: Value = serde_json::from_str(&r.out).unwrap();
     assert_eq!(entry(&doc, "one")["rebase"], Value::Null);
     lacks(&run(&mut w, &["status"]).out, "older copy");
+}
+
+// --- spec 011, T015: one block at the end, with commands to paste (US1) ----
+
+/// Two older copies held in worktrees, `one` inside the clone (`trees/one`)
+/// and `two` outside it, and `three` diverged, with a directory `sub` in the
+/// clone to run from.
+struct HeldWorld {
+    one_tree: std::path::PathBuf,
+    one_new: String,
+    two_tree: std::path::PathBuf,
+    two_new: String,
+    three: String,
+    three_origin: String,
+}
+
+fn held_and_diverged(w: &mut World) -> HeldWorld {
+    pushed(w, "one");
+    pushed(w, "two");
+    pushed(w, "three");
+    git(w, &w.clone, &["checkout", "-q", "three"]);
+    let three = commit(w, &w.clone, &[("local.txt", "l\n")], "three: local");
+    git(w, &w.clone, &["checkout", "-q", "main"]);
+    let three_origin = other_machine_commits(w, "three", &[("remote.txt", "r\n")], "three: remote");
+    upstream_on(w, "up.txt");
+    let one_new = other_machine_rebases(w, "one");
+    let two_new = other_machine_rebases(w, "two");
+    let exclude = w.clone.join(".git/info/exclude");
+    let mut ignored = fs::read_to_string(&exclude).unwrap_or_default();
+    ignored.push_str("trees/\nsub/\n");
+    fs::write(&exclude, ignored).unwrap();
+    let one_tree = w.clone.join("trees/one");
+    git(w, &w.clone, &["worktree", "add", "-q", &text(&one_tree), "one"]);
+    fs::create_dir_all(w.clone.join("sub")).unwrap();
+    let two_tree = checked_out(w, "two");
+    configure_own(w, &["one", "two", "three"], Extra::default());
+    HeldWorld {
+        one_tree,
+        one_new,
+        two_tree,
+        two_new,
+        three,
+        three_origin,
+    }
+}
+
+#[test]
+fn a_build_ends_with_one_block_whose_commands_run_where_it_ran_and_do_what_they_say() {
+    let mut w = world();
+    let h = held_and_diverged(&mut w);
+    let (one_wt, two_wt) = (listed_at(&w, &h.one_tree), listed_at(&w, &h.two_tree));
+    // Run from a subdirectory: a worktree outside it by its absolute path, never `..`.
+    let sub = With::cwd(&w, &w.clone.join("sub"));
+    let from_sub = run_with(&mut w, sub, &["build"]);
+    code(&from_sub, 0);
+    has(
+        &from_sub.out,
+        &held_entry(&w, "one", "the build used", &one_wt, &h.one_new),
+    );
+    lacks(&from_sub.out, "git -C ..");
+    // Run from the clone: inside it relative, outside absolute, right before `report:`.
+    let built = run(&mut w, &["build"]);
+    code(&built, 0);
+    let o = short(&w, &h.three_origin);
+    has(
+        &built.out,
+        &format!(
+            "  own branches:\n{}{}{}  report: ",
+            held_entry(&w, "one", "the build used", "trees/one", &h.one_new),
+            held_entry(&w, "two", "the build used", &two_wt, &h.two_new),
+            block(
+                "three",
+                "the build used",
+                &o,
+                &[format!("{} three: local", s7(&h.three))],
+                &format!("git branch -f three {o}")
+            )
+        ),
+    );
+    // Each command once in the run's output (FR-013a).
+    let commands = [
+        command_of(&built.out, "one", "update the worktree"),
+        command_of(&built.out, "two", "update the worktree"),
+        command_of(&built.out, "three", "take origin's copy"),
+        command_of(&built.out, "three", "keep the local commits"),
+    ];
+    for c in &commands {
+        assert_eq!(built.all().matches(c.as_str()).count(), 1, "{c}\n{}", built.all());
+    }
+    // report.md names every worktree by its absolute path.
+    let report = read(latest(&w).join("report.md"));
+    let own = section(&report, "Own branches");
+    has(
+        &own,
+        &format!("    git -C {one_wt} reset --keep {}\n", short(&w, &h.one_new)),
+    );
+    has(
+        &own,
+        &format!("    git -C {two_wt} reset --keep {}\n", short(&w, &h.two_new)),
+    );
+    // status: the same command, and that --in-worktree updates it too (FR-017).
+    let status = run(&mut w, &["status"]);
+    code(&status, 0);
+    has(
+        &status.out,
+        &entry_text(
+            "one: older copy, the next build uses origin's copy",
+            &[(
+                "update the worktree, or build with --in-worktree once it has no uncommitted changes",
+                commands[0].clone(),
+            )],
+        ),
+    );
+    // SC-003: pasted where the build ran, each command does what its label says.
+    run_printed(&w, &commands[0]);
+    run_printed(&w, &commands[1]);
+    for (b, tree, new) in [("one", &h.one_tree, &h.one_new), ("two", &h.two_tree, &h.two_new)] {
+        assert_eq!(
+            [tip_of(&w, b), git(&w, tree, &["rev-parse", "HEAD"])],
+            [new.clone(), new.clone()]
+        );
+        assert_eq!(git(&w, tree, &["status", "--short"]), "");
+    }
+    run_printed(&w, &commands[3]);
+    assert_eq!(on_fork(&w, "three"), h.three);
+    run_printed(&w, &commands[2]);
+    assert_eq!(tip_of(&w, "three"), h.three_origin);
+}
+
+#[test]
+fn the_live_view_gives_each_held_or_diverged_branch_one_row_without_a_path_or_command() {
+    let mut w = world();
+    let h = held_and_diverged(&mut w);
+    let result = run_with(&mut w, With::live(), &["build"]);
+    code(&result, 0);
+    let out = unpainted(&result.out);
+    matches(&out, r"↷ one +older copy, building origin's");
+    matches(&out, r"↷ two +older copy, building origin's");
+    matches(
+        &out,
+        r"↷ three +diverged, building your local copy \(1 local-only commit\)",
+    );
+    for line in out
+        .lines()
+        .filter(|l| l.contains("older copy, building") || l.contains("diverged, building"))
+    {
+        assert!(!line.contains('/') && !line.contains("git "), "{line}");
+    }
+    // The card ends with the block, each command a line of its own.
+    let card = &out[out.rfind("✓ built").expect("the card")..];
+    has(
+        card,
+        &format!("\n        git -C trees/one reset --keep {}\n", short(&w, &h.one_new)),
+    );
+}
+
+#[test]
+fn a_stopped_build_has_the_block_in_its_report_and_the_stop_keeps_its_layout() {
+    let mut w = world();
+    let (_, new) = one_older(&mut w);
+    git(&w, &w.clone, &["fetch", "-q", "upstream"]);
+    conflicting(&mut w);
+    let tree = checked_out(&w, "one");
+    let wt = listed_at(&w, &tree);
+    configure_own(&w, &["one", "left", "right"], Extra::default());
+    let stopped = run(&mut w, &["build"]);
+    code(&stopped, 2);
+    lacks(&stopped.all(), "own branches:");
+    let report = read(latest(&w).join("report.md"));
+    has(
+        &section(&report, "Own branches"),
+        &format!(
+            "- one: older copy, the build used origin's copy\n  - update the worktree:\n    ```\n    git -C {wt} reset --keep {}\n    ```\n",
+            short(&w, &new)
+        ),
+    );
+}
+
+// --- spec 011, T019: a rebase past changed surroundings (US2, FR-001 to FR-003)
+
+/// Own branch `one` changing line 5 of upstream's `ctx.txt`, pushed; then
+/// upstream changes line 3 and the other machine rebases `one` past it.
+/// `(one, origin's rebased copy)`.
+fn rebased_past_changed_context(w: &mut World) -> (String, String) {
+    upstream_moves(w, &[("ctx.txt", CONTEXT)]);
+    git(w, &w.clone, &["fetch", "-q", "upstream"]);
+    let one = branch(w, "one", &[("ctx.txt", "1\n2\n3\n4\nFIVE\n6\n7\n8\n9\n")]);
+    git(w, &w.clone, &["push", "-q", "origin", "one"]);
+    let new = upstream_changes_next_to(w, "one");
+    (one, new)
+}
+
+#[test]
+fn a_branch_rebased_past_changed_context_lines_is_an_older_copy_for_status_and_the_build() {
+    let mut w = world();
+    let (one, new) = rebased_past_changed_context(&mut w);
+    // The context lines differ, the added and removed lines do not.
+    let context = |rev: &str| git(&w, &w.clone, &["show", "--format=", rev]);
+    git(&w, &w.clone, &["fetch", "-q", "origin"]);
+    assert_ne!(context(&one), context(&new));
+    git(&w, &w.clone, &["fetch", "-q", "upstream"]);
+    configure_own(&w, &["one"], Extra::default());
+    let status = run(&mut w, &["status"]);
+    code(&status, 0);
+    matches(&status.out, r"(?m)^one .* older copy of origin ");
+    let result = run(&mut w, &["build"]);
+    code(&result, 0);
+    lacks(&result.all(), "diverged");
+    has(&result.err, &progress("one", &one, &new));
+    has(&result.out, &format!("  {}\n", moved("one", &one, &new)));
+    assert_eq!(tip_of(&w, "one"), new);
+    assert_eq!(merged(&w), std::slice::from_ref(&new));
+    assert_eq!(entry(&result_doc(&w), "one")["replacedLocal"], json!(one));
+}
+
+#[test]
+fn with_rebasing_off_a_branch_rebased_past_changed_context_lines_is_moved_too() {
+    let mut w = world();
+    let (one, new) = rebased_past_changed_context(&mut w);
+    configure_own(&w, &["one"], Extra::default());
+    let result = run(&mut w, &["build", "--rebase", "off"]);
+    code(&result, 0);
+    lacks(&result.all(), "diverged");
+    has(&result.err, &progress("one", &one, &new));
+    assert_eq!([tip_of(&w, "one"), merged(&w)[0].clone()], [new.clone(), new]);
+    assert_eq!(entry(&result_doc(&w), "one")["replacedLocal"], json!(one));
+}
+
+#[test]
+fn an_amended_line_keeps_a_branch_rebased_past_changed_context_diverged() {
+    let mut w = world();
+    let (_, new) = rebased_past_changed_context(&mut w);
+    // Here the commit gained a changed line the other machine never saw.
+    git(&w, &w.clone, &["checkout", "-q", "one"]);
+    write(&w.clone, &[("ctx.txt", "1\n2\n3\n4\nFIVE\n6\n7\nEIGHT\n9\n")]);
+    git(&w, &w.clone, &["commit", "-q", "-a", "--amend", "--no-edit"]);
+    let amended = tip_of(&w, "one");
+    git(&w, &w.clone, &["checkout", "-q", "main"]);
+    configure_own(&w, &["one"], Extra::default());
+    let result = run(&mut w, &["build"]);
+    code(&result, 0);
+    has(
+        &result.out,
+        "  one: skipped: the local branch and origin/one have diverged\n",
+    );
+    has(
+        &result.out,
+        &format!(
+            "    one: diverged, the build used your local copy\n      local only: {} one: change\n",
+            s7(&amended)
+        ),
+    );
+    lacks(&result.err, "taking origin's copy");
+    assert_eq!(tip_of(&w, "one"), amended);
+    assert_eq!(on_fork(&w, "one"), new);
+    assert_eq!(merged(&w), [amended]);
+}
+
+// --- spec 011, T023: --in-worktree brings held worktrees up to date (US3) --
+
+/// Runs `debaser <args>` with its live events in a file: the run and the
+/// rebase or fetch rows it sent, as `(stage, id, outcome, detail)`.
+fn with_rows(w: &mut World, args: &[&str]) -> (Run, Vec<(String, String, String, String)>) {
+    let events = fresh(w, "events").join("events");
+    let with = With {
+        env: vec![("DEBASER_TEST_EVENTS".into(), text(&events))],
+        ..Default::default()
+    };
+    let result = run_with(w, with, args);
+    let field = |e: &Value, k: &str| e[k].as_str().unwrap_or_default().to_string();
+    let rows = read(&events)
+        .lines()
+        .map(|l| serde_json::from_str::<Value>(l).unwrap())
+        .filter(|e| e["t"] == "item" && e["outcome"].is_string())
+        .map(|e| {
+            (
+                field(&e, "stage"),
+                field(&e, "id"),
+                field(&e, "outcome"),
+                field(&e, "detail"),
+            )
+        })
+        .collect();
+    (result, rows)
+}
+
+#[test]
+fn a_build_with_in_worktree_moves_a_clean_worktree_rebases_it_and_lists_only_the_undo() {
+    let mut w = world();
+    let (one, new, tree, wt) = older_in_worktree(&mut w);
+    let (result, rows) = with_rows(&mut w, &["build", "--in-worktree", "--rebase", "all"]);
+    code(&result, 0);
+    let rebased = tip_of(&w, "one");
+    assert_ne!(rebased, new);
+    assert_eq!(git(&w, &tree, &["rev-parse", "HEAD"]), rebased);
+    assert!(!behind_upstream(&w, "one"));
+    let row = (
+        "rebase".to_string(),
+        "one".to_string(),
+        "rebased".to_string(),
+        format!("took origin's copy ({} to {})", s7(&one), s7(&new)),
+    );
+    assert!(rows.contains(&row), "{rows:?}");
+    has(
+        &result.out,
+        &format!(
+            "  own branches:\n{}  report: ",
+            moved_in_worktree_entry(&w, "one", &one, &new, &wt)
+        ),
+    );
+    lacks(&result.out, "update the worktree");
+    assert_eq!(merged(&w), std::slice::from_ref(&rebased));
+    assert_eq!(entry(&result_doc(&w), "one")["replacedLocal"], json!(one));
+    // The printed undo puts the branch and its worktree back (FR-007, SC-003).
+    undo(&w, &result.out, "one");
+    assert_eq!(
+        [tip_of(&w, "one"), git(&w, &tree, &["rev-parse", "HEAD"])],
+        [one.clone(), one]
+    );
+    assert_eq!(git(&w, &tree, &["symbolic-ref", "--short", "HEAD"]), "one");
+    assert_eq!(git(&w, &tree, &["status", "--short"]), "");
+}
+
+#[test]
+fn with_in_worktree_a_dirty_or_rebasing_worktree_is_left_as_it_is() {
+    for rebasing in [false, true] {
+        let mut w = world();
+        branch(&mut w, "one", &[("one.txt", "one\n")]);
+        git(&w, &w.clone, &["push", "-q", "origin", "one"]);
+        upstream_on(&mut w, "up.txt");
+        let new = other_machine_rebases(&w, "one");
+        let one = tip_of(&w, "one");
+        if rebasing {
+            branch(&mut w, "clash", &[("one.txt", "clash\n")]);
+        }
+        let tree = checked_out(&w, "one");
+        let wt = listed_at(&w, &tree);
+        let (reason, label) = if rebasing {
+            assert!(try_git(&w, &tree, &["rebase", "clash"]).is_none());
+            (
+                ("; the worktree is rebasing it", "worktree is rebasing it"),
+                "finish or abort that rebase, then update the worktree",
+            )
+        } else {
+            write(&tree, &[("one.txt", "edited\n")]);
+            (
+                ("; uncommitted changes in the worktree", "uncommitted changes"),
+                "stash the changes, then update the worktree",
+            )
+        };
+        configure_own(&w, &["one"], Extra::default());
+        let (result, rows) = with_rows(&mut w, &["build", "--in-worktree"]);
+        code(&result, 0);
+        lacks(&result.err, "taking origin's copy");
+        assert_eq!(tip_of(&w, "one"), one);
+        let row = (
+            "rebase".to_string(),
+            "one".to_string(),
+            "older-copy".to_string(),
+            reason.1.to_string(),
+        );
+        assert!(rows.contains(&row), "{rows:?}");
+        has(
+            &result.out,
+            &entry_text(
+                &format!("one: older copy, the build used origin's copy{}", reason.0),
+                &[(label, format!("git -C {wt} reset --keep {}", short(&w, &new)))],
+            ),
+        );
+        assert_eq!(merged(&w), [new]);
+    }
+}
+
+#[test]
+fn with_in_worktree_and_the_conflicting_mode_an_older_copy_that_merges_cleanly_is_moved_not_rebased() {
+    let mut w = world();
+    let (one, new, tree, wt) = older_in_worktree(&mut w);
+    let result = run(&mut w, &["build", "--in-worktree", "--rebase", "conflicting"]);
+    code(&result, 0);
+    assert_eq!(
+        [tip_of(&w, "one"), git(&w, &tree, &["rev-parse", "HEAD"])],
+        [new.clone(), new.clone()]
+    );
+    lacks(&result.all(), "rebased one");
+    has(&result.out, &moved_in_worktree_entry(&w, "one", &one, &new, &wt));
+    assert_eq!(merged(&w), [new]);
+}
+
+#[test]
+fn with_in_worktree_the_main_checkout_with_the_branch_checked_out_moves_too() {
+    let mut w = world();
+    let (one, new) = one_older(&mut w);
+    git(&w, &w.clone, &["checkout", "-q", "one"]);
+    configure_own(&w, &["one"], Extra::default());
+    let result = run(&mut w, &["rebase", "--in-worktree"]);
+    code(&result, 0);
+    has(
+        &result.err,
+        &format!(
+            "debaser: taking origin's copy of one in . ({} to {})",
+            s7(&one),
+            s7(&new)
+        ),
+    );
+    assert_eq!(git(&w, &w.clone, &["branch", "--show-current"]), "one");
+    assert_eq!([tip_of(&w, "one"), head(&w)], [new.clone(), new.clone()]);
+    has(&result.out, &moved_in_worktree_entry(&w, "one", &one, &new, "."));
+    // `git -C . reset --keep <old>`, pasted where debaser ran, puts it back.
+    undo(&w, &result.out, "one");
+    assert_eq!([tip_of(&w, "one"), head(&w)], [one.clone(), one]);
+}
+
+#[test]
+fn with_rebasing_off_in_worktree_moves_nothing_and_the_block_gives_the_update() {
+    let mut w = world();
+    let (one, new, tree, wt) = older_in_worktree(&mut w);
+    let result = run(&mut w, &["build", "--rebase", "off", "--in-worktree"]);
+    code(&result, 0);
+    lacks(&result.err, "taking origin's copy");
+    assert_eq!(
+        [tip_of(&w, "one"), git(&w, &tree, &["rev-parse", "HEAD"])],
+        [one.clone(), one]
+    );
+    has(&result.out, &held_entry(&w, "one", "the build used", &wt, &new));
+    assert_eq!(merged(&w), [new]);
+}
+
+/// The rebase after the move conflicts: the run stops in the worktree; ended,
+/// the branch and its worktree stay at origin's copy, and the move's undo is
+/// in the report and in what ending the run prints.
+#[test]
+fn a_rebase_that_conflicts_after_an_in_worktree_move_leaves_origins_copy_and_the_undo() {
+    let mut w = world();
+    let words = conflicting_line("ONE");
+    let one = branch(&mut w, "one", &[("base.txt", words.as_str())]);
+    git(&w, &w.clone, &["push", "-q", "origin", "one"]);
+    upstream_on(&mut w, "up1.txt");
+    let new = other_machine_rebases(&w, "one");
+    let theirs = conflicting_line("UPSTREAM");
+    upstream_moves(&mut w, &[("base.txt", theirs.as_str())]);
+    let tree = checked_out(&w, "one");
+    let wt = listed_at(&w, &tree);
+    configure_own(&w, &["one"], Extra::default());
+    let stopped = run(&mut w, &["rebase", "--in-worktree"]);
+    code(&stopped, 2);
+    has(&stopped.err, &format!("debaser: taking origin's copy of one in {wt} "));
+    let report = read(latest(&w).join("report.md"));
+    has(
+        &section(&report, "Own branches"),
+        &format!(
+            "- one: took origin's copy ({} to {})\n  - undo:\n    ```\n    git -C {wt} reset --keep {}\n    ```\n",
+            short(&w, &one),
+            short(&w, &new),
+            short(&w, &one)
+        ),
+    );
+    let ended = run(&mut w, &["rollback"]);
+    code(&ended, 0);
+    assert_eq!(
+        [tip_of(&w, "one"), git(&w, &tree, &["rev-parse", "HEAD"])],
+        [new.clone(), new.clone()]
+    );
+    assert_eq!(git(&w, &tree, &["status", "--short"]), "");
+    has(&ended.out, &moved_in_worktree_entry(&w, "one", &one, &new, &wt));
+    assert_eq!(ended.out.matches("reset --keep").count(), 1, "{}", ended.out);
+    // Rollback leaves the move; its printed undo takes it back.
+    undo(&w, &ended.out, "one");
+    assert_eq!(
+        [tip_of(&w, "one"), git(&w, &tree, &["rev-parse", "HEAD"])],
+        [one.clone(), one]
+    );
+    assert_eq!(git(&w, &tree, &["status", "--short"]), "");
+}
+
+#[test]
+fn a_stopped_rebase_in_worktree_run_moves_once_and_continue_reports_the_move_once() {
+    let mut w = world();
+    let (one, one_new, _, _) = moved_then_conflicting(&mut w);
+    let tree = checked_out(&w, "one");
+    let wt = listed_at(&w, &tree);
+    let stopped = run(&mut w, &["rebase", "--in-worktree"]);
+    code(&stopped, 2);
+    has(
+        &stopped.err,
+        &format!(
+            "debaser: taking origin's copy of one in {wt} ({} to {})",
+            s7(&one),
+            s7(&one_new)
+        ),
+    );
+    assert_eq!(git(&w, &tree, &["rev-parse", "HEAD"]), one_new);
+    let at = stopped_tree(&stopped.out);
+    write(&at, &[("base.txt", "one\nRESOLVED\nthree\n")]);
+    git(&w, &at, &["add", "base.txt"]);
+    let done = run(&mut w, &["continue"]);
+    code(&done, 0);
+    lacks(&done.err, "taking origin's copy");
+    let undo = format!("git -C {wt} reset --keep {}", short(&w, &one));
+    assert_eq!(done.out.matches(&undo).count(), 1, "{}", done.out);
+    assert_eq!(
+        [tip_of(&w, "one"), git(&w, &tree, &["rev-parse", "HEAD"])],
+        [one_new.clone(), one_new]
+    );
+}
+
+// --- spec 011, T024: the user's run in small (SC-001) ----------------------
+
+/// Two older copies held in clean worktrees and one branch rebased past
+/// changed context lines elsewhere: one `build --rebase all --in-worktree`
+/// leaves no older copy and no divergence, and every branch ends at the
+/// rebased version of origin's copy.
+#[test]
+fn one_build_with_in_worktree_brings_every_held_and_rebased_elsewhere_branch_up_to_date() {
+    let mut w = world();
+    upstream_moves(&mut w, &[("ctx.txt", CONTEXT)]);
+    git(&w, &w.clone, &["fetch", "-q", "upstream"]);
+    branch(&mut w, "three", &[("ctx.txt", "1\n2\n3\n4\nFIVE\n6\n7\n8\n9\n")]);
+    git(&w, &w.clone, &["push", "-q", "origin", "three"]);
+    pushed(&mut w, "one");
+    pushed(&mut w, "two");
+    let three_new = upstream_changes_next_to(&mut w, "three");
+    let one_new = other_machine_rebases(&w, "one");
+    let two_new = other_machine_rebases(&w, "two");
+    upstream_on(&mut w, "up2.txt");
+    let trees = [checked_out(&w, "one"), checked_out(&w, "two")];
+    configure_own(&w, &["one", "two", "three"], Extra::default());
+    let (result, rows) = with_rows(&mut w, &["build", "--rebase", "all", "--in-worktree"]);
+    code(&result, 0);
+    assert!(
+        !rows.iter().any(|(_, _, o, _)| o == "older-copy" || o == "diverged"),
+        "{rows:?}"
+    );
+    for gone in ["older copy", "diverged", "update the worktree"] {
+        lacks(&result.out, gone);
+    }
+    git(&w, &w.clone, &["fetch", "-q", "upstream"]);
+    for (b, origin) in [("one", &one_new), ("two", &two_new), ("three", &three_new)] {
+        let tip = tip_of(&w, b);
+        assert_ne!(&tip, origin, "{b}");
+        assert!(!behind_upstream(&w, b), "{b}");
+        // origin's copy, rebased: its one commit on top of upstream.
+        assert_eq!(
+            subjects(&w, &format!("upstream/main..{b}")),
+            [format!("{b}: change")],
+            "{b}"
+        );
+        assert_eq!(
+            git(&w, &w.clone, &["diff", &format!("{origin}^"), origin, "--stat"]),
+            git(&w, &w.clone, &["diff", &format!("{tip}^"), &tip, "--stat"]),
+            "{b}"
+        );
+    }
+    for (b, tree) in ["one", "two"].iter().zip(&trees) {
+        assert_eq!(git(&w, tree, &["rev-parse", "HEAD"]), tip_of(&w, b));
+        assert_eq!(git(&w, tree, &["status", "--short"]), "");
+    }
 }

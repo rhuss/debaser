@@ -662,8 +662,32 @@ pub fn timeline(s: &LiveState, width: usize, color: bool, now_ms: Option<u64>) -
     }
 }
 
-/// What a finished item's line says after its name.
-fn outcome(it: &ItemView) -> Line {
+/// A finished stage's summary; in the rebase stage's, older copies are dim
+/// and divergences amber, as on the end card (spec 011, FR-018).
+fn summary_line(stage: Stage, text: &str) -> Line {
+    if stage != Stage::Rebase {
+        return vec![Seg::new(text)];
+    }
+    let mut line: Line = Vec::new();
+    for (i, part) in text.split(" · ").enumerate() {
+        if i > 0 {
+            line.push(Seg::new(" · "));
+        }
+        let seg = Seg::new(part);
+        line.push(if part.ends_with(" older copy") || part.ends_with(" older copies") {
+            seg.dim()
+        } else if part.ends_with(" diverged") {
+            seg.hex(AMBER)
+        } else {
+            seg
+        });
+    }
+    line
+}
+
+/// What a finished item's line says after its name; `rebase_run`: the run
+/// builds nothing, so a row says what a build uses (spec 011).
+fn outcome(it: &ItemView, rebase_run: bool) -> Line {
     let tok: Line = it
         .tokens
         .map(|t| vec![Seg::new(format!(" · {} tok", tokens(t.input + t.output))).dim()])
@@ -709,6 +733,23 @@ fn outcome(it: &ItemView) -> Line {
         Some("skipped-merged") => vec![Seg::new("skipped: merged upstream").dim()],
         Some("already-contained") => vec![Seg::new("skipped: already contained").dim()],
         Some("left-alone") => vec![Seg::new(format!("left alone{detail}")).dim()],
+        // What the build uses, never a path or a command (spec 011, FR-009 to FR-012).
+        Some("older-copy") => {
+            let uses = if rebase_run { "builds use" } else { "building" };
+            vec![Seg::new(format!("older copy, {uses} origin's{detail}")).dim()]
+        }
+        Some("diverged") => {
+            let uses = if rebase_run { "builds use" } else { "building" };
+            // From 100 on without "commits", so the row of a rebase run still
+            // fits next to a branch name of 30 characters in 100 columns (FR-012).
+            let count = match it.detail.as_deref().and_then(|d| d.parse::<usize>().ok()) {
+                Some(1) => " (1 local-only commit)".to_string(),
+                Some(n) if n > 99 => format!(" ({n} local-only)"),
+                Some(n) => format!(" ({n} local-only commits)"),
+                None => String::new(),
+            };
+            vec![Seg::new(format!("diverged, {uses} your local copy{count}")).hex(AMBER)]
+        }
         Some("not-rebased") => vec![Seg::new(format!("not rebased, kept as it was{detail}")).hex(AMBER)],
         Some("flaky") => vec![Seg::new("passed on retry: may be flaky").hex(AMBER)],
         Some(o @ ("stopped" | "failed")) => with(vec![Seg::new(format!("{o}{detail}")).hex(RED)], &[&tries, &tok]),
@@ -968,7 +1009,7 @@ fn stage_heads(s: &LiveState, width: usize, now_ms: f64, color: bool) -> Vec<Vec
                 let rest = width as i64 - body_col as i64;
                 body = if st.state == StageStatus::Done {
                     wrap_up_to(
-                        &[Seg::new(st.summary.clone().unwrap_or_default())],
+                        &summary_line(st.name, st.summary.as_deref().unwrap_or_default()),
                         room,
                         rest,
                         WRAP_ROWS,
@@ -1047,7 +1088,7 @@ fn checklist(
                 let text = if band {
                     active_item(s, st.name, it, now_ms)
                 } else {
-                    outcome(it)
+                    outcome(it, s.rebase_run)
                 };
                 let room = width as i64 - rest_col as i64;
                 let rest = wrap_up_to(&text, room, room, WRAP_ROWS);
@@ -1268,12 +1309,15 @@ const OUTCOME_GROUPS: [(&str, &[&str], &str); 5] = [
     ("skipped", &["skipped-merged", "already-contained"], GRAY),
 ];
 
-/// A rebase stage's outcomes in the card's branch line, worst news last.
-const BRANCH_OUTCOMES: [(&str, &str, &str); 4] = [
+/// A rebase stage's outcomes in the card's branch line, worst news last; an
+/// older copy that was not moved is no warning, a divergence is (spec 011).
+const BRANCH_OUTCOMES: [(&str, &str, &str); 6] = [
     ("rebased", "rebased", GREEN),
     ("current", "current", GRAY),
+    ("older copies", "older-copy", GRAY),
     ("not rebased", "not-rebased", RED),
     ("left alone", "left-alone", AMBER),
+    ("diverged", "diverged", AMBER),
 ];
 
 fn report_url(path: &str) -> Option<String> {
@@ -1478,6 +1522,11 @@ pub fn card(s: &LiveState, width: usize, color: bool) -> Vec<String> {
             for (i, (label, hex, n)) in groups.iter().enumerate() {
                 line.push(Seg::new(if i > 0 { "  " } else { "" }));
                 line.push(Seg::new("■".repeat((*n).min(10))).hex(*hex));
+                let label = if *n == 1 && *label == "older copies" {
+                    "older copy"
+                } else {
+                    label
+                };
                 line.push(Seg::new(format!(" {n} {label}")));
             }
             draw(&line, width, color, false)
@@ -1514,7 +1563,7 @@ pub fn card(s: &LiveState, width: usize, color: bool) -> Vec<String> {
                 .iter()
                 .filter(|it| {
                     let o = it.outcome.as_deref();
-                    o == Some("not-rebased") || (s.rebase_run && o == Some("left-alone"))
+                    o == Some("not-rebased") || (s.rebase_run && matches!(o, Some("left-alone" | "diverged")))
                 })
                 .collect();
             let pad = undone.iter().map(|it| text_width(&it.id)).max().unwrap_or(0);
@@ -1533,7 +1582,12 @@ pub fn card(s: &LiveState, width: usize, color: bool) -> Vec<String> {
                             .url(s.links.get(&it.id).cloned())
                             .tone(Tone::Bold),
                         Seg::new(" ".repeat(pad - text_width(&it.id) + 2)),
-                        Seg::new(it.detail.clone().unwrap_or_default()),
+                        // A divergence's detail is a count: its row's text says what it means.
+                        Seg::new(if it.outcome.as_deref() == Some("diverged") {
+                            outcome(it, s.rebase_run).iter().map(|x| x.text.as_str()).collect()
+                        } else {
+                            it.detail.clone().unwrap_or_default()
+                        }),
                     ],
                     pad as i64 + 5,
                 );
@@ -1581,7 +1635,13 @@ pub fn card(s: &LiveState, width: usize, color: bool) -> Vec<String> {
         None => e.brief.as_ref().unwrap_or(&e.lines),
     };
     for line in shown {
-        plain_lines(&mut out, vec![Seg::new(line.clone())], 4);
+        // A command of the own-branch block (indented 8, nothing else is) is one
+        // line the terminal may soft-wrap, never broken by debaser (spec 011, FR-013).
+        if line.starts_with("        ") && !line[8..].starts_with(' ') {
+            out.extend(drawn(&[cleaned(&[Seg::new(line.clone())])], color));
+        } else {
+            plain_lines(&mut out, vec![Seg::new(line.clone())], 4);
+        }
     }
     if let Some(v) = stop {
         out.extend(stop_card_lines(v, width, color));
@@ -1661,13 +1721,15 @@ pub fn stop_card_lines(view: &StopView, width: usize, color: bool) -> Vec<String
 }
 
 /// Whether a run that ended well left work undone: an own branch that couldn't
-/// be rebased, or, when rebasing was the whole run, one it left alone.
+/// be rebased, or, when rebasing was the whole run, one it left alone or that
+/// diverged; an older copy that was not moved never is (spec 011, FR-018).
 pub fn problems(s: &LiveState) -> bool {
     let outcomes: Vec<Option<&str>> = items_of(s, Stage::Rebase)
         .iter()
         .map(|it| it.outcome.as_deref())
         .collect();
-    outcomes.contains(&Some("not-rebased")) || (s.rebase_run && outcomes.contains(&Some("left-alone")))
+    outcomes.contains(&Some("not-rebased"))
+        || (s.rebase_run && (outcomes.contains(&Some("left-alone")) || outcomes.contains(&Some("diverged"))))
 }
 
 const DETAIL_LABELS: [&str; 8] = ["report", "handoff", "push", "note", "warning", "log", "stopped", "next"];
@@ -3872,9 +3934,328 @@ mod tests {
         };
         let text = |l: Line| l.iter().map(|s| s.text.as_str()).collect::<String>();
         assert_eq!(
-            text(outcome(&it(Some("took origin's copy (1111111 to 2222222)")))),
+            text(outcome(&it(Some("took origin's copy (1111111 to 2222222)")), false)),
             "rebased: took origin's copy (1111111 to 2222222)"
         );
-        assert_eq!(text(outcome(&it(None))), "rebased");
+        assert_eq!(text(outcome(&it(None), false)), "rebased");
+    }
+
+    // --- spec 011: rows that say what the build uses --------------------------
+
+    fn held_or_diverged(outcome: &str, detail: Option<&str>) -> ItemView {
+        ItemView {
+            id: "b".into(),
+            state: ItemStatus::Skipped,
+            outcome: Some(outcome.into()),
+            detail: detail.map(String::from),
+            started_ms: None,
+            ms: None,
+            tokens: None,
+            tries: Vec::new(),
+            files: Vec::new(),
+            retries: Vec::new(),
+            harness: None,
+        }
+    }
+
+    #[test]
+    fn an_older_copy_row_is_dim_and_a_divergence_row_amber_saying_what_the_build_uses() {
+        let shown = |o: &str, d: Option<&str>, rebase_run: bool| {
+            let line = outcome(&held_or_diverged(o, d), rebase_run);
+            let text: String = line.iter().map(|s| s.text.as_str()).collect();
+            (text, line[0].dim, line[0].hex.clone())
+        };
+        let dim = |t: &str| (t.to_string(), true, None);
+        let amber = |t: &str| (t.to_string(), false, Some(AMBER.to_string()));
+        assert_eq!(shown("older-copy", None, false), dim("older copy, building origin's"));
+        assert_eq!(
+            shown("older-copy", Some("uncommitted changes"), false),
+            dim("older copy, building origin's: uncommitted changes")
+        );
+        assert_eq!(
+            shown("older-copy", Some("worktree is rebasing it"), true),
+            dim("older copy, builds use origin's: worktree is rebasing it")
+        );
+        assert_eq!(
+            shown("diverged", Some("1"), false),
+            amber("diverged, building your local copy (1 local-only commit)")
+        );
+        assert_eq!(
+            shown("diverged", Some("2"), true),
+            amber("diverged, builds use your local copy (2 local-only commits)")
+        );
+        assert_eq!(
+            shown("diverged", None, false),
+            amber("diverged, building your local copy")
+        );
+        assert_eq!(
+            shown("diverged", None, true),
+            amber("diverged, builds use your local copy")
+        );
+        // Shorter from 100 on, so the row still fits.
+        assert_eq!(
+            shown("diverged", Some("123"), true),
+            amber("diverged, builds use your local copy (123 local-only)")
+        );
+    }
+
+    /// The rebase stage's summary: older copies dim, divergences amber, the
+    /// rest as before; other stages' summaries stay one plain segment.
+    #[test]
+    fn the_rebase_summary_shows_older_copies_dim_and_divergences_amber() {
+        let line = summary_line(Stage::Rebase, "1 rebased · 2 older copies · 1 diverged · 1 left alone");
+        let parts: Vec<(&str, bool, Option<String>)> = line
+            .iter()
+            .filter(|s| s.text != " · ")
+            .map(|s| (s.text.as_str(), s.dim, s.hex.clone()))
+            .collect();
+        assert_eq!(
+            parts,
+            [
+                ("1 rebased", false, None),
+                ("2 older copies", true, None),
+                ("1 diverged", false, Some(AMBER.to_string())),
+                ("1 left alone", false, None),
+            ]
+        );
+        assert!(summary_line(Stage::Rebase, "1 older copy")[0].dim);
+        let fetch = summary_line(Stage::Fetch, "3 fetched · 1 diverged");
+        assert_eq!((fetch.len(), fetch[0].dim, fetch[0].hex.clone()), (1, false, None));
+    }
+
+    /// A build's (or a rebase run's) rebase stage, running, with every kind
+    /// of held or diverged row on a branch with a name of 30 characters.
+    fn held_rows(rebase_run: bool) -> (LiveState, Vec<(String, String)>) {
+        let (older, diverged) = if rebase_run {
+            (
+                "older copy, builds use origin's",
+                "diverged, builds use your local copy",
+            )
+        } else {
+            ("older copy, building origin's", "diverged, building your local copy")
+        };
+        let rows = [
+            ("older-copy", None, older.to_string()),
+            (
+                "older-copy",
+                Some("uncommitted changes"),
+                format!("{older}: uncommitted changes"),
+            ),
+            (
+                "older-copy",
+                Some("worktree is bisecting it"),
+                format!("{older}: worktree is bisecting it"),
+            ),
+            (
+                "older-copy",
+                Some("taking origin's copy failed"),
+                format!("{older}: taking origin's copy failed"),
+            ),
+            ("diverged", Some("12"), format!("{diverged} (12 local-only commits)")),
+            ("diverged", Some("1234"), format!("{diverged} (1234 local-only)")),
+        ];
+        let ids: Vec<String> = (0..rows.len()).map(|i| format!("{i}{}", "x".repeat(29))).collect();
+        let mut events = vec![
+            (
+                B {
+                    command: if rebase_run {
+                        BeginCommand::Rebase
+                    } else {
+                        BeginCommand::Build
+                    },
+                    stages: vec![Stage::Fetch, Stage::Rebase, Stage::Merge],
+                    items: vec![(Stage::Rebase, ids.clone())],
+                    ..B::default()
+                }
+                .ev(),
+                0,
+            ),
+            (stage(Stage::Fetch, SStart), 0),
+            (stage(Stage::Fetch, SDone), s(1)),
+            (stage(Stage::Rebase, SStart), s(1)),
+        ];
+        let mut want = Vec::new();
+        for (id, (o, d, text)) in ids.iter().zip(rows) {
+            events.push((ev_item(Stage::Rebase, id, ItemState::Skipped, Some(o), d, None), s(2)));
+            want.push((id.clone(), text));
+        }
+        (play(events), want)
+    }
+
+    /// FR-012: next to a branch name of 30 characters, every such row of a
+    /// build or a rebase run fits one line of a 100-column view.
+    #[test]
+    fn at_100_columns_each_held_or_diverged_row_takes_one_line() {
+        for rebase_run in [false, true] {
+            let (state, want) = held_rows(rebase_run);
+            let lines: Vec<String> = frame_of(&state, 100, s(3), false, false, None)
+                .iter()
+                .map(|l| plain(l))
+                .collect();
+            for (id, text) in &want {
+                let at = lines
+                    .iter()
+                    .position(|l| l.contains(id.as_str()))
+                    .unwrap_or_else(|| panic!("{id}: {lines:#?}"));
+                assert!(lines[at].trim_end().ends_with(text.as_str()), "{lines:#?}");
+                // The next line is another branch's, not the rest of this one.
+                assert!(
+                    lines.get(at + 1).is_none_or(|n| !n.starts_with(&" ".repeat(20))),
+                    "{lines:#?}"
+                );
+            }
+        }
+    }
+
+    /// A finished `rebase` run (or a build) with an older copy and a divergence.
+    fn held_run(rebase_run: bool) -> LiveState {
+        let branch = |id: &str, outcome: &str, detail: Option<&str>| {
+            ev_item(Stage::Rebase, id, ItemState::Skipped, Some(outcome), detail, Some(s(1)))
+        };
+        let mut st = play(vec![
+            (
+                B {
+                    command: if rebase_run {
+                        BeginCommand::Rebase
+                    } else {
+                        BeginCommand::Build
+                    },
+                    stages: vec![Stage::Fetch, Stage::Rebase],
+                    items: vec![],
+                    ..B::default()
+                }
+                .ev(),
+                0,
+            ),
+            (stage(Stage::Rebase, SStart), 0),
+            (
+                ev_item(
+                    Stage::Rebase,
+                    "sidebar-teammates",
+                    Done,
+                    Some("rebased"),
+                    None,
+                    Some(s(1)),
+                ),
+                0,
+            ),
+            (branch("fix-jump-to-blocked", "older-copy", None), 0),
+            (branch("room", "older-copy", Some("uncommitted changes")), 0),
+            (branch("004-tint", "diverged", Some("2")), 0),
+            (stage_with(Stage::Rebase, SDone, None, Some(s(60))), s(60)),
+            (
+                RunEvent::End {
+                    ok: true,
+                    code: 0,
+                    headline: "rebased own branches onto upstream c29ecae".into(),
+                    lines: Vec::new(),
+                    brief: Some(Vec::new()),
+                    handoffs: None,
+                    report: Some("/r/report.md".into()),
+                    active_ms: None,
+                    artifact: None,
+                    stop: None,
+                },
+                s(60),
+            ),
+        ]);
+        st.rebase_run = rebase_run;
+        st
+    }
+
+    /// FR-013: the end card prints the block's command lines whole, each
+    /// once, at any width; label lines wrap as any line does.
+    #[test]
+    fn the_card_prints_each_command_of_the_block_whole_and_once_at_any_width() {
+        let take = format!(
+            "git -C /home/me/src/corgi/.claude/worktrees/004-workspace-section-tint reset --keep {}",
+            "e".repeat(7)
+        );
+        let keep = "git push --force-with-lease=refs/heads/004-workspace-section-tint:ecbc00a origin 004-workspace-section-tint:refs/heads/004-workspace-section-tint";
+        let block = vec![
+            "  own branches:".to_string(),
+            "    fix-jump-to-blocked: older copy, the build used origin's copy".into(),
+            "      update the worktree, or build with --in-worktree once it has no uncommitted changes:".into(),
+            format!("        {take}"),
+            "      keep the local commits (replaces origin's):".into(),
+            format!("        {keep}"),
+        ];
+        let state = play(vec![
+            (
+                B {
+                    stages: vec![Stage::Fetch, Stage::Rebase],
+                    items: vec![],
+                    ..B::default()
+                }
+                .ev(),
+                0,
+            ),
+            (stage(Stage::Rebase, SStart), 0),
+            (stage_with(Stage::Rebase, SDone, None, Some(s(1))), s(1)),
+            (
+                RunEvent::End {
+                    ok: true,
+                    code: 0,
+                    headline: "built dist/widget".into(),
+                    lines: block.clone(),
+                    brief: Some(block.clone()),
+                    handoffs: None,
+                    report: Some("/r/report.md".into()),
+                    active_ms: None,
+                    artifact: None,
+                    stop: None,
+                },
+                s(1),
+            ),
+        ]);
+        for width in [60, 100, 160] {
+            let lines = card(&state, width, false);
+            for command in [take.as_str(), keep] {
+                let whole = format!("        {command}");
+                assert_eq!(lines.iter().filter(|l| **l == whole).count(), 1, "{width}: {lines:#?}");
+                assert_eq!(
+                    lines.iter().filter(|l| l.contains("git ")).count(),
+                    2,
+                    "{width}: {lines:#?}"
+                );
+            }
+            for line in lines.iter().filter(|l| !l.starts_with("        git ")) {
+                assert!(text_width(line) <= width, "{width}: {line:?}");
+            }
+            assert!(
+                has(&lines, |l| l.contains("update the worktree, or build with")),
+                "{width}: {lines:#?}"
+            );
+            assert_eq!(lines.last().unwrap(), " report    /r/report.md");
+        }
+    }
+
+    #[test]
+    fn older_copies_are_counted_dim_and_never_a_problem_a_divergence_is_one_in_a_rebase_run() {
+        let lines = card(&held_run(true), 100, false);
+        assert!(
+            lines.contains(&" branches  ■ 1 rebased  ■■ 2 older copies  ■ 1 diverged".to_string()),
+            "{lines:#?}"
+        );
+        assert!(problems(&held_run(true)));
+        assert!(!problems(&held_run(false)));
+        // The short card lists the divergence by its row's text, never an older copy.
+        assert!(
+            lines.contains(&" ↷ 004-tint  diverged, builds use your local copy (2 local-only commits)".to_string()),
+            "{lines:#?}"
+        );
+        assert!(!has(&lines, |l| l.contains("↷ fix-jump-to-blocked") || l.contains("↷ room")));
+        // An older copy alone is no problem, also in a rebase run.
+        let mut only_older = held_run(true);
+        for it in only_older.items.get_mut(&Stage::Rebase).unwrap() {
+            if it.outcome.as_deref() == Some("diverged") {
+                it.outcome = Some("older-copy".into());
+            }
+        }
+        assert!(!problems(&only_older));
+        assert!(
+            card(&held_run(false), 100, false)
+                .contains(&" branches  ■ 1 rebased  ■■ 2 older copies  ■ 1 diverged".to_string())
+        );
     }
 }

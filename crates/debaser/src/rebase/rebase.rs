@@ -123,6 +123,7 @@ pub fn result_of(t: &RebaseTarget, outcome: RebaseOutcome, reason: Option<String
         replaced: t.replaced.clone(),
         stale: None,
         divergence: None,
+        held: None,
     }
 }
 

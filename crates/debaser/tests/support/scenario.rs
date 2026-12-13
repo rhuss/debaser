@@ -11,10 +11,11 @@ use std::time::Duration;
 use super::world::{Action, GhMode, InterruptAfter, Invocation, Resize, Variants};
 
 /// The tags a scenario may carry: `recipe-format` (FR-031 of spec 006),
-/// `stop-layout` (spec 007: the stop block changed on purpose) and
+/// `stop-layout` (spec 007: the stop block changed on purpose),
 /// `propose-note` (spec 010: the plain `move --propose` prints a merged-state
-/// note the 0.1.x reference never had).
-pub const TAGS: &[&str] = &["recipe-format", "stop-layout", "propose-note"];
+/// note the 0.1.x reference never had) and `own-block` (spec 011: `status`
+/// ends its hints with the own-branch block the reference never had).
+pub const TAGS: &[&str] = &["recipe-format", "stop-layout", "propose-note", "own-block"];
 
 /// How strictly two records of a scenario are compared.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,6 +37,10 @@ pub enum Strictness {
     /// merged-state note line, which the reference never printed and is cut;
     /// the whole new output is pinned in `expected-v2/`
     ProposeNote,
+    /// `own-block` (spec 011): everything, but `status`'s own-branch block
+    /// (its heading and indented lines), which the reference never printed and
+    /// is cut; the whole new output is pinned in `expected-v2/`
+    OwnBlock,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -175,13 +180,17 @@ impl Scenario {
             (true, true) => Strictness::RepoRecipe,
             (false, _) if self.has_tag("stop-layout") => Strictness::StopLayout,
             (false, _) if self.has_tag("propose-note") => Strictness::ProposeNote,
+            (false, _) if self.has_tag("own-block") => Strictness::OwnBlock,
             (false, _) => Strictness::Full,
         }
     }
 
     /// Whether its full Rust output is pinned in `expected-v2/` too.
     pub fn pins_v2(&self) -> bool {
-        self.has_tag("recipe-format") || self.has_tag("stop-layout") || self.has_tag("propose-note")
+        self.has_tag("recipe-format")
+            || self.has_tag("stop-layout")
+            || self.has_tag("propose-note")
+            || self.has_tag("own-block")
     }
 
     /// Whether any part of the scenario commits a repository recipe.

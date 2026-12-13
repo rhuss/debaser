@@ -247,6 +247,7 @@ pub fn fetched(
         pr: None,
         notes: Vec::new(),
         older: None,
+        divergence: None,
     })
 }
 

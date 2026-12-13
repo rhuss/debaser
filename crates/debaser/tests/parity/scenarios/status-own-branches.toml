@@ -3,6 +3,9 @@
 id = "status-own-branches"
 title = "status lists own branches behind, conflicting with or left alone by upstream"
 covers = ["contract:121"]
+# Spec 011: status ends its hints with the own-branch block (the diverged
+# branch's commands), which 0.1.x never printed; expected-v2/ pins it.
+tags = ["own-block"]
 
 [[setup]]
 own_branch = { name = "clean", file = "clean.txt" }

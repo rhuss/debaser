@@ -45,6 +45,10 @@ pub struct Context {
     pub repo: PathBuf,
     /// The worktree debaser was started from; never changed by a run.
     pub home: PathBuf,
+    /// The directory debaser was run from (it may lie below `home`): commands
+    /// in terminal output name worktrees inside it by a relative path (spec
+    /// 011, FR-015).
+    pub cwd: PathBuf,
     pub dir: PathBuf,
     /// The patch list; `None` before the first `add`.
     pub list: Option<PatchList>,
@@ -80,11 +84,13 @@ pub struct Context {
 impl Context {
     /// A context for the checkout `repo` and debaser's directory `dir`, writing
     /// plainly through `output` (progress lines and child output to stderr).
+    /// It runs from `repo` until the caller sets `cwd`.
     pub fn new(repo: PathBuf, dir: PathBuf, env: Env, output: Output, asker: Box<dyn Asker>) -> Context {
         let progress = output.clone();
         let echo = output.clone();
         Context {
             home: repo.clone(),
+            cwd: repo.clone(),
             repo,
             dir,
             list: None,

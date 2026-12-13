@@ -99,5 +99,6 @@ pub fn fetched(repo: &str, number: u64, ctx: &FetchContext, failed: Option<Strin
         }),
         notes,
         older: None,
+        divergence: None,
     })
 }

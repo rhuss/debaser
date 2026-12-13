@@ -12,7 +12,7 @@ use crate::git::git::{delete_ref, git};
 use crate::git::refs::{self, Old, RefUpdate, update_refs};
 use crate::git::remotes::push_with_lease;
 use crate::plugins::sources::github::slug;
-use crate::rebase::origin_copy::{divergence_block, move_line};
+use crate::rebase::origin_copy::move_line;
 use crate::rebase::select::origin_push_url;
 
 /// Pushes each rebased branch to origin with its lease; a pushed branch drops
@@ -92,8 +92,8 @@ fn short7(sha: &str) -> String {
 }
 
 /// What of the rebased branches needs the user on a short summary: moves to
-/// origin's copy with their undo (the live row has no room for it), harness
-/// fixes to review, and refused pushes with the command to retry.
+/// origin's copy (their undo is in the end block), harness fixes to review,
+/// and refused pushes with the command to retry.
 pub fn attention(results: &[RebaseResult]) -> Vec<String> {
     let mut out = Vec::new();
     for r in results {
@@ -153,8 +153,9 @@ fn how_word(how: Option<RebaseHow>) -> &'static str {
 /// One line per own patch: what happened, how to undo it, flaky checks and
 /// the push. Without `current`, branches that were already current are left
 /// out. A move to origin's copy gets its own line right before (spec 008),
-/// also for a branch whose own line is left out; a real divergence is
-/// followed by its block, each entry two spaces in (FR-008).
+/// also for a branch whose own line is left out. What to do about a move, an
+/// older copy that was not moved or a divergence is in the end block (spec
+/// 011, FR-013a).
 pub fn lines(results: &[RebaseResult], current: bool) -> Vec<String> {
     let mut out = Vec::new();
     for r in results {
@@ -163,14 +164,6 @@ pub fn lines(results: &[RebaseResult], current: bool) -> Vec<String> {
         }
         if current || r.outcome != RebaseOutcome::Current || r.pending == Some(true) {
             out.push(line_of(r));
-        }
-        if let Some(d) = r.divergence.as_ref().filter(|_| r.diverged == Some(true)) {
-            // The lease is the origin commit the rebase phase compared with.
-            out.extend(
-                divergence_block(&r.branch, &r.lease, d)
-                    .iter()
-                    .map(|l| format!("  {l}")),
-            );
         }
     }
     out
@@ -221,6 +214,11 @@ fn line_of(r: &RebaseResult) -> String {
             None => format!("{}: current", r.patch),
         },
         RebaseOutcome::Failed => format!("{}: not rebased: {reason}{fixes}{flaky}", r.patch),
+        // `reason` stays self-contained for run.json; the path and command are the end block's.
+        RebaseOutcome::Skipped if r.held.is_some() => format!(
+            "{}: skipped: the local branch is an older copy of origin/{}{flaky}",
+            r.patch, r.branch
+        ),
         RebaseOutcome::Skipped => format!("{}: skipped: {reason}{flaky}", r.patch),
     }
 }
@@ -350,6 +348,7 @@ mod tests {
         let moved = || Replaced {
             local: old.clone(),
             origin: "2".repeat(40),
+            worktree: None,
         };
         let mut current = skipped("one", "one", &"2".repeat(40), "", String::new());
         current.outcome = RebaseOutcome::Current;
@@ -362,8 +361,8 @@ mod tests {
         rebased.how = Some(RebaseHow::Clean);
         rebased.replaced = Some(moved());
         let plain = skipped("three", "three", "a", "", "checked out in /w".into());
-        let move_of =
-            |b: &str| format!("took origin's copy of {b} (1111111 to 2222222); undo: git branch -f {b} {old}");
+        // The undo is in the end block only (spec 011, FR-013a).
+        let move_of = |b: &str| format!("took origin's copy of {b} (1111111 to 2222222)");
         let all = [current.clone(), rebased.clone(), plain.clone()];
         assert_eq!(
             lines(&all, false),
@@ -376,7 +375,7 @@ mod tests {
             ]
         );
         assert_eq!(lines(&all[..1], true), vec![move_of("one"), "one: current".to_string()]);
-        // The card's short summary has the move lines: the live row has no room for the undo.
+        // The card's short summary has the move lines; their undo is in the block.
         assert_eq!(
             attention(&all),
             vec![format!("  {}", move_of("one")), format!("  {}", move_of("two"))]
@@ -384,8 +383,10 @@ mod tests {
         assert!(attention(&all[2..]).is_empty());
     }
 
+    /// Spec 011, FR-013a: what to do is in the end block; a result's line
+    /// says what happened, without a path or a command.
     #[test]
-    fn a_diverged_branchs_line_is_followed_by_its_block_two_spaces_in() {
+    fn a_diverged_or_held_branchs_line_stands_alone_without_a_command() {
         use crate::core::runstate::Divergence;
         let lease = "9".repeat(40);
         let mut r = skipped(
@@ -401,17 +402,30 @@ mod tests {
             more: 0,
             error: None,
             worktree: None,
+            origin: String::new(),
         });
         assert_eq!(
             lines(&[r], false),
-            vec![
-                "one: skipped: the local branch and origin/one have diverged".to_string(),
-                "  local only: 4c5d6e7 Fix it".into(),
-                format!("  take origin's copy (drops the local-only commits): git branch -f one {lease}"),
-                format!(
-                    "  keep the local commits (replaces origin's): git push --force-with-lease=refs/heads/one:{lease} origin one:refs/heads/one"
-                ),
-            ]
+            vec!["one: skipped: the local branch and origin/one have diverged".to_string()]
         );
+        // An older copy a worktree holds: the reason's first clause only;
+        // `reason` keeps its whole text for run.json.
+        use crate::core::runstate::{Held, HeldWhy};
+        let reason = format!(
+            "the local branch is an older copy of origin/two; a build merges origin's copy and leaves the branch and its worktree as they are: it is checked out in /w; update both with: git -C /w reset --keep {lease}"
+        );
+        let mut held = skipped("two", "two", &lease, &lease, reason.clone());
+        held.stale = Some(true);
+        held.held = Some(Held {
+            worktree: "/w".into(),
+            origin: lease.clone(),
+            why: HeldWhy::CheckedOut,
+        });
+        assert_eq!(
+            lines(&[held.clone()], false),
+            vec!["two: skipped: the local branch is an older copy of origin/two".to_string()]
+        );
+        assert_eq!(held.reason, Some(reason));
+        assert!(attention(&[held]).is_empty());
     }
 }

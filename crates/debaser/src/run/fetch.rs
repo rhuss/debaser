@@ -221,10 +221,17 @@ impl<'a> Fetcher<'a> {
                     pr: None,
                     notes: vec![format!("warning: {e}; using the pinned commit")],
                     older: None,
+                    divergence: None,
                 },
             },
         };
-        for note in &fetched.notes {
+        // A pinned patch merges its pin, never the local copy: a divergence of
+        // its branch says nothing about the build (spec 011), as the rebase
+        // phase never looks at it either (FR-053).
+        let pinned_divergence = |note: &&String| {
+            patch.pin.is_some() && fetched.divergence.is_some() && note.starts_with("warning: diverged from origin/")
+        };
+        for note in fetched.notes.iter().filter(|n| !pinned_divergence(n)) {
             match note.strip_prefix("warning: ") {
                 Some(warning) => event(events, "warning", Some(&shown), Some(warning.into())),
                 None => event(events, "note", Some(&shown), Some(note.clone())),
@@ -246,6 +253,9 @@ impl<'a> Fetcher<'a> {
             // A pinned patch merges its pin: never an older copy to move or note.
             older: fetched.older.clone().filter(|_| patch.pin.is_none()),
             replaced: None,
+            held: None,
+            // Likewise: a pinned patch merges neither copy (spec 011).
+            divergence: fetched.divergence.clone().filter(|_| patch.pin.is_none()),
         };
         if let Some(pin) = &patch.pin {
             // A pinned patch merges exactly its commit, fetched by its id when the source's tip moved past it.
@@ -658,6 +668,49 @@ mod tests {
             buf.lock().unwrap().stderr_text(),
             "debaser: fetching upstream main\ndebaser: fetching mine\ndebaser: fetching old\n"
         );
+    }
+
+    /// Spec 011, T008: a diverged own branch is planned at its local copy
+    /// with its divergence as data, and one warning line says so.
+    #[test]
+    fn a_diverged_own_branch_carries_its_divergence_into_the_plan_with_a_one_line_warning() {
+        let (_up, repo, ctx, _buf) = world("fetch-diverged", &["mine"]);
+        let origin = repo.dir.join("origin.git").display().to_string();
+        repo.run(&["init", "-q", "--bare", &origin]);
+        repo.run(&["remote", "add", "origin", &origin]);
+        repo.run(&["checkout", "-q", "-b", "theirs", "upstream/main"]);
+        repo.write("theirs.txt", "theirs\n");
+        repo.run(&["add", "theirs.txt"]);
+        repo.run(&["commit", "-q", "-m", "theirs"]);
+        let theirs = repo.run(&["rev-parse", "HEAD"]);
+        repo.run(&["push", "-q", "origin", "theirs:mine"]);
+        repo.run(&["checkout", "-q", "mine"]);
+        let mine = repo.run(&["rev-parse", "mine"]);
+        let tip = repo.run(&["rev-parse", "upstream/main"]);
+        let mut events = Vec::new();
+        let planned = fetch_patch(&ctx, &branch("mine"), &tip, &mut events).unwrap();
+        assert_eq!(planned.commit, Some(mine.clone()));
+        let d = planned.divergence.expect("a divergence");
+        assert_eq!(d.local_only, [format!("{} mine", &mine[..7])]);
+        assert_eq!((d.more, &d.error, &d.origin), (0, &None, &theirs));
+        let shown: Vec<(&str, &str)> = events
+            .iter()
+            .map(|e| (e.kind.as_str(), e.detail.as_deref().unwrap_or("")))
+            .collect();
+        assert_eq!(
+            shown,
+            [(
+                "warning",
+                "diverged from origin/mine; using the local copy (1 local-only commit)"
+            )]
+        );
+        // Pinned: the pin is merged, so neither the warning nor the data.
+        let mut pinned = branch("mine");
+        pinned.pin = Some(mine.clone());
+        let mut events = Vec::new();
+        let planned = fetch_patch(&ctx, &pinned, &tip, &mut events).unwrap();
+        assert_eq!((planned.commit, planned.divergence), (Some(mine), None));
+        assert!(events.is_empty(), "{events:?}");
     }
 
     #[test]

@@ -1,6 +1,7 @@
 //! The git runner (port of `src/git/git.ts`): git always runs as a child
 //! process (FR-009).
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::time::Duration;
 
@@ -453,6 +454,61 @@ pub fn newest(cwd: &Path, range: &str, n: usize) -> Vec<(String, String)> {
         .collect()
 }
 
+/// Git's unique abbreviation of each commit in `shas` (`%h`, at least
+/// `core.abbrev` characters), by its full id, from one `git log` call for
+/// all of them (spec 011, FR-015; `rev-parse --short` takes a single
+/// revision only). `%h` is unique among objects only, while a branch or tag
+/// of that very name wins when git reads it back: one more `git rev-parse`
+/// checks each, and one that names something else stays whole. An empty list
+/// runs no git. When git fails, or does not name a commit, every commit maps
+/// to itself, so commands use full ids.
+pub fn short_ids(cwd: &Path, shas: &[&str]) -> HashMap<String, String> {
+    let mut short: HashMap<String, String> = HashMap::new();
+    if shas.is_empty() {
+        return short;
+    }
+    let mut args = vec![
+        "log",
+        "--no-walk=unsorted",
+        "--no-show-signature",
+        "--format=%H%x20%h",
+        "--end-of-options",
+    ];
+    args.extend(shas.iter().copied());
+    let out = git(cwd, &args);
+    if out.success() {
+        for line in lines(&out.stdout_text()) {
+            if let Some((full, abbrev)) = line.split_once(' ') {
+                short.insert(full.to_string(), abbrev.to_string());
+            }
+        }
+    }
+    for sha in shas {
+        short.entry((*sha).to_string()).or_insert_with(|| (*sha).to_string());
+    }
+    let shortened: Vec<(String, String)> = short
+        .iter()
+        .filter(|(full, abbrev)| full != abbrev)
+        .map(|(full, abbrev)| (full.clone(), abbrev.clone()))
+        .collect();
+    if !shortened.is_empty() {
+        let mut args = vec!["rev-parse"];
+        args.extend(shortened.iter().map(|(_, abbrev)| abbrev.as_str()));
+        let out = git(cwd, &args);
+        let read = if out.success() {
+            lines(&out.stdout_text())
+        } else {
+            Vec::new()
+        };
+        for (i, (full, _)) in shortened.iter().enumerate() {
+            if read.get(i) != Some(full) {
+                short.insert(full.clone(), full.clone());
+            }
+        }
+    }
+    short
+}
+
 /// The paths that differ from `a` to `b`, with their status letter (`A`, `D`,
 /// `M`, `T`, ...); renames show as a removal and an addition.
 pub fn name_status(cwd: &Path, a: &str, b: &str) -> Vec<(char, String)> {
@@ -633,6 +689,40 @@ pub(crate) mod tests {
         r.run(&["config", "user.useConfigOnly", "true"]);
         let err = committer_ident(&r.dir).unwrap_err();
         assert!(!err.is_empty());
+    }
+
+    /// Spec 011, FR-015: commands name commits by git's unique abbreviation.
+    #[test]
+    fn short_ids_are_unique_abbreviations_from_one_git_call_or_the_full_ids() {
+        let r = Repo::new("git-short-ids");
+        r.write("a.txt", "a\n");
+        r.run(&["add", "."]);
+        r.run(&["commit", "-q", "-m", "one"]);
+        let one = r.run(&["rev-parse", "HEAD"]);
+        r.write("a.txt", "b\n");
+        r.run(&["commit", "-q", "-a", "-m", "two"]);
+        let two = r.run(&["rev-parse", "HEAD"]);
+        let short = short_ids(&r.dir, &[&one, &two, &one]);
+        assert_eq!(short.len(), 2);
+        let (a, b) = (&short[&one], &short[&two]);
+        assert!(a.len() >= 7 && b.len() >= 7 && a != b, "{short:?}");
+        assert!(one.starts_with(a.as_str()) && two.starts_with(b.as_str()));
+        assert_eq!(r.run(&["rev-parse", "--verify", a]), one);
+        assert_eq!(r.run(&["rev-parse", "--verify", b]), two);
+        // No commit: no git call, no entry.
+        assert!(short_ids(&r.dir, &[]).is_empty());
+        // One id git does not know: every id stays whole.
+        let unknown = "0123456789abcdef0123456789abcdef01234567";
+        let whole = short_ids(&r.dir, &[&one, unknown]);
+        assert_eq!(whole[&one], one);
+        assert_eq!(whole[unknown], unknown);
+        // A tag named like an abbreviation wins when git reads it back: that
+        // commit's id stays whole, the other's is still short.
+        let taken = short[&one].clone();
+        r.run(&["tag", &taken, &two]);
+        let short = short_ids(&r.dir, &[&one, &two]);
+        assert_eq!(short[&one], one);
+        assert_eq!(short[&two], *b);
     }
 
     #[test]

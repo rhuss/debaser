@@ -18,6 +18,7 @@ use crate::live::events::{Stage, StageState};
 use crate::publish::record::{self, BuildRecord};
 use crate::publish::{Adopt, Consent};
 use crate::rebase::origin_copy::move_line;
+use crate::rebase::own_block::{self, RunKind};
 use crate::report::report::{InstalledArtifact, write_report};
 use crate::run::common::{ask, end_item, install_path, ms, replace_file, short, stage, start_item};
 use crate::run::end::end_run;
@@ -101,7 +102,9 @@ pub fn finish(ctx: &Context, run: &mut RunState) -> Result<Outcome> {
         Some(path) => relative(&repo, Path::new(path)),
         None => list.branch.clone(),
     };
-    let mut lines = summary(run, &built);
+    // What is left to do for own branches, with copyable commands (spec 011, FR-013).
+    let block = own_block::run_lines(ctx, run, RunKind::Build);
+    let mut lines = summary(run, &built, &block);
     lines.extend(warnings.iter().map(|w| format!("  {w}")));
     lines.extend(pushed.lines.iter().cloned());
     let mut brief = attention(run);
@@ -204,6 +207,8 @@ pub fn finish(ctx: &Context, run: &mut RunState) -> Result<Outcome> {
         let _ = std::fs::remove_file(start);
     }
     record_timings(ctx, run);
+    // The card's brief ends in the block, right before the report path.
+    brief.extend(block);
     let outcome = Outcome {
         brief: Some(brief),
         handoffs: Some(handoffs.len() as u32),
@@ -328,8 +333,8 @@ fn of<'r>(run: &'r RunState, kind: &'r str) -> impl Iterator<Item = (&'r str, &'
 }
 
 /// With rebasing off, the moves to origin's copy the run made after the fetch
-/// (spec 008), indented as the rebase lines are; with rebasing on they are
-/// among the rebase lines.
+/// (spec 008), indented as the rebase lines are, their undo in the end block;
+/// with rebasing on they are among the rebase lines.
 fn planned_moves(run: &RunState) -> Vec<String> {
     if run.rebased.is_some() {
         return Vec::new();
@@ -371,8 +376,9 @@ fn attention(run: &RunState) -> Vec<String> {
 }
 
 /// The summary of a finished build: what was built, rebased, merged, skipped
-/// and fixed, warnings and notes, and the report.
-fn summary(run: &RunState, built: &str) -> Vec<String> {
+/// and fixed, warnings and notes, the own-branch `block` (spec 011) and the
+/// report.
+fn summary(run: &RunState, built: &str, block: &[String]) -> Vec<String> {
     let n = run.merged.len();
     let mut out = vec![format!(
         "debaser: built {built} on upstream {} with {n} {}",
@@ -426,6 +432,7 @@ fn summary(run: &RunState, built: &str) -> Vec<String> {
     out.extend(of(run, "closed-warning").map(|(p, d)| format!("  warning: {p} {d}")));
     out.extend(of(run, "warning").flat_map(|(p, d)| spread(&format!("  warning: {p}: "), d)));
     out.extend(of(run, "note").flat_map(|(p, d)| spread(&format!("  note: {p}: "), d)));
+    out.extend(block.iter().cloned());
     out.push(format!(
         "  report: {}",
         Path::new(&run.report_dir).join("report.md").display()
@@ -469,11 +476,71 @@ mod tests {
             "    take: x".into(),
             "  note: two: a note".into(),
         ];
-        let lines = summary(&run, "dist/widget");
+        let lines = summary(&run, "dist/widget", &[]);
         let at = lines.iter().position(|l| l == &block[0]).expect("the warning");
         assert_eq!(lines[at..at + 4], block);
         assert!(lines.iter().all(|l| !l.contains('\n')));
         let brief = attention(&run);
         assert_eq!(brief, block);
+    }
+
+    /// Spec 011, FR-013: the own-branch block right before `report:`, and a
+    /// move's line without its undo, which only the block gives (FR-013a).
+    #[test]
+    fn the_own_branch_block_comes_right_before_the_report_and_a_move_line_has_no_undo() {
+        use crate::core::patchlist::Source;
+        use crate::core::runstate::{PlannedPatch, Replaced};
+        let mut run = RunState::new(
+            Command::Build,
+            "t".into(),
+            Start::default(),
+            UpstreamTip::default(),
+            Phase::Report,
+        );
+        run.report_dir = "/r".into();
+        run.plan.push(PlannedPatch {
+            source: Source::Branch { name: "b".into() },
+            display: "b".into(),
+            description: String::new(),
+            commit: Some("2".repeat(40)),
+            r#ref: "refs/heads/b".into(),
+            pr_link: None,
+            pr_body: None,
+            pr_state: None,
+            pin: None,
+            acceptance: None,
+            skip: None,
+            merge: None,
+            older: Some("1".repeat(40)),
+            replaced: Some(Replaced {
+                local: "1".repeat(40),
+                origin: "2".repeat(40),
+                worktree: None,
+            }),
+            held: None,
+            divergence: None,
+        });
+        run.events.push(Event {
+            kind: "note".into(),
+            patch: Some("b".into()),
+            step: None,
+            detail: Some("a note".into()),
+        });
+        let block = [
+            "  own branches:".to_string(),
+            "    b: took origin's copy (1111111 to 2222222)".into(),
+            "      undo:".into(),
+            "        git branch -f b 1111111".into(),
+        ];
+        let lines = summary(&run, "dist/widget", &block);
+        assert_eq!(lines[1], "  took origin's copy of b (1111111 to 2222222)");
+        let n = lines.len();
+        assert_eq!(lines[n - 5..n - 1], block);
+        assert_eq!(lines[n - 6], "  note: b: a note");
+        assert_eq!(lines[n - 1], "  report: /r/report.md");
+        assert!(!lines[..n - 5].iter().any(|l| l.contains("undo")), "{lines:#?}");
+        assert!(!attention(&run).iter().any(|l| l.contains("undo")));
+        // Without an entry, the summary is as before.
+        assert_eq!(summary(&run, "dist/widget", &[]).len(), n - 4);
     }
 }

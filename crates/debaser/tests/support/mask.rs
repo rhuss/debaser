@@ -276,6 +276,33 @@ pub fn cut_propose_note(input: &[u8]) -> Vec<u8> {
     out
 }
 
+/// The output of `status` without the own-branch block spec 011 added
+/// (`own-block` scenarios): the heading line `  own branches:` and every line
+/// after it indented by four spaces or more, none of which the 0.1.x
+/// reference printed. Everything else is compared in full; an output without
+/// the block comes back as it is.
+pub fn cut_own_block(input: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(input.len());
+    let mut in_block = false;
+    let mut at = 0;
+    while at < input.len() {
+        let end = input[at..]
+            .iter()
+            .position(|b| *b == b'\n')
+            .map_or(input.len(), |n| at + n);
+        let line = &input[at..end];
+        in_block = line == b"  own branches:" || (in_block && line.starts_with(b"    "));
+        if !in_block {
+            out.extend_from_slice(line);
+            if end < input.len() {
+                out.push(b'\n');
+            }
+        }
+        at = end + 1;
+    }
+    out
+}
+
 /// Every run of 7 to 40 lowercase hex digits that stands alone becomes
 /// `<SHA>` (repository-recipe scenarios, allowed difference `recipe-format`).
 /// The end of a CSI sequence counts as a boundary, so a colored id
@@ -421,6 +448,20 @@ mod tests {
         assert_eq!(cut_propose_note(per_pr), b"");
         let stderr = b"debaser: note: acme/widget#1: the PR is merged, but not into the fetched main; merging it\n";
         assert_eq!(cut_propose_note(stderr), b"");
+    }
+
+    #[test]
+    fn the_own_branch_block_is_cut_and_everything_around_it_stays() {
+        let out = b"Branches behind upstream: `rebase` updates them.\n  own branches:\n    d: diverged, the next build uses your local copy\n      local only: 1234567 local\n      take origin's copy (drops the local-only commits):\n        git branch -f d 89abcde\n";
+        assert_eq!(
+            cut_own_block(out),
+            b"Branches behind upstream: `rebase` updates them.\n"
+        );
+        let after = b"  own branches:\n    d: x\nafter\n  report: r\n";
+        assert_eq!(cut_own_block(after), b"after\n  report: r\n");
+        let none = b"    an indented line\nno newline at the end";
+        assert_eq!(cut_own_block(none), none);
+        assert_eq!(cut_own_block(b""), b"");
     }
 
     #[test]

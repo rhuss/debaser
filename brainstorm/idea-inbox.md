@@ -307,3 +307,57 @@ Ideas captured from code reviews for future brainstorming.
 - **Summary**: Attribution reruns the whole failing step (and every step before it) once per implicated patch, merged alone onto upstream; on the corgi run of 2026-12-12 that was 5 patches at about 3 minutes each, after the build was already installed and pushed. Think about how to cut its cost and time.
 
 > Candidates are every merged patch that touches a file the fix changed or the failure names (`steps/attribute.rs`); each rerun runs install, typecheck, native and the full test step in a fresh worktree (`steps/isolated.rs`). Ideas to weigh: rerun only the failing tests, reuse build outputs across reruns, run reruns in parallel, narrow the candidates, or defer attribution after a successful build.
+
+### guarded-update-commands
+
+- **Source**: deep-review
+- **Date**: 2026-12-13
+- **Reference**: 011-older-copy-worktrees
+- **Summary**: The end block's update and undo commands (`git -C <w> reset --keep <id>`, `git branch -f`) move the branch from wherever it is when pasted, also from report.md long after the run, and reset whatever branch a switched worktree holds.
+
+> FR-007 and FR-015 fix the command forms. A guarded one-liner (`test "$(git -C <w> symbolic-ref -q HEAD)" = refs/heads/<b> && test "$(git -C <w> rev-parse HEAD)" = <id> && git -C <w> reset --keep <target>`) or a label note would keep agent commits made since the run on the branch.
+
+### failed-move-with-new-commits
+
+- **Source**: deep-review
+- **Date**: 2026-12-13
+- **Reference**: 011-older-copy-worktrees
+- **Summary**: A move that fails because the branch gained a commit since debaser compared it is held as `move-failed`, and the block still offers the update command that would drop that commit.
+
+> After such a failure the branch is no longer an older copy; re-comparing and reporting a divergence, or a failure kind without an update command, would match how the spec treats new local work.
+
+### status-hint-says-commit
+
+- **Source**: deep-review
+- **Date**: 2026-12-13
+- **Reference**: 011-older-copy-worktrees
+- **Summary**: The status hint "or build with --in-worktree once its tracked files are committed" (FR-017) and US3 AS2 suggest committing in a held older copy's worktree.
+
+> A commit there turns the older copy into a divergence that `--in-worktree` then leaves alone and the paired update command would drop; the dirty label already moved to "stash" for this reason.
+
+### end-card-command-lines-by-indent
+
+- **Source**: deep-review
+- **Date**: 2026-12-13
+- **Reference**: 011-older-copy-worktrees
+- **Summary**: The live end card recognizes the block's command lines by their eight-space indentation, an implicit protocol between own_block and render.
+
+> Carrying the block as its own field on the end event (or a marked line type) would keep a future summary line indented the same way from being drawn unwrapped.
+
+### own-branch-text-layering
+
+- **Source**: deep-review
+- **Date**: 2026-12-13
+- **Reference**: 011-older-copy-worktrees
+- **Summary**: origin_copy, own_block and live/state import each other, `take` reports refusals as strings, and `stale` and `held` mark one state with two flags.
+
+> A small text module for rows, labels and commands, a typed refusal from `take` (dirty, busy, moved, git error) and one `is_held_older_copy` helper would keep the views from drifting.
+
+### cherry-pool-memory
+
+- **Source**: deep-review
+- **Date**: 2026-12-13
+- **Reference**: 011-older-copy-worktrees
+- **Summary**: The commit comparison holds `git show --binary -U0` of every message-matched commit on origin's side in memory, base85 binary data included.
+
+> A cheap pre-filter (`git diff-tree -r --raw --full-index` file lists and blob ids) before fetching patches, or comparing binary files by blob id, would bound it for commits with common messages and large binaries.

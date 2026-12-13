@@ -172,6 +172,7 @@ fn run_verb(verb: &Verb, dir: Option<&str>, args: Vec<String>, io: &Io) -> Resul
         Box::new(NoTerminalAsker { offers_trust_recipe })
     };
     let mut ctx = Context::new(repo.clone(), dir.clone(), io.env.clone(), io.output.clone(), asker);
+    ctx.cwd = io.cwd.clone();
     ctx.list = list;
     let _ = ctx.snapshot.set(snap);
     ctx.offers_trust_recipe = offers_trust_recipe;

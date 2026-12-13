@@ -111,7 +111,7 @@ pub enum RunEvent {
     Begin {
         command: BeginCommand,
         /// The run rewrites own branches (a `rebase` run, even continued): its
-        /// left-alone results are named on the card.
+        /// left-alone and diverged results are named on the card.
         rebase_run: bool,
         branch: String,
         upstream: Upstream,
@@ -144,7 +144,8 @@ pub enum RunEvent {
         id: String,
         state: ItemState,
         outcome: Option<String>,
-        /// Why it was skipped or failed.
+        /// Why it was skipped or failed; for a `diverged` own branch, how many
+        /// commits only the local branch has (spec 011).
         detail: Option<String>,
         /// As for `Stage`.
         ms: Option<u64>,

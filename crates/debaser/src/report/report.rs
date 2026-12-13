@@ -27,6 +27,7 @@ use crate::git::merge::{files_touched_by_merge, merge_tree_check};
 use crate::plugins::harness::Usage;
 use crate::plugins::sources::parse::{display, source_key};
 use crate::rebase::origin_copy::move_line;
+use crate::rebase::own_block::{RunKind, run_markdown};
 use crate::rebase::push::lines as rebase_lines;
 use crate::run::common::{merged_patches, save, short};
 use crate::steps::attribute::attribute;
@@ -403,8 +404,19 @@ fn branch_of(p: &PlannedPatch) -> &str {
     }
 }
 
+/// The "Own branches" section (spec 011, FR-013, FR-014): what is left to do
+/// for own branches, worktrees by absolute paths; left out entirely without
+/// an entry, so every other report keeps its text (SC-006).
+fn own_section(body: Vec<String>) -> Vec<String> {
+    if body.is_empty() {
+        return Vec::new();
+    }
+    section("Own branches", body, "")
+}
+
 /// The items of a build report's "Warnings and notes": with rebasing off,
-/// the moves to origin's copy first (spec 008); then warnings and notes.
+/// the moves to origin's copy first (spec 008, their undo in "Own branches");
+/// then warnings and notes.
 fn notes_items(run: &RunState) -> Vec<String> {
     let of = |kind: &'static str| run.events.iter().filter(move |e| e.kind == kind);
     let patch_of = |e: &crate::core::runstate::Event| e.patch.clone().unwrap_or_default();
@@ -477,6 +489,12 @@ fn report_text(
         "none",
     );
     let tip = short(Some(&run.upstream.tip));
+    let kind = if run.command == Command::Rebase {
+        RunKind::Rebase
+    } else {
+        RunKind::Build
+    };
+    let own = own_section(run_markdown(ctx, run, kind));
     let mut out: Vec<String> = Vec::new();
     if run.command == Command::Rebase {
         out.push(format!("# debaser rebase report, {}", run.started_at));
@@ -494,6 +512,7 @@ fn report_text(
             of("rebase-note").map(|e| format!("- {}", detail_of(e))).collect(),
             "none",
         ));
+        out.extend(own);
         out.extend(handoff_section);
         return Ok(out.join("\n"));
     }
@@ -564,6 +583,7 @@ fn report_text(
     skipped.extend(of("skipped-contained").map(|e| format!("- {}: already contained in the branch", patch_of(e))));
     out.extend(section("Skipped", skipped, "none"));
     out.extend(section("Warnings and notes", notes_items(run), "none"));
+    out.extend(own);
     out.extend(section(
         "Agent-resolved merges",
         of("agent-resolved")
@@ -1136,6 +1156,7 @@ mod tests {
         Replaced {
             local: old(),
             origin: "2".repeat(40),
+            worktree: None,
         }
     }
 
@@ -1164,6 +1185,8 @@ mod tests {
             merge: Some("3".repeat(40)),
             older: None,
             replaced: replaced.then(moved),
+            held: None,
+            divergence: None,
         }
     }
 
@@ -1269,10 +1292,8 @@ mod tests {
 
     #[test]
     fn the_report_lists_a_move_before_the_branchs_line_or_with_rebasing_off_among_the_notes() {
-        let line = format!(
-            "took origin's copy of one (1111111 to 2222222); undo: git branch -f one {}",
-            old()
-        );
+        // Its undo is in the "Own branches" section (spec 011, FR-013a).
+        let line = "took origin's copy of one (1111111 to 2222222)";
         assert_eq!(
             rebased_items(&[result_for("one", "current", true)]),
             [format!("- {line}"), "- one: current".to_string()]
@@ -1313,14 +1334,14 @@ mod tests {
             more: 0,
             error: None,
             worktree: None,
+            origin: String::new(),
         });
-        let items = rebased_items(&[r]);
+        // The local-only commits and both ways out are in "Own branches" (spec 011).
         assert_eq!(
-            items[0],
-            "- one: skipped: the local branch and origin/one have diverged"
+            rebased_items(&[r]),
+            ["- one: skipped: the local branch and origin/one have diverged"]
         );
-        assert_eq!(items[1], "  local only: 4c5d6e7 Fix it");
-        assert_eq!(items.len(), 4);
+        // A warning of several lines from a run state of spec 008 stays together.
         let mut run = a_run(Command::Build);
         run.events.push(crate::core::runstate::Event {
             kind: "warning".into(),
@@ -1336,6 +1357,24 @@ mod tests {
                 "  take: x"
             ]
         );
+    }
+
+    /// Spec 011, FR-013: "Own branches" holds the block's markdown; without
+    /// an entry the section is left out, so every other report keeps its text.
+    #[test]
+    fn the_own_branches_section_is_there_only_with_an_entry() {
+        assert!(own_section(Vec::new()).is_empty());
+        let body = vec![
+            "- b: older copy, the build used origin's copy".to_string(),
+            "  - update the worktree:".into(),
+            "    ```".into(),
+            "    git -C /w/b reset --keep 2222222".into(),
+            "    ```".into(),
+        ];
+        let mut want = vec!["## Own branches".to_string(), String::new()];
+        want.extend(body.clone());
+        want.push(String::new());
+        assert_eq!(own_section(body), want);
     }
 
     /// A stopped rebase run's report names the moves of the targets it has
@@ -1362,10 +1401,7 @@ mod tests {
         };
         assert_eq!(
             unfinished_moves(&run),
-            [format!(
-                "- took origin's copy of two (1111111 to 2222222); undo: git branch -f two {}",
-                old()
-            )]
+            ["- took origin's copy of two (1111111 to 2222222)"]
         );
         // Past the cursor, the target's result tells.
         run.phase = Phase::Rebase {

@@ -2,6 +2,7 @@
 //! branches to rebase, rebasing one, and pushing them.
 
 pub mod origin_copy;
+pub mod own_block;
 pub mod push;
 // `rebase/rebase.rs` mirrors `src/rebase/rebase.ts` (tasks.md path conventions).
 #[allow(clippy::module_inception)]

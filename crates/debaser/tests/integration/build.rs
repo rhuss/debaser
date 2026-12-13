@@ -430,7 +430,7 @@ fn an_own_branch_behind_its_pushed_copy_uses_the_pushed_one_a_diverged_one_uses_
     assert!(
         result
             .out
-            .contains("warning: diverged: local branch and origin/diverged have diverged; using the local branch"),
+            .contains("warning: diverged: diverged from origin/diverged; using the local copy (1 local-only commit)\n"),
         "{}",
         result.out
     );
@@ -488,7 +488,7 @@ fn a_branch_origin_moved_after_debasers_rebase_keeps_the_diverged_warning() {
     assert!(
         built
             .out
-            .contains("warning: mine: local branch and origin/mine have diverged; using the local branch"),
+            .contains("warning: mine: diverged from origin/mine; using the local copy ("),
         "{}",
         built.out
     );

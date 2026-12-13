@@ -400,3 +400,10 @@ The first deliberate output change after the port ([spec 007](../007-clear-harne
 - **New: `live-stop-narrow`**, a harness that is not logged in, stopping a live build on a 60-column terminal. No 0.1.x binary is left to record it with (T132), so it sets `compare = "none"` and only `expected-v2/` pins it; `compare = "none"` is allowed with `stop-layout` for this, and check mode then needs no `expected/<id>/`.
 - **The `continue` that finds a conflict still unresolved** prints the stop layout too (`debaser stopped: <patch> still has unmerged files`). 0.1.2 began that output with `debaser: <patch> still has unmerged files:`, so the stop cut starts at either line.
 - **`docs/guide`** still shows 0.1.2's stops; the planned regeneration of the guide picks up the new layout. The README has no stop example.
+
+## 011: older copies in worktrees, and notes that say what to do
+
+A deliberate output change ([spec 011](../011-older-copy-worktrees/spec.md), FR-020). Older copies of own branches and real divergences now end a run, `report.md` and `status` with one block, `own branches:`, that lists each branch with its commands, one per line. Rows and per-branch lines lose their paths and commands.
+
+- **Tag `own-block`** (contracts/parity.md, allowed differences). The scenario still compares with its 0.1.2 recording, with the block cut out of standard output and standard error: the heading line `  own branches:` and every line after it indented by four spaces or more. Everything else compares in full, so `--json` output and exit codes stay guarded (FR-019). `expected-v2/<id>/` pins its whole new output, recorded with `cargo xtask parity record --v2`.
+- **Re-recorded (1): status-own-branches.** It is the only scenario whose 0.1.2 recording shows an own branch older than or diverged from origin's copy (`! diverged from origin`), so its `status` now ends with the block for the diverged branch. No other recording holds "older copy", "have diverged", "took origin's copy", "reset --keep" or "local only", so every other scenario keeps its output byte for byte (SC-006).

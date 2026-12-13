@@ -12,8 +12,8 @@ use std::path::Path;
 use crate::core::errors::Result;
 use crate::core::patchlist::{PatchList, RebaseMode, Source};
 use crate::core::paths::Env;
-use crate::core::runstate::{RebaseOutcome, RebaseResult, RebaseTarget, Replaced};
-use crate::git::git::{delete_ref, fetch, is_ancestor, must, valid_branch_name};
+use crate::core::runstate::{Held, HeldWhy, RebaseOutcome, RebaseResult, RebaseTarget, Replaced};
+use crate::git::git::{delete_ref, fetch, first_line, is_ancestor, modified_files, must, valid_branch_name};
 use crate::git::query::RepoSnapshot;
 use crate::git::rebase::ssh_hostname;
 use crate::git::refs::{self, Old, RefUpdate, update_refs};
@@ -22,7 +22,7 @@ use crate::github::gh::pr_info;
 use crate::plugins::sources::branch::push_pending;
 use crate::plugins::sources::parse::display;
 use crate::publish::target::published_own_branch;
-use crate::rebase::origin_copy::{Comparison, Hold, compare, held_reason, hold};
+use crate::rebase::origin_copy::{Comparison, Hold, compare, failed_reason, held_of, held_reason, hold};
 
 pub const NO_FORK: &str = "rebasing is off: origin is upstream itself, so there is no fork to push to";
 pub const NO_ORIGIN: &str = "rebasing is off: there is no origin remote to push rebased branches to";
@@ -106,6 +106,7 @@ pub(crate) fn skipped(patch: &str, branch: &str, from: &str, lease: &str, reason
         replaced: None,
         stale: None,
         divergence: None,
+        held: None,
     }
 }
 
@@ -352,14 +353,59 @@ fn assess(e: &SelectEnv, mode: RebaseMode, o: &Assess) -> Result<Decision> {
                             Some(Replaced {
                                 local: local.clone(),
                                 origin: pushed.clone(),
+                                worktree: None,
                             }),
                         ),
+                        // With `--in-worktree`, a worktree whose tracked files are
+                        // committed moves with the branch, the main checkout
+                        // included (spec 011, FR-004); any other stays as it is,
+                        // and the merge phase takes origin's commit (FR-005, FR-006).
+                        // Asked without optional locks: an agent working in a
+                        // worktree left alone never finds its index locked.
+                        Hold::CheckedOut(w) if o.in_worktree => {
+                            match modified_files(Path::new(&w)).map(|f| f.is_empty()) {
+                                Ok(true) => (
+                                    pushed.clone(),
+                                    Some(Replaced {
+                                        local: local.clone(),
+                                        origin: pushed.clone(),
+                                        worktree: Some(w),
+                                    }),
+                                ),
+                                Ok(false) => {
+                                    let held = Hold::CheckedOut(w.clone());
+                                    return Ok(result(pushed, &lease, &|r: &mut RebaseResult| {
+                                        r.reason = Some(held_reason(branch, pushed, &held));
+                                        r.stale = Some(true);
+                                        r.held = Some(Held {
+                                            worktree: w.clone(),
+                                            origin: pushed.clone(),
+                                            why: HeldWhy::Dirty,
+                                        });
+                                    }));
+                                }
+                                Err(error) => {
+                                    let error = first_line(&error.to_string()).to_string();
+                                    return Ok(result(pushed, &lease, &|r: &mut RebaseResult| {
+                                        r.reason = Some(failed_reason(branch, &error));
+                                        r.stale = Some(true);
+                                        r.held = Some(Held {
+                                            worktree: w.clone(),
+                                            origin: pushed.clone(),
+                                            why: HeldWhy::MoveFailed(error.clone()),
+                                        });
+                                    }));
+                                }
+                            }
+                        }
                         // Checked out, rebased or bisected in a worktree: never moved, left
                         // alone here, and the merge phase takes origin's commit (FR-003).
+                        // `reason` stays self-contained for run.json; `held` is the end block's (spec 011).
                         held => {
                             return Ok(result(pushed, &lease, &|r: &mut RebaseResult| {
                                 r.reason = Some(held_reason(branch, pushed, &held));
                                 r.stale = Some(true);
+                                r.held = held_of(&held, branch, pushed);
                             }));
                         }
                     },
@@ -427,4 +473,195 @@ fn assess(e: &SelectEnv, mode: RebaseMode, o: &Assess) -> Result<Decision> {
         }));
     }
     Ok(Decision::Target(Box::new(target(None))))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::patchlist::{Patch, Upstream, create};
+    use crate::git::git::tests::Repo;
+
+    fn commit(r: &Repo, file: &str, text: &str, message: &str) -> String {
+        r.write(file, text);
+        r.run(&["add", file]);
+        r.run(&["commit", "-q", "-m", message]);
+        r.run(&["rev-parse", "HEAD"])
+    }
+
+    /// A clone with a fork (`origin`, a bare repository inside it) and an
+    /// own branch `mine` with two commits, whose copy on origin is `mine`
+    /// rebased onto upstream's newer `main`: an older copy. `(repo, list,
+    /// local tip, origin's copy, upstream tip)`.
+    fn older_copy() -> (Repo, PatchList, String, String, String) {
+        let r = Repo::new("select");
+        r.write(".gitignore", "origin.git/\nwt/\n");
+        commit(&r, "a.txt", "a\n", "base");
+        let origin = r.dir.join("origin.git").display().to_string();
+        r.run(&["init", "-q", "--bare", &origin]);
+        r.run(&["remote", "add", "origin", &origin]);
+        let me = r.dir.display().to_string();
+        r.run(&["remote", "add", "upstream", &me]);
+        r.run(&["checkout", "-q", "-b", "mine"]);
+        commit(&r, "x.txt", "x\n", "A");
+        let local = commit(&r, "y.txt", "y\n", "B");
+        r.run(&["checkout", "-q", "main"]);
+        let upstream = commit(&r, "u.txt", "u\n", "U");
+        r.run(&["checkout", "-q", "-b", "elsewhere", "mine"]);
+        r.run(&["rebase", "-q", "main"]);
+        let pushed = r.run(&["rev-parse", "HEAD"]);
+        r.run(&["checkout", "-q", "main"]);
+        r.run(&["branch", "-q", "-D", "elsewhere"]);
+        // As the last fetch of origin left it.
+        r.run(&["update-ref", "refs/remotes/origin/mine", &pushed]);
+        let mut list = create(Upstream {
+            repo: "acme/widget".into(),
+            remote: "upstream".into(),
+            branch: "main".into(),
+        });
+        list.patches = vec![Patch {
+            source: Source::Branch { name: "mine".into() },
+            description: String::new(),
+            added: "2026-12-12".into(),
+            pin: None,
+            acceptance: None,
+        }];
+        (r, list, local, pushed, upstream)
+    }
+
+    fn select_in(r: &Repo, list: &PatchList, upstream: &str, o: &SelectOpts) -> Selection {
+        let snap = RepoSnapshot::load(&r.dir).unwrap();
+        let env = Env::new();
+        let e = SelectEnv {
+            repo: &r.dir,
+            snap: &snap,
+            config: list,
+            env: &env,
+            upstream,
+            upstream_remote: "upstream",
+        };
+        select(&e, RebaseMode::All, o).unwrap()
+    }
+
+    /// The worktree `wt` with `mine` checked out, as git lists it.
+    fn checked_out(r: &Repo) -> (std::path::PathBuf, String) {
+        let wt = r.dir.join("wt");
+        r.run(&["worktree", "add", "-q", wt.to_str().unwrap(), "mine"]);
+        let snap = RepoSnapshot::load(&r.dir).unwrap();
+        let listed = snap.checked_out_in("mine").unwrap().path.display().to_string();
+        (wt, listed)
+    }
+
+    /// Spec 011, T007: an older copy a worktree holds is left alone with
+    /// where and why, and origin's commit, for the end block.
+    #[test]
+    fn a_held_older_copy_carries_its_worktree_why_and_origins_commit() {
+        let (r, list, local, pushed, upstream) = older_copy();
+        // Free: planned to move, nothing held.
+        let sel = select_in(&r, &list, &upstream, &SelectOpts::default());
+        assert_eq!(sel.results.len(), 1, "{sel:?}");
+        assert_eq!(sel.results[0].replaced.as_ref().map(|x| &x.local), Some(&local));
+        assert_eq!(sel.results[0].held, None);
+        let (wt, listed) = checked_out(&r);
+        let sel = select_in(&r, &list, &upstream, &SelectOpts::default());
+        let got = &sel.results[0];
+        assert_eq!((got.stale, &got.replaced), (Some(true), &None));
+        assert_eq!(
+            got.held,
+            Some(Held {
+                worktree: listed.clone(),
+                origin: pushed.clone(),
+                why: HeldWhy::CheckedOut,
+            })
+        );
+        // The reason stays self-contained for run.json, with the command.
+        assert!(
+            got.reason
+                .as_deref()
+                .is_some_and(|x| x.contains(&format!("reset --keep {pushed}"))),
+            "{got:?}"
+        );
+        let git = |args: &[&str]| {
+            let mut all = vec!["-C", wt.to_str().unwrap()];
+            all.extend_from_slice(args);
+            r.run(&all)
+        };
+        git(&["bisect", "start", "HEAD", "HEAD~2"]);
+        let sel = select_in(&r, &list, &upstream, &SelectOpts::default());
+        assert_eq!(
+            sel.results[0].held.as_ref().map(|h| (&h.worktree, &h.why)),
+            Some((&listed, &HeldWhy::Bisecting))
+        );
+        git(&["bisect", "reset"]);
+    }
+
+    /// Spec 011, T022: with `--in-worktree`, an older copy checked out in a
+    /// worktree whose tracked files are committed is planned to move with it
+    /// (FR-004); a dirty, busy or unreadable worktree keeps it held (FR-005).
+    #[test]
+    fn with_in_worktree_an_older_copy_moves_with_its_clean_worktree_else_it_is_held() {
+        use crate::core::runstate::Replaced;
+        let (r, list, local, pushed, upstream) = older_copy();
+        let (wt, listed) = checked_out(&r);
+        let o = SelectOpts {
+            in_worktree: true,
+            ..SelectOpts::default()
+        };
+        let plan = Replaced {
+            local: local.clone(),
+            origin: pushed.clone(),
+            worktree: Some(listed.clone()),
+        };
+        // Origin's copy is on upstream's tip: moved, nothing to rebase.
+        let sel = select_in(&r, &list, &upstream, &o);
+        assert!(sel.targets.is_empty(), "{sel:?}");
+        assert_eq!(sel.results[0].outcome, RebaseOutcome::Current);
+        assert_eq!(
+            (&sel.results[0].replaced, &sel.results[0].held),
+            (&Some(plan.clone()), &None)
+        );
+        // Upstream moved on: rebased in its worktree after the move.
+        let newer = commit(&r, "v.txt", "v\n", "V");
+        let sel = select_in(&r, &list, &newer, &o);
+        assert_eq!(sel.targets.len(), 1, "{sel:?}");
+        let t = &sel.targets[0];
+        assert_eq!(
+            (&t.worktree, &t.replaced, &t.from),
+            (&Some(listed.clone()), &Some(plan), &pushed)
+        );
+        // Without --in-worktree, as `status` selects too: held, never planned.
+        let sel = select_in(&r, &list, &newer, &SelectOpts::default());
+        assert_eq!(sel.results[0].held.as_ref().map(|h| &h.why), Some(&HeldWhy::CheckedOut));
+        assert!(sel.targets.is_empty() && sel.results[0].replaced.is_none());
+        // A bisect there: held as before, also with --in-worktree.
+        let in_tree = |args: &[&str]| {
+            let mut all = vec!["-C", wt.to_str().unwrap()];
+            all.extend_from_slice(args);
+            r.run(&all)
+        };
+        in_tree(&["bisect", "start", "HEAD", "HEAD~2"]);
+        let sel = select_in(&r, &list, &newer, &o);
+        assert_eq!(sel.results[0].held.as_ref().map(|h| &h.why), Some(&HeldWhy::Bisecting));
+        in_tree(&["bisect", "reset"]);
+        // Uncommitted changes to tracked files: held, dirty.
+        std::fs::write(wt.join("x.txt"), "changed\n").unwrap();
+        let sel = select_in(&r, &list, &newer, &o);
+        assert!(sel.targets.is_empty() && sel.results[0].replaced.is_none());
+        assert_eq!(
+            sel.results[0].held,
+            Some(Held {
+                worktree: listed.clone(),
+                origin: pushed.clone(),
+                why: HeldWhy::Dirty,
+            })
+        );
+        // Gone, though git still lists it: its state cannot be read, so held, never planned.
+        std::fs::remove_dir_all(&wt).unwrap();
+        let sel = select_in(&r, &list, &newer, &o);
+        assert!(sel.targets.is_empty() && sel.results[0].replaced.is_none());
+        let why = sel.results[0].held.as_ref().map(|h| h.why.clone());
+        assert!(
+            matches!(&why, Some(HeldWhy::MoveFailed(e)) if !e.is_empty() && !e.contains('\n')),
+            "{why:?}"
+        );
+    }
 }

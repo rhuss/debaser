@@ -279,6 +279,8 @@ pub(crate) mod tests {
             merge: None,
             older: None,
             replaced: None,
+            held: None,
+            divergence: None,
         }
     }
 

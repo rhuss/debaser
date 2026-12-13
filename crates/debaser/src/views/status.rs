@@ -4,6 +4,7 @@
 
 use serde::Serialize;
 
+use crate::core::runstate::{Divergence, Held};
 use crate::live::term::{Cell, TableOpts, Tone, link, paint, table, title};
 use crate::live::width::width;
 
@@ -26,13 +27,18 @@ pub enum Own {
         #[serde(rename = "rebasableThere")]
         rebasable_there: bool,
     },
-    Diverged,
+    /// The local branch and origin's copy have diverged; in memory, what the
+    /// end block needs (spec 011).
+    Diverged {
+        #[serde(skip)]
+        divergence: Option<Divergence>,
+    },
     /// The local branch is an older copy of origin's (spec 008): the next run
     /// takes origin's copy, unless a worktree has it checked out, rebases or
-    /// bisects it (`blocked`, the reason with the command that updates it).
+    /// bisects it (`held`, where and why, for the end block; spec 011).
     Stale {
         #[serde(skip)]
-        blocked: Option<String>,
+        held: Option<Held>,
     },
     Checking,
     Other {
@@ -47,7 +53,7 @@ impl Own {
             Own::Pending { .. } => "pending",
             Own::Behind { .. } => "behind",
             Own::Worktree { .. } => "worktree",
-            Own::Diverged => "diverged",
+            Own::Diverged { .. } => "diverged",
             Own::Stale { .. } => "stale",
             Own::Checking => "checking",
             Own::Other { .. } => "other",
@@ -162,6 +168,9 @@ pub struct View {
     pub home: String,
     /// The published branch, only with a publish target.
     pub publish: Option<Published>,
+    /// The own-branch block (spec 011, FR-017): what is left to do for held
+    /// older copies and divergences, below the hints.
+    pub own_block: Vec<String>,
 }
 
 /// How many conflicting files a row lists before it counts the rest.
@@ -235,9 +244,10 @@ fn own_cell(own: Option<&Own>, home: &str) -> Cell {
             short_path(path, home),
             if *rebasable_there { "" } else { " (origin is ahead)" }
         )),
-        Own::Diverged => Cell::toned("! diverged from origin", Some(Tone::Yellow)),
-        Own::Stale { blocked: None } => Cell::toned("! older copy of origin", Some(Tone::Yellow)),
-        Own::Stale { blocked: Some(_) } => Cell::toned("! older copy, checked out", Some(Tone::Yellow)),
+        Own::Diverged { .. } => Cell::toned("! diverged from origin", Some(Tone::Yellow)),
+        // No warning: the next build uses origin's copy (spec 011, FR-017).
+        Own::Stale { held: None } => Cell::toned("older copy of origin", Some(Tone::Dim)),
+        Own::Stale { held: Some(_) } => Cell::toned("older copy, checked out", Some(Tone::Dim)),
         Own::Checking => Cell::plain("· rebasing, checking"),
         Own::Other { reason } => Cell::toned(format!("! {reason}"), Some(Tone::Yellow)),
     }
@@ -406,24 +416,17 @@ pub fn render(v: &View, color: bool) -> Vec<String> {
     }) {
         hints.push("Branches in a worktree: `rebase --in-worktree` rebases them there.".into());
     }
-    if v.rows
-        .iter()
-        .any(|r| matches!(r.own, Some(Own::Stale { blocked: None })))
-    {
+    if v.rows.iter().any(|r| matches!(r.own, Some(Own::Stale { held: None }))) {
         hints.push("Older copies of origin: the next build or rebase takes origin's copy.".into());
-    }
-    // Ends in the command that updates the branch: no period after it.
-    for r in &v.rows {
-        if let Some(Own::Stale { blocked: Some(reason) }) = &r.own {
-            hints.push(format!("{}: {reason}", r.patch));
-        }
     }
     if let Some(note) = &v.note {
         hints.push(format!("Own branches: {note}"));
     }
-    if !hints.is_empty() {
+    if !hints.is_empty() || !v.own_block.is_empty() {
         lines.push(String::new());
         lines.extend(hints.iter().map(|h| dim(h)));
+        // Commands to copy: as they are, never dimmed or cut.
+        lines.extend(v.own_block.iter().cloned());
     }
     lines
 }
@@ -505,38 +508,63 @@ mod tests {
         );
     }
 
-    /// Spec 008: an own branch that is an older copy of origin's.
+    /// Spec 008 and 011: an own branch that is an older copy of origin's is
+    /// shown dim, a divergence keeps its warning; the block below the hints
+    /// gives what to do, and `--json` keeps its shape.
     #[test]
-    fn an_older_copy_shows_as_such_with_its_hints() {
-        let free = Own::Stale { blocked: None };
+    fn an_older_copy_shows_dim_with_the_hint_and_the_block_below() {
+        use crate::core::runstate::{Divergence, Held, HeldWhy};
+        let free = Own::Stale { held: None };
         let held = Own::Stale {
-            blocked: Some("the local branch is an older copy of origin/b; a build merges origin's copy and leaves the branch and its worktree as they are: it is checked out in /w; update both with: git -C /w reset --keep 2222222222222222222222222222222222222222".into()),
+            held: Some(Held {
+                worktree: "/w".into(),
+                origin: "2".repeat(40),
+                why: HeldWhy::CheckedOut,
+            }),
+        };
+        let diverged = Own::Diverged {
+            divergence: Some(Divergence {
+                local_only: vec!["4c5d6e7 Fix".into()],
+                more: 0,
+                error: None,
+                worktree: None,
+                origin: "2".repeat(40),
+            }),
         };
         let cell = own_cell(Some(&free), "");
         assert_eq!(
             (cell.text.as_str(), cell.tone),
-            ("! older copy of origin", Some(Tone::Yellow))
+            ("older copy of origin", Some(Tone::Dim))
         );
         let cell = own_cell(Some(&held), "");
         assert_eq!(
             (cell.text.as_str(), cell.tone),
-            ("! older copy, checked out", Some(Tone::Yellow))
+            ("older copy, checked out", Some(Tone::Dim))
         );
-        assert_eq!((free.kind(), held.kind()), ("stale", "stale"));
+        let cell = own_cell(Some(&diverged), "");
         assert_eq!(
-            serde_json::to_value(&free).unwrap(),
-            serde_json::json!({ "kind": "stale" })
+            (cell.text.as_str(), cell.tone),
+            ("! diverged from origin", Some(Tone::Yellow))
         );
         assert_eq!(
-            serde_json::to_value(&held).unwrap(),
-            serde_json::json!({ "kind": "stale" })
+            (free.kind(), held.kind(), diverged.kind()),
+            ("stale", "stale", "diverged")
         );
+        for (own, kind) in [(&free, "stale"), (&held, "stale"), (&diverged, "diverged")] {
+            assert_eq!(serde_json::to_value(own).unwrap(), serde_json::json!({ "kind": kind }));
+        }
         let row = |patch: &str, own: Own| Row {
             patch: patch.into(),
             clean: Some(true),
             own: Some(own),
             ..Row::default()
         };
+        let block = vec![
+            "  own branches:".to_string(),
+            "    b: older copy, the next build uses origin's copy".into(),
+            "      update the worktree, or build with --in-worktree once it has no uncommitted changes:".into(),
+            "        git -C /w reset --keep 2222222".into(),
+        ];
         let v = View {
             upstream_name: "upstream/main".into(),
             upstream_tip: Some("a".repeat(40)),
@@ -545,8 +573,10 @@ mod tests {
                 row("b", held),
                 row("c", Own::Behind { conflicts: false }),
                 row("d", free),
+                row("e", diverged),
             ],
             note: Some("a note".into()),
+            own_block: block.clone(),
             ..View::default()
         };
         let lines = render(&v, false);
@@ -555,14 +585,12 @@ mod tests {
             .map(String::as_str)
             .skip_while(|l| !l.starts_with("Branches behind upstream"))
             .collect();
-        assert_eq!(
-            hints,
-            [
-                "Branches behind upstream: `rebase` updates them.",
-                "Older copies of origin: the next build or rebase takes origin's copy.",
-                "b: the local branch is an older copy of origin/b; a build merges origin's copy and leaves the branch and its worktree as they are: it is checked out in /w; update both with: git -C /w reset --keep 2222222222222222222222222222222222222222",
-                "Own branches: a note",
-            ]
-        );
+        let mut want = vec![
+            "Branches behind upstream: `rebase` updates them.",
+            "Older copies of origin: the next build or rebase takes origin's copy.",
+            "Own branches: a note",
+        ];
+        want.extend(block.iter().map(String::as_str));
+        assert_eq!(hints, want);
     }
 }

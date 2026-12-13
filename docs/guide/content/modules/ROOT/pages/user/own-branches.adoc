@@ -58,6 +58,11 @@
 // debaser:src/run/fetch.ts:13-28
 // debaser:src/cli/main.ts:92-98
 // debaser:src/core/errors.ts:5
+// debaser:crates/debaser/src/git/cherry.rs:1-216
+// debaser:crates/debaser/src/rebase/select.rs:265-470
+// debaser:crates/debaser/src/rebase/origin_copy.rs:1-454
+// debaser:crates/debaser/src/rebase/own_block.rs:1-403
+// debaser:crates/debaser/src/live/render.rs:667-745
 
 Upstream keeps moving, and your own branches fall behind it.
 A branch that is behind can stop merging cleanly onto upstream, which `debaser status` shows as `✗ behind, conflicts`.
@@ -105,10 +110,14 @@ It reads the branch's copy on `origin`, then compares it with your local branch:
 * When the local branch is behind the copy on `origin`, or there is no local branch, the rebase starts from the copy on `origin`.
 * When the copy on `origin` is behind the local branch, or there is none, the rebase starts from the local branch.
 * When both have commits the other lacks, debaser compares their commits.
-If every local commit has an equivalent on `origin` (the same change, whitespace included, and the same message), the local branch is only an older copy, for example because another machine rebased the branch and pushed it.
+If every local commit has an equivalent on `origin`, the local branch is only an older copy, for example because another machine rebased the branch and pushed it.
+An equivalent has the same message and adds and removes the same lines in the same files, whitespace included.
+The unchanged lines Git shows around a change, and the line numbers, do not count, so a branch rebased past upstream changes right next to its own is still an older copy.
+A new file, a deleted file, a mode change or a binary file's data counts in full.
 debaser then takes origin's copy, as <<origin-copy>> describes, and the rebase starts from it.
 * When the local branch has a commit that `origin` lacks, the branch has diverged, and debaser leaves it alone.
-A merge commit never counts as having an equivalent.
+A commit amended with a new or changed line counts as such a commit.
+A merge commit, on either side, never counts as having an equivalent.
 
 A branch that needs a rebase then goes through these stages:
 
@@ -132,7 +141,8 @@ A failed rebase never stops the build.
 
 For the merge, debaser picks the tip of a `branch` patch the same way.
 An older copy is merged at origin's commit, also when debaser cannot move the local branch.
-A diverged branch is merged from its local branch, with a warning that names the local-only commits and the two commands described under <<origin-copy>>.
+A diverged branch is merged from its local branch, with a one-line warning such as `warning: fix-jump-to-blocked: diverged from origin/fix-jump-to-blocked; using the local copy (1 local-only commit)`.
+The local-only commits and the two commands that end the divergence are in the end block, as <<end-block>> describes.
 When the copy on `origin` cannot be fetched, the build merges the local branch.
 When a branch has no local copy and its copy on `origin` is missing or cannot be fetched, the build stops with exit 1 before it resets anything.
 
@@ -146,6 +156,9 @@ While the backup exists, the line includes `; undo: <command>`.
 When the agent fixed failing recipe steps on the branch, the line names the fix commits and asks you to review them before pushing.
 * `<patch>: not rebased: <reason>` when the rebase failed, for example `rebase conflict at <commit> in <files>`.
 * `<patch>: skipped: <reason>` when debaser left the branch alone.
+* `took origin's copy of <branch> (<old> to <new>)` right before the line of a branch debaser moved to origin's copy first.
+
+Older copies, divergences and moves also get an entry in the end block, with the commands that update, resolve or undo them (<<end-block>>).
 
 [#modes]
 === Rebase modes
@@ -292,40 +305,95 @@ debaser recognizes such an older copy in `debaser build` and `debaser rebase`, w
 When no worktree has the branch checked out, debaser moves the local branch to origin's commit before it rebases or merges the branch, and the rest of the run uses origin's commit.
 With `--rebase off`, the move happens after every patch was fetched and before the integration branch is reset, so a build that fails while fetching moves nothing.
 
-Each move prints one line with the old and the new commit, and the summary repeats it with the undo command:
+Each move prints one progress line with the old and the new commit, such as `debaser: taking origin's copy of fix-jump-to-blocked (1a2b3c4 to 9f8e7d6)`.
+The summary repeats it as `took origin's copy of fix-jump-to-blocked (1a2b3c4 to 9f8e7d6)`, and the end block gives its undo command:
 
 [source]
 ----
-took origin's copy of fix-jump-to-blocked (1a2b3c4 to 9f8e7d6); undo: git branch -f fix-jump-to-blocked 1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b
+    fix-jump-to-blocked: took origin's copy (1a2b3c4 to 9f8e7d6)
+      undo:
+        git branch -f fix-jump-to-blocked 1a2b3c4
 ----
 
-The undo command names the old commit by its id, which the branch's reflog keeps (`git reflog <branch>`); debaser keeps no ref of its own for it.
+The undo command names the old commit, which the branch's reflog keeps (`git reflog <branch>`); debaser keeps no ref of its own for it.
 `debaser rollback` does not undo a move, just as it does not undo a rebase.
 After an undo, the next run finds the same older copy and takes origin's copy again, unless you push the old commit first.
 
-debaser never moves a branch that a worktree has checked out, your clone included, or that a worktree is rebasing or bisecting, and it never changes another worktree's files for this.
-The rebase phase leaves such a branch alone, and the build merges origin's commit for it, which gives the same build.
-The note gives the command that updates the branch and the worktree, `git -C <worktree> reset --keep <origin commit>`, which refuses to overwrite uncommitted changes:
-
-[source]
-----
-fix-jump-to-blocked: skipped: the local branch is an older copy of origin/fix-jump-to-blocked; a build merges origin's copy and leaves the branch and its worktree as they are: it is checked out in /home/me/src/widget-fix; update both with: git -C /home/me/src/widget-fix reset --keep 9f8e7d6c5b4a39281706f5e4d3c2b1a098765432
-----
+A branch that a worktree has checked out, your clone included, moves only with `--in-worktree`.
+Without it, debaser never changes another worktree's files: the rebase phase leaves the branch alone, and the build merges origin's commit for it, which gives the same build.
+The end block gives the command that updates the branch and its worktree, `git -C <worktree> reset --keep <origin commit>`, which keeps untracked files and refuses to overwrite uncommitted changes.
+With `--in-worktree`, debaser runs that move itself when the worktree has no uncommitted changes to tracked files, then rebases the branch there (<<in-worktree>>).
+A worktree that is in the middle of a rebase or a bisect of the branch is never touched, with or without the option.
 
 debaser never moves a branch with a local-only commit.
-For such a branch, the note lists up to five local-only commits and gives two commands, each on its own line:
+The end block lists up to five local-only commits and gives two commands, each on a line of its own:
 
 [source]
 ----
-fix-jump-to-blocked: skipped: the local branch and origin/fix-jump-to-blocked have diverged
-  local only: 4c5d6e7 Fix the jump when the target is blocked
-  take origin's copy (drops the local-only commits): git branch -f fix-jump-to-blocked 9f8e7d6c5b4a39281706f5e4d3c2b1a098765432
-  keep the local commits (replaces origin's): git push --force-with-lease=refs/heads/fix-jump-to-blocked:9f8e7d6c5b4a39281706f5e4d3c2b1a098765432 origin fix-jump-to-blocked:refs/heads/fix-jump-to-blocked
+    fix-jump-to-blocked: diverged, the build used your local copy
+      local only: 4c5d6e7 Fix the jump when the target is blocked
+      take origin's copy (drops the local-only commits):
+        git branch -f fix-jump-to-blocked 9f8e7d6
+      keep the local commits (replaces origin's):
+        git push --force-with-lease=refs/heads/fix-jump-to-blocked:9f8e7d6 origin fix-jump-to-blocked:refs/heads/fix-jump-to-blocked
 ----
 
 The first command makes the local branch origin's and drops the local-only commits; for a branch checked out in a worktree, it is `git -C <worktree> reset --keep <origin commit>`.
 The second pushes the local branch over origin's copy, with the commit debaser compared with as the lease, so a newer push is not overwritten.
 After either one, the next run handles the branch like any other own branch.
+
+[#end-block]
+=== What is left to do: the end block
+
+During the run, each of these branches takes one row that says which copy the build uses, without a path or a command:
+
+[cols="2,1,3",options="header"]
+|===
+|Row |Style |Meaning
+
+|`older copy, building origin's`
+|dim
+|An older copy the run did not move; the build merges origin's copy.
+A short reason may follow, such as `: uncommitted changes` or `: worktree is rebasing it`.
+
+|`diverged, building your local copy (1 local-only commit)`
+|amber
+|A real divergence; the build merges the local branch.
+
+|`rebased: took origin's copy (1a2b3c4 to 9f8e7d6)`
+|plain
+|A branch the run moved to origin's copy, then rebased.
+|===
+
+A `debaser rebase` run builds nothing, so its rows say `builds use` instead of `building`.
+With `--rebase off`, the same text is on the patch's row in the fetch stage.
+An older copy is never a problem for the run; a divergence counts as one in a rebase run, as a branch left alone does.
+
+When the run ends, one block lists what is left to do, right before the `report:` line:
+
+[source]
+----
+  own branches:
+    fix-jump-to-blocked: older copy, the build used origin's copy
+      update the worktree:
+        git -C .claude/worktrees/fix-jump-to-blocked reset --keep bcd8195
+    status-indicator-room: older copy, the build used origin's copy; uncommitted changes in the worktree
+      stash the changes, then update the worktree:
+        git -C .claude/worktrees/status-indicator-room reset --keep 2c41f0e
+    sidebar-teammates: took origin's copy (3493bd2 to 056d569)
+      undo:
+        git -C .claude/worktrees/sidebar-teammates reset --keep 3493bd2
+  report: /home/me/src/widget/.git/debaser/reports/20261212-100000/report.md
+----
+
+Each entry says what the build used, then for each way out a line that says what the command does, followed by the command alone on its own line.
+Copy a command line as it is and paste it in the directory you ran debaser from.
+A worktree inside that directory is named by its path relative to it, any other by its absolute path, and commits by Git's short ids.
+debaser never wraps or cuts a command line, also on the live view's end card; the terminal may wrap it on screen.
+
+The block appears the same way in plain output, at the end of the live view, and in `report.md` as the section `Own branches`, which names every worktree by its absolute path.
+When a run stops, the block is only in `report.md`, so the stop itself stays short.
+`debaser status` shows the same block for the branches as they are now (xref:user/status.adoc#hints[Hints]).
 
 == Branches debaser leaves alone
 
@@ -337,11 +405,11 @@ The summary leaves out the first two cases, and `debaser status` shows most of t
 * The mode is `conflicting`, and the branch merges cleanly.
 * The branch is checked out in a worktree, for example your clone.
 The reason reads `+checked out in <path>; `rebase --in-worktree` rebases it there+` when that worktree holds the tip the rebase would start from.
-* The local branch and its copy on `origin` have diverged: `the local branch and origin/<branch> have diverged`, followed by the local-only commits and the two commands described under <<origin-copy>>.
-* The local branch is an older copy of origin's, but a worktree has it checked out, or is rebasing or bisecting it: `the local branch is an older copy of origin/<branch>; a build merges origin's copy and leaves the branch and its worktree as they are: <why>`.
-For a checked-out branch, `<why>` reads `it is checked out in <path>; update both with: git -C <path> reset --keep <origin commit>`; otherwise it names the worktree that is rebasing or bisecting the branch.
-When moving the branch fails, the reason reads `the local branch is an older copy of origin/<branch>, but taking origin's copy failed: <error>`.
-In both cases the build merges origin's commit.
+* The local branch and its copy on `origin` have diverged: `the local branch and origin/<branch> have diverged`.
+The end block lists the local-only commits and the two commands described under <<origin-copy>>.
+* The local branch is an older copy of origin's that the run did not move: `the local branch is an older copy of origin/<branch>`.
+That happens when a worktree has it checked out and the run had no `--in-worktree` (or the worktree has uncommitted changes), when a worktree is rebasing or bisecting it, or when moving it failed.
+The build merges origin's commit, and the end block says why and gives the command that updates the branch.
 * There is no branch of that name, locally or on `origin`: `no branch <branch> here or on origin`.
 * debaser cannot read or fetch the branch on `origin`, for example `cannot read origin: <error>`.
 
@@ -361,9 +429,12 @@ Otherwise debaser skips the branch with `uncommitted changes in <path>; commit o
 Untracked files do not count, and the rebase leaves them where they are.
 * It holds the tip the rebase would start from.
 When the copy on `origin` is ahead of that worktree, `debaser status` shows `(origin is ahead)` after the worktree, and debaser leaves the branch alone.
+The exception is an older copy (<<origin-copy>>): debaser first moves the branch and the worktree to origin's copy with `git reset --keep`, then rebases the branch there.
+The summary shows the move as `took origin's copy of <branch> (<old> to <new>)`, and the end block gives its undo, `git -C <worktree> reset --keep <old commit>`.
+debaser checks the worktree again right before the move; when it changed since, or `git reset --keep` refuses (for example because an untracked file is in the way), the branch stays as it is and the end block names Git's error.
 
 The recipe steps run in that worktree as well.
-When the rebase or a step fails, or the rebase leaves no commits, debaser puts the branch back at the tip it started from.
+When the rebase or a step fails, or the rebase leaves no commits, debaser puts the branch back at the tip it started from, which after a move is origin's copy.
 If you committed or changed tracked files in the worktree while the steps ran, debaser leaves the branch where it is instead.
 The reason in the summary then names the backup ref.
 While the worktree has such edits, debaser does not ask the agent to fix a failing step, so your edits are not touched.

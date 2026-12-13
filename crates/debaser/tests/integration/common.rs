@@ -822,6 +822,19 @@ pub fn other_machine_rebases(w: &World, branch: &str) -> String {
     })
 }
 
+/// `ctx.txt` as upstream has it before [`upstream_changes_next_to`]: nine
+/// lines, line 5 the one an own branch changes (spec 011, US2).
+pub const CONTEXT: &str = "1\n2\n3\n4\n5\n6\n7\n8\n9\n";
+
+/// Upstream changes line 3 of `ctx.txt`, a context line of own branch
+/// `branch`'s change to line 5, and the other machine rebases `branch` onto
+/// it: the rebased commit adds and removes the same lines between other
+/// context lines (spec 011, US2). The commit it pushed.
+pub fn upstream_changes_next_to(w: &mut World, branch: &str) -> String {
+    upstream_moves(w, &[("ctx.txt", "1\n2\nTHREE\n4\n5\n6\n7\n8\n9\n")]);
+    other_machine_rebases(w, branch)
+}
+
 /// The other machine adds one commit of `f` to own branch `branch` on the
 /// fork; the commit it pushed.
 pub fn other_machine_commits(w: &World, branch: &str, f: Files, message: &str) -> String {

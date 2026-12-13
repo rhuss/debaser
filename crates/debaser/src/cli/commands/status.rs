@@ -13,9 +13,9 @@ use crate::core::errors::{Exit, Result};
 use crate::core::lock::live_holder;
 use crate::core::patchlist::{PatchList, PublishTarget, RebaseMode, Source};
 use crate::core::paths::{Env, Paths};
-use crate::core::runstate::{RebaseOutcome, RebaseResult, load_run};
+use crate::core::runstate::{HeldWhy, RebaseOutcome, RebaseResult, load_run};
 use crate::core::tree::config_info;
-use crate::git::git::{GitOpts, fetch, first_line, git, git_with, rev_parse};
+use crate::git::git::{GitOpts, fetch, first_line, git, git_with, rev_parse, short_ids};
 use crate::git::query::RepoSnapshot;
 use crate::git::refs;
 use crate::git::remotes::{Direction, remote_target};
@@ -24,6 +24,7 @@ use crate::live::term::{Tone, paint};
 use crate::publish::observed;
 use crate::publish::summary::foreign_count;
 use crate::publish::{fetch_head, same_content};
+use crate::rebase::own_block::{Entry, PathStyle, RunKind, commits_of, in_list_order, lines};
 use crate::rebase::push::push_command;
 use crate::rebase::select::{SelectEnv, SelectOpts, select};
 use crate::report::report::last_build_result;
@@ -50,12 +51,10 @@ fn own_state(r: &RebaseResult, snap: &RepoSnapshot, checking: bool) -> Own {
     // unless a worktree has it checked out (or rebases or bisects it); the row
     // describes origin's commit, the one a build merges either way.
     if r.replaced.is_some() {
-        return Own::Stale { blocked: None };
+        return Own::Stale { held: None };
     }
     if r.stale == Some(true) {
-        return Own::Stale {
-            blocked: Some(r.reason.clone().unwrap_or_default()),
-        };
+        return Own::Stale { held: r.held.clone() };
     }
     if r.pending == Some(true) {
         return Own::Pending {
@@ -74,7 +73,9 @@ fn own_state(r: &RebaseResult, snap: &RepoSnapshot, checking: bool) -> Own {
         };
     }
     if r.diverged == Some(true) {
-        return Own::Diverged;
+        return Own::Diverged {
+            divergence: r.divergence.clone(),
+        };
     }
     let outcome = serde_json::to_value(r.outcome)
         .ok()
@@ -83,6 +84,48 @@ fn own_state(r: &RebaseResult, snap: &RepoSnapshot, checking: bool) -> Own {
     Own::Other {
         reason: r.reason.clone().unwrap_or(outcome),
     }
+}
+
+/// The own-branch block of `status` (spec 011, FR-017): the held older
+/// copies and divergences as read now, in patch-list order, with the
+/// `--in-worktree` label for an older copy only checked out; a free older
+/// copy, which the next build moves, has no entry (FR-016).
+fn status_block(
+    ctx: &Context,
+    list: &PatchList,
+    results: &[RebaseResult],
+    owns: &BTreeMap<String, Own>,
+) -> Vec<String> {
+    let mut entries: Vec<Entry> = Vec::new();
+    for r in results {
+        let (branch, patch) = (r.branch.clone(), r.patch.clone());
+        match owns.get(&r.patch) {
+            Some(Own::Stale { held: Some(held) }) => entries.push(Entry::Held {
+                branch,
+                patch,
+                in_worktree_hint: held.why == HeldWhy::CheckedOut,
+                held: held.clone(),
+            }),
+            Some(Own::Diverged {
+                divergence: Some(divergence),
+            }) => {
+                let mut divergence = divergence.clone();
+                if divergence.origin.is_empty() {
+                    divergence.origin = r.lease.clone();
+                }
+                entries.push(Entry::Diverged {
+                    branch,
+                    patch,
+                    divergence,
+                });
+            }
+            _ => {}
+        }
+    }
+    in_list_order(&mut entries, list);
+    let commits = commits_of(&entries);
+    let short = short_ids(&ctx.repo, &commits.iter().map(String::as_str).collect::<Vec<_>>());
+    lines(&entries, RunKind::Status, &PathStyle::Relative(ctx.cwd.clone()), &short)
 }
 
 /// A patch's acceptance result from the last build: `none` without a check,
@@ -294,7 +337,7 @@ pub fn run(ctx: &Context, o: &Options) -> Result<Outcome> {
         let mut tips: BTreeMap<String, String> = BTreeMap::new();
         for t in &own.targets {
             let state = if t.replaced.is_some() {
-                Own::Stale { blocked: None }
+                Own::Stale { held: None }
             } else {
                 Own::Behind { conflicts: t.conflicts }
             };
@@ -359,6 +402,7 @@ pub fn run(ctx: &Context, o: &Options) -> Result<Outcome> {
             });
         }
         v.note = own.note;
+        v.own_block = status_block(ctx, list, &own.results, &owns);
     }
     // Read only: the build directory is described, never checked or created (FR-022).
     let config = config_info(ctx, snap)?;

@@ -160,6 +160,8 @@ mod tests {
             merge: merge.map(String::from),
             older: None,
             replaced: None,
+            held: None,
+            divergence: None,
         }
     }
 
