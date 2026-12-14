@@ -92,7 +92,7 @@ fn prepare(ctx: &Context, list: &PatchList, index: usize, branch: &str) -> Resul
     if same_repository(&head.repo, &crate::git::remotes::repository_of(&url)) {
         return Err(Error::msg(format!("{shown} already comes from your fork")));
     }
-    if !valid_branch_name(&ctx.repo, branch) {
+    if !patchlist::is_branch_name(branch) || !valid_branch_name(&ctx.repo, branch) {
         return Err(Error::msg(format!("invalid substitute branch {branch}")));
     }
     let reserved = [

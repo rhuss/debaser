@@ -145,6 +145,7 @@ fn check_word(result: &Value) -> Option<&'static str> {
     match result.as_str() {
         Some("pass" | "fixed") => Some("passed"),
         Some("fail") => Some("failed"),
+        Some("flaky") => Some("flaky"),
         _ => None,
     }
 }

@@ -232,6 +232,7 @@ pub fn select(e: &SelectEnv, mode: RebaseMode, o: &SelectOpts) -> Result<Selecti
             branch: &branch,
             url: &url,
             tracked,
+            allow_tracking_fallback: p.substitution.is_none(),
             fetch: o.fetch,
             in_worktree: o.in_worktree,
         };
@@ -258,6 +259,7 @@ struct Assess<'a> {
     branch: &'a str,
     url: &'a str,
     tracked: bool,
+    allow_tracking_fallback: bool,
     fetch: bool,
     in_worktree: bool,
 }
@@ -307,9 +309,11 @@ fn assess(e: &SelectEnv, mode: RebaseMode, o: &Assess) -> Result<Decision> {
         }
         lease
     } else {
-        // Without a fetch, the freshest record of origin: git's `origin/<branch>`,
-        // which every fetch and push updates (one made by hand too), else the tool's own.
-        let tracking = e.snap.commit(&format!("refs/remotes/origin/{branch}"));
+        // A substitute uses the recorded push repository. With split URLs
+        // origin's tracking ref can belong to a different branch entirely.
+        let tracking = (o.tracked || o.allow_tracking_fallback)
+            .then(|| e.snap.commit(&format!("refs/remotes/origin/{branch}")))
+            .flatten();
         o.tracked
             .then(|| tracking.clone())
             .flatten()

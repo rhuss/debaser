@@ -40,7 +40,7 @@ pub fn preflight(ctx: &Context, push: bool) -> Result<String> {
     let taken = list
         .patches
         .iter()
-        .find(|p| matches!(&p.source, Source::Branch { name } if owned.contains(name)));
+        .find(|p| matches!(p.effective_source().as_ref(), Source::Branch { name } if owned.contains(name)));
     if let Some(taken) = taken {
         return Err(Error::explained(
             format!(

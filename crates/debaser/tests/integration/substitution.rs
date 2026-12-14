@@ -70,6 +70,7 @@ fn refuses_collisions_and_invalid_sources() {
     for (source, branch, diagnostic) in [
         ("#74", COPY, "already exists"),
         ("#74", "bad..name", "branch"),
+        ("#74", "@", "branch"),
         ("plain", "rebase/new", "pull request"),
         ("#74", "main", "reserved"),
     ] {
@@ -171,6 +172,9 @@ fn resume_uses_the_planned_substitute_after_the_pr_moves() {
     run_ok(&mut w, &["substitute", PR, COPY]);
     let stopped = run(&mut w, &["build"]);
     assert_eq!(stopped.code, 2, "{}", stopped.all());
+    let refused = run(&mut w, &["substitute", PR, "--clear"]);
+    assert_ne!(refused.code, 0);
+    assert!(refused.all().contains("stopped"), "{}", refused.all());
     pull_request(&mut w, "acme/widget", 74, &[("pr.txt", "new\n")]);
     git(&w, &w.clone, &["checkout", "--theirs", "--", "base.txt"]);
     git(&w, &w.clone, &["add", "base.txt"]);
@@ -198,6 +202,11 @@ fn status_distinguishes_cached_and_fetched_pr_heads() {
     let changed = status(&mut w, &["status", "--fetch", "--json"]);
     assert_eq!(changed["freshness"], "stale");
     assert_eq!(changed["fetched"], true);
+    assert!(
+        changed["action"]
+            .as_str()
+            .is_some_and(|action| action.contains("--clear"))
+    );
     assert!(run_ok(&mut w, &["status"]).out.contains("prepare a fresh copy"));
     git(&w, &w.upstream, &["update-ref", "-d", "refs/pull/74/head"]);
     let unknown = status(&mut w, &["status", "--fetch", "--json"]);
@@ -332,4 +341,149 @@ fn stacked_patch_builds_after_restacking_on_the_substitute() {
     assert_eq!(result["patches"][1]["display"], "title");
     assert_eq!(read(w.clone.join("tricks.txt")), "tricks\n");
     assert_eq!(read(w.clone.join("title.txt")), "title from tricks\n");
+    git(
+        &w,
+        &w.clone,
+        &["push", "upstream", &format!("{candidate}:refs/heads/main")],
+    );
+    git(
+        &w,
+        &w.clone,
+        &["push", "--force", "upstream", &format!("{candidate}:refs/pull/74/head")],
+    );
+    run_ok(&mut w, &["substitute", PR, "--clear"]);
+    let after: Value = serde_json::from_str(&run_ok(&mut w, &["build", "--rebase", "off", "--json"]).out).unwrap();
+    assert_eq!(after["patches"][0]["state"], "skipped-merged");
+    assert_eq!(read(w.clone.join("title.txt")), "title from tricks\n");
+}
+
+#[test]
+fn build_does_not_reset_a_substitute_after_the_integration_branch_is_renamed() {
+    for (copy, integration) in [(COPY, COPY), ("build-preview-prev", "build-preview")] {
+        let mut w = world();
+        let original = external_pr(&mut w, &[("tricks.txt", "original\n")]);
+        upstream_moves(&mut w, &[("new.txt", "new\n")]);
+        configure_own(&w, &["#74"], Extra::default());
+        run_ok(&mut w, &["substitute", PR, copy]);
+        let mut list = patch_list(&w);
+        list["branch"] = json!(integration);
+        std::fs::write(dir_of(&w).join("patches.json"), list.to_string()).unwrap();
+        branch(
+            &mut w,
+            if copy == integration { "other" } else { integration },
+            &[("existing.txt", "existing\n")],
+        );
+        let result = run(&mut w, &["build", "--rebase", "off"]);
+        assert_ne!(result.code, 0, "{}", result.all());
+        assert!(result.all().contains("branch debaser resets"), "{}", result.all());
+        assert_eq!(git(&w, &w.clone, &["rev-parse", copy]), original);
+    }
+}
+
+#[test]
+fn pending_push_ignores_a_same_named_branch_on_origins_fetch_side() {
+    let mut w = world();
+    external_pr(&mut w, &[("tricks.txt", "original\n")]);
+    upstream_moves(&mut w, &[("new.txt", "new\n")]);
+    configure_own(&w, &["#74"], Extra::default());
+    let fetch_side = w.root.join("fetch-side.git");
+    git(&w, &w.clone, &["init", "--bare", fetch_side.to_str().unwrap()]);
+    git(
+        &w,
+        &w.clone,
+        &["push", fetch_side.to_str().unwrap(), &format!("HEAD:refs/heads/{COPY}")],
+    );
+    git(
+        &w,
+        &w.clone,
+        &["remote", "set-url", "origin", fetch_side.to_str().unwrap()],
+    );
+    git(
+        &w,
+        &w.clone,
+        &["remote", "set-url", "--push", "origin", fork(&w).to_str().unwrap()],
+    );
+    git(&w, &w.clone, &["fetch", "origin"]);
+    run_ok(&mut w, &["substitute", PR, COPY]);
+    run_ok(&mut w, &["rebase"]);
+    let candidate = git(&w, &w.clone, &["rev-parse", COPY]);
+    run_ok(&mut w, &["push", COPY]);
+    let pushed = try_git(&w, &fork(&w), &["rev-parse", "--verify", &format!("refs/heads/{COPY}")]);
+    assert_eq!(pushed.as_deref(), Some(candidate.as_str()));
+}
+
+#[test]
+fn handoff_reports_the_latest_flaky_acceptance_for_the_same_candidate() {
+    let mut w = world();
+    external_pr(&mut w, &[("tricks.txt", "original\n")]);
+    upstream_moves(&mut w, &[("new.txt", "new\n")]);
+    let flag = w.root.join("acceptance-seen");
+    std::fs::write(&flag, "").unwrap();
+    let command = [
+        "sh",
+        "-c",
+        "test -e \"$1\" && exit 0; touch \"$1\"; exit 1",
+        "check",
+        flag.to_str().unwrap(),
+    ];
+    configure_own(
+        &w,
+        &["#74"],
+        Extra::default().patch(
+            "#74",
+            json!({
+                "acceptance": { "run": command }
+            }),
+        ),
+    );
+    run_ok(&mut w, &["substitute", PR, COPY]);
+    run_ok(&mut w, &["build"]);
+    run_ok(&mut w, &["push", COPY]);
+    std::fs::remove_file(flag).unwrap();
+    run_ok(&mut w, &["build"]);
+    let report = run_ok(&mut w, &["substitute", PR, "--handoff"]).out;
+    assert!(report.contains("Patch acceptance flaky"), "{report}");
+}
+
+#[test]
+fn rejects_pinned_and_own_pull_requests() {
+    let mut w = world();
+    let original = external_pr(&mut w, &[("tricks.txt", "original\n")]);
+    own_pull_request(&mut w, 75, "feature", &[("own.txt", "owned\n")]);
+    stub_gh(
+        &mut w,
+        vec![(
+            "acme/widget#75",
+            GhAnswer {
+                head: Some("me/widget:feature".into()),
+                ..gh("OPEN", "Own PR")
+            },
+        )],
+    );
+    configure_own(
+        &w,
+        &["#74", "#75"],
+        Extra::default().patch("#74", json!({ "pin": original })),
+    );
+    for (pr, diagnostic) in [("#74", "is pinned"), ("#75", "already comes from your fork")] {
+        let rejected = run(&mut w, &["substitute", pr, COPY]);
+        assert_ne!(rejected.code, 0);
+        assert!(rejected.all().contains(diagnostic), "{}", rejected.all());
+    }
+    assert!(try_git(&w, &w.clone, &["rev-parse", "--verify", &format!("refs/heads/{COPY}")]).is_none());
+}
+
+#[test]
+fn publish_cannot_take_over_a_registered_substitute_branch() {
+    let mut w = world();
+    external_pr(&mut w, &[("tricks.txt", "original\n")]);
+    configure_own(&w, &["#74"], Extra::default());
+    run_ok(&mut w, &["substitute", PR, COPY]);
+    let mut list = patch_list(&w);
+    list["publish"] = json!({ "remote": "origin", "branch": COPY });
+    std::fs::write(dir_of(&w).join("patches.json"), list.to_string()).unwrap();
+    let result = run(&mut w, &["build", "--publish"]);
+    assert_ne!(result.code, 0, "{}", result.all());
+    assert!(result.all().contains("is a substitute branch"), "{}", result.all());
+    assert!(try_git(&w, &fork(&w), &["rev-parse", "--verify", &format!("refs/heads/{COPY}")]).is_none());
 }

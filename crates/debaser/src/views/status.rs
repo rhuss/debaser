@@ -107,6 +107,8 @@ pub struct SubstituteStatus {
     pub freshness: &'static str,
     pub fetched: bool,
     pub fork_matches: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub action: Option<String>,
 }
 
 /// A stopped or running run, as `status --json` prints it.

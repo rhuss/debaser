@@ -476,7 +476,7 @@ Each entry of `patches` holds:
 |The pinned commit, or `null`.
 
 |`substitution`
-|Only for a PR with a substitute. `branch` names the substitute and `originalHead` is the copied PR head. `observedHead` is the head Debaser compared, or `null` if it could not verify it. `freshness` is `current`, `stale`, or `unknown`. `fetched` indicates a successful refresh in this status call, and `forkMatches` tells whether `origin` still pushes to the recorded fork.
+|Only for a PR with a substitute. `branch` names the substitute and `originalHead` is the copied PR head. `observedHead` is the head Debaser compared, or `null` if it could not verify it. `freshness` is `current`, `stale`, or `unknown`. `fetched` indicates a successful refresh in this status call, and `forkMatches` tells whether `origin` still pushes to the recorded fork. A stale entry also has an `action` with the commands to refresh or clear it.
 
 |`merges`
 |`true` for a clean trial merge, `false` for a conflict, `null` when not fetched.

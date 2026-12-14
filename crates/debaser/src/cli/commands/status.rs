@@ -496,6 +496,12 @@ pub fn run(ctx: &Context, o: &Options) -> Result<Outcome> {
                         original_head: copy.original_head.clone(),
                         observed_head,
                         freshness,
+                        action: (freshness == "stale").then(|| {
+                            format!(
+                                "debaser substitute {} <new-branch> or debaser substitute {} --clear",
+                                k.display, k.display
+                            )
+                        }),
                         fetched: observed.get(&k.display).is_some_and(Option::is_some),
                         fork_matches: push_url(snap, "origin")
                             .is_some_and(|url| without_credentials(&url) == copy.fork),

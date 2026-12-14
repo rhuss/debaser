@@ -567,7 +567,7 @@ fn is_remote_name(name: &str) -> bool {
 /// pure function of the patch list's JSON that every command runs on load, so
 /// it checks the publish target's shape without starting git. It is used for
 /// that shape only.
-fn is_branch_name(name: &str) -> bool {
+pub(crate) fn is_branch_name(name: &str) -> bool {
     if name.is_empty()
         || name.starts_with('-')
         || name == "@"
