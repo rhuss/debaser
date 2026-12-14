@@ -192,7 +192,7 @@ pub const ADDED_USAGE_LINES: [&[u8]; 18] = [
     b"                        push the rebased own branches and the build branch\n",
     b"                        that wait for a push; naming a branch accepts its\n",
     b"                        agent fixes, --accept-fixes accepts them all\n",
-    b"  substitute <pr> <branch> | --clear\n",
+    b"  substitute <pr> <branch> | --clear | --handoff\n",
 ];
 
 /// The added line `input` starts with, without its line end, if any.

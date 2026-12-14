@@ -177,6 +177,14 @@ JSON: no
 Moves the patch to the retired patches with the date and the reason.
 See xref:user/patch-list.adoc#retire[Retire a patch].
 
+|`substitute <pr> <branch>`
+|`--clear` or `--handoff` in place of `<branch>`
+|Lock: yes +
+JSON: no
+|Terminal questions: none.
+Create a branch for an external PR, restore the original input, or print a handoff for a published candidate.
+See xref:user/patch-list.adoc#substitute[Rebase an external PR in your fork].
+
 |`list`
 |`--verbose` +
 `--retired` +

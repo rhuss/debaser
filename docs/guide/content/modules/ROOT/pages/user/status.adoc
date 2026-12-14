@@ -207,6 +207,10 @@ It also has the color of its kind, as in `debaser list`: cyan for a pull request
 a|Whether the patch merges onto the upstream tip.
 debaser runs a trial merge of the patch's commit with `git merge-tree`, which computes the merge without touching any working tree.
 For your own branches, the commit is the tip a rebase would start from.
+When a PR uses a xref:user/patch-list.adoc#substitute[substitute branch], the merge check uses that branch and the PR column still describes the original PR.
+The line below the table names the substitute and says whether the original head matches the copied head.
+Plain status uses the last fetched head. With `--fetch`, Debaser checks the original PR head and reports it as unknown if the fetch fails.
+
 
 * `✓ clean`: the merge has no conflicts.
 * `✗ <n> conflicts`: the merge conflicts in `<n>` files (`✗ 1 conflict` for one).
@@ -470,6 +474,9 @@ Each entry of `patches` holds:
 
 |`pinned`
 |The pinned commit, or `null`.
+
+|`substitution`
+|Only for a PR with a substitute. `branch` names the substitute and `originalHead` is the copied PR head. `observedHead` is the head Debaser compared, or `null` if it could not verify it. `freshness` is `current`, `stale`, or `unknown`. `fetched` indicates a successful refresh in this status call, and `forkMatches` tells whether `origin` still pushes to the recorded fork.
 
 |`merges`
 |`true` for a clean trial merge, `false` for a conflict, `null` when not fetched.

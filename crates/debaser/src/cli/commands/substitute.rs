@@ -16,13 +16,19 @@ use crate::run::r#where::refuse_while_running;
 
 pub fn run(ctx: &mut Context, o: &Options) -> Result<Outcome> {
     let (arg, name) = match o.positionals.as_slice() {
-        [arg] if o.clear => (arg, None),
-        [arg, name] if !o.clear => (arg, Some(name.as_str())),
-        _ => return Err(Error::Usage("substitute <pr> <branch> | --clear".into())),
+        [arg] if o.clear != o.handoff => (arg, None),
+        [arg, name] if !o.clear && !o.handoff => (arg, Some(name.as_str())),
+        _ => return Err(Error::Usage("substitute <pr> <branch> | --clear | --handoff".into())),
     };
     refuse_while_running(ctx)?;
     let mut list = ctx.list_of()?.clone();
     let index = resolve_ref(&list.patches, arg, &list.upstream.repo)?;
+    if o.handoff {
+        return Ok(Outcome::new(
+            Exit::Ok,
+            crate::report::substitution::render(ctx, &list.patches[index])?,
+        ));
+    }
     let shown = display(&list.patches[index].source);
     let Some(name) = name else {
         list.patches[index]

@@ -412,6 +412,8 @@ xref:user/headless.adoc#json[The JSON result] lists the top-level keys.
 
 A retired patch's entry has only `source`, `display`, `state`, and `acceptance`.
 
+For a PR with a substitute, the result keeps the original `source` and adds `substitution` with `branch`, `originalHead`, and `effectiveCommit`. The last field is null when Debaser skipped the patch. `checkedRebaseCommit` appears when Debaser completed the branch's rebase checks in that run.
+
 With a publish target, the result of a finished build also has a `publication` object with `outcome` (`published`, `unchanged`, `not-requested`, `declined`, `refused`, or `failed`), `remote`, `branch`, `build`, `head`, `commit`, `foreign`, and `reason`.
 xref:user/publish.adoc#ci[Publish from a nightly CI job] describes each key.
 

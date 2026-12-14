@@ -71,6 +71,8 @@ Each element of `patches` has these keys:
 |`true` when the patch is held at a `pin` in `patches.json`.
 |===
 
+For a PR built from a substitute, `source` identifies the original PR and `commit` is the effective branch commit. The entry also has a `substitution` object with `branch`, `originalHead`, and `effectiveCommit`.
+
 == Example
 
 [source,json]

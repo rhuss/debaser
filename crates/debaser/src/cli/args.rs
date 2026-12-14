@@ -77,6 +77,7 @@ pub struct Options {
     /// the branches they push count as accepted, without asking (spec 013, FR-017).
     pub accept_fixes: bool,
     pub clear: bool,
+    pub handoff: bool,
     pub index: Option<String>,
     pub reason: Option<String>,
     pub description: Option<String>,
@@ -112,6 +113,7 @@ pub enum Opt {
     Adopt,
     AcceptFixes,
     Clear,
+    Handoff,
 }
 
 /// A command and what it accepts.
@@ -150,7 +152,7 @@ pub const VERBS: [Verb; 14] = [
     },
     Verb {
         name: "substitute",
-        accepts: &[Clear],
+        accepts: &[Clear, Handoff],
         positionals: 2,
         locks: true,
     },
@@ -276,6 +278,7 @@ pub fn read(verb: &Verb, args: &mut Vec<String>) -> Result<Options> {
         adopt: flag_if(args, Adopt, "adopt"),
         accept_fixes: flag_if(args, AcceptFixes, "accept-fixes"),
         clear: flag_if(args, Clear, "clear"),
+        handoff: flag_if(args, Handoff, "handoff"),
         ..Options::default()
     };
     if let Some(mode) = option_if(args, Rebase, "rebase")? {

@@ -307,6 +307,8 @@ machine rebased and pushed it) is moved to origin's copy unless a worktree
 has it checked out, and the build merges origin's copy either way; a real
 divergence is left alone, with the commands that resolve it.
 
+For an external PR with conflicts, `debaser substitute <pr> <branch>` prepares a copy in your fork for the original patch slot. Build and push the resolved branch, then use `debaser substitute <pr> --handoff` to print the commit comparison and recorded checks for the maintainer. A fresh build checks whether the original PR head has moved. Clear the substitution with `debaser substitute <pr> --clear`.
+
 ## Publishing to an append-only branch
 
 The integration branch is rebuilt from upstream on every build, which is what

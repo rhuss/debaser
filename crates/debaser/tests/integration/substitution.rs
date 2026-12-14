@@ -256,3 +256,80 @@ fn pending_push_cannot_follow_a_changed_origin() {
     run_ok(&mut w, &["push", COPY]);
     assert_eq!(git(&w, &fork(&w), &["rev-parse", &reference]), candidate);
 }
+
+#[test]
+fn handoff_uses_the_current_published_sha_and_matching_checks() {
+    let mut w = world();
+    let original = external_pr(&mut w, &[("tricks.txt", "original\n")]);
+    let upstream = upstream_moves(&mut w, &[("new.txt", "new\n")]);
+    configure_own(&w, &["#74"], Extra::default());
+    run_ok(&mut w, &["substitute", PR, COPY]);
+    run_ok(&mut w, &["build"]);
+    let candidate = git(&w, &w.clone, &["rev-parse", COPY]);
+    let handoff = &["substitute", PR, "--handoff"];
+    let unpublished = run(&mut w, handoff);
+    assert_ne!(unpublished.code, 0);
+    assert!(unpublished.all().contains("publish"), "{}", unpublished.all());
+    run_ok(&mut w, &["push", COPY]);
+    let report = run_ok(&mut w, handoff).out;
+    for text in [
+        PR,
+        COPY,
+        &original,
+        &upstream,
+        &candidate,
+        "range-diff",
+        "Standalone checks passed",
+        "Integration checks passed",
+        "force-with-lease",
+    ] {
+        assert!(report.contains(text), "{text}: {report}");
+    }
+    git(&w, &w.clone, &["checkout", COPY]);
+    let updated = commit(
+        &w,
+        &w.clone,
+        &[("tricks.txt", "manual update\n")],
+        "manually update the rebase",
+    );
+    let older = run(&mut w, handoff);
+    assert_ne!(older.code, 0);
+    assert!(older.all().contains("publish"), "{}", older.all());
+    git(&w, &w.clone, &["push", "origin", COPY]);
+    let manual = run_ok(&mut w, handoff).out;
+    assert!(manual.contains(&updated));
+    assert!(manual.contains("comparison base"));
+    assert!(manual.contains("Standalone checks unverified"));
+    assert!(manual.contains("Integration checks unverified"));
+    pull_request(&mut w, "acme/widget", 74, &[("tricks.txt", "v2\n")]);
+    let stale = run(&mut w, handoff);
+    assert_ne!(stale.code, 0);
+    assert!(stale.all().contains("original PR head moved"), "{}", stale.all());
+}
+
+#[test]
+fn stacked_patch_builds_after_restacking_on_the_substitute() {
+    let mut w = world();
+    let original = external_pr(
+        &mut w,
+        &[("base.txt", &conflicting_line("PR")), ("tricks.txt", "tricks\n")],
+    );
+    configure_own(&w, &["#74"], Extra::default());
+    run_ok(&mut w, &["substitute", PR, COPY]);
+    branch_from(&mut w, "title", &[("title.txt", "title from tricks\n")], &original);
+    upstream_moves(&mut w, &[("base.txt", &conflicting_line("UPSTREAM"))]);
+    let h = stub_harness(&w, take_theirs());
+    let mut list = patch_list(&w);
+    list["harness"] = h.config(json!({}));
+    std::fs::write(dir_of(&w).join("patches.json"), list.to_string()).unwrap();
+    run_ok(&mut w, &["rebase"]);
+    let candidate = git(&w, &w.clone, &["rev-parse", COPY]);
+    git(&w, &w.clone, &["rebase", "--onto", &candidate, &original, "title"]);
+    git(&w, &w.clone, &["checkout", "main"]);
+    run_ok(&mut w, &["add", "title", "title"]);
+    let result: Value = serde_json::from_str(&run_ok(&mut w, &["build", "--rebase", "off", "--json"]).out).unwrap();
+    assert_eq!(result["patches"][0]["display"], PR);
+    assert_eq!(result["patches"][1]["display"], "title");
+    assert_eq!(read(w.clone.join("tricks.txt")), "tricks\n");
+    assert_eq!(read(w.clone.join("title.txt")), "title from tricks\n");
+}
