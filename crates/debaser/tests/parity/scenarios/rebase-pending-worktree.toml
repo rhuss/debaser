@@ -3,6 +3,7 @@
 # onto a newer upstream and pushes it.
 id = "rebase-pending-worktree"
 title = "a pending push stays offered while its branch is checked out, and --in-worktree rebases it again"
+tags = ["ending"]
 covers = ["contract:113", "contract:138"]
 
 [world]

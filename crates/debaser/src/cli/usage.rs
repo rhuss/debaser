@@ -1,7 +1,9 @@
 //! The usage text: `src/cli/usage.ts` (0.1.2) byte for byte, plus the
 //! `recipe schema` line (FR-002a, FR-029) and the publish lines of spec 009
 //! (`build --publish [--adopt]` and `publish [--adopt] [--json]`), plus the
-//! `--agent-help` option. The parity runner removes these whole lines.
+//! `--agent-help` option, plus the lines of spec 013 (`--accept-fixes`,
+//! `push`, `status --verbose` and the end of the live view). The parity
+//! runner removes these whole lines.
 
 /// The text `debaser --help` prints.
 pub const USAGE: &str = r#"usage: debaser [--dir <path>] <command> [options]
@@ -34,18 +36,27 @@ commands:
   build --publish [--adopt]
                         also publish the build to the patch list's publish
                         target; --adopt replaces what debaser did not publish
+  build --accept-fixes  with a push, also push own branches whose checks the
+                        agent fixed; their fixes count as accepted
   rebase [--verbose] [--push] [--rebase all|conflicting] [--in-worktree]
           [--trust-recipe] [--json]
                         only rebase own branches onto upstream
   rebase --skip-branch [--verbose]
                         give up the branch a rebase run stopped at
+  rebase --accept-fixes
+                        the same for rebase --push
   continue [--skip-branch] [--trust-recipe] [--verbose]
                         resume a stopped run
   rollback [--verbose]  return to the last successful build
   publish [--adopt] [--json]
                         publish the last build to the publish target
+  push [--accept-fixes] [<branch>...]
+                        push the rebased own branches and the build branch
+                        that wait for a push; naming a branch accepts its
+                        agent fixes, --accept-fixes accepts them all
   status [--fetch] [--json]
                         show each patch's state and how far upstream moved
+  status --verbose      show the hints for each branch
   recipe [--json]       print the effective recipe and the layer of each value
   recipe schema         print the JSON Schema of recipe files
   trust                 trust the recipe committed in the project's repository
@@ -62,6 +73,7 @@ default ../<checkout>-debaser), never in the checkout they are started from.
 On a terminal, build, rebase and continue show a live view; --verbose pins
 it above the full log. rollback shows its steps, and with --verbose the
 install's output instead.
+At the end, the live view says what needs you; --verbose prints the details.
 
 exit codes: 0 success, 1 usage or precondition error, 2 merge or rebase
 conflict, 3 a step fails only on the patched tree, 4 upstream is broken,
@@ -94,16 +106,56 @@ mod tests {
             "  build --publish [--adopt]\n",
             "                        also publish the build to the patch list's publish\n",
             "                        target; --adopt replaces what debaser did not publish\n",
-            "  rebase [--verbose]",
+            "  build --accept-fixes",
         )));
         assert!(USAGE.contains(concat!(
             "  rollback [--verbose]  return to the last successful build\n",
             "  publish [--adopt] [--json]\n",
             "                        publish the last build to the publish target\n",
-            "  status [--fetch]",
+            "  push [--accept-fixes]",
         )));
         for line in USAGE.lines().filter(|l| l.contains("publish")) {
             assert!(line.len() <= 80, "{line}");
+        }
+    }
+
+    /// The lines of spec 013 (contracts/cli.md "Help") are whole lines right
+    /// after the entries they extend, so removing them gives 0.1.2's text
+    /// back; the parity runner removes them, so only this test pins them.
+    #[test]
+    fn the_accept_fixes_and_status_verbose_lines_follow_their_entries() {
+        assert!(USAGE.contains(concat!(
+            "                        target; --adopt replaces what debaser did not publish\n",
+            "  build --accept-fixes  with a push, also push own branches whose checks the\n",
+            "                        agent fixed; their fixes count as accepted\n",
+            "  rebase [--verbose]",
+        )));
+        assert!(USAGE.contains(concat!(
+            "                        give up the branch a rebase run stopped at\n",
+            "  rebase --accept-fixes\n",
+            "                        the same for rebase --push\n",
+            "  continue [",
+        )));
+        assert!(USAGE.contains(concat!(
+            "                        publish the last build to the publish target\n",
+            "  push [--accept-fixes] [<branch>...]\n",
+            "                        push the rebased own branches and the build branch\n",
+            "                        that wait for a push; naming a branch accepts its\n",
+            "                        agent fixes, --accept-fixes accepts them all\n",
+            "  status [--fetch]",
+        )));
+        assert!(USAGE.contains(concat!(
+            "                        show each patch's state and how far upstream moved\n",
+            "  status --verbose      show the hints for each branch\n",
+            "  recipe [--json]",
+        )));
+        assert!(USAGE.contains(concat!(
+            "install's output instead.\n",
+            "At the end, the live view says what needs you; --verbose prints the details.\n",
+            "\nexit codes:",
+        )));
+        for line in USAGE.lines() {
+            assert!(line.chars().count() <= 80, "{line}");
         }
     }
 }

@@ -20,5 +20,5 @@ pub fn run(ctx: &mut Context, o: &Options) -> Result<Outcome> {
             "--rebase off rebases nothing; use all or conflicting".into(),
         ));
     }
-    rebase_command(ctx, o.rebase, o.push, o.in_worktree)
+    rebase_command(ctx, o.rebase, o.push, o.in_worktree, o.accept_fixes)
 }

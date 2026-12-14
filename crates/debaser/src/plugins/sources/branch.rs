@@ -6,10 +6,11 @@ use std::path::Path;
 
 use super::{FetchContext, FetchSpec, FetchedPatch, Source};
 use crate::core::errors::{Error, Result};
+use crate::core::runstate::Divergence;
 use crate::core::text::js_trim;
 use crate::git::git;
 use crate::git::{refs, remotes};
-use crate::rebase::origin_copy::{Comparison, compare, divergence_block};
+use crate::rebase::origin_copy::{Comparison, compare};
 
 /// The source kind's name.
 pub const KIND: &str = "branch";
@@ -122,8 +123,10 @@ pub fn fetched(name: &str, ctx: &FetchContext, failed: Option<String>) -> Result
             pr: None,
             notes,
             older: None,
+            divergence: None,
         });
     };
+    let mut divergence = None;
     if let Some(pushed) = pushed.as_deref().filter(|p| *p != local) {
         if git::is_ancestor(repo, &local, pushed) {
             notes.push(format!("local branch is behind origin/{name}; using origin/{name}"));
@@ -133,6 +136,7 @@ pub fn fetched(name: &str, ctx: &FetchContext, failed: Option<String>) -> Result
                 pr: None,
                 notes,
                 older: None,
+                divergence: None,
             });
         }
         // debaser's own rebase, not pushed yet, is not a divergence (the rebase phase pushes it).
@@ -151,16 +155,17 @@ pub fn fetched(name: &str, ctx: &FetchContext, failed: Option<String>) -> Result
                         pr: None,
                         notes,
                         older: Some(local),
+                        divergence: None,
                     });
                 }
-                // The warning's first line as before, then what to do, one line each (FR-008).
+                // One line: what to do is in the end block, built from the data (spec 011, FR-013a).
                 Some(Comparison::Diverged(mut d)) => {
                     d.worktree = ctx.snap.checked_out_in(name).map(|w| w.path.display().to_string());
-                    let mut lines = vec![format!(
-                        "warning: local branch and origin/{name} have diverged; using the local branch"
-                    )];
-                    lines.extend(divergence_block(name, pushed, &d));
-                    notes.push(lines.join("\n"));
+                    notes.push(format!(
+                        "warning: diverged from origin/{name}; using the local copy{}",
+                        local_only_count(&d)
+                    ));
+                    divergence = Some(d);
                 }
                 None => notes.push(format!(
                     "warning: local branch and origin/{name} have diverged; using the local branch"
@@ -174,5 +179,113 @@ pub fn fetched(name: &str, ctx: &FetchContext, failed: Option<String>) -> Result
         pr: None,
         notes,
         older: None,
+        divergence,
     })
+}
+
+/// ` (N local-only commits)` for a divergence's warning; empty when the
+/// commits could not be listed.
+fn local_only_count(d: &Divergence) -> String {
+    if d.error.is_some() {
+        return String::new();
+    }
+    match d.local_only.len() + d.more {
+        1 => " (1 local-only commit)".into(),
+        n => format!(" ({n} local-only commits)"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::paths::Env;
+    use crate::git::git::tests::Repo;
+    use crate::git::query::RepoSnapshot;
+    use crate::plugins::sources::FetchUpstream;
+
+    fn commit(r: &Repo, file: &str, message: &str) -> String {
+        r.write(file, &format!("{message}\n"));
+        r.run(&["add", file]);
+        r.run(&["commit", "-q", "-m", message]);
+        r.run(&["rev-parse", "HEAD"])
+    }
+
+    /// `mine` with `n` commits of its own, origin's copy (`refs/remotes/origin/mine`)
+    /// with one of its own: a real divergence. `(repo, origin's copy)`.
+    fn diverged(name: &str, n: usize) -> (Repo, String) {
+        let r = Repo::new("branch-source");
+        r.write(".gitignore", "origin.git/\n");
+        commit(&r, "base.txt", "base");
+        let origin = r.dir.join("origin.git").display().to_string();
+        r.run(&["init", "-q", "--bare", &origin]);
+        r.run(&["remote", "add", "origin", &origin]);
+        r.run(&["checkout", "-q", "-b", "theirs"]);
+        let theirs = commit(&r, "theirs.txt", "theirs");
+        r.run(&["update-ref", &format!("refs/remotes/origin/{name}"), &theirs]);
+        r.run(&["checkout", "-q", "-b", "tmp", "main"]);
+        for i in 0..n {
+            commit(&r, &format!("m{i}.txt"), &format!("mine {i}"));
+        }
+        let tip = r.run(&["rev-parse", "HEAD"]);
+        r.run(&["checkout", "-q", "main"]);
+        // `update-ref` takes a name `git branch` refuses (one like an option).
+        r.run(&["update-ref", &format!("refs/heads/{name}"), &tip]);
+        r.run(&["branch", "-q", "-D", "tmp"]);
+        (r, theirs)
+    }
+
+    fn fetched_in(r: &Repo, name: &str) -> FetchedPatch {
+        let snap = RepoSnapshot::load(&r.dir).unwrap();
+        let env = Env::new();
+        let upstream = FetchUpstream {
+            repo: "acme/widget".into(),
+            remote: "upstream".into(),
+            branch: "main".into(),
+            tip: String::new(),
+        };
+        let ctx = FetchContext {
+            repo: &r.dir,
+            env: &env,
+            upstream: &upstream,
+            snap: &snap,
+            cancel: None,
+        };
+        fetched(name, &ctx, None).unwrap()
+    }
+
+    /// Spec 011, T008: the divergence as data, and a warning of one line
+    /// that counts the local-only commits.
+    #[test]
+    fn a_diverged_branch_carries_its_divergence_and_one_warning_line() {
+        let (r, theirs) = diverged("mine", 2);
+        let got = fetched_in(&r, "mine");
+        assert_eq!(got.commit, r.run(&["rev-parse", "refs/heads/mine"]));
+        assert_eq!(
+            got.notes,
+            ["warning: diverged from origin/mine; using the local copy (2 local-only commits)"]
+        );
+        let d = got.divergence.expect("a divergence");
+        assert_eq!(
+            (d.local_only.len(), d.more, &d.origin, &d.worktree),
+            (2, 0, &theirs, &None)
+        );
+        let (r, _) = diverged("mine", 1);
+        assert_eq!(
+            fetched_in(&r, "mine").notes,
+            ["warning: diverged from origin/mine; using the local copy (1 local-only commit)"]
+        );
+    }
+
+    /// A name git would read as an option: no comparison, no data, the
+    /// warning as before.
+    #[test]
+    fn a_branch_named_like_an_option_keeps_the_plain_warning_without_data() {
+        let (r, _) = diverged("-x", 1);
+        let got = fetched_in(&r, "-x");
+        assert_eq!(
+            got.notes,
+            ["warning: local branch and origin/-x have diverged; using the local branch"]
+        );
+        assert_eq!(got.divergence, None);
+    }
 }

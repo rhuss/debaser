@@ -139,8 +139,10 @@ fn a_live_build_prints_a_summary_card_that_points_at_the_report() {
     assert!(out.contains("debaser build"), "{out}");
     assert!(out.contains("✓ built dist/widget-custom"), "{out}");
     // The card wraps the long report path; without the spaces it reads as one.
+    // Spec 013: its last line points at the details.
     let joined: String = out.split_whitespace().collect();
-    let report = regex_lite::Regex::new(r"report/\S+/\.git/debaser/reports/\d{8}-\d{6}/report\.md").unwrap();
+    let report =
+        regex_lite::Regex::new(r"details/\S+/\.git/debaser/reports/\d{8}-\d{6}/report\.md·orrunwith--verbose").unwrap();
     assert!(report.is_match(&joined), "{out}");
     assert!(out.contains(" patches   ■ 1 merged"), "{out}");
     // Each merge is in the report and the plain output, not on the card.
@@ -180,7 +182,8 @@ fn a_timings_history_that_can_t_be_written_is_a_warning_and_the_run_keeps_its_ou
             nothing_beside_the_view(&out);
             assert!(out.contains("✓ built dist/widget-custom"), "{out}");
             let card = &out[out.rfind("✓ built").unwrap()..];
-            assert!(card.contains("  warning: could not record timings: "), "{card}");
+            // Spec 013: a collected warning is an item of the short ending.
+            assert!(card.contains("   ! could not record timings: "), "{card}");
         } else {
             assert!(out.starts_with("debaser: built dist/widget-custom"), "{out}");
             let merged = format!("  merged mine {} about mine\n", &tip(&w, "mine").unwrap()[..7]);
@@ -740,4 +743,178 @@ fn an_after_build_stage_is_planned_only_for_a_non_empty_after_build_in_a_build_a
         assert_eq!(resumed.first().map(|e| s(e, "t")), Some("begin"));
         assert_eq!(stages_of(&resumed).contains(&"after-build".to_string()), planned);
     }
+}
+
+// --- spec 013: the short ending ---------------------------------------------
+
+/// The card's lines after its counts.
+fn after_counts(out: &str) -> &str {
+    let card = &out[out.rfind("✗ built").expect("the card")..];
+    let at = card.find(" branches  ").expect("the counts");
+    &card[at..]
+}
+
+/// Spec 013, US1: a live build whose pushes are all refused for one reason
+/// ends in one `✗` item that counts the branches and names `debaser push`,
+/// a done line for the move, and the details line; no log path, no undo and
+/// no full commit id after the counts.
+#[test]
+fn a_live_build_whose_pushes_are_refused_ends_briefly_with_one_item_per_reason() {
+    let mut w = refusing_world();
+    let result = run_with(&mut w, With::live(), &["build", "--rebase", "all", "--push"]);
+    assert_eq!(result.code, 1, "{}", result.all());
+    let out = unpainted(&result.out);
+    nothing_beside_the_view(&out);
+    let end = after_counts(&out);
+    assert!(end.contains(" ✗ needs you\n"), "{end}");
+    let joined: String = end.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        joined.contains(
+            "✗ 2 pushes to origin failed: ! [remote rejected] <branch> -> <branch> (pre-receive hook declined)"
+        ),
+        "{end}"
+    );
+    assert!(end.contains("\n       debaser push\n"), "{end}");
+    assert!(
+        end.contains(" ✓ done for you\n   1 older copy moved to origin's copy\n"),
+        "{end}"
+    );
+    assert!(joined.contains("details "), "{end}");
+    assert!(joined.contains("· or run with --verbose"), "{end}");
+    assert!(!end.contains("push.log") && !end.contains("undo"), "{end}");
+    let hex40 = regex_lite::Regex::new(r"\b[0-9a-f]{40}\b").unwrap();
+    assert!(!hex40.is_match(end), "{end}");
+    // `--verbose`: the details after the counts instead.
+    let mut w = refusing_world();
+    let result = run_with(
+        &mut w,
+        With::live(),
+        &["build", "--rebase", "all", "--push", "--verbose"],
+    );
+    assert_eq!(result.code, 1, "{}", result.all());
+    let out = unpainted(&result.out);
+    let end = after_counts(&out);
+    assert!(!end.contains("needs you"), "{end}");
+    assert!(end.contains("\n  retry: debaser push two\n"), "{end}");
+    assert!(end.contains("\n  retry: debaser push debaser\n"), "{end}");
+    let report = read(latest(&w).join("report.md"));
+    assert!(report.contains("\n## Pushes\n"), "{report}");
+}
+
+/// Spec 013, FR-001: `--verbose` belongs to the invocation, so `continue
+/// --verbose` of a run started without it ends in the details, and a plain
+/// `continue` in the short ending.
+#[test]
+fn continue_verbose_ends_in_the_details_of_a_run_started_without_it() {
+    for verbose in [false, true] {
+        let mut w = world();
+        conflicting(&mut w);
+        configure(&w, &["left", "right"], Extra::default());
+        assert_eq!(run_with(&mut w, With::live(), &["build"]).code, 2);
+        take_right(&w);
+        let args: &[&str] = if verbose {
+            &["continue", "--verbose"]
+        } else {
+            &["continue"]
+        };
+        let result = run_with(&mut w, With::live(), args);
+        assert_eq!(result.code, 0, "{}", result.all());
+        let out = unpainted(&result.out);
+        let card = &out[out.rfind("✓ built").expect("the card")..];
+        if verbose {
+            assert!(!card.contains(" details   "), "{card}");
+            assert!(card.contains("  merged left "), "{card}");
+        } else {
+            assert!(card.contains(" details   "), "{card}");
+            assert!(!card.contains("  merged left "), "{card}");
+        }
+    }
+}
+
+/// SC-004: on a terminal every PR carries its link and cyan, an own branch
+/// its blue (the test world's origin is a local path: no page); without a
+/// terminal, and with `--json` on one, no escape code; `report.md` links
+/// the PR in Markdown.
+#[test]
+fn names_are_colored_and_linked_on_a_terminal_and_plain_elsewhere() {
+    let mut w = world();
+    pull_request(&mut w, "acme/widget", 12, &[("pr.txt", "pr\n")]);
+    stub_gh(&mut w, vec![("acme/widget#12", gh("OPEN", "a pr"))]);
+    branch(&mut w, "mine", &[("mine.txt", "mine\n")]);
+    configure(&w, &["#12", "mine"], Extra::default());
+    let page = "\x1b]8;;https://github.com/acme/widget/pull/12\x1b\\";
+    // What a run writes to files never holds an escape code, raw or as JSON's `\u001b`.
+    let clean = |text: &str, what: &str| {
+        assert!(!text.contains('\x1b') && !text.contains("\\u001b"), "{what}: {text:?}");
+    };
+    for args in [&["status"][..], &["list"], &["build"]] {
+        let r = run_with(&mut w, With::live(), args);
+        assert_eq!(r.code, 0, "{args:?}: {}", r.all());
+        assert!(r.out.contains(page), "{args:?}: {:?}", r.out);
+        assert!(r.out.contains("\x1b[36m"), "{args:?}: {:?}", r.out);
+        assert!(r.out.contains("\x1b[34mmine"), "{args:?}: {:?}", r.out);
+        assert!(
+            !r.out.contains("\x1b]8;;https://github.com/me/widget/tree/mine"),
+            "{args:?}"
+        );
+        if args == ["build"] {
+            let report = read(latest(&w).join("report.md"));
+            clean(&report, "report.md of a live build");
+            assert!(
+                report.contains("[acme/widget#12](https://github.com/acme/widget/pull/12)"),
+                "{report}"
+            );
+            clean(&read(latest(&w).join("result.json")), "result.json of a live build");
+        }
+    }
+    for args in [&["status"][..], &["list"], &["build"], &["push"]] {
+        let r = run(&mut w, args);
+        assert!(
+            !r.out.contains('\x1b') && !r.err.contains('\x1b'),
+            "{args:?}: {}",
+            r.all()
+        );
+    }
+    // `--json` on a terminal: the details on stderr and the JSON, both plain.
+    let json = run_with(&mut w, With::live(), &["build", "--json"]);
+    assert_eq!(json.code, 0, "{}", json.all());
+    clean(&json.out, "build --json on a terminal");
+    let report = read(latest(&w).join("report.md"));
+    assert!(
+        report.contains("[acme/widget#12](https://github.com/acme/widget/pull/12)"),
+        "{report}"
+    );
+}
+
+/// FR-005a: the short ending never leaves out a failure: a failed
+/// after-build command of a build that exits 0, and a branch the harness
+/// could not fix in a `rebase` run, are `✗` items of the card.
+#[test]
+fn a_live_ending_names_a_failed_after_build_command_and_a_branch_it_could_not_rebase() {
+    let ending = |result: &Run| -> String {
+        let out = unpainted(&result.out);
+        let at = out.rfind(" needs you").expect("the needs-you section");
+        out[at..].split_whitespace().collect::<Vec<_>>().join(" ")
+    };
+    // A no to the push question each run asks on a terminal.
+    let live_no = || With {
+        answers: Some(vec!["n".into()]),
+        ..With::live()
+    };
+    let mut w = crate::push::harness_world("echo new > mine.txt", Some("exit 1"));
+    let built = run_with(&mut w, live_no(), &["build", "--rebase", "all"]);
+    assert_eq!(built.code, 0, "{}", built.all());
+    let end = ending(&built);
+    assert!(
+        end.starts_with("needs you ✗ the after-build command failed; the build itself succeeded"),
+        "{end}"
+    );
+    let mut w = crate::push::harness_world("true", None);
+    let rebased = run_with(&mut w, live_no(), &["rebase"]);
+    assert_eq!(rebased.code, 0, "{}", rebased.all());
+    let end = ending(&rebased);
+    assert!(
+        end.contains("✗ mine was not rebased: test fails on the rebased branch"),
+        "{end}"
+    );
 }

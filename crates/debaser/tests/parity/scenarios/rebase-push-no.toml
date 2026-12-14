@@ -2,6 +2,7 @@
 # copy and leaves the push pending.
 id = "rebase-push-no"
 title = "rebase on a terminal asks to force-push the rebased branch, and no leaves the push pending"
+tags = ["ending"]
 covers = ["contract:83", "contract:104"]
 
 [world]

@@ -4,7 +4,8 @@
  fetch 0:01 · rebase 0:02 · merge 0:04 · verify 0:16 · accept 0:01
  branches  ■ 1 current
  patches   ■ 1 merged
- report    <DIR>/
+  merged mine 9a2b6c2 about mine
+  report: <DIR>/
     reports/20261104-100004-2/report.md
 ✓ build done · artifact <ROOT>/
   clone-debaser/dist/widget-custom

@@ -4,6 +4,7 @@ pub mod accept;
 pub mod build;
 pub mod common;
 pub mod end;
+pub mod ending;
 pub mod fetch;
 pub mod finish;
 pub mod harness_common;

@@ -6,6 +6,7 @@
 # view redraws once at the new size before it draws the next event.
 id = "live-resize"
 title = "a resize to 80x24 and back redraws an inline and a pinned live view at the new size"
+tags = ["ending"]
 
 [world]
 steps = "stub"

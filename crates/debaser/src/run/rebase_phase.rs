@@ -6,7 +6,7 @@
 //! build's rebase phase runs before the run state is first saved, as in
 //! 0.1.2, so a build never sits in `Phase::Rebase`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 
 use crate::ask::{Answer, Question};
@@ -19,7 +19,7 @@ use crate::core::runstate::{
     HarnessTask, Phase, PushOutcome, RebaseOutcome, RebaseResult, RebaseStop, Replaced, RunState, Start, Stop,
     UpstreamTip, clear_run, load_run,
 };
-use crate::git::git::{current_branch, fetch_remote, head, must, require_version};
+use crate::git::git::{current_branch, fetch_remote, head, must, require_version, short_of};
 use crate::git::merge::unmerged_files;
 use crate::harness::invoke::call_files;
 use crate::harness::select::{Task, configured, harness_for};
@@ -28,8 +28,10 @@ use crate::live::events::{BeginCommand, ItemState, RunEvent, Stage, StageState};
 use crate::live::state::{rebase_item, rebase_summary};
 use crate::proc::interrupt::on_interrupt;
 use crate::publish::target::published_own_branch;
-use crate::rebase::origin_copy::{move_line, take_planned, take_selected, unmoved_note};
-use crate::rebase::push::{attention, lines, push, push_command};
+use crate::rebase::fix_block;
+use crate::rebase::origin_copy::{take_planned, take_selected, unmoved_note};
+use crate::rebase::own_block::{self, RunKind};
+use crate::rebase::push::{lines, push, retry_command};
 use crate::rebase::rebase::{
     Driven, Env, abandon, clean_leftovers, rebase_target, result_of, resume_target, undo_interrupted,
 };
@@ -37,9 +39,11 @@ use crate::rebase::select::{SelectEnv, SelectOpts, select};
 use crate::recipes::load::load_recipe;
 use crate::report::report::write_report;
 use crate::run::common::{
-    end_item, event, load_run_recipe, ms, new_report_dir, plural, save, short, stage, start_item, work,
+    end_item, event, load_run_recipe, ms, new_report_dir, plural, run_name_mode, run_names, save, short, stage,
+    start_item, work,
 };
 use crate::run::end::end_run;
+use crate::run::ending::{self, Extra};
 use crate::run::finish::record_timings;
 use crate::run::harness_common::{Broken, failed_tries, harness_cause, last_call};
 use crate::run::live;
@@ -48,6 +52,7 @@ use crate::run::stop::rerun;
 use crate::run::stop_view::{ByHand, Command as StopCommand, Detail, StopView};
 use crate::run::r#where::in_progress;
 use crate::timings::{self, Command};
+use crate::views::names::Names;
 
 /// What rebasing needs from the run.
 fn env_of<'a>(ctx: &'a Context, run: &RunState) -> Result<Env<'a>> {
@@ -79,6 +84,9 @@ fn rebase_event(ctx: &Context, branch: &str, state: ItemState, detail: Option<St
 /// and merges their new tips; a branch that can't be rebased keeps its old tip
 /// and gets a handoff, and the run goes on (FR-035).
 pub fn before_build(ctx: &Context, run: &mut RunState, mode: RebaseMode, in_worktree: bool) -> Result<()> {
+    // Agent fixes still on pending pushes keep them held back (spec 013,
+    // FR-012a); a record that cannot be read stops any build (research R7).
+    let record = load_fixes(ctx)?;
     // A rebase never stops a build, and an interrupted one leaves each branch at a checked tip.
     clean_leftovers(&ctx.repo, &work(ctx));
     if mode == RebaseMode::Off {
@@ -116,6 +124,8 @@ pub fn before_build(ctx: &Context, run: &mut RunState, mode: RebaseMode, in_work
     if let Some(note) = &chosen.note {
         event(&mut run.events, "rebase-note", None, None, Some(note.clone()));
     }
+    crate::rebase::fixes::attach(&ctx.repo, &record, &snap, &mut chosen.results);
+    live::branch_marks(ctx, &own_branches(&chosen))?;
     run.rebased = Some(chosen.results.clone());
     for r in &chosen.results {
         signal(ctx, rebase_item(r, None));
@@ -145,6 +155,8 @@ pub fn before_build(ctx: &Context, run: &mut RunState, mode: RebaseMode, in_work
                 )));
             }
         };
+        // The record as this run's rebases left it (research R7).
+        let r = with_kept_review(ctx, t, r)?;
         signal(ctx, rebase_item(&r, None));
         run.rebased.get_or_insert_with(Vec::new).push(r);
     }
@@ -152,6 +164,59 @@ pub fn before_build(ctx: &Context, run: &mut RunState, mode: RebaseMode, in_work
     stage(ctx, Stage::Rebase, StageState::Done, Some(&rebase_summary(&rebased)));
     plan_own_branches(run, &rebased);
     Ok(())
+}
+
+/// `r` with [`keep_review`] applied, the record read only when it applies.
+fn with_kept_review(
+    ctx: &Context,
+    t: &crate::core::runstate::RebaseTarget,
+    mut r: RebaseResult,
+) -> Result<RebaseResult> {
+    if t.pending == Some(true) && r.outcome != RebaseOutcome::Rebased {
+        let record = load_fixes(ctx)?;
+        keep_review(ctx, &record, ctx.snapshot()?, t, &mut r);
+    }
+    Ok(r)
+}
+
+/// A pending push this run set out to rebase again but did not (a failure,
+/// a branch that moved or is checked out) keeps its recorded fixes held,
+/// and the run says so (spec 013, FR-012a): the review of the tip the
+/// branch holds, for the block, the ending and the report. It is no due
+/// push of this run: the result has no `to`.
+fn keep_review(
+    ctx: &Context,
+    record: &crate::rebase::fixes::Record,
+    snap: &crate::git::query::RepoSnapshot,
+    t: &crate::core::runstate::RebaseTarget,
+    r: &mut RebaseResult,
+) {
+    if t.pending != Some(true) || r.outcome == RebaseOutcome::Rebased || r.review.is_some() {
+        return;
+    }
+    let Some(tip) = crate::git::git::rev_parse(&ctx.repo, &format!("refs/heads/{}", t.branch)) else {
+        return;
+    };
+    let mut probe = r.clone();
+    probe.pending = Some(true);
+    probe.to = Some(tip);
+    crate::rebase::fixes::attach(&ctx.repo, record, snap, std::slice::from_mut(&mut probe));
+    r.review = probe.review;
+}
+
+/// The branches a selection names, for their color and link in the view.
+fn own_branches(sel: &crate::rebase::select::Selection) -> Vec<String> {
+    sel.results
+        .iter()
+        .map(|r| r.branch.clone())
+        .chain(sel.targets.iter().map(|t| t.branch.clone()))
+        .collect()
+}
+
+/// The record of agent fixes that wait for review; one that cannot be read
+/// stops the run before it changes anything (research R7).
+fn load_fixes(ctx: &Context) -> Result<crate::rebase::fixes::Record> {
+    crate::rebase::fixes::load(&ctx.dir).map_err(|e| Error::msg(crate::rebase::fixes::unreadable(&ctx.dir, &e)))
 }
 
 /// What the merge phase takes for an own branch after the rebase phase.
@@ -228,13 +293,7 @@ fn plan_own_branches(run: &mut RunState, rebased: &[RebaseResult]) {
         }
     }
     for (patch, branch) in notes {
-        event(
-            &mut run.events,
-            "note",
-            Some(&patch),
-            None,
-            Some(unmoved_note(&branch, None)),
-        );
+        event(&mut run.events, "note", Some(&patch), None, Some(unmoved_note(&branch)));
     }
 }
 
@@ -245,44 +304,100 @@ pub struct Pushed {
     pub refused: bool,
 }
 
+/// `<id>, <id>` of `fixes`, by git's unique abbreviation in `ids` when known.
+fn shown_ids(fixes: &[String], ids: &HashMap<String, String>) -> String {
+    fixes.iter().map(|c| short_of(ids, c)).collect::<Vec<_>>().join(", ")
+}
+
+/// The progress line of a branch held back for review of its agent fixes.
+fn holding_line(branch: &str, fixes: &[String], ids: &HashMap<String, String>) -> String {
+    format!(
+        "holding back {branch}: the agent fixed its checks in {}; review them first (git show {})",
+        shown_ids(fixes, ids),
+        short_of(ids, fixes.first().map_or("", String::as_str))
+    )
+}
+
+/// The progress line of a branch pushed with fixes `--accept-fixes` accepted.
+fn accepting_line(branch: &str, fixes: &[String], ids: &HashMap<String, String>) -> String {
+    format!(
+        "pushing {branch} with the agent's fixes in {} (--accept-fixes)",
+        shown_ids(fixes, ids)
+    )
+}
+
 /// Pushes the branches this run rebased when `--push` or a yes on the
-/// terminal says so, otherwise prints how (FR-033).
+/// terminal says so, otherwise prints how (FR-033). A branch with agent
+/// fixes nobody accepted is held back and never pushed (spec 013, FR-012),
+/// unless the run has `--accept-fixes`, whose fixes count as accepted once
+/// the push happens (FR-017).
 pub fn offer_push(ctx: &Context, run: &mut RunState) -> Result<Pushed> {
-    let due = |r: &RebaseResult| {
-        (r.outcome == RebaseOutcome::Rebased || r.pending == Some(true)) && r.to.is_some() && r.push.is_none()
-    };
-    let moved: Vec<RebaseResult> = run.rebased.iter().flatten().filter(|r| due(r)).cloned().collect();
-    if moved.is_empty() {
+    if !run.rebased.iter().flatten().any(RebaseResult::push_due) {
         return Ok(Pushed::default());
     }
-    // Harness fixes on rebased branches are shown before any push (FR-031a).
-    for r in &moved {
-        if let Some(fixes) = r.fixes.as_ref().filter(|f| !f.is_empty()) {
-            ctx.progress(&format!(
-                "review {} before pushing: the harness fixed its checks in {} (git show {})",
-                r.branch,
-                fixes.iter().map(|c| short(Some(c))).collect::<Vec<_>>().join(", "),
-                short(Some(&fixes[0]))
-            ));
+    // The record must be readable before anything is pushed or accepted (research R7).
+    let mut record = load_fixes(ctx)?;
+    let accept_fixes = run.accept_fixes;
+    // Git's unique abbreviations, for commands that must name one commit (SC-002).
+    let fix_ids: Vec<String> = run
+        .rebased
+        .iter()
+        .flatten()
+        .filter(|r| r.push_due())
+        .filter_map(RebaseResult::unaccepted_fixes)
+        .flatten()
+        .cloned()
+        .collect();
+    let ids = crate::git::git::short_ids(&ctx.repo, &fix_ids.iter().map(String::as_str).collect::<Vec<_>>());
+    for r in run.rebased.iter_mut().flatten().filter(|r| r.push_due()) {
+        if let Some(fixes) = r.unaccepted_fixes().filter(|_| !accept_fixes) {
+            ctx.progress(&holding_line(&r.branch, fixes, &ids));
+            r.push = Some(PushOutcome::Held);
         }
+    }
+    let moved: Vec<RebaseResult> = run.rebased.iter().flatten().filter(|r| r.push_due()).cloned().collect();
+    if moved.is_empty() {
+        return Ok(Pushed::default());
     }
     let branches: Vec<String> = moved.iter().map(|r| r.branch.clone()).collect();
     let names = branches.join(", ");
     let yes = run.push || crate::run::common::ask(ctx, run, &Question::ForcePush { branches })? == Answer::Yes;
     if !yes {
+        // Nothing is accepted after a no (spec 013, edge cases); a branch
+        // with unaccepted fixes is in their block, never on a bare `push:`
+        // line, since naming it accepts its fixes.
         return Ok(Pushed {
-            lines: moved.iter().map(|r| format!("  push: {}", push_command(r))).collect(),
+            lines: moved
+                .iter()
+                .filter(|r| r.unaccepted_fixes().is_none())
+                .map(|r| format!("  push: {}", retry_command(&r.branch)))
+                .collect(),
             refused: false,
         });
+    }
+    // `--accept-fixes` with the push: the fixes of every branch about to be pushed are accepted first.
+    let mut accepted = false;
+    for r in run.rebased.iter_mut().flatten().filter(|r| r.push_due()) {
+        if let Some(fixes) = r.unaccepted_fixes().map(<[String]>::to_vec) {
+            ctx.progress(&accepting_line(&r.branch, &fixes, &ids));
+            crate::rebase::fixes::accept(&mut record, r);
+            accepted = true;
+        }
+    }
+    if accepted {
+        crate::rebase::fixes::save(&ctx.dir, &record)?;
+        // The run says so too, so a push cut short leaves no stale review in it.
+        save(ctx, run)?;
     }
     start_item(run, "push");
     stage(ctx, Stage::Push, StageState::Start, None);
     ctx.progress(&format!("pushing {names} to origin"));
     let report_dir = run.report_dir.clone();
-    let mut targets: Vec<&mut RebaseResult> = run.rebased.iter_mut().flatten().filter(|r| due(r)).collect();
+    let mut targets: Vec<&mut RebaseResult> = run.rebased.iter_mut().flatten().filter(|r| r.push_due()).collect();
     let list = ctx.list_of()?;
     let published = published_own_branch(&ctx.repo, list);
-    let pushed_lines = push(&ctx.repo, &report_dir, &mut targets, published)?;
+    let names = run_names(ctx, run_name_mode(ctx));
+    let pushed_lines = push(&ctx.repo, &ctx.dir, &report_dir, &mut targets, published, &names)?;
     let pushed = targets.iter().filter(|r| r.push == Some(PushOutcome::Pushed)).count();
     let refused = targets.iter().any(|r| r.push == Some(PushOutcome::Refused));
     end_item(run, "push", 0);
@@ -321,7 +436,13 @@ fn rebase_parts(
 
 /// `debaser rebase` (FR-031 to FR-035a): rebases the own branches onto upstream
 /// and nothing else; stops at a conflict the harness can't resolve.
-pub fn rebase_command(ctx: &mut Context, mode: Option<RebaseMode>, push: bool, in_worktree: bool) -> Result<Outcome> {
+pub fn rebase_command(
+    ctx: &mut Context,
+    mode: Option<RebaseMode>,
+    push: bool,
+    in_worktree: bool,
+    accept_fixes: bool,
+) -> Result<Outcome> {
     let repo = ctx.repo.clone();
     let list = ctx.list_of()?.clone();
     require_version(&repo)?;
@@ -329,6 +450,7 @@ pub fn rebase_command(ctx: &mut Context, mode: Option<RebaseMode>, push: bool, i
         return Err(in_progress(&busy));
     }
     publish_preflight(ctx)?;
+    let record = load_fixes(ctx)?;
     let remote = ctx.upstream_remote()?;
     if !ctx.snapshot()?.has_remote(&remote) {
         return Err(Error::explained(
@@ -357,6 +479,8 @@ pub fn rebase_command(ctx: &mut Context, mode: Option<RebaseMode>, push: bool, i
         },
     );
     run.push = push;
+    // Kept for `continue`, as `push` is (spec 013, FR-017).
+    run.accept_fixes = accept_fixes;
     run.rebased = Some(Vec::new());
     timings::resume(&mut run.timing, ms());
     // The view's plan comes from the recipe as last known; the run resolves it again after the fetch.
@@ -396,6 +520,8 @@ pub fn rebase_command(ctx: &mut Context, mode: Option<RebaseMode>, push: bool, i
     if let Some(note) = &chosen.note {
         event(&mut run.events, "rebase-note", None, None, Some(note.clone()));
     }
+    crate::rebase::fixes::attach(&repo, &record, &snap, &mut chosen.results);
+    live::branch_marks(ctx, &own_branches(&chosen))?;
     run.rebased = Some(chosen.results.clone());
     *rebase_parts(&mut run).0 = chosen.targets.clone();
     save(ctx, &mut run)?;
@@ -416,7 +542,10 @@ fn rebase_loop(ctx: &Context, mut run: RunState) -> Result<Outcome> {
         rebase_event(ctx, &t.branch, ItemState::Start, None);
         match rebase_target(&e, &mut run, &t, true)? {
             Driven::Stopped { stop, exhausted } => return rebase_stopped(ctx, run, *stop, exhausted),
-            Driven::Done(r) => record_rebase(ctx, &mut run, *r)?,
+            Driven::Done(r) => {
+                let r = with_kept_review(ctx, &t, *r)?;
+                record_rebase(ctx, &mut run, r)?
+            }
         }
     }
     let rebased = run.rebased.clone().unwrap_or_default();
@@ -428,11 +557,42 @@ fn rebase_loop(ctx: &Context, mut run: RunState) -> Result<Outcome> {
     } else {
         Vec::new()
     };
-    let handoffs = write_report(ctx, &mut run, code, &reason, None)?;
+    let names = run_names(ctx, run_name_mode(ctx));
+    let handoffs = write_report(ctx, &mut run, code, &reason, None, &names)?;
     clear_run(&ctx.dir)?;
     record_timings(ctx, &mut run);
+    // The agent fixes to review, then the own-branch block (spec 013, FR-013).
+    let mut block = fix_block::run_lines(ctx, &run, &names);
+    block.extend(own_block::run_lines(ctx, &run, RunKind::Rebase, &names));
+    let out = rebase_run_lines(&run, &pushed, &handoffs, &block, &names);
+    // What the card shows of the details: what needs the user, briefly (spec 013).
+    let extra = Extra {
+        failed: (code != Exit::Ok).then(|| reason.join("; ")),
+        after_build_failed: false,
+        report: Path::new(&run.report_dir).join("report.md").display().to_string(),
+        handoffs: handoffs.len() as u32,
+        published: None,
+    };
+    let outcome = Outcome {
+        ending: Some(ending::of_run(ctx, &run, RunKind::Rebase, &extra, &names)),
+        handoffs: Some(handoffs.len() as u32),
+        ..Outcome::new(code, out)
+    };
+    Ok(end_run(ctx, &mut run, outcome))
+}
+
+/// The summary of a finished rebase run: what happened to each own branch,
+/// the notes and pushes, then the own-branch `block` (spec 011, FR-013)
+/// right before the report path.
+fn rebase_run_lines(
+    run: &RunState,
+    pushed: &Pushed,
+    handoffs: &[String],
+    block: &[String],
+    names: &Names,
+) -> Vec<String> {
     let rebased = run.rebased.clone().unwrap_or_default();
-    let shown = lines(&rebased, false);
+    let shown = lines(&rebased, false, names);
     let notes: Vec<String> = run
         .events
         .iter()
@@ -451,23 +611,34 @@ fn rebase_loop(ctx: &Context, mut run: RunState) -> Result<Outcome> {
     out.extend(notes.iter().cloned());
     out.extend(pushed.lines.iter().cloned());
     out.extend(handoffs.iter().map(|p| format!("  handoff: {p}")));
+    out.extend(block.iter().cloned());
     out.push(format!(
         "  report: {}",
         Path::new(&run.report_dir).join("report.md").display()
     ));
-    let mut brief = attention(&rebased);
-    // A divergence's block, one entry per line: the card shows each entry as one line.
-    for r in rebased.iter().filter(|r| r.divergence.is_some()) {
-        brief.extend(lines(std::slice::from_ref(r), false).iter().map(|l| format!("  {l}")));
+    out
+}
+
+/// What ending a rebase run prints: each own branch's line, the pushes still
+/// due with `debaser push <b>` (spec 013, FR-008), then the own-branch
+/// `block` with the moves and their undo commands, the moves of targets it
+/// did not reach included (spec 011, FR-013a).
+fn ended_lines(rebased: &[RebaseResult], undone: Option<String>, block: &[String], names: &Names) -> Vec<String> {
+    let mut out = vec![
+        "debaser: ended the rebase run; branches rebased before the stop keep their new tips and backups".to_string(),
+    ];
+    if let Some(undone) = undone {
+        out.push(format!("  {undone}"));
     }
-    brief.extend(notes);
-    brief.extend(pushed.lines.iter().filter(|l| l.starts_with("  push: ")).cloned());
-    let outcome = Outcome {
-        brief: Some(brief),
-        handoffs: Some(handoffs.len() as u32),
-        ..Outcome::new(code, out)
-    };
-    Ok(end_run(ctx, &mut run, outcome))
+    out.extend(lines(rebased, false, names).iter().map(|l| format!("  {l}")));
+    out.extend(
+        rebased
+            .iter()
+            .filter(|r| r.push_due() && r.unaccepted_fixes().is_none())
+            .map(|r| format!("  push: {}", retry_command(&r.branch))),
+    );
+    out.extend(block.iter().cloned());
+    out
 }
 
 fn record_rebase(ctx: &Context, run: &mut RunState, result: RebaseResult) -> Result<()> {
@@ -528,7 +699,14 @@ fn rebase_stopped(ctx: &Context, mut run: RunState, stop: RebaseStop, exhausted:
     });
     save(ctx, &mut run)?;
     rebase_event(ctx, &branch, ItemState::Failed, Some(what.clone()));
-    let handoffs = write_report(ctx, &mut run, code, std::slice::from_ref(&what), None)?;
+    let handoffs = write_report(
+        ctx,
+        &mut run,
+        code,
+        std::slice::from_ref(&what),
+        None,
+        &run_names(ctx, run_name_mode(ctx)),
+    )?;
     view.details.push(Detail::new(
         "Report",
         Path::new(&run.report_dir).join("report.md").display().to_string(),
@@ -591,6 +769,8 @@ fn rebase_cause(ctx: &Context, run: &RunState, stop: &RebaseStop, exhausted: boo
 
 /// Continues a stopped rebase run; `skip` gives up the branch it stopped at.
 pub fn resume_rebase(ctx: &mut Context, mut run: RunState, skip: bool) -> Result<Outcome> {
+    // The record of agent fixes must be readable before a branch moves (research R7).
+    load_fixes(ctx)?;
     let tip = run.upstream.tip.clone();
     load_recipe(ctx, Some(&tip), false)?;
     live::replay(
@@ -612,6 +792,7 @@ pub fn resume_rebase(ctx: &mut Context, mut run: RunState, skip: bool) -> Result
             RebaseOutcome::Skipped,
             Some("skipped with --skip-branch".into()),
         );
+        let skipped = with_kept_review(ctx, &stop.target, skipped)?;
         record_rebase(ctx, &mut run, skipped)?;
         return rebase_loop(ctx, run);
     }
@@ -657,7 +838,10 @@ pub fn resume_rebase(ctx: &mut Context, mut run: RunState, skip: bool) -> Result
         let e = env_of(ctx, &run)?;
         match resume_target(&e, &mut run, &stop)? {
             Driven::Stopped { stop, exhausted } => return rebase_stopped(ctx, run, *stop, exhausted),
-            Driven::Done(r) => record_rebase(ctx, &mut run, *r)?,
+            Driven::Done(r) => {
+                let r = with_kept_review(ctx, &stop.target, *r)?;
+                record_rebase(ctx, &mut run, r)?
+            }
         }
     } else {
         // Interrupted before it recorded a result, the branch at the cursor may have
@@ -683,13 +867,8 @@ pub fn rollback_rebase(ctx: &Context, mut run: RunState) -> Result<Outcome> {
         Some(_) => None,
         None => targets.get(*cursor).and_then(undo_interrupted),
     };
-    // Branches moved to origin's copy whose rebase never finished: no other
-    // output names their move (spec 008, research R7).
-    let unfinished: Vec<String> = targets
-        .iter()
-        .skip(*cursor)
-        .filter_map(|t| t.replaced.as_ref().map(|r| format!("  {}", move_line(&t.branch, r))))
-        .collect();
+    // Branches moved to origin's copy whose rebase never finished are in the
+    // block with their undo (spec 008, research R7), stated once (spec 013, FR-008).
     if let Some(stop) = &stop {
         abandon(&ctx.repo, stop);
     }
@@ -699,26 +878,16 @@ pub fn rollback_rebase(ctx: &Context, mut run: RunState) -> Result<Outcome> {
         None => "rebase run ended".into(),
     };
     ctx.task("undo", TaskState::Done, Some(&done));
+    // Its lines end in a card on a terminal with colors: names linked there (FR-018).
+    let names = run_names(ctx, crate::run::common::card_name_mode(ctx));
+    // A branch with agent fixes to review is in their block, never on a bare
+    // `push:` line: naming it to `debaser push` accepts its fixes (spec 013).
+    let mut block = fix_block::run_lines(ctx, &run, &names);
+    block.extend(own_block::run_lines(ctx, &run, RunKind::Rebase, &names));
     clear_run(&ctx.dir)?;
     // A stopped run offers no push; the branches it moved still need one.
     let rebased = run.rebased.clone().unwrap_or_default();
-    let mut out = vec![
-        "debaser: ended the rebase run; branches rebased before the stop keep their new tips and backups".to_string(),
-    ];
-    if let Some(undone) = undone {
-        out.push(format!("  {undone}"));
-    }
-    out.extend(lines(&rebased, false).iter().map(|l| format!("  {l}")));
-    out.extend(unfinished);
-    out.extend(
-        rebased
-            .iter()
-            .filter(|r| {
-                (r.outcome == RebaseOutcome::Rebased || r.pending == Some(true)) && r.to.is_some() && r.push.is_none()
-            })
-            .map(|r| format!("  push: {}", push_command(r))),
-    );
-    Ok(Outcome::new(Exit::Ok, out))
+    Ok(Outcome::new(Exit::Ok, ended_lines(&rebased, undone, &block, &names)))
 }
 
 #[cfg(test)]
@@ -739,6 +908,153 @@ mod tests {
             replaced: None,
         };
         result_of(&t, outcome, None)
+    }
+
+    /// Spec 011, FR-013: a rebase run ends with the own-branch block right
+    /// before `report:`, once; the short ending counts the divergence (spec 013).
+    #[test]
+    fn a_rebase_runs_summary_ends_in_the_block_once_and_the_ending_counts_the_divergence() {
+        let mut run = RunState::new(
+            Command::Rebase,
+            "t".into(),
+            Start::default(),
+            UpstreamTip {
+                r#ref: "refs/remotes/upstream/main".into(),
+                tip: "c".repeat(40),
+            },
+            Phase::Report,
+        );
+        run.report_dir = "/r".into();
+        let mut diverged = result(RebaseOutcome::Skipped);
+        diverged.reason = Some("the local branch and origin/mine have diverged".into());
+        diverged.diverged = Some(true);
+        diverged.divergence = Some(crate::core::runstate::Divergence {
+            local_only: vec!["4c5d6e7 Fix it".into()],
+            more: 0,
+            error: None,
+            worktree: None,
+            origin: "9".repeat(40),
+        });
+        run.rebased = Some(vec![diverged]);
+        let block = vec![
+            "  own branches:".to_string(),
+            "    mine: diverged, a build uses your local copy".into(),
+            "      local only: 4c5d6e7 Fix it".into(),
+        ];
+        let out = rebase_run_lines(&run, &Pushed::default(), &[], &block, &Names::plain());
+        assert_eq!(
+            out,
+            [
+                "debaser: rebased own branches onto upstream ccccccc".to_string(),
+                "  mine: skipped: the local branch and origin/mine have diverged".into(),
+                block[0].clone(),
+                block[1].clone(),
+                block[2].clone(),
+                "  report: /r/report.md".into(),
+            ]
+        );
+        let entries = own_block::entries_of_run(&run);
+        let e = crate::run::ending::of_parts(
+            &run,
+            RunKind::Rebase,
+            &Extra::default(),
+            &Names::plain(),
+            &entries,
+            &Default::default(),
+        );
+        let needs: Vec<&str> = e.needs.iter().map(|n| n.text.as_str()).collect();
+        assert_eq!(
+            needs,
+            ["1 branch diverged from origin; builds use your local copy, and the details give the two ways out"]
+        );
+    }
+
+    /// Ending a rebase run: the moves' undo commands come from the block,
+    /// not from the move lines.
+    #[test]
+    fn an_ended_rebase_run_lists_its_moves_without_undo_and_then_the_block() {
+        use crate::core::runstate::Replaced;
+        let mut moved = result(RebaseOutcome::Current);
+        moved.replaced = Some(Replaced {
+            local: "1".repeat(40),
+            origin: "2".repeat(40),
+            worktree: None,
+        });
+        let block = vec![
+            "  own branches:".to_string(),
+            "    mine: took origin's copy (1111111 to 2222222)".into(),
+            "      undo:".into(),
+            format!("        git branch -f mine {}", "1".repeat(7)),
+        ];
+        let out = ended_lines(&[moved], None, &block, &Names::plain());
+        assert_eq!(
+            out[0],
+            "debaser: ended the rebase run; branches rebased before the stop keep their new tips and backups"
+        );
+        // Spec 013, FR-008: a move is stated once, in the block.
+        assert_eq!(out[1..], block);
+        assert_eq!(out.iter().filter(|l| l.contains("git branch -f")).count(), 1);
+    }
+
+    /// Spec 013, FR-008: a branch waiting for a push points to `debaser push <b>`.
+    #[test]
+    fn an_ended_rebase_run_points_each_waiting_branch_to_debaser_push() {
+        let mut waits = result(RebaseOutcome::Rebased);
+        waits.to = Some("b".repeat(40));
+        let out = ended_lines(std::slice::from_ref(&waits), None, &[], &Names::plain());
+        assert_eq!(out.last().map(String::as_str), Some("  push: debaser push mine"));
+        assert!(!out.iter().any(|l| l.contains("git push")), "{out:?}");
+        // A branch with agent fixes to review gets no bare `push:` line (its block names it).
+        let mut held = waits;
+        held.review = Some(crate::core::runstate::Review {
+            fixes: vec!["f".repeat(40)],
+            accepted: false,
+            base: "c".repeat(40),
+            newest: true,
+            worktree: None,
+        });
+        let out = ended_lines(&[held], None, &[], &Names::plain());
+        assert!(!out.iter().any(|l| l.starts_with("  push: ")), "{out:?}");
+    }
+
+    /// Spec 013, FR-012: a due branch with agent fixes nobody accepted is
+    /// held back with its progress line; an accepted one, or one without
+    /// fixes, is due as before.
+    #[test]
+    fn a_due_branch_with_unaccepted_fixes_is_held_back_with_its_line() {
+        use crate::core::runstate::Review;
+        let fix = "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b".to_string();
+        let mut r = result(RebaseOutcome::Rebased);
+        r.to = Some("b".repeat(40));
+        assert!(r.push_due() && r.unaccepted_fixes().is_none());
+        r.review = Some(Review {
+            fixes: vec![fix.clone(), "5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e".into()],
+            accepted: false,
+            base: "c".repeat(40),
+            newest: true,
+            worktree: None,
+        });
+        let fixes = r.unaccepted_fixes().unwrap();
+        let none = HashMap::new();
+        assert_eq!(
+            holding_line(&r.branch, fixes, &none),
+            "holding back mine: the agent fixed its checks in 1a2b3c4, 5d6e7f8; review them first (git show 1a2b3c4)"
+        );
+        assert_eq!(
+            accepting_line(&r.branch, fixes, &none),
+            "pushing mine with the agent's fixes in 1a2b3c4, 5d6e7f8 (--accept-fixes)"
+        );
+        // Git's unique abbreviation when it is longer.
+        let ids: HashMap<String, String> = [(fix.clone(), "1a2b3c4d".to_string())].into();
+        assert_eq!(
+            holding_line(&r.branch, &fixes[..1], &ids),
+            "holding back mine: the agent fixed its checks in 1a2b3c4d; review them first (git show 1a2b3c4d)"
+        );
+        r.review.as_mut().unwrap().accepted = true;
+        assert!(r.unaccepted_fixes().is_none());
+        // Held is no longer due: `continue` does not offer it again.
+        r.push = Some(PushOutcome::Held);
+        assert!(!r.push_due());
     }
 
     #[test]

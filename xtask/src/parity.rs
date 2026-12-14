@@ -3,10 +3,11 @@
 //! `crates/debaser/tests/parity/expected/<id>/<n>.{code,stdout,stderr,pty,screen,report.md,files}`.
 //!
 //! `cargo xtask parity record --v2 [--filter <id>]` records the Rust binary's
-//! results of the `recipe-format` and `stop-layout` scenarios into
-//! `tests/parity/expected-v2/<id>/` instead: their full v2 output, which no
-//! reference can give (the recipe format of spec 006, the stop layout of
-//! spec 007).
+//! results of the scenarios tagged `recipe-format`, `stop-layout`,
+//! `propose-note`, `own-block` or `ending` into `tests/parity/expected-v2/<id>/`
+//! instead: their full v2 output, which no reference can give (the recipe
+//! format of spec 006, the stop layout of spec 007, the propose notes of spec
+//! 010, the own-branch block of spec 011, the end of a build of spec 013).
 //!
 //! The parity runner (`crates/debaser/tests/parity.rs`) does the work in its
 //! record mode, so recording and comparing share one world, one set of masks
@@ -16,7 +17,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const USAGE: &str = "usage: cargo xtask parity record (--reference <binary> | --v2) [--filter <id>]\n  --v2 records the Rust binary's output of the recipe-format and stop-layout scenarios into expected-v2/";
+const USAGE: &str = "usage: cargo xtask parity record (--reference <binary> | --v2) [--filter <id>]\n  --v2 records the Rust binary's output of the recipe-format, stop-layout, propose-note, own-block and ending scenarios into expected-v2/";
 
 #[derive(Debug, PartialEq, Eq)]
 struct Plan {

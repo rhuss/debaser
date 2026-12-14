@@ -10,20 +10,25 @@ use crate::core::clock::now_iso;
 use crate::core::context::Context;
 use crate::core::errors::{Exit, Result};
 use crate::core::patchlist::PublishTarget;
-use crate::core::patchlist::Source;
 use crate::core::paths::{relative, resolve};
 use crate::core::runstate::{FixBy, Publication, PublishOutcome, PublishRun, RunState, Seen, clear_run};
-use crate::git::git::{branch_exists, git, must, rev_parse};
+use crate::git::git::{branch_exists, must, rev_parse};
 use crate::live::events::{Stage, StageState};
 use crate::publish::record::{self, BuildRecord};
 use crate::publish::{Adopt, Consent};
-use crate::rebase::origin_copy::move_line;
+use crate::rebase::fix_block;
+use crate::rebase::own_block::{self, RunKind};
+use crate::rebase::push::{push_build, record_build_push, retry_command};
 use crate::report::report::{InstalledArtifact, write_report};
-use crate::run::common::{ask, end_item, install_path, ms, replace_file, short, stage, start_item};
+use crate::run::common::{
+    ask, end_item, install_path, ms, replace_file, run_name_mode, run_names, short, stage, start_item,
+};
 use crate::run::end::end_run;
+use crate::run::ending::{self, Extra};
 use crate::run::rebase_phase::offer_push;
 use crate::steps::run::{StepRun, run_step};
 use crate::timings::{self, history_run};
+use crate::views::names::Names;
 
 /// Adds a finished run to the timings history; a history that can't be
 /// written is a warning, the run's outcome stands (FR-048).
@@ -101,12 +106,15 @@ pub fn finish(ctx: &Context, run: &mut RunState) -> Result<Outcome> {
         Some(path) => relative(&repo, Path::new(path)),
         None => list.branch.clone(),
     };
-    let mut lines = summary(run, &built);
+    let names = run_names(ctx, run_name_mode(ctx));
+    // The agent fixes to review (spec 013, FR-013), then what is left to do
+    // for own branches, with copyable commands (spec 011, FR-013).
+    let mut block = fix_block::run_lines(ctx, run, &names);
+    block.extend(own_block::run_lines(ctx, run, RunKind::Build, &names));
+    let mut lines = summary(run, &built, &block, &names);
     lines.extend(warnings.iter().map(|w| format!("  {w}")));
     lines.extend(pushed.lines.iter().cloned());
-    let mut brief = attention(run);
-    brief.extend(pushed.lines.iter().filter(|l| l.starts_with("  push: ")).cloned());
-    brief.extend(warnings.iter().map(|w| format!("  {w}")));
+    let mut after_build_failed = false;
     let mut reason: Vec<String> = Vec::new();
     let mut code = if pushed.refused { Exit::Usage } else { Exit::Ok };
     if pushed.refused {
@@ -140,45 +148,47 @@ pub fn finish(ctx: &Context, run: &mut RunState) -> Result<Outcome> {
         } else {
             "warning: the after-build command failed; the build itself succeeded".into()
         });
-        if !ok {
-            brief.push("  warning: the after-build command failed; the build itself succeeded".into());
-        }
+        after_build_failed = !ok;
     }
+    run.branch_push = None;
     if run.push {
         start_item(run, "push");
         stage(ctx, Stage::Push, StageState::Start, None);
         ctx.progress(&format!("pushing {} to origin", list.branch));
-        let refspec = format!("{0}:{0}", list.branch);
-        let out = git(&repo, &["push", "--force-with-lease", "origin", &refspec]);
+        let log = Path::new(&run.report_dir).join("push.log");
+        let pushed = push_build(&repo, &list.branch, None, &log);
         end_item(run, "push", 0);
-        let done = if out.success() {
+        let done = if pushed.pushed {
             format!("pushed {}", list.branch)
         } else {
             format!("push of {} failed", list.branch)
         };
         stage(ctx, Stage::Push, StageState::Done, Some(&done));
-        if out.success() {
-            lines.push(format!("pushed {} to origin", list.branch));
+        if pushed.pushed {
+            lines.push(format!("pushed {} to origin", names.build_branch()));
         } else {
-            let stderr = out.stderr_text();
-            let why = if stderr.is_empty() { out.stdout_text() } else { stderr };
-            let why = why.trim();
-            lines.push(format!("push to origin failed: {why}"));
-            brief.push(format!("  warning: push to origin failed: {why}"));
+            // The reason once, git's whole output in the log (spec 013, FR-008).
+            let why = pushed.reason.clone().unwrap_or_default();
+            let log = pushed.log.clone().unwrap_or_else(|| "see the report".into());
+            lines.push(format!(
+                "push of {} to origin failed: {why} ({log})",
+                names.build_branch()
+            ));
+            lines.push(format!("  retry: {}", retry_command(&list.branch)));
             reason.push(format!("the push of {} to origin failed", list.branch));
             code = Exit::Usage;
         }
+        run.branch_push = Some(pushed);
     }
+    // The build branch waits for a push only after a failed one (research R6).
+    record_build_push(&repo, run.branch_push.as_ref());
     // Publishing comes last, after the build is installed and pushed (FR-005, FR-017).
     if let Some(publish_to) = list.publish.clone() {
         // A recipe that names an artifact must have installed it: only then is the run fully successful.
         let not_installed = target.is_some() && output.is_some() && installed.is_none();
         let publication = publish_step(ctx, run, &verified, &publish_to, not_installed)?;
         let line = publication.line();
-        if publication.exit() == Exit::Ok {
-            brief.push(format!("  {line}"));
-        } else {
-            brief.push(format!("  warning: {line}"));
+        if publication.exit() != Exit::Ok {
             reason.push(if publication.outcome == PublishOutcome::Refused {
                 format!(
                     "the publish to {} was refused: it has commits debaser did not publish",
@@ -197,15 +207,24 @@ pub fn finish(ctx: &Context, run: &mut RunState) -> Result<Outcome> {
         installed: installed.clone(),
         previous,
     };
-    let handoffs = write_report(ctx, run, code, &reason, Some(&artifact))?;
+    let handoffs = write_report(ctx, run, code, &reason, Some(&artifact), &names)?;
     lines.extend(handoffs.iter().map(|p| format!("  handoff: {p}")));
     clear_run(&ctx.dir)?;
     if let Some(start) = &run.start.artifact {
         let _ = std::fs::remove_file(start);
     }
     record_timings(ctx, run);
+    // What the card shows of the details: what needs the user, briefly (spec 013).
+    let extra = Extra {
+        failed: (code != Exit::Ok).then(|| reason.join("; ")),
+        after_build_failed,
+        report: Path::new(&run.report_dir).join("report.md").display().to_string(),
+        handoffs: handoffs.len() as u32,
+        published: None,
+    };
+    let ending = ending::of_run(ctx, run, RunKind::Build, &extra, &names);
     let outcome = Outcome {
-        brief: Some(brief),
+        ending: Some(ending),
         handoffs: Some(handoffs.len() as u32),
         artifact: installed,
         ..Outcome::new(code, lines)
@@ -327,25 +346,6 @@ fn of<'r>(run: &'r RunState, kind: &'r str) -> impl Iterator<Item = (&'r str, &'
     })
 }
 
-/// With rebasing off, the moves to origin's copy the run made after the fetch
-/// (spec 008), indented as the rebase lines are; with rebasing on they are
-/// among the rebase lines.
-fn planned_moves(run: &RunState) -> Vec<String> {
-    if run.rebased.is_some() {
-        return Vec::new();
-    }
-    run.plan
-        .iter()
-        .filter_map(|p| {
-            let branch = match &p.source {
-                Source::Branch { name } => name.as_str(),
-                _ => p.display.as_str(),
-            };
-            p.replaced.as_ref().map(|r| format!("  {}", move_line(branch, r)))
-        })
-        .collect()
-}
-
 /// A note or warning of several lines (a divergence's block, spec 008): its
 /// first line after `head`, each further line indented under it, one entry
 /// each, so no entry of a card holds a line break.
@@ -356,41 +356,31 @@ fn spread(head: &str, detail: &str) -> Vec<String> {
     out
 }
 
-/// What of a finished run needs the user on a short summary.
-fn attention(run: &RunState) -> Vec<String> {
-    let mut out = crate::rebase::push::attention(run.rebased.as_deref().unwrap_or_default());
-    out.extend(planned_moves(run));
-    out.extend(of(run, "rebase-note").map(|(_, d)| format!("  note: {d}")));
-    out.extend(
-        of(run, "skipped-merged").map(|(p, _)| format!("  note: {p} is merged upstream; remove it from the list")),
-    );
-    out.extend(of(run, "closed-warning").map(|(p, d)| format!("  warning: {p} {d}")));
-    out.extend(of(run, "warning").flat_map(|(p, d)| spread(&format!("  warning: {p}: "), d)));
-    out.extend(of(run, "note").flat_map(|(p, d)| spread(&format!("  note: {p}: "), d)));
-    out
-}
-
 /// The summary of a finished build: what was built, rebased, merged, skipped
-/// and fixed, warnings and notes, and the report.
-fn summary(run: &RunState, built: &str) -> Vec<String> {
+/// and fixed, warnings and notes, the own-branch `block` (spec 011) and the
+/// report. A move to origin's copy is stated once, in the block (spec 013,
+/// FR-008).
+fn summary(run: &RunState, built: &str, block: &[String], names: &Names) -> Vec<String> {
     let n = run.merged.len();
     let mut out = vec![format!(
         "debaser: built {built} on upstream {} with {n} {}",
         short(Some(&run.upstream.tip)),
         if n == 1 { "patch" } else { "patches" }
     )];
-    out.extend(planned_moves(run));
     out.extend(
-        crate::rebase::push::lines(run.rebased.as_deref().unwrap_or_default(), false)
+        crate::rebase::push::lines(run.rebased.as_deref().unwrap_or_default(), false, names)
             .iter()
             .map(|l| format!("  {l}")),
     );
     out.extend(of(run, "rebase-note").map(|(_, d)| format!("  note: {d}")));
-    out.extend(
-        run.merged
-            .iter()
-            .map(|p| format!("  merged {} {} {}", p.source, short(Some(&p.commit)), p.description)),
-    );
+    out.extend(run.merged.iter().map(|p| {
+        format!(
+            "  merged {} {} {}",
+            names.patch(&p.source),
+            short(Some(&p.commit)),
+            p.description
+        )
+    }));
     let named = |kind: &'static str| {
         run.events
             .iter()
@@ -426,6 +416,7 @@ fn summary(run: &RunState, built: &str) -> Vec<String> {
     out.extend(of(run, "closed-warning").map(|(p, d)| format!("  warning: {p} {d}")));
     out.extend(of(run, "warning").flat_map(|(p, d)| spread(&format!("  warning: {p}: "), d)));
     out.extend(of(run, "note").flat_map(|(p, d)| spread(&format!("  note: {p}: "), d)));
+    out.extend(block.iter().cloned());
     out.push(format!(
         "  report: {}",
         Path::new(&run.report_dir).join("report.md").display()
@@ -469,11 +460,80 @@ mod tests {
             "    take: x".into(),
             "  note: two: a note".into(),
         ];
-        let lines = summary(&run, "dist/widget");
+        let lines = summary(&run, "dist/widget", &[], &Names::plain());
         let at = lines.iter().position(|l| l == &block[0]).expect("the warning");
         assert_eq!(lines[at..at + 4], block);
         assert!(lines.iter().all(|l| !l.contains('\n')));
-        let brief = attention(&run);
-        assert_eq!(brief, block);
+        // Spec 013: the short ending counts them; the details state them.
+        let e = crate::run::ending::of_parts(
+            &run,
+            RunKind::Build,
+            &Extra::default(),
+            &Names::plain(),
+            &[],
+            &Default::default(),
+        );
+        let needs: Vec<&str> = e.needs.iter().map(|n| n.text.as_str()).collect();
+        assert_eq!(needs, ["2 notes and warnings in the details"]);
+    }
+
+    /// Spec 011, FR-013: the own-branch block right before `report:`; the
+    /// move is stated once, in the block (spec 013, FR-008).
+    #[test]
+    fn the_own_branch_block_comes_right_before_the_report_and_states_the_move_once() {
+        use crate::core::patchlist::Source;
+        use crate::core::runstate::{PlannedPatch, Replaced};
+        let mut run = RunState::new(
+            Command::Build,
+            "t".into(),
+            Start::default(),
+            UpstreamTip::default(),
+            Phase::Report,
+        );
+        run.report_dir = "/r".into();
+        run.plan.push(PlannedPatch {
+            source: Source::Branch { name: "b".into() },
+            display: "b".into(),
+            description: String::new(),
+            commit: Some("2".repeat(40)),
+            r#ref: "refs/heads/b".into(),
+            pr_link: None,
+            pr_body: None,
+            pr_state: None,
+            pin: None,
+            acceptance: None,
+            skip: None,
+            merge: None,
+            older: Some("1".repeat(40)),
+            replaced: Some(Replaced {
+                local: "1".repeat(40),
+                origin: "2".repeat(40),
+                worktree: None,
+            }),
+            held: None,
+            divergence: None,
+        });
+        run.events.push(Event {
+            kind: "note".into(),
+            patch: Some("b".into()),
+            step: None,
+            detail: Some("a note".into()),
+        });
+        let block = [
+            "  own branches:".to_string(),
+            "    b: took origin's copy (1111111 to 2222222)".into(),
+            "      undo:".into(),
+            "        git branch -f b 1111111".into(),
+        ];
+        let lines = summary(&run, "dist/widget", &block, &Names::plain());
+        // Spec 013, FR-008: the move is stated once, in the block.
+        assert!(!lines.iter().any(|l| l.contains("took origin's copy of")), "{lines:#?}");
+        let n = lines.len();
+        assert_eq!(lines[n - 5..n - 1], block);
+        assert_eq!(lines[n - 6], "  note: b: a note");
+        assert_eq!(lines[n - 1], "  report: /r/report.md");
+        assert!(!lines[..n - 5].iter().any(|l| l.contains("undo")), "{lines:#?}");
+        // Without an entry, the summary is as before.
+        assert_eq!(summary(&run, "dist/widget", &[], &Names::plain()).len(), n - 4);
     }
 }

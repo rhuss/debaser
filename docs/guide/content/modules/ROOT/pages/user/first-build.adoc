@@ -47,6 +47,9 @@
 // debaser:src/views/status.ts:120-138
 // debaser:src/cli/commands/index.ts:101-110
 // visual:build-regular
+// debaser:crates/debaser/src/run/ending.rs:1-562
+// debaser:crates/debaser/src/live/render.rs:1424-1508,1786-1789
+// debaser:crates/debaser/src/cli/usage.rs:65-66
 
 This page takes you from a clone of a project to its first patched build.
 You give the clone an `upstream` remote for the original repository, add your first patches to the patch list, and build once.
@@ -216,6 +219,7 @@ On a color terminal, debaser shows a live view of the run, a progress card that 
 Piped into a file or another program, or with `--json`, it prints plain progress lines instead.
 At its start, the build prints a line that names the build directory and the patch list it uses.
 The plain progress lines always include that line; the live view shows it only with `--verbose`.
+When the run ends, the live view says what needs you, as <<end-of-run>> describes.
 +
 Check: the build finishes with exit 0, and its summary names what was `built`: the installed artifact's path relative to the build directory, or the integration branch when the recipe installs nothing.
 +
@@ -261,6 +265,104 @@ The last line gives the installed artifact's full path, `/work/widget-debaser/di
 
 A build that stops names the reason, the build directory, and the report, and its exit code tells you the kind of stop.
 xref:user/stops.adoc[When a build stops] explains each stop and how to go on.
+
+[#end-of-run]
+=== What the end of a run tells you
+
+On a terminal, a build or rebase run that ends without a stop, also one that `debaser continue` resumed, closes the live view with a short ending below the counts of branches and patches.
+It says what needs you, what debaser did for you, and where to find the details.
+A build with `--push` that rebased nine of your own branches, held two of them back for review, and could push neither the other seven nor the integration branch could end like this:
+
+[source,text]
+----
+ ✗ needs you
+   ✗ 8 pushes to origin failed: fatal: Could not read from remote repository.
+       debaser push
+   ! 2 branches have agent fixes to review and were not pushed; the details say how to reject them
+       fix-jump-to-blocked: git show 1a2b3c4
+       status-indicator-room: git show 5d6e7f8
+       accept and push: debaser push fix-jump-to-blocked status-indicator-room
+ ✓ done for you
+   8 older copies moved to origin's copy
+ details   /home/me/src/widget/.git/debaser/reports/20261213-101500/report.md  · or run with --verbose
+----
+
+The `needs you` section appears only when something needs you.
+Its header is bold, red when an item is a failure (`✗`), and amber when every item is something to look at (`!`).
+Failures come first.
+Each item names one cause and gives at most one command, on a line of its own that debaser never wraps or cuts.
+When several branches share a cause, they form one item with a count: pushes that Git refused with the same reason are one item, and a branch name inside that reason reads `<branch>`.
+The item for agent fixes to review is the one exception to the single command: it has a `git show` line for each fix and one line to accept them all.
+
+[cols="1,5,3",options="header"]
+|===
+|Mark |Item |Command
+
+|`✗`
+|`the run failed: <reason>`, only when no item below explains the exit code
+|none
+
+|`✗`
+|`the push of <branch> to origin failed: <reason>`, or `<n> pushes to origin failed: <reason>` for several branches, the integration branch included
+|`debaser push <branch>`, or `debaser push`
+
+|`✗`
+|`<branch> was not rebased: <reason>`, or `<n> branches were not rebased: <reason>`
+|none
+
+|`✗`
+|`the after-build command failed; the build itself succeeded`
+|none
+
+|`✗`
+|`the publish to <target> was refused: it has commits debaser did not publish`
+|`debaser publish --adopt`
+
+|`✗`
+|`the publish to <target> failed: <reason>`
+|`debaser publish`
+
+|`!`
+|`<n> branch has agent fixes to review and was not pushed; the details say how to reject them`
+|`<branch>: git show <commit>` for each fix, then `accept and push: debaser push <branch>...`
+
+|`!`
+|`<n> branch diverged from origin; the build used your local copy, and the details give the two ways out`
+|none
+
+|`!`
+|`<n> rebased branch waits for a push`, for a run without a push
+|`debaser push`
+
+|`!`
+|In a rebase run: `<branch> was left alone: <reason>`, or `<n> branches were left alone: <reason>`
+|`debaser rebase --in-worktree` when the branch is checked out in a worktree, else none
+
+|`!`
+|Each warning of the run, without its `warning: ` prefix
+|none
+
+|`!`
+|`<n> note and warning in the details`, for the notes and warnings that no other item covers
+|none
+|===
+
+Plural forms follow the count, and a rebase run says `builds use your local copy` where a build says `the build used your local copy`.
+
+The `done for you` section is dim and appears when debaser did routine work worth counting: older copies moved to origin's copy, older copies left in their worktrees while the build used origin's copy, checks that passed only when run again, branches pushed to `origin`, and branches pushed with accepted agent fixes (`pushed with accepted agent fixes: <branch> (<commits>)`).
+With a publish target, the publication's line follows.
+
+The `details` line is always the last.
+It names the run's `report.md`, then the number of handoffs when the run wrote any, and reminds you of `--verbose`.
+
+The short ending has no per-branch list, log path, undo command, or full commit id.
+Those are in the details, the summary debaser prints at the end of a run in plain output, with each fact once and every command whole.
+`report.md` holds the same facts.
+To see the details on a terminal, run the build with `--verbose`: the live view shows the full log while the run goes on, and the details follow the counts in place of the short ending.
+A run that stops keeps the layout of its stop.
+
+On a terminal with colors, names in the short ending and the details link to their pages: a pull request to its page, and your own branches and the integration branch to their pages on `origin` when `origin` is on github.com.
+xref:reference/commands.adoc#terminal-behavior[Terminal behavior] lists the links and colors.
 
 == Check the result
 

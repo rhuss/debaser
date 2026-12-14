@@ -3,6 +3,7 @@
 # writes bytes that are not valid UTF-8, which the verbose log shows.
 id = "live-verbose"
 title = "build --verbose pins the view at 80x24, draws inline at 80x15, and logs a step's invalid UTF-8"
+tags = ["ending"]
 
 [world]
 steps = "stub"

@@ -39,3 +39,16 @@
    `config.tree.path` identifies the integration worktree. Run `debaser continue`
    after resolving the issue when the stop calls for it. Run `debaser rollback`
    if the user asks to abandon the run.
+
+5. Push what waits only when the user asks for it.
+
+   ```sh
+   debaser status --json
+   debaser push <branch>
+   ```
+
+   `patches[].rebaseDetail` of kind `pending` names branches waiting for a
+   push; `fixes` lists the agent's fixes on them, and `fixesAccepted: false`
+   means nobody accepted them yet. Naming a branch accepts its fixes; never
+   run its `command`, which pushes them unasked. Pass `--accept-fixes` only
+   when the user said so.

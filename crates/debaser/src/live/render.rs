@@ -19,6 +19,7 @@ use crate::live::state::{ItemStatus, ItemView, LiveState, StageStatus, StageView
 use crate::live::term::{self, Tone};
 use crate::live::width::width as text_width;
 use crate::report::report::tokens;
+use crate::run::ending::{Ending, Severity};
 use crate::run::stop_view::{Row, StopView};
 use crate::timings::HistoryRun;
 
@@ -31,6 +32,8 @@ struct Seg {
     /// A gradient over the piece, from and to.
     grad: Option<(&'static str, &'static str)>,
     dim: bool,
+    /// Bold on top of a color (`hex`), as the short ending's header is.
+    bold: bool,
     url: Option<String>,
 }
 
@@ -59,6 +62,11 @@ impl Seg {
         self
     }
 
+    fn bold(mut self) -> Seg {
+        self.bold = true;
+        self
+    }
+
     fn tone(mut self, tone: Tone) -> Seg {
         self.tone = Some(tone);
         self
@@ -78,6 +86,7 @@ impl Seg {
             hex: self.hex.clone(),
             grad: self.grad,
             dim: self.dim,
+            bold: self.bold,
             url: self.url.clone(),
         }
     }
@@ -148,6 +157,90 @@ fn plural(n: usize, one: &str, many: &str) -> String {
 
 fn cleaned(line: &[Seg]) -> Line {
     line.iter().map(|s| s.with_text(clean(&s.text))).collect()
+}
+
+/// A line debaser wrote with `term::paint` and `term::link` (names on a
+/// terminal, spec 013) as pieces: their SGR codes and OSC 8 links become
+/// tones and URLs, and every other escape is dropped, so widths count only
+/// what shows (research R11).
+fn styled(line: &str) -> Line {
+    let mut out: Line = Vec::new();
+    let mut look = Seg::default();
+    let mut text = String::new();
+    let flush = |text: &mut String, look: &Seg, out: &mut Line| {
+        if !text.is_empty() {
+            out.push(look.with_text(std::mem::take(text)));
+        }
+    };
+    let mut rest = line;
+    while let Some(c) = rest.chars().next() {
+        if c != '\x1b' {
+            text.push(c);
+            rest = &rest[c.len_utf8()..];
+            continue;
+        }
+        let after = &rest[1..];
+        if let Some(csi) = after.strip_prefix('[') {
+            // Parameters and intermediates up to the final byte.
+            let end = csi.find(|c: char| ('@'..='~').contains(&c)).unwrap_or(csi.len());
+            let (params, final_byte) = (&csi[..end], csi[end..].chars().next());
+            if final_byte == Some('m') {
+                flush(&mut text, &look, &mut out);
+                for p in params.split(';') {
+                    match p {
+                        "" | "0" => {
+                            look.tone = None;
+                            look.bold = false;
+                            look.dim = false;
+                        }
+                        "1" => look.bold = true,
+                        "2" => look.dim = true,
+                        "22" => {
+                            look.bold = false;
+                            look.dim = false;
+                        }
+                        "31" => look.tone = Some(Tone::Red),
+                        "32" => look.tone = Some(Tone::Green),
+                        "33" => look.tone = Some(Tone::Yellow),
+                        "34" => look.tone = Some(Tone::Blue),
+                        "35" => look.tone = Some(Tone::Magenta),
+                        "36" => look.tone = Some(Tone::Cyan),
+                        "39" => look.tone = None,
+                        // Underline: a link draws its own.
+                        _ => {}
+                    }
+                }
+            }
+            rest = &csi[(end + final_byte.map_or(0, char::len_utf8)).min(csi.len())..];
+        } else if let Some(osc) = after.strip_prefix(']') {
+            let (body, len) = match (osc.find("\x1b\\"), osc.find('\x07')) {
+                (Some(st), Some(bel)) if bel < st => (&osc[..bel], bel + 1),
+                (Some(st), _) => (&osc[..st], st + 2),
+                (None, Some(bel)) => (&osc[..bel], bel + 1),
+                (None, None) => (osc, osc.len()),
+            };
+            if let Some(link) = body.strip_prefix("8;") {
+                flush(&mut text, &look, &mut out);
+                let url = link.split_once(';').map_or("", |(_, url)| url);
+                // Only the pages debaser links (web and report files); a target from
+                // anywhere else, or with a control character in it, is dropped.
+                look.url = term::safe_url(url).then(|| url.to_string());
+            }
+            rest = &osc[len..];
+        } else {
+            // Any other escape: with the character after it, and one more
+            // after a character set's designator (`ESC ( B`).
+            let mut chars = after.chars();
+            let first = chars.next();
+            let mut skip = first.map_or(0, char::len_utf8);
+            if first.is_some_and(|c| "()*+-./".contains(c)) {
+                skip += chars.next().map_or(0, char::len_utf8);
+            }
+            rest = &after[skip..];
+        }
+    }
+    flush(&mut text, &look, &mut out);
+    out
 }
 
 /// The line cut to `room` cells, ending in `…` when cut.
@@ -266,7 +359,7 @@ fn wrap_at(line: &[Seg], room: i64, indent: i64, rest: i64, slash: bool) -> Vec<
 }
 
 fn same_look(a: &Seg, b: &Seg) -> bool {
-    a.tone == b.tone && a.hex == b.hex && a.grad == b.grad && a.dim == b.dim && a.url == b.url
+    a.tone == b.tone && a.hex == b.hex && a.grad == b.grad && a.dim == b.dim && a.bold == b.bold && a.url == b.url
 }
 
 /// The line with neighbors that look the same joined.
@@ -295,6 +388,9 @@ fn paint_seg(seg: &Seg, color: bool) -> String {
     };
     if seg.dim {
         out = term::paint(&out, Some(Tone::Dim), true);
+    }
+    if seg.bold {
+        out = term::paint(&out, Some(Tone::Bold), true);
     }
     term::link(&out, seg.url.as_deref(), true)
 }
@@ -664,8 +760,32 @@ pub fn timeline(s: &LiveState, width: usize, color: bool, now_ms: Option<u64>) -
     }
 }
 
-/// What a finished item's line says after its name.
-fn outcome(it: &ItemView) -> Line {
+/// A finished stage's summary; in the rebase stage's, older copies are dim
+/// and divergences amber, as on the end card (spec 011, FR-018).
+fn summary_line(stage: Stage, text: &str) -> Line {
+    if stage != Stage::Rebase {
+        return vec![Seg::new(text)];
+    }
+    let mut line: Line = Vec::new();
+    for (i, part) in text.split(" · ").enumerate() {
+        if i > 0 {
+            line.push(Seg::new(" · "));
+        }
+        let seg = Seg::new(part);
+        line.push(if part.ends_with(" older copy") || part.ends_with(" older copies") {
+            seg.dim()
+        } else if part.ends_with(" diverged") {
+            seg.hex(AMBER)
+        } else {
+            seg
+        });
+    }
+    line
+}
+
+/// What a finished item's line says after its name; `rebase_run`: the run
+/// builds nothing, so a row says what a build uses (spec 011).
+fn outcome(it: &ItemView, rebase_run: bool) -> Line {
     let tok: Line = it
         .tokens
         .map(|t| vec![Seg::new(format!(" · {} tok", tokens(t.input + t.output))).dim()])
@@ -711,6 +831,23 @@ fn outcome(it: &ItemView) -> Line {
         Some("skipped-merged") => vec![Seg::new("skipped: merged upstream").dim()],
         Some("already-contained") => vec![Seg::new("skipped: already contained").dim()],
         Some("left-alone") => vec![Seg::new(format!("left alone{detail}")).dim()],
+        // What the build uses, never a path or a command (spec 011, FR-009 to FR-012).
+        Some("older-copy") => {
+            let uses = if rebase_run { "builds use" } else { "building" };
+            vec![Seg::new(format!("older copy, {uses} origin's{detail}")).dim()]
+        }
+        Some("diverged") => {
+            let uses = if rebase_run { "builds use" } else { "building" };
+            // From 100 on without "commits", so the row of a rebase run still
+            // fits next to a branch name of 30 characters in 100 columns (FR-012).
+            let count = match it.detail.as_deref().and_then(|d| d.parse::<usize>().ok()) {
+                Some(1) => " (1 local-only commit)".to_string(),
+                Some(n) if n > 99 => format!(" ({n} local-only)"),
+                Some(n) => format!(" ({n} local-only commits)"),
+                None => String::new(),
+            };
+            vec![Seg::new(format!("diverged, {uses} your local copy{count}")).hex(AMBER)]
+        }
         Some("not-rebased") => vec![Seg::new(format!("not rebased, kept as it was{detail}")).hex(AMBER)],
         Some("flaky") => vec![Seg::new("passed on retry: may be flaky").hex(AMBER)],
         Some(o @ ("stopped" | "failed")) => with(vec![Seg::new(format!("{o}{detail}")).hex(RED)], &[&tries, &tok]),
@@ -976,7 +1113,7 @@ fn stage_heads(s: &LiveState, width: usize, now_ms: f64, color: bool, attribute_
                 let rest = width as i64 - body_col as i64;
                 body = if st.state == StageStatus::Done {
                     wrap_up_to(
-                        &[Seg::new(st.summary.clone().unwrap_or_default())],
+                        &summary_line(st.name, st.summary.as_deref().unwrap_or_default()),
                         room,
                         rest,
                         WRAP_ROWS,
@@ -1038,8 +1175,12 @@ fn checklist(
                 let mut id_seg = Seg::new(id.clone())
                     .url(s.links.get(&it.id).cloned())
                     .dim_if(it.state == ItemStatus::Pending);
+                // Its kind's color, as `list` shows it (spec 013, FR-020).
+                if let Some(tone) = s.tones.get(&it.id) {
+                    id_seg = id_seg.tone(*tone);
+                }
                 if band {
-                    id_seg = id_seg.tone(Tone::Bold);
+                    id_seg = id_seg.bold();
                 }
                 let id_width = text_width(&id);
                 let lead = vec![
@@ -1055,7 +1196,7 @@ fn checklist(
                 let text = if band {
                     active_item(s, st.name, it, now_ms)
                 } else {
-                    outcome(it)
+                    outcome(it, s.rebase_run)
                 };
                 let room = width as i64 - rest_col as i64;
                 let rest = wrap_up_to(&text, room, room, WRAP_ROWS);
@@ -1304,16 +1445,104 @@ const OUTCOME_GROUPS: [(&str, &[&str], &str); 5] = [
     ("skipped", &["skipped-merged", "already-contained"], GRAY),
 ];
 
-/// A rebase stage's outcomes in the card's branch line, worst news last.
-const BRANCH_OUTCOMES: [(&str, &str, &str); 4] = [
+/// A rebase stage's outcomes in the card's branch line, worst news last; an
+/// older copy that was not moved is no warning, a divergence is (spec 011).
+const BRANCH_OUTCOMES: [(&str, &str, &str); 6] = [
     ("rebased", "rebased", GREEN),
     ("current", "current", GRAY),
+    ("older copies", "older-copy", GRAY),
     ("not rebased", "not-rebased", RED),
     ("left alone", "left-alone", AMBER),
+    ("diverged", "diverged", AMBER),
 ];
 
 fn report_url(path: &str) -> Option<String> {
     path.starts_with('/').then(|| file_url(path))
+}
+
+/// A details line whose text is a command (`  push: debaser push <b>`,
+/// `  retry: ...`) or a command of a block (indented 8, nothing else is):
+/// one line the terminal may soft-wrap, never broken by debaser (spec 011,
+/// FR-013; spec 013, FR-008).
+fn is_command_line(line: &str) -> bool {
+    (line.starts_with("        ") && !line[8..].starts_with(' '))
+        || line.starts_with("  push: ")
+        || line.starts_with("  retry: ")
+}
+
+/// The short ending after the card's counts (spec 013, contracts/cli.md
+/// "The short ending"): what needs the user, bold under a header in the color
+/// of its most severe item, each command on one unwrapped line; what was done
+/// for them, dim; and where the details are.
+fn ending_lines(ending: &Ending, report: Option<&str>, width: usize, color: bool) -> Vec<String> {
+    let room = width as i64;
+    let mut out: Vec<String> = Vec::new();
+    if let Some(worst) = ending.worst() {
+        let (mark, hex) = match worst {
+            Severity::Failure => ("✗", RED),
+            Severity::Look => ("!", AMBER),
+        };
+        out.extend(drawn(
+            &wrap(
+                &[Seg::new(" "), Seg::new(format!("{mark} needs you")).hex(hex).bold()],
+                room,
+                3,
+                room,
+            ),
+            color,
+        ));
+        for need in &ending.needs {
+            let (mark, hex) = match need.severity {
+                Severity::Failure => ("✗", RED),
+                Severity::Look => ("!", AMBER),
+            };
+            let mut line = vec![Seg::new("   "), Seg::new(mark).hex(hex), Seg::new(" ")];
+            line.extend(styled(&need.text));
+            out.extend(drawn(&wrap(&line, room, 5, room), color));
+            for l in &need.lines {
+                let mut line = vec![Seg::new("       ")];
+                if let Some(label) = &l.label {
+                    line.extend(styled(label));
+                    line.push(Seg::new(": "));
+                }
+                line.push(Seg::new(l.command.clone()));
+                out.extend(drawn(&[cleaned(&line)], color));
+            }
+        }
+    }
+    if !ending.done.is_empty() {
+        out.extend(drawn(
+            &wrap(
+                &[Seg::new(" "), Seg::new("✓").hex(GREEN), Seg::new(" done for you").dim()],
+                room,
+                3,
+                room,
+            ),
+            color,
+        ));
+        for done in &ending.done {
+            let mut line = vec![Seg::new("   ")];
+            line.extend(styled(done).into_iter().map(Seg::dim));
+            out.extend(drawn(&wrap(&line, room, 3, room), color));
+        }
+    }
+    let report = Some(ending.report.as_str()).filter(|r| !r.is_empty()).or(report);
+    let mut details = vec![Seg::new(" details   ").dim()];
+    if let Some(report) = report {
+        details.push(Seg::new(report).url(report_url(report)));
+    }
+    if ending.handoffs > 0 {
+        details.push(
+            Seg::new(format!(
+                "  · {}",
+                plural(ending.handoffs as usize, "handoff", "handoffs")
+            ))
+            .dim(),
+        );
+    }
+    details.push(Seg::new("  · or run with --verbose").dim());
+    out.extend(drawn(&wrap(&details, room, 4, room), color));
+    out
 }
 
 /// The card that replaces the live region when the run ends; nothing before that.
@@ -1326,6 +1555,8 @@ pub fn card(s: &LiveState, width: usize, color: bool) -> Vec<String> {
         out.extend(drawn(&wrap(&line, width as i64, indent, width as i64), color));
     };
     let stop = e.stop.as_deref();
+    // A run that ends ends in its short ending (spec 013); a stop keeps its layout.
+    let ending = e.ending.as_ref().filter(|_| stop.is_none());
     // In a stop's card, paths in the item and try rows are never broken either (FR-007).
     let item_lines = |out: &mut Vec<String>, line: Line, indent: i64| {
         let wrapped = match stop {
@@ -1514,6 +1745,11 @@ pub fn card(s: &LiveState, width: usize, color: bool) -> Vec<String> {
             for (i, (label, hex, n)) in groups.iter().enumerate() {
                 line.push(Seg::new(if i > 0 { "  " } else { "" }));
                 line.push(Seg::new("■".repeat((*n).min(10))).hex(*hex));
+                let label = if *n == 1 && *label == "older copies" {
+                    "older copy"
+                } else {
+                    label
+                };
                 line.push(Seg::new(format!(" {n} {label}")));
             }
             draw(&line, width, color, false)
@@ -1544,40 +1780,14 @@ pub fn card(s: &LiveState, width: usize, color: bool) -> Vec<String> {
             }
             out.push(draw(&line, width, color, false));
         }
-        // A short card lists the branches that need a look; the full lines name every one.
-        if e.brief.is_some() {
-            let undone: Vec<&ItemView> = branches
-                .iter()
-                .filter(|it| {
-                    let o = it.outcome.as_deref();
-                    o == Some("not-rebased") || (s.rebase_run && o == Some("left-alone"))
-                })
-                .collect();
-            let pad = undone.iter().map(|it| text_width(&it.id)).max().unwrap_or(0);
-            for it in undone {
-                plain_lines(
-                    &mut out,
-                    vec![
-                        Seg::new(" "),
-                        if it.outcome.as_deref() == Some("not-rebased") {
-                            Seg::new("✗").hex(RED)
-                        } else {
-                            Seg::new("↷").hex(AMBER)
-                        },
-                        Seg::new(" "),
-                        Seg::new(it.id.clone())
-                            .url(s.links.get(&it.id).cloned())
-                            .tone(Tone::Bold),
-                        Seg::new(" ".repeat(pad - text_width(&it.id) + 2)),
-                        Seg::new(it.detail.clone().unwrap_or_default()),
-                    ],
-                    pad as i64 + 5,
-                );
-            }
-        }
         for st in &s.stages {
             for it in items_of(s, st.name) {
-                for r in &it.retries {
+                // A short ending counts the flaky checks (spec 013, FR-007).
+                for r in it
+                    .retries
+                    .iter()
+                    .filter(|r| ending.is_none() || r.why != RetryWhy::Flaky)
+                {
                     // A verify item is its step; any other (a branch, a patch) names what the retry was for.
                     let who = if st.name == Stage::Verify {
                         String::new()
@@ -1611,13 +1821,22 @@ pub fn card(s: &LiveState, width: usize, color: bool) -> Vec<String> {
             }
         }
     }
+    if let Some(ending) = ending {
+        out.extend(ending_lines(ending, e.report.as_deref(), width, color));
+        return out;
+    }
     let shown: &[String] = match stop {
         // Lines ahead of the stop's own (warnings) come first, as they would in plain output.
         Some(v) => &e.lines[..e.lines.len().saturating_sub(v.plain_lines().len() - 1)],
-        None => e.brief.as_ref().unwrap_or(&e.lines),
+        None => &e.lines,
     };
     for line in shown {
-        plain_lines(&mut out, vec![Seg::new(line.clone())], 4);
+        // Names keep their color and link (spec 013, research R11).
+        if is_command_line(line) {
+            out.extend(drawn(&[cleaned(&styled(line))], color));
+        } else {
+            plain_lines(&mut out, styled(line), 4);
+        }
     }
     if let Some(v) = stop {
         out.extend(stop_card_lines(v, width, color));
@@ -1697,13 +1916,15 @@ pub fn stop_card_lines(view: &StopView, width: usize, color: bool) -> Vec<String
 }
 
 /// Whether a run that ended well left work undone: an own branch that couldn't
-/// be rebased, or, when rebasing was the whole run, one it left alone.
+/// be rebased, or, when rebasing was the whole run, one it left alone or that
+/// diverged; an older copy that was not moved never is (spec 011, FR-018).
 pub fn problems(s: &LiveState) -> bool {
     let outcomes: Vec<Option<&str>> = items_of(s, Stage::Rebase)
         .iter()
         .map(|it| it.outcome.as_deref())
         .collect();
-    outcomes.contains(&Some("not-rebased")) || (s.rebase_run && outcomes.contains(&Some("left-alone")))
+    outcomes.contains(&Some("not-rebased"))
+        || (s.rebase_run && (outcomes.contains(&Some("left-alone")) || outcomes.contains(&Some("diverged"))))
 }
 
 const DETAIL_LABELS: [&str; 8] = ["report", "handoff", "push", "note", "warning", "log", "stopped", "next"];
@@ -1792,21 +2013,27 @@ pub fn outcome_card(e: &OutcomeEnd, o: &OutcomeOpts) -> Vec<String> {
                 } else {
                     None
                 };
-                (
-                    vec![
-                        Seg::new("   "),
-                        if label == "warning" {
-                            Seg::new(padded).hex(AMBER)
-                        } else {
-                            Seg::new(padded).dim()
-                        },
-                        Seg::new("  "),
-                        Seg::new(text).url(url),
-                    ],
-                    5 + label_col as i64,
-                )
+                let mut line = vec![
+                    Seg::new("   "),
+                    if label == "warning" {
+                        Seg::new(padded).hex(AMBER)
+                    } else {
+                        Seg::new(padded).dim()
+                    },
+                    Seg::new("  "),
+                ];
+                match url {
+                    Some(url) => line.push(Seg::new(text).url(Some(url))),
+                    // Names keep their color and link (spec 013, research R11).
+                    None => line.extend(styled(&text)),
+                }
+                (line, 5 + label_col as i64)
             }
-            None => (vec![Seg::new("   "), Seg::new(text)], 3),
+            None => {
+                let mut line = vec![Seg::new("   ")];
+                line.extend(styled(&text));
+                (line, 3)
+            }
         };
         out.extend(drawn(&wrap(&line, width, indent, width), o.color));
     }
@@ -2027,6 +2254,7 @@ mod tests {
                 items: self.items.iter().cloned().collect(),
                 estimate: self.estimate.clone(),
                 links,
+                tones: BTreeMap::new(),
                 harness: Some(HarnessKind::Claude),
                 harness_median_ms: None,
                 elapsed_ms: 0,
@@ -2115,6 +2343,7 @@ mod tests {
             upstream: None,
             ms,
             links: None,
+            tones: None,
         }
     }
 
@@ -2142,7 +2371,7 @@ mod tests {
             lines: strings(lines),
             report: report.map(String::from),
             active_ms,
-            brief: None,
+            ending: None,
             handoffs: None,
             artifact: None,
             stop: None,
@@ -2664,7 +2893,7 @@ mod tests {
                 lines: lines[1..].to_vec(),
                 report: None,
                 active_ms: None,
-                brief: None,
+                ending: None,
                 handoffs: None,
                 artifact: None,
                 stop: Some(Box::new(view.clone())),
@@ -3504,9 +3733,31 @@ mod tests {
                         "  rebased sidebar-teammates: 4e220cd to 4e14fa0 (clean); pushed",
                         "  handoff: /r/handoffs/001.md",
                     ]),
-                    brief: Some(strings(&[
-                        "  review sidebar-teammates: the harness fixed its checks in abc1234",
-                    ])),
+                    ending: Some(Ending {
+                        needs: vec![
+                            need(
+                                Severity::Failure,
+                                "001-voice-dictation was not rebased: test fails on the rebased branch: 2 tests fail",
+                                &[],
+                            ),
+                            need(
+                                Severity::Look,
+                                "acme/gizmo#93 was left alone: checked out in /w/004",
+                                &[],
+                            ),
+                            need(
+                                Severity::Look,
+                                "1 branch has agent fixes to review and was not pushed; the details say how to reject them",
+                                &[
+                                    (Some("sidebar-teammates"), "git show abc1234"),
+                                    (Some("accept and push"), "debaser push sidebar-teammates"),
+                                ],
+                            ),
+                        ],
+                        done: strings(&["1 branch pushed to origin"]),
+                        report: "/r/report.md".into(),
+                        handoffs: 2,
+                    }),
                     handoffs: Some(2),
                     report: Some("/r/report.md".into()),
                     active_ms: None,
@@ -3518,14 +3769,37 @@ mod tests {
         ])
     }
 
+    /// An item of the short ending, as a test writes it.
+    fn need(severity: Severity, text: &str, lines: &[(Option<&str>, &str)]) -> crate::run::ending::Need {
+        crate::run::ending::Need {
+            severity,
+            text: text.into(),
+            lines: lines
+                .iter()
+                .map(|(label, command)| crate::run::ending::NeedLine {
+                    label: label.map(String::from),
+                    command: command.to_string(),
+                })
+                .collect(),
+        }
+    }
+
+    /// Spec 013: the short ending lists what needs a look as items, and its
+    /// last line points at the report and `--verbose`.
     #[test]
     fn a_finished_runs_card_with_a_brief_lists_what_needs_a_look_and_points_at_the_report() {
         let state = brief();
         let lines = card(&state, 100, false);
-        assert!(lines.contains(&" ✗ 001-voice-dictation  test fails on the rebased branch: 2 tests fail".to_string()));
-        assert!(lines.contains(&" ↷ acme/gizmo#93        checked out in /w/004".to_string()));
-        assert!(lines.contains(&"  review sidebar-teammates: the harness fixed its checks in abc1234".to_string()));
-        assert_eq!(lines.last().unwrap(), " report    /r/report.md  · 2 handoffs");
+        assert!(lines.contains(
+            &"   ✗ 001-voice-dictation was not rebased: test fails on the rebased branch: 2 tests fail".to_string()
+        ));
+        assert!(lines.contains(&"   ! acme/gizmo#93 was left alone: checked out in /w/004".to_string()));
+        assert!(lines.contains(&"       sidebar-teammates: git show abc1234".to_string()));
+        assert!(lines.contains(&"   1 branch pushed to origin".to_string()));
+        assert_eq!(
+            lines.last().unwrap(),
+            " details   /r/report.md  · 2 handoffs  · or run with --verbose"
+        );
         // The full lines are for plain output and the report.
         assert!(!has(&lines, |l| l.contains("4e220cd to 4e14fa0")));
         assert!(!has(&lines, |l| l.contains("/r/handoffs/001.md")));
@@ -3803,7 +4077,9 @@ mod tests {
     /// The renderer draws what 0.1.x draws, byte for byte, over the matrix of
     /// `scripts/gen-render-golden.ts` (its hashes of 0.1.x's lines), which was
     /// removed with the TypeScript tree; git history keeps it. A case that
-    /// differs prints its lines.
+    /// differs prints its lines. Spec 013 changed the `card/brief/*` cases on
+    /// purpose: a finished run's card ends in its short ending, whose hashes
+    /// were taken from this renderer.
     #[test]
     fn the_renderer_draws_what_0_1_x_draws_byte_for_byte() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/render-golden.json");
@@ -3908,10 +4184,744 @@ mod tests {
         };
         let text = |l: Line| l.iter().map(|s| s.text.as_str()).collect::<String>();
         assert_eq!(
-            text(outcome(&it(Some("took origin's copy (1111111 to 2222222)")))),
+            text(outcome(&it(Some("took origin's copy (1111111 to 2222222)")), false)),
             "rebased: took origin's copy (1111111 to 2222222)"
         );
-        assert_eq!(text(outcome(&it(None))), "rebased");
+        assert_eq!(text(outcome(&it(None), false)), "rebased");
+    }
+
+    // --- spec 011: rows that say what the build uses --------------------------
+
+    fn held_or_diverged(outcome: &str, detail: Option<&str>) -> ItemView {
+        ItemView {
+            id: "b".into(),
+            state: ItemStatus::Skipped,
+            outcome: Some(outcome.into()),
+            detail: detail.map(String::from),
+            started_ms: None,
+            ms: None,
+            tokens: None,
+            tries: Vec::new(),
+            files: Vec::new(),
+            retries: Vec::new(),
+            harness: None,
+        }
+    }
+
+    #[test]
+    fn an_older_copy_row_is_dim_and_a_divergence_row_amber_saying_what_the_build_uses() {
+        let shown = |o: &str, d: Option<&str>, rebase_run: bool| {
+            let line = outcome(&held_or_diverged(o, d), rebase_run);
+            let text: String = line.iter().map(|s| s.text.as_str()).collect();
+            (text, line[0].dim, line[0].hex.clone())
+        };
+        let dim = |t: &str| (t.to_string(), true, None);
+        let amber = |t: &str| (t.to_string(), false, Some(AMBER.to_string()));
+        assert_eq!(shown("older-copy", None, false), dim("older copy, building origin's"));
+        assert_eq!(
+            shown("older-copy", Some("uncommitted changes"), false),
+            dim("older copy, building origin's: uncommitted changes")
+        );
+        assert_eq!(
+            shown("older-copy", Some("worktree is rebasing it"), true),
+            dim("older copy, builds use origin's: worktree is rebasing it")
+        );
+        assert_eq!(
+            shown("diverged", Some("1"), false),
+            amber("diverged, building your local copy (1 local-only commit)")
+        );
+        assert_eq!(
+            shown("diverged", Some("2"), true),
+            amber("diverged, builds use your local copy (2 local-only commits)")
+        );
+        assert_eq!(
+            shown("diverged", None, false),
+            amber("diverged, building your local copy")
+        );
+        assert_eq!(
+            shown("diverged", None, true),
+            amber("diverged, builds use your local copy")
+        );
+        // Shorter from 100 on, so the row still fits.
+        assert_eq!(
+            shown("diverged", Some("123"), true),
+            amber("diverged, builds use your local copy (123 local-only)")
+        );
+    }
+
+    /// The rebase stage's summary: older copies dim, divergences amber, the
+    /// rest as before; other stages' summaries stay one plain segment.
+    #[test]
+    fn the_rebase_summary_shows_older_copies_dim_and_divergences_amber() {
+        let line = summary_line(Stage::Rebase, "1 rebased · 2 older copies · 1 diverged · 1 left alone");
+        let parts: Vec<(&str, bool, Option<String>)> = line
+            .iter()
+            .filter(|s| s.text != " · ")
+            .map(|s| (s.text.as_str(), s.dim, s.hex.clone()))
+            .collect();
+        assert_eq!(
+            parts,
+            [
+                ("1 rebased", false, None),
+                ("2 older copies", true, None),
+                ("1 diverged", false, Some(AMBER.to_string())),
+                ("1 left alone", false, None),
+            ]
+        );
+        assert!(summary_line(Stage::Rebase, "1 older copy")[0].dim);
+        let fetch = summary_line(Stage::Fetch, "3 fetched · 1 diverged");
+        assert_eq!((fetch.len(), fetch[0].dim, fetch[0].hex.clone()), (1, false, None));
+    }
+
+    /// A build's (or a rebase run's) rebase stage, running, with every kind
+    /// of held or diverged row on a branch with a name of 30 characters.
+    fn held_rows(rebase_run: bool) -> (LiveState, Vec<(String, String)>) {
+        let (older, diverged) = if rebase_run {
+            (
+                "older copy, builds use origin's",
+                "diverged, builds use your local copy",
+            )
+        } else {
+            ("older copy, building origin's", "diverged, building your local copy")
+        };
+        let rows = [
+            ("older-copy", None, older.to_string()),
+            (
+                "older-copy",
+                Some("uncommitted changes"),
+                format!("{older}: uncommitted changes"),
+            ),
+            (
+                "older-copy",
+                Some("worktree is bisecting it"),
+                format!("{older}: worktree is bisecting it"),
+            ),
+            (
+                "older-copy",
+                Some("taking origin's copy failed"),
+                format!("{older}: taking origin's copy failed"),
+            ),
+            ("diverged", Some("12"), format!("{diverged} (12 local-only commits)")),
+            ("diverged", Some("1234"), format!("{diverged} (1234 local-only)")),
+        ];
+        let ids: Vec<String> = (0..rows.len()).map(|i| format!("{i}{}", "x".repeat(29))).collect();
+        let mut events = vec![
+            (
+                B {
+                    command: if rebase_run {
+                        BeginCommand::Rebase
+                    } else {
+                        BeginCommand::Build
+                    },
+                    stages: vec![Stage::Fetch, Stage::Rebase, Stage::Merge],
+                    items: vec![(Stage::Rebase, ids.clone())],
+                    ..B::default()
+                }
+                .ev(),
+                0,
+            ),
+            (stage(Stage::Fetch, SStart), 0),
+            (stage(Stage::Fetch, SDone), s(1)),
+            (stage(Stage::Rebase, SStart), s(1)),
+        ];
+        let mut want = Vec::new();
+        for (id, (o, d, text)) in ids.iter().zip(rows) {
+            events.push((ev_item(Stage::Rebase, id, ItemState::Skipped, Some(o), d, None), s(2)));
+            want.push((id.clone(), text));
+        }
+        (play(events), want)
+    }
+
+    /// FR-012: next to a branch name of 30 characters, every such row of a
+    /// build or a rebase run fits one line of a 100-column view.
+    #[test]
+    fn at_100_columns_each_held_or_diverged_row_takes_one_line() {
+        for rebase_run in [false, true] {
+            let (state, want) = held_rows(rebase_run);
+            let lines: Vec<String> = frame_of(&state, 100, s(3), false, false, None)
+                .iter()
+                .map(|l| plain(l))
+                .collect();
+            for (id, text) in &want {
+                let at = lines
+                    .iter()
+                    .position(|l| l.contains(id.as_str()))
+                    .unwrap_or_else(|| panic!("{id}: {lines:#?}"));
+                assert!(lines[at].trim_end().ends_with(text.as_str()), "{lines:#?}");
+                // The next line is another branch's, not the rest of this one.
+                assert!(
+                    lines.get(at + 1).is_none_or(|n| !n.starts_with(&" ".repeat(20))),
+                    "{lines:#?}"
+                );
+            }
+        }
+    }
+
+    /// A finished `rebase` run (or a build) with an older copy and a divergence.
+    fn held_run(rebase_run: bool) -> LiveState {
+        let branch = |id: &str, outcome: &str, detail: Option<&str>| {
+            ev_item(Stage::Rebase, id, ItemState::Skipped, Some(outcome), detail, Some(s(1)))
+        };
+        let mut st = play(vec![
+            (
+                B {
+                    command: if rebase_run {
+                        BeginCommand::Rebase
+                    } else {
+                        BeginCommand::Build
+                    },
+                    stages: vec![Stage::Fetch, Stage::Rebase],
+                    items: vec![],
+                    ..B::default()
+                }
+                .ev(),
+                0,
+            ),
+            (stage(Stage::Rebase, SStart), 0),
+            (
+                ev_item(
+                    Stage::Rebase,
+                    "sidebar-teammates",
+                    Done,
+                    Some("rebased"),
+                    None,
+                    Some(s(1)),
+                ),
+                0,
+            ),
+            (branch("fix-jump-to-blocked", "older-copy", None), 0),
+            (branch("room", "older-copy", Some("uncommitted changes")), 0),
+            (branch("004-tint", "diverged", Some("2")), 0),
+            (stage_with(Stage::Rebase, SDone, None, Some(s(60))), s(60)),
+            (
+                RunEvent::End {
+                    ok: true,
+                    code: 0,
+                    headline: "rebased own branches onto upstream c29ecae".into(),
+                    lines: Vec::new(),
+                    ending: Some(Ending {
+                        needs: vec![need(
+                            Severity::Look,
+                            "1 branch diverged from origin; builds use your local copy, and the details give the two ways out",
+                            &[],
+                        )],
+                        done: strings(&["2 older copies left in their worktrees; builds use origin's copy"]),
+                        report: "/r/report.md".into(),
+                        handoffs: 0,
+                    }),
+                    handoffs: None,
+                    report: Some("/r/report.md".into()),
+                    active_ms: None,
+                    artifact: None,
+                    stop: None,
+                },
+                s(60),
+            ),
+        ]);
+        st.rebase_run = rebase_run;
+        st
+    }
+
+    /// FR-013: the end card prints the block's command lines whole, each
+    /// once, at any width; label lines wrap as any line does.
+    #[test]
+    fn the_card_prints_each_command_of_the_block_whole_and_once_at_any_width() {
+        let take = format!(
+            "git -C /home/me/src/corgi/.claude/worktrees/004-workspace-section-tint reset --keep {}",
+            "e".repeat(7)
+        );
+        let keep = "git push --force-with-lease=refs/heads/004-workspace-section-tint:ecbc00a origin 004-workspace-section-tint:refs/heads/004-workspace-section-tint";
+        let block = vec![
+            "  own branches:".to_string(),
+            "    fix-jump-to-blocked: older copy, the build used origin's copy".into(),
+            "      update the worktree, or build with --in-worktree once it has no uncommitted changes:".into(),
+            format!("        {take}"),
+            "      keep the local commits (replaces origin's):".into(),
+            format!("        {keep}"),
+        ];
+        let state = play(vec![
+            (
+                B {
+                    stages: vec![Stage::Fetch, Stage::Rebase],
+                    items: vec![],
+                    ..B::default()
+                }
+                .ev(),
+                0,
+            ),
+            (stage(Stage::Rebase, SStart), 0),
+            (stage_with(Stage::Rebase, SDone, None, Some(s(1))), s(1)),
+            (
+                RunEvent::End {
+                    ok: true,
+                    code: 0,
+                    headline: "built dist/widget".into(),
+                    lines: block.clone(),
+                    ending: None,
+                    handoffs: None,
+                    report: Some("/r/report.md".into()),
+                    active_ms: None,
+                    artifact: None,
+                    stop: None,
+                },
+                s(1),
+            ),
+        ]);
+        for width in [60, 100, 160] {
+            let lines = card(&state, width, false);
+            for command in [take.as_str(), keep] {
+                let whole = format!("        {command}");
+                assert_eq!(lines.iter().filter(|l| **l == whole).count(), 1, "{width}: {lines:#?}");
+                assert_eq!(
+                    lines.iter().filter(|l| l.contains("git ")).count(),
+                    2,
+                    "{width}: {lines:#?}"
+                );
+            }
+            for line in lines.iter().filter(|l| !l.starts_with("        git ")) {
+                assert!(text_width(line) <= width, "{width}: {line:?}");
+            }
+            assert!(
+                has(&lines, |l| l.contains("update the worktree, or build with")),
+                "{width}: {lines:#?}"
+            );
+            assert_eq!(lines.last().unwrap(), " report    /r/report.md");
+        }
+    }
+
+    #[test]
+    fn older_copies_are_counted_dim_and_never_a_problem_a_divergence_is_one_in_a_rebase_run() {
+        let lines = card(&held_run(true), 100, false);
+        assert!(
+            lines.contains(&" branches  ■ 1 rebased  ■■ 2 older copies  ■ 1 diverged".to_string()),
+            "{lines:#?}"
+        );
+        assert!(problems(&held_run(true)));
+        assert!(!problems(&held_run(false)));
+        // The short ending counts the divergence as an item and the older copies as done (spec 013).
+        assert!(
+            has(&lines, |l| l.starts_with(
+                "   ! 1 branch diverged from origin; builds use your local copy"
+            )),
+            "{lines:#?}"
+        );
+        assert!(lines.contains(&"   2 older copies left in their worktrees; builds use origin's copy".to_string()));
+        assert!(!has(&lines, |l| l.contains("↷ fix-jump-to-blocked") || l.contains("↷ room")));
+        // An older copy alone is no problem, also in a rebase run.
+        let mut only_older = held_run(true);
+        for it in only_older.items.get_mut(&Stage::Rebase).unwrap() {
+            if it.outcome.as_deref() == Some("diverged") {
+                it.outcome = Some("older-copy".into());
+            }
+        }
+        assert!(!problems(&only_older));
+        assert!(
+            card(&held_run(false), 100, false)
+                .contains(&" branches  ■ 1 rebased  ■■ 2 older copies  ■ 1 diverged".to_string())
+        );
+    }
+
+    /// Spec 013, research R11: `term::paint` and `term::link` become tones and
+    /// URLs; any other escape is dropped.
+    #[test]
+    fn styled_turns_debasers_own_escapes_into_pieces_and_drops_the_rest() {
+        let painted = term::paint("mine", Some(Tone::Blue), true);
+        assert_eq!(
+            styled(&format!("push of {painted} refused")),
+            [
+                Seg::new("push of "),
+                Seg::new("mine").tone(Tone::Blue),
+                Seg::new(" refused")
+            ]
+        );
+        let linked = term::link("#12", Some("https://github.com/acme/widget/pull/12"), true);
+        assert_eq!(
+            styled(&format!("a {linked} b")),
+            [
+                Seg::new("a "),
+                Seg::new("#12").url(Some("https://github.com/acme/widget/pull/12".into())),
+                Seg::new(" b")
+            ]
+        );
+        let both = term::paint(&term::link("x", Some("https://e/x"), true), Some(Tone::Cyan), true);
+        assert_eq!(
+            styled(&both),
+            [Seg::new("x").tone(Tone::Cyan).url(Some("https://e/x".into()))]
+        );
+        let bold = term::paint("b", Some(Tone::Bold), true);
+        assert_eq!(styled(&bold), [Seg::new("b").bold()]);
+        // A child's cursor moves, its title and a lone escape are dropped.
+        assert_eq!(styled("a\x1b[2Kb\x1b]0;title\x07c\x1b(Bd"), [Seg::new("abcd")]);
+        assert_eq!(styled("plain"), [Seg::new("plain")]);
+        assert_eq!(styled(""), Vec::<Seg>::new());
+        // A target debaser never draws, or one with a control character in
+        // it, keeps the text and drops the link.
+        assert_eq!(styled("\x1b]8;;javascript:x\x1b\\a\x1b]8;;\x1b\\"), [Seg::new("a")]);
+        assert_eq!(styled("\x1b]8;;https://e/\x01x\x07a\x1b]8;;\x07"), [Seg::new("a")]);
+        assert_eq!(term::link("x", Some("https://e/\x1bx"), true), "x");
+        assert_eq!(term::link("x", Some("javascript:x"), true), "x");
+    }
+
+    /// Spec 013, FR-018: an outcome card (a rollback's) keeps a name's
+    /// color and link and measures only its text; without colors it holds
+    /// no escape code.
+    #[test]
+    fn an_outcome_card_draws_names_with_their_color_and_link() {
+        let name = term::paint(
+            &term::link("mine", Some("https://github.com/me/w/tree/mine"), true),
+            Some(Tone::Blue),
+            true,
+        );
+        let lines = vec![
+            format!("  {name}: rebased earlier, push pending"),
+            "  push: debaser push mine".to_string(),
+        ];
+        let card = |color: bool| {
+            outcome_card(
+                &OutcomeEnd {
+                    ok: true,
+                    headline: "ended the rebase run",
+                    lines: &lines,
+                    report: None,
+                },
+                &OutcomeOpts {
+                    width: 40,
+                    color,
+                    command: None,
+                    took_ms: None,
+                },
+            )
+        };
+        let colored = card(true).join("\n");
+        assert!(
+            colored.contains("\x1b]8;;https://github.com/me/w/tree/mine"),
+            "{colored:?}"
+        );
+        let plain = card(false);
+        assert!(plain.iter().all(|l| !l.contains('\x1b')), "{plain:?}");
+        assert_eq!(plain[1], "   mine: rebased earlier, push pending");
+        assert!(plain.iter().all(|l| text_width(l) <= 40), "{plain:?}");
+    }
+
+    /// A row's id has its kind's color; a `--verbose` card keeps a name's
+    /// link and measures only what shows.
+    #[test]
+    fn a_rows_id_has_its_kinds_color_and_a_verbose_card_keeps_links() {
+        let mut st = running(B::default());
+        st.tones.insert("own-tooling-patch".into(), Tone::Blue);
+        let lines = frame_of(&st, 100, s(252), true, false, None);
+        assert!(has(&lines, |l| l.contains("\x1b[34mown-tooling-patch")), "{lines:#?}");
+        // Without a tone the row is as it was.
+        let plain_rows = frame_of(&running(B::default()), 100, s(252), true, false, None);
+        assert!(!has(&plain_rows, |l| l.contains("\x1b[34mown-tooling-patch")));
+        let linked = term::paint(
+            &term::link(
+                "fix-jump-to-blocked",
+                Some("https://github.com/me/widget/tree/fix-jump-to-blocked"),
+                true,
+            ),
+            Some(Tone::Blue),
+            true,
+        );
+        let line = format!(
+            "  push of {linked} refused: {} (/r/rebase/fix-push.log)",
+            "x ".repeat(20)
+        );
+        let state = ended_with(None, &[&line], false);
+        let lines = card(&state, 60, true);
+        assert!(
+            has(&lines, |l| l.contains(
+                "\x1b]8;;https://github.com/me/widget/tree/fix-jump-to-blocked"
+            )),
+            "{lines:#?}"
+        );
+        for l in &card(&state, 60, false) {
+            assert!(text_width(l) <= 60, "{l:?}");
+            assert!(!l.contains('\x1b'), "{l:?}");
+        }
+    }
+
+    /// The corgi run's short ending (spec 013, contracts/cli.md "Example").
+    fn corgi_ending() -> Ending {
+        use crate::run::ending::{Need, NeedLine};
+        let label = |l: &str, c: &str| NeedLine {
+            label: Some(l.into()),
+            command: c.into(),
+        };
+        Ending {
+            needs: vec![
+                Need {
+                    severity: Severity::Failure,
+                    text: "8 pushes to origin failed: fatal: Could not read from remote repository.".into(),
+                    lines: vec![NeedLine {
+                        label: None,
+                        command: "debaser push".into(),
+                    }],
+                },
+                Need {
+                    severity: Severity::Look,
+                    text:
+                        "2 branches have agent fixes to review and were not pushed; the details say how to reject them"
+                            .into(),
+                    lines: vec![
+                        label("fix-jump-to-blocked", "git show 1a2b3c4"),
+                        label("status-indicator-room", "git show 5d6e7f8"),
+                        label(
+                            "accept and push",
+                            "debaser push fix-jump-to-blocked status-indicator-room",
+                        ),
+                    ],
+                },
+            ],
+            done: vec!["8 older copies moved to origin's copy".into()],
+            report: "/r/report.md".into(),
+            handoffs: 0,
+        }
+    }
+
+    /// A finished build that ends in `ending`, or in its `lines` without one;
+    /// a flaky retry and a rejected harness try on a rebased branch, and a
+    /// branch that could not be rebased.
+    fn ended_with(ending: Option<Ending>, lines: &[&str], retries: bool) -> LiveState {
+        let mut events = vec![
+            (
+                B {
+                    stages: vec![Stage::Fetch, Stage::Rebase],
+                    items: vec![],
+                    ..B::default()
+                }
+                .ev(),
+                0,
+            ),
+            (stage(Stage::Rebase, SStart), 0),
+            (
+                ev_item(
+                    Stage::Rebase,
+                    "fix-jump-to-blocked",
+                    Done,
+                    Some("rebased"),
+                    None,
+                    Some(s(30)),
+                ),
+                0,
+            ),
+            (
+                ev_item(
+                    Stage::Rebase,
+                    "001-voice-dictation",
+                    ItemState::Skipped,
+                    Some("not-rebased"),
+                    Some("test fails on the rebased branch"),
+                    Some(s(30)),
+                ),
+                0,
+            ),
+        ];
+        if retries {
+            events.push((
+                retry(
+                    Stage::Rebase,
+                    "fix-jump-to-blocked",
+                    RetryWhy::Flaky,
+                    "test failed once",
+                ),
+                0,
+            ));
+            events.push((
+                retry(
+                    Stage::Rebase,
+                    "fix-jump-to-blocked",
+                    RetryWhy::Harness,
+                    "its fix broke lint",
+                ),
+                0,
+            ));
+        }
+        events.push((stage_with(Stage::Rebase, SDone, None, Some(s(60))), s(60)));
+        events.push((
+            RunEvent::End {
+                ok: false,
+                code: 1,
+                headline: "built integration on upstream 170454d with 0 patches".into(),
+                lines: strings(lines),
+                report: Some("/r/report.md".into()),
+                active_ms: None,
+                ending,
+                handoffs: None,
+                artifact: None,
+                stop: None,
+            },
+            s(60),
+        ));
+        play(events)
+    }
+
+    /// The card's lines after its counts.
+    fn after_counts(lines: &[String]) -> Vec<String> {
+        let at = lines
+            .iter()
+            .position(|l| l.starts_with(" branches  "))
+            .unwrap_or_else(|| panic!("{lines:#?}"));
+        lines[at + 1..].to_vec()
+    }
+
+    /// Spec 013, FR-003, SC-001: after the counts, the short ending of the
+    /// corgi run in ten lines: the header, each item with its commands, what
+    /// was done, and where the details are.
+    #[test]
+    fn a_finished_runs_card_ends_in_its_short_ending_after_the_counts() {
+        let lines = card(
+            &ended_with(Some(corgi_ending()), &["  report: /r/report.md"], false),
+            100,
+            false,
+        );
+        assert_eq!(
+            after_counts(&lines),
+            [
+                " ✗ needs you",
+                "   ✗ 8 pushes to origin failed: fatal: Could not read from remote repository.",
+                "       debaser push",
+                "   ! 2 branches have agent fixes to review and were not pushed; the details say how to reject them",
+                "       fix-jump-to-blocked: git show 1a2b3c4",
+                "       status-indicator-room: git show 5d6e7f8",
+                "       accept and push: debaser push fix-jump-to-blocked status-indicator-room",
+                " ✓ done for you",
+                "   8 older copies moved to origin's copy",
+                " details   /r/report.md  · or run with --verbose",
+            ]
+        );
+        // Ten lines, as the contract's example; at 80 columns the item text wraps under itself.
+        assert_eq!(after_counts(&lines).len(), 10);
+        let narrow = after_counts(&card(&ended_with(Some(corgi_ending()), &[], false), 80, false));
+        assert!(narrow.contains(&"     how to reject them".to_string()), "{narrow:#?}");
+        // Handoffs are named on the details line.
+        let mut with_handoffs = corgi_ending();
+        with_handoffs.handoffs = 2;
+        let lines = card(&ended_with(Some(with_handoffs), &[], false), 100, false);
+        assert_eq!(
+            lines.last().unwrap(),
+            " details   /r/report.md  · 2 handoffs  · or run with --verbose"
+        );
+    }
+
+    /// FR-004: the header is bold, red with a failure among the items and
+    /// amber with only things to look at; markers in their colors.
+    #[test]
+    fn the_needs_you_header_takes_the_color_of_its_most_severe_item() {
+        let red = "\x1b[38;2;247;118;142m";
+        let amber = "\x1b[38;2;224;175;104m";
+        let lines = card(&ended_with(Some(corgi_ending()), &[], false), 100, true);
+        let header = lines.iter().find(|l| l.contains("needs you")).unwrap();
+        assert!(header.contains(red) && header.contains("\x1b[1m"), "{header:?}");
+        assert!(header.contains("✗ needs you"), "{header:?}");
+        assert!(has(&lines, |l| l.contains(&format!("{amber}!"))), "{lines:#?}");
+        let done = lines.iter().find(|l| l.contains("done for you")).unwrap();
+        assert!(
+            done.contains("\x1b[38;2;158;206;106m✓") && done.contains("\x1b[2m"),
+            "{done:?}"
+        );
+        let mut looks = corgi_ending();
+        looks.needs.remove(0);
+        let lines = card(&ended_with(Some(looks), &[], false), 100, true);
+        let header = lines.iter().find(|l| l.contains("needs you")).unwrap();
+        assert!(header.contains(amber) && header.contains("! needs you"), "{header:?}");
+        // Nothing to do: no header, the done section and the details line.
+        let mut calm = corgi_ending();
+        calm.needs.clear();
+        let lines = after_counts(&card(&ended_with(Some(calm), &[], false), 100, false));
+        assert_eq!(
+            lines,
+            [
+                " ✓ done for you",
+                "   8 older copies moved to origin's copy",
+                " details   /r/report.md  · or run with --verbose",
+            ]
+        );
+    }
+
+    /// FR-008, edge case "a narrow terminal": item text wraps, each command
+    /// line is drawn whole and once at 60, 100 and 160 columns.
+    #[test]
+    fn the_short_ending_draws_each_command_whole_at_any_width() {
+        let commands = [
+            "       debaser push",
+            "       fix-jump-to-blocked: git show 1a2b3c4",
+            "       status-indicator-room: git show 5d6e7f8",
+            "       accept and push: debaser push fix-jump-to-blocked status-indicator-room",
+        ];
+        for width in [60, 100, 160] {
+            let lines = card(&ended_with(Some(corgi_ending()), &[], false), width, false);
+            for command in commands {
+                assert_eq!(lines.iter().filter(|l| *l == command).count(), 1, "{width}: {lines:#?}");
+            }
+            for line in lines.iter().filter(|l| !commands.contains(&l.as_str())) {
+                assert!(text_width(line) <= width, "{width}: {line:?}");
+            }
+        }
+    }
+
+    /// FR-007: with a short ending the card lists no branch that needs a look
+    /// (an item does) and no flaky retry (a done line counts it); a rejected
+    /// harness try keeps its line.
+    #[test]
+    fn a_short_ending_replaces_the_cards_own_list_and_its_flaky_lines() {
+        let lines = card(&ended_with(Some(corgi_ending()), &[], true), 100, false);
+        assert!(!has(&lines, |l| l.contains("may be flaky")), "{lines:#?}");
+        assert!(!has(&lines, |l| l.starts_with(" ✗ 001-voice-dictation")), "{lines:#?}");
+        assert!(
+            has(&lines, |l| l
+                == " ↻ retried fix-jump-to-blocked: a try was rejected, its fix broke lint"),
+            "{lines:#?}"
+        );
+        // Without one (`--verbose`), the card is today's: its flaky line and the details.
+        let lines = card(
+            &ended_with(
+                None,
+                &[
+                    "  rebased fix-jump-to-blocked: a to b (clean)",
+                    "  report: /r/report.md",
+                ],
+                true,
+            ),
+            100,
+            false,
+        );
+        assert!(has(&lines, |l| l.contains("may be flaky")), "{lines:#?}");
+        assert!(
+            has(&lines, |l| l == "  rebased fix-jump-to-blocked: a to b (clean)"),
+            "{lines:#?}"
+        );
+        assert!(
+            !has(&lines, |l| l.contains("needs you") || l.starts_with(" details ")),
+            "{lines:#?}"
+        );
+    }
+
+    /// FR-008: in the details a `push:` or `retry:` command is drawn whole,
+    /// as the block's commands are, also with a long branch name at 60 columns.
+    #[test]
+    fn the_details_draw_push_and_retry_commands_whole() {
+        let long = "a-branch-name-that-is-exactly-fifty-characters-lon";
+        assert_eq!(long.len(), 50);
+        let retry = format!("  retry: debaser push {long}");
+        let push = format!("  push: debaser push {long}");
+        let refused = format!(
+            "  push of {long} refused: ! [remote rejected] {long} -> {long} (pre-receive hook declined) (/r/rebase/x-push.log)"
+        );
+        let lines = card(
+            &ended_with(None, &[&refused, &retry, &push, "  report: /r/report.md"], false),
+            60,
+            false,
+        );
+        assert_eq!(lines.iter().filter(|l| **l == retry).count(), 1, "{lines:#?}");
+        assert_eq!(lines.iter().filter(|l| **l == push).count(), 1, "{lines:#?}");
+        // The refusal itself wraps as any line does.
+        assert!(
+            lines
+                .iter()
+                .filter(|l| l.contains("refused"))
+                .all(|l| text_width(l) <= 60)
+        );
     }
 
     #[test]

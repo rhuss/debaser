@@ -17,4 +17,4 @@ debaser: built dist/widget-custom on upstream d9dfce3 with 1 patch
   rebased mine: 9a2b6c2 to cf3c71c (clean); undo: git branch -f mine refs/debaser/rebase-backup/mine
   merged mine cf3c71c about mine
   report: <DIR>/reports/20261104-100000-2/report.md
-  push: git push --force-with-lease=refs/heads/mine: origin cf3c71c6383870ade4e559226d764c734240a813:refs/heads/mine
+  push: debaser push mine

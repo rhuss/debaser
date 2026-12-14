@@ -7,15 +7,18 @@ use std::collections::BTreeMap;
 
 use crate::core::patchlist::PatchList;
 use crate::core::runstate::{
-    AcceptanceOutcome, FixBy, HarnessTask, HarnessUse, Phase, RebaseOutcome, RebaseResult, RebaseTarget, RunState,
+    AcceptanceOutcome, Divergence, FixBy, HarnessTask, HarnessUse, HeldWhy, Phase, RebaseOutcome, RebaseResult,
+    RebaseTarget, RunState,
 };
 use crate::core::text::{js_round, js_trim};
 use crate::live::events::{
     BeginCommand, HarnessState, ItemState, Links, RetryWhy, RunEvent, Stage, StageState, Upstream,
 };
+use crate::live::term::Tone;
 use crate::plugins::harness::{HarnessKind, Usage};
 use crate::plugins::sources::parse::display;
 use crate::rebase::origin_copy::live_detail;
+use crate::run::ending::Ending;
 use crate::run::stop_view::StopView;
 use crate::timings::{self, Command, Estimate, History};
 
@@ -163,7 +166,8 @@ pub struct Ended {
     pub lines: Vec<String>,
     pub report: Option<String>,
     pub active_ms: Option<u64>,
-    pub brief: Option<Vec<String>>,
+    /// A finished run's short ending (spec 013).
+    pub ending: Option<Ending>,
     pub handoffs: Option<u32>,
     pub artifact: Option<String>,
     /// The stop the run ended at (spec 007).
@@ -180,6 +184,9 @@ pub struct LiveState {
     pub upstream: Upstream,
     pub harness_kind: Option<HarnessKind>,
     pub links: Links,
+    /// Item ids by kind, for their color (spec 013, FR-020); merged from the
+    /// events like `links`.
+    pub tones: BTreeMap<String, Tone>,
     pub stages: Vec<StageView>,
     pub items: BTreeMap<Stage, Vec<ItemView>>,
     pub harness: HarnessTotals,
@@ -218,6 +225,7 @@ pub fn initial() -> LiveState {
         },
         harness_kind: None,
         links: Links::new(),
+        tones: BTreeMap::new(),
         stages: Vec::new(),
         items: BTreeMap::new(),
         harness: HarnessTotals::default(),
@@ -341,11 +349,13 @@ pub fn apply(state: &LiveState, event: &RunEvent, now_ms: u64) -> LiveState {
             items,
             estimate,
             links,
+            tones,
             harness,
             harness_median_ms,
             elapsed_ms,
         } => {
             let mut fresh = initial();
+            fresh.tones = tones.clone();
             fresh.command = Some(*command);
             fresh.rebase_run = *rebase_run;
             fresh.branch = branch.clone();
@@ -376,6 +386,7 @@ pub fn apply(state: &LiveState, event: &RunEvent, now_ms: u64) -> LiveState {
             upstream,
             ms,
             links,
+            tones,
         } => {
             let st = stage_of(&mut next, *stage);
             match state {
@@ -399,6 +410,9 @@ pub fn apply(state: &LiveState, event: &RunEvent, now_ms: u64) -> LiveState {
             }
             if let Some(links) = links {
                 next.links.extend(links.iter().map(|(k, v)| (k.clone(), v.clone())));
+            }
+            if let Some(tones) = tones {
+                next.tones.extend(tones.iter().map(|(k, v)| (k.clone(), *v)));
             }
             next
         }
@@ -544,7 +558,7 @@ pub fn apply(state: &LiveState, event: &RunEvent, now_ms: u64) -> LiveState {
             lines,
             report,
             active_ms,
-            brief,
+            ending,
             handoffs,
             artifact,
             stop,
@@ -556,7 +570,7 @@ pub fn apply(state: &LiveState, event: &RunEvent, now_ms: u64) -> LiveState {
                 lines: lines.clone(),
                 report: report.clone(),
                 active_ms: *active_ms,
-                brief: brief.clone(),
+                ending: ending.clone(),
                 handoffs: *handoffs,
                 artifact: artifact.clone(),
                 stop: stop.clone(),
@@ -737,13 +751,42 @@ fn skipped(outcome: &str) -> bool {
     matches!(outcome, "skipped-merged" | "skipped-contained" | "already-contained")
 }
 
+/// The short reason on the row of an older copy that was not moved (spec
+/// 011, FR-009): no path, no command; `None` for one only checked out.
+pub fn held_detail(why: &HeldWhy) -> Option<String> {
+    match why {
+        HeldWhy::CheckedOut => None,
+        HeldWhy::Dirty => Some("uncommitted changes".into()),
+        HeldWhy::Rebasing => Some("worktree is rebasing it".into()),
+        HeldWhy::Bisecting => Some("worktree is bisecting it".into()),
+        HeldWhy::MoveFailed(_) => Some("taking origin's copy failed".into()),
+    }
+}
+
+/// The detail of a divergence's row (spec 011, FR-011): how many commits only
+/// the local branch has, `None` when they could not be listed.
+pub fn diverged_detail(d: &Divergence) -> Option<String> {
+    d.error.is_none().then(|| (d.local_only.len() + d.more).to_string())
+}
+
 /// A rebase result as an item's end, with its time when it is known. A move
-/// to origin's copy leads the detail (spec 008).
+/// to origin's copy leads the detail (spec 008); an older copy that was not
+/// moved and a real divergence have outcomes of their own (spec 011).
 pub fn rebase_item(r: &RebaseResult, ms: Option<u64>) -> RunEvent {
     let reason = r.reason.clone().filter(|d| !d.is_empty());
     let (state, outcome, detail) = match r.outcome {
         RebaseOutcome::Rebased => (ItemState::Done, "rebased", None),
         RebaseOutcome::Current => (ItemState::Done, "current", reason),
+        RebaseOutcome::Skipped if r.stale == Some(true) => (
+            ItemState::Skipped,
+            "older-copy",
+            r.held.as_ref().and_then(|h| held_detail(&h.why)),
+        ),
+        RebaseOutcome::Skipped if r.diverged == Some(true) => (
+            ItemState::Skipped,
+            "diverged",
+            r.divergence.as_ref().and_then(diverged_detail),
+        ),
         RebaseOutcome::Skipped => (ItemState::Skipped, "left-alone", reason),
         // Not a failure of the run: the branch keeps its old tip and is merged as it is.
         RebaseOutcome::Failed => (ItemState::Skipped, "not-rebased", reason),
@@ -765,13 +808,25 @@ pub fn rebase_item(r: &RebaseResult, ms: Option<u64>) -> RunEvent {
     }
 }
 
-/// The rebase stage's line once done: `2 rebased · 6 left alone · 1 kept as it was`.
+/// The rebase stage's line once done: `2 rebased · 6 left alone · 1 kept as
+/// it was`; older copies that were not moved and real divergences are counted
+/// apart from the branches left alone (spec 011, FR-018).
 pub fn rebase_summary(results: &[RebaseResult]) -> String {
     let count = |o: RebaseOutcome| results.iter().filter(|r| r.outcome == o).count();
+    let skipped = |f: &dyn Fn(&RebaseResult) -> bool| {
+        results
+            .iter()
+            .filter(|r| r.outcome == RebaseOutcome::Skipped && f(r))
+            .count()
+    };
+    let older = skipped(&|r| r.stale == Some(true));
+    let diverged = skipped(&|r| r.stale != Some(true) && r.diverged == Some(true));
     let parts = [
         (count(RebaseOutcome::Rebased), "rebased"),
         (count(RebaseOutcome::Current), "current"),
-        (count(RebaseOutcome::Skipped), "left alone"),
+        (older, "older copy"),
+        (diverged, "diverged"),
+        (count(RebaseOutcome::Skipped) - older - diverged, "left alone"),
         (count(RebaseOutcome::Failed), "kept as it was"),
     ];
     let shown: Vec<String> = parts
@@ -780,6 +835,7 @@ pub fn rebase_summary(results: &[RebaseResult]) -> String {
         .map(|(n, what)| {
             let what = if *n > 1 {
                 what.replace("it was", "they were")
+                    .replace("older copy", "older copies")
             } else {
                 what.to_string()
             };
@@ -806,6 +862,29 @@ pub fn harness_item(u: &HarnessUse) -> (Stage, String) {
     }
 }
 
+/// A planned patch's fetch row with rebasing off, when the run moved its
+/// branch to origin's copy, held an older copy or found a divergence; `None`
+/// for every other patch.
+pub fn fetch_row(p: &crate::core::runstate::PlannedPatch) -> Option<RunEvent> {
+    let (outcome, detail) = if let Some(moved) = &p.replaced {
+        ("fetched", Some(live_detail(moved)))
+    } else if let Some(held) = &p.held {
+        ("older-copy", held_detail(&held.why))
+    } else if let Some(d) = &p.divergence {
+        ("diverged", diverged_detail(d))
+    } else {
+        return None;
+    };
+    Some(RunEvent::Item {
+        stage: Stage::Fetch,
+        id: p.display.clone(),
+        state: ItemState::Done,
+        outcome: Some(outcome.into()),
+        detail,
+        ms: None,
+    })
+}
+
 /// What [`from_run`] knows beyond the run and the patch list.
 #[derive(Debug, Clone, Default)]
 pub struct FromRun {
@@ -814,6 +893,8 @@ pub struct FromRun {
     pub command: Option<BeginCommand>,
     pub upstream: Option<Upstream>,
     pub links: Option<Links>,
+    /// Patch displays by kind, for their color (spec 013).
+    pub tones: Option<BTreeMap<String, Tone>>,
     /// Whether the effective recipe has an after-build command.
     pub after_build: bool,
     /// The effective recipe's install step, for the estimate.
@@ -831,6 +912,7 @@ fn stage_event(stage: Stage, state: StageState, summary: Option<String>, ms: Opt
         upstream: None,
         ms,
         links: None,
+        tones: None,
     }
 }
 
@@ -934,6 +1016,7 @@ pub fn from_run(run: &RunState, list: &PatchList, steps: &[String], o: &FromRun)
             items: begin_items,
             estimate: live_estimate(run, list, steps, history, &planning),
             links: o.links.clone().unwrap_or_default(),
+            tones: o.tones.clone().unwrap_or_default(),
             harness,
             harness_median_ms: timings::harness_median(history, command),
             elapsed_ms: run.timing.active_ms,
@@ -941,18 +1024,12 @@ pub fn from_run(run: &RunState, list: &PatchList, steps: &[String], o: &FromRun)
         stage_event(Stage::Fetch, StageState::Start, None, None),
         stage_event(Stage::Fetch, StageState::Done, None, Some(ms("fetch").unwrap_or(0))),
     ];
-    // With rebasing off, a move to origin's copy shows on its patch's fetch row (spec 008).
+    // With rebasing off, a move to origin's copy (spec 008), an older copy that
+    // was not moved and a divergence (spec 011) show on the patch's fetch row.
     if run.rebased.is_none() {
         for p in &run.plan {
-            if let Some(moved) = &p.replaced {
-                events.push(RunEvent::Item {
-                    stage: Stage::Fetch,
-                    id: p.display.clone(),
-                    state: ItemState::Done,
-                    outcome: Some("fetched".into()),
-                    detail: Some(live_detail(moved)),
-                    ms: None,
-                });
+            if let Some(event) = fetch_row(p) {
+                events.push(event);
             }
         }
     }
@@ -1197,6 +1274,7 @@ mod tests {
                 .collect(),
             estimate: no_estimate(),
             links: Links::new(),
+            tones: BTreeMap::new(),
             harness: Some(HarnessKind::Claude),
             harness_median_ms: None,
             elapsed_ms: 0,
@@ -1588,6 +1666,7 @@ mod tests {
                     upstream: Some(fetched.clone()),
                     ms: None,
                     links: None,
+                    tones: None,
                 },
                 10,
             ),
@@ -1702,7 +1781,7 @@ mod tests {
             lines: lines.iter().map(|l| l.to_string()).collect(),
             report: report.map(String::from),
             active_ms,
-            brief: None,
+            ending: None,
             handoffs: None,
             artifact: None,
             stop: None,
@@ -1727,7 +1806,7 @@ mod tests {
                 lines: vec!["  x".into()],
                 report: Some("/r.md".into()),
                 active_ms: None,
-                brief: None,
+                ending: None,
                 handoffs: None,
                 artifact: None,
                 stop: None,
@@ -1890,6 +1969,8 @@ mod tests {
                 merge: None,
                 older: None,
                 replaced: None,
+                held: None,
+                divergence: None,
             })
             .collect();
         run.events = vec![
@@ -2231,6 +2312,7 @@ mod tests {
                     upstream: None,
                     ms: None,
                     links: Some([("test".to_string(), "file:///r/steps/test.log".to_string())].into()),
+                    tones: None,
                 },
                 1,
             ),
@@ -2277,6 +2359,7 @@ mod tests {
         crate::core::runstate::Replaced {
             local: local.repeat(40),
             origin: origin.repeat(40),
+            worktree: None,
         }
     }
 
@@ -2312,6 +2395,130 @@ mod tests {
         );
         // Without a move, as before.
         assert_eq!(detail(&rebased("four", RebaseOutcome::Rebased, None)).1, None);
+    }
+
+    // --- spec 011: held older copies and divergences on their rows -----------
+
+    fn held(why: crate::core::runstate::HeldWhy) -> crate::core::runstate::Held {
+        crate::core::runstate::Held {
+            worktree: "/w".into(),
+            origin: "2".repeat(40),
+            why,
+        }
+    }
+
+    fn divergence(n: usize, more: usize, error: bool) -> crate::core::runstate::Divergence {
+        crate::core::runstate::Divergence {
+            local_only: (0..n).map(|i| format!("123456{i} local")).collect(),
+            more,
+            error: error.then(|| "fatal: x".to_string()),
+            worktree: None,
+            origin: "2".repeat(40),
+        }
+    }
+
+    #[test]
+    fn a_held_older_copy_and_a_divergence_get_outcomes_of_their_own_and_their_own_counts() {
+        use crate::core::runstate::HeldWhy;
+        let ends = |r: &RebaseResult| match rebase_item(r, None) {
+            RunEvent::Item {
+                state, outcome, detail, ..
+            } => (state, outcome, detail),
+            e => panic!("{e:?}"),
+        };
+        let with_held = |b: &str, why: HeldWhy| {
+            let mut r = rebased(
+                b,
+                RebaseOutcome::Skipped,
+                Some("the local branch is an older copy of ..."),
+            );
+            r.stale = Some(true);
+            r.held = Some(held(why));
+            r
+        };
+        let with_divergence = |b: &str, d| {
+            let mut r = rebased(
+                b,
+                RebaseOutcome::Skipped,
+                Some("the local branch and origin/d have diverged"),
+            );
+            r.diverged = Some(true);
+            r.divergence = Some(d);
+            r
+        };
+        let older = |detail: Option<&str>| {
+            (
+                ItemState::Skipped,
+                Some("older-copy".to_string()),
+                detail.map(String::from),
+            )
+        };
+        assert_eq!(ends(&with_held("h", HeldWhy::CheckedOut)), older(None));
+        assert_eq!(
+            ends(&with_held("h", HeldWhy::Dirty)),
+            older(Some("uncommitted changes"))
+        );
+        assert_eq!(
+            ends(&with_held("h", HeldWhy::Rebasing)),
+            older(Some("worktree is rebasing it"))
+        );
+        assert_eq!(
+            ends(&with_held("h", HeldWhy::Bisecting)),
+            older(Some("worktree is bisecting it"))
+        );
+        assert_eq!(
+            ends(&with_held("h", HeldWhy::MoveFailed("fatal: x".into()))),
+            older(Some("taking origin's copy failed"))
+        );
+        let diverged = |detail: Option<&str>| {
+            (
+                ItemState::Skipped,
+                Some("diverged".to_string()),
+                detail.map(String::from),
+            )
+        };
+        assert_eq!(
+            ends(&with_divergence("d", divergence(2, 1, false))),
+            diverged(Some("3"))
+        );
+        assert_eq!(ends(&with_divergence("d", divergence(0, 0, true))), diverged(None));
+        let all = [
+            rebased("a", RebaseOutcome::Rebased, None),
+            with_held("h", HeldWhy::CheckedOut),
+            with_held("i", HeldWhy::Dirty),
+            with_divergence("d", divergence(1, 0, false)),
+            rebased("c", RebaseOutcome::Skipped, Some("checked out in /w")),
+            rebased("f", RebaseOutcome::Failed, Some("conflict")),
+        ];
+        assert_eq!(
+            rebase_summary(&all),
+            "1 rebased · 2 older copies · 1 diverged · 1 left alone · 1 kept as it was"
+        );
+        assert_eq!(rebase_summary(&all[1..2]), "1 older copy");
+    }
+
+    #[test]
+    fn continue_replays_the_fetch_rows_of_held_and_diverged_branches_with_rebasing_off() {
+        use crate::core::runstate::HeldWhy;
+        let mut run = stopped();
+        run.rebased = None;
+        run.plan[0].held = Some(held(HeldWhy::Dirty));
+        run.plan[2].divergence = Some(divergence(2, 0, false));
+        let (_, s) = replay(&run, &FromRun::default(), 0);
+        let row = |id: &str| {
+            let it = item(&s, Stage::Fetch, id).unwrap();
+            (it.outcome.clone(), it.detail.clone())
+        };
+        assert_eq!(
+            row("a"),
+            (Some("older-copy".into()), Some("uncommitted changes".into()))
+        );
+        assert_eq!(row("c"), (Some("diverged".into()), Some("2".into())));
+        // With rebasing on, the rebase rows say it; the fetch rows stay as they were.
+        let mut run = stopped();
+        run.plan[0].held = Some(held(HeldWhy::Dirty));
+        let (_, s) = replay(&run, &FromRun::default(), 0);
+        assert!(item(&s, Stage::Fetch, "a").is_none());
     }
 
     #[test]

@@ -1,12 +1,16 @@
 //! Which commits of a local branch its copy on origin already holds (spec 008,
-//! FR-001, research R2): git's cherry-pick check (`log --cherry-mark` over the
-//! symmetric difference of the two commits) finds the candidates, and each one
-//! then needs a commit of its own on origin's side with the very same change,
-//! whitespace included, and the same full message. git's patch id leaves out
-//! both and lets one commit stand for several, so a commit reworded or
-//! re-indented on the other machine, or a change made again after its revert,
-//! would pass for the same commit. A merge commit has no patch id, so it never
-//! counts as having an equivalent.
+//! FR-001; spec 011, FR-001 to FR-003, research R1). One `git log
+//! --left-right` over the symmetric difference of the two commits lists both
+//! sides; a local commit is a candidate when a commit on origin's side has the
+//! same full message, and it has an equivalent when such a commit also has the
+//! same change apart from unchanged context lines and line numbers: the same
+//! files, file-level changes and binary data, and the same added and removed
+//! lines in the same order, whitespace included (`git show -U0`). So a commit
+//! rebased past changed surroundings is the same commit, while one reworded,
+//! amended or re-indented on the other machine is not. Each commit on
+//! origin's side stands for one local commit only, so a change made again
+//! after its revert needs a counterpart of its own. A merge commit, on either
+//! side, never counts.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -20,9 +24,20 @@ pub struct LocalCommit {
     pub sha: String,
     /// The first line of its message.
     pub subject: String,
-    /// Origin's side has a commit with the same change, whitespace included,
-    /// and the same full message; never for a merge commit.
+    /// Origin's side has a commit with the same full message and the same
+    /// change apart from context lines and line numbers, whitespace included;
+    /// never for a merge commit.
     pub equivalent: bool,
+}
+
+/// One commit of `git log --left-right`: on origin's side or the local one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Side {
+    sha: String,
+    /// Two or more parents: never equivalent, never in origin's pool.
+    merge: bool,
+    /// The full message, trailing whitespace trimmed.
+    message: String,
 }
 
 /// Where each commit's record starts in `git show`'s output, with its commit:
@@ -45,11 +60,13 @@ fn record_starts<'s>(out: &[u8], shas: &[&'s str]) -> Vec<(usize, &'s str)> {
 }
 
 /// Each commit's change as bytes that keep every whitespace and line ending:
-/// its patch against its parent (a binary file's with its data) without the
-/// blob ids and the hunk headers, which differ when the same change sits at
-/// another place. `Err`: git's first error line, or that the output cannot be
-/// told apart by commit (a patch holding a NUL byte, a commit id and a line
-/// break), so nothing passes for the same change unchecked.
+/// its patch against its parent without context lines (`-U0`, and
+/// `--inter-hunk-context=0` so `diff.interHunkContext` cannot bring them back
+/// between close hunks), a binary file's with its data, without the blob ids
+/// and the hunk headers, which differ when the same change sits at another
+/// place. `Err`: git's first error line, or that the output cannot be told
+/// apart by commit (a patch holding a NUL byte, a commit id and a line break),
+/// so nothing passes for the same change unchecked.
 fn changes(cwd: &Path, shas: &[&str]) -> Result<HashMap<String, Vec<u8>>, String> {
     let mut args = vec![
         "show",
@@ -60,6 +77,8 @@ fn changes(cwd: &Path, shas: &[&str]) -> Result<HashMap<String, Vec<u8>>, String
         "--no-renames",
         "--binary",
         "--patch",
+        "-U0",
+        "--inter-hunk-context=0",
         "--format=%x00%H",
         "--end-of-options",
     ];
@@ -100,16 +119,16 @@ fn records(text: &str) -> Vec<(char, Vec<&str>)> {
         .filter(|r| !r.trim().is_empty())
         .map(|r| {
             // The message, the last field, may hold the separator itself.
-            let mut fields = r.trim_start_matches('\n').splitn(3, '\x1f');
+            let mut fields = r.trim_start_matches('\n').splitn(4, '\x1f');
             let mark = fields.next().and_then(|m| m.chars().next()).unwrap_or(' ');
             (mark, fields.collect())
         })
         .collect()
 }
 
-/// `git log <side> --cherry-mark <origin>...<local>` with `format`; its
-/// records, or git's first error line.
-fn marked(cwd: &Path, side: &str, format: &str, origin: &str, local: &str) -> Result<Vec<(char, Vec<String>)>, String> {
+/// Both sides of `<origin>...<local>`, newest first: origin's commits and the
+/// local ones, from one `git log --left-right`; `Err`: git's first error line.
+fn sides(cwd: &Path, origin: &str, local: &str) -> Result<(Vec<Side>, Vec<Side>), String> {
     let range = format!("{origin}...{local}");
     let out = git(
         cwd,
@@ -117,10 +136,9 @@ fn marked(cwd: &Path, side: &str, format: &str, origin: &str, local: &str) -> Re
             "log",
             "--no-show-signature",
             "--topo-order",
-            side,
-            "--cherry-mark",
+            "--left-right",
             "-z",
-            format,
+            "--format=%m%x1f%H%x1f%P%x1f%B",
             "--end-of-options",
             &range,
         ],
@@ -128,60 +146,65 @@ fn marked(cwd: &Path, side: &str, format: &str, origin: &str, local: &str) -> Re
     if !out.success() {
         return Err(first_line(&failure(&out, "git log")).to_string());
     }
-    Ok(records(&out.stdout_text())
-        .into_iter()
-        .map(|(mark, fields)| (mark, fields.into_iter().map(str::to_string).collect()))
-        .collect())
+    let (mut theirs, mut mine) = (Vec::new(), Vec::new());
+    for (mark, fields) in records(&out.stdout_text()) {
+        let side = Side {
+            sha: fields.first().map_or("", |f| f).to_string(),
+            merge: fields.get(1).is_some_and(|p| p.split_whitespace().count() >= 2),
+            message: fields.get(2).map_or("", |m| m.trim_end()).to_string(),
+        };
+        match mark {
+            '<' => theirs.push(side),
+            '>' => mine.push(side),
+            _ => {}
+        }
+    }
+    Ok((theirs, mine))
 }
 
 /// The commits of `<origin>...<local>` on the local side, newest first: every
 /// commit since the two met that origin's copy lacks, each with whether
-/// origin's side holds an equivalent (FR-001). `Err`: git's first error line.
+/// origin's side holds an equivalent (FR-001). One git process when no
+/// message matches, two otherwise. `Err`: git's first error line.
 pub fn local_commits(cwd: &Path, origin: &str, local: &str) -> Result<Vec<LocalCommit>, String> {
-    let found = marked(cwd, "--right-only", "--format=%m%x1f%H%x1f%B", origin, local)?;
-    let mut commits: Vec<(LocalCommit, String)> = found
-        .into_iter()
-        .map(|(mark, fields)| {
-            let message = fields.get(1).map_or("", |m| m.trim_end()).to_string();
+    let (theirs, mine) = sides(cwd, origin, local)?;
+    // Origin's non-merge commits whose message a local non-merge commit has:
+    // only they can stand for one, so only their changes are compared.
+    let candidate = |m: &Side| !m.merge && theirs.iter().any(|t| !t.merge && t.message == m.message);
+    let pool: Vec<&Side> = theirs
+        .iter()
+        .filter(|t| !t.merge && mine.iter().any(|m| !m.merge && m.message == t.message))
+        .collect();
+    let mut commits: Vec<(LocalCommit, &Side)> = mine
+        .iter()
+        .map(|m| {
             let commit = LocalCommit {
-                sha: fields.first().cloned().unwrap_or_default(),
-                subject: message.lines().next().unwrap_or("").to_string(),
-                equivalent: mark == '=',
+                sha: m.sha.clone(),
+                subject: m.message.lines().next().unwrap_or("").to_string(),
+                equivalent: candidate(m),
             };
-            (commit, message)
+            (commit, m)
         })
         .collect();
-    // git's patch id leaves the message and every whitespace out: a commit
-    // reworded or re-indented on origin's side still counts as the same patch.
-    // Each candidate needs one commit on origin's side with both the same
-    // change and the same message. Asked only when some patch has a match.
     if commits.iter().any(|(c, _)| c.equivalent) {
-        let theirs: Vec<(String, String)> = marked(cwd, "--left-only", "--format=%m%x1f%H%x1f%B", origin, local)?
-            .into_iter()
-            .filter(|(mark, _)| *mark == '=')
-            .map(|(_, fields)| {
-                let sha = fields.first().cloned().unwrap_or_default();
-                (sha, fields.get(1).map_or("", |m| m.trim_end()).to_string())
-            })
-            .collect();
         let shas: Vec<&str> = commits
             .iter()
             .filter(|(c, _)| c.equivalent)
             .map(|(c, _)| c.sha.as_str())
-            .chain(theirs.iter().map(|(sha, _)| sha.as_str()))
+            .chain(pool.iter().map(|t| t.sha.as_str()))
             .collect();
         let change = changes(cwd, &shas)?;
-        let mut pairs: Vec<(&[u8], &str)> = theirs
+        let mut pairs: Vec<(&[u8], &str)> = pool
             .iter()
-            .filter_map(|(sha, message)| change.get(sha).map(|c| (c.as_slice(), message.as_str())))
+            .filter_map(|t| change.get(&t.sha).map(|c| (c.as_slice(), t.message.as_str())))
             .collect();
-        // Only ever takes an equivalence away: a commit without a matching patch,
-        // or a merge, stays local-only whatever its message (SC-002). Each commit
-        // on origin's side stands for one local commit, the oldest first: a change
-        // made again after its revert needs a counterpart of its own.
-        for (c, message) in commits.iter_mut().rev() {
+        // Only ever takes a candidate away: a commit without a matching change
+        // stays local-only (SC-004). Each commit on origin's side stands for one
+        // local commit, the oldest first: a change made again after its revert
+        // needs a counterpart of its own.
+        for (c, side) in commits.iter_mut().rev() {
             let mine = change.get(&c.sha).map(Vec::as_slice).filter(|_| c.equivalent);
-            let at = mine.and_then(|m| pairs.iter().position(|p| *p == (m, message.as_str())));
+            let at = mine.and_then(|m| pairs.iter().position(|p| *p == (m, side.message.as_str())));
             c.equivalent = at.is_some();
             if let Some(at) = at {
                 pairs.swap_remove(at);
@@ -225,6 +248,16 @@ mod tests {
 
     fn pairs(list: &[(&str, bool)]) -> Vec<(String, bool)> {
         list.iter().map(|(s, e)| (s.to_string(), *e)).collect()
+    }
+
+    /// The subjects of the local commits whose message a non-merge commit on
+    /// origin's side has: those whose changes are compared, newest first.
+    fn candidates(r: &Repo, origin: &str, local: &str) -> Vec<String> {
+        let (theirs, mine) = sides(&r.dir, origin, local).unwrap();
+        mine.iter()
+            .filter(|m| !m.merge && theirs.iter().any(|t| !t.merge && t.message == m.message))
+            .map(|m| m.message.lines().next().unwrap_or("").to_string())
+            .collect()
     }
 
     #[test]
@@ -286,12 +319,8 @@ mod tests {
             r.run(&["-c", "core.autocrlf=false", "add", "y.txt"]);
             r.run(&["commit", "-q", "-m", "B subject\n\nB body"]);
             r.run(&["checkout", "-q", "main"]);
-            let seen: Vec<char> = marked(&r.dir, "--right-only", "--format=%m%x1f%H", name, "local")
-                .unwrap()
-                .into_iter()
-                .map(|(m, _)| m)
-                .collect();
-            assert_eq!(seen, ['=', '='], "{name}: git takes them for the same patches");
+            // Both messages match: their changes decide, whitespace included.
+            assert_eq!(candidates(&r, name, "local"), ["B subject", "A"], "{name}");
             let found = local_commits(&r.dir, name, "local").unwrap();
             assert_eq!(marks(&found), pairs(&[("B subject", false), ("A", true)]), "{name}");
         }
@@ -349,13 +378,8 @@ mod tests {
         assert!(shown.contains(&0), "git shows the NUL byte in the patch");
         let found = local_commits(&r.dir, "same", "local").unwrap();
         assert_eq!(marks(&found), pairs(&[("C", true), ("B subject", true), ("A", true)]));
-        // git takes them for the same patch; the NUL byte does not hide the whitespace.
-        let seen: Vec<char> = marked(&r.dir, "--right-only", "--format=%m%x1f%H", "spaced", "local")
-            .unwrap()
-            .into_iter()
-            .map(|(m, _)| m)
-            .collect();
-        assert_eq!(seen, ['=', '=', '=']);
+        // Every message matches; the NUL byte does not hide the whitespace.
+        assert_eq!(candidates(&r, "spaced", "local"), ["C", "B subject", "A"]);
         let found = local_commits(&r.dir, "spaced", "local").unwrap();
         assert_eq!(marks(&found), pairs(&[("C", false), ("B subject", true), ("A", true)]));
     }
@@ -414,12 +438,8 @@ mod tests {
         r.run(&["checkout", "-q", "local"]);
         commit(&r, "x.txt", "1\n", "A");
         r.run(&["checkout", "-q", "main"]);
-        let seen: Vec<char> = marked(&r.dir, "--right-only", "--format=%m%x1f%H", "origin", "local")
-            .unwrap()
-            .into_iter()
-            .map(|(m, _)| m)
-            .collect();
-        assert_eq!(seen, ['=', '=', '='], "git takes all three for patches origin has");
+        // Every local message is on origin's side: the changes decide, one each.
+        assert_eq!(candidates(&r, "origin", "local"), ["A", "R", "A"]);
         let found = local_commits(&r.dir, "origin", "local").unwrap();
         assert_eq!(marks(&found), pairs(&[("A", false), ("R", true), ("A", true)]));
         // Origin's side made the change again too: each local commit has its own.
@@ -514,5 +534,167 @@ mod tests {
         let r = world();
         let err = local_commits(&r.dir, "nope", "local").unwrap_err();
         assert!(err.starts_with("fatal: ") && !err.contains('\n'), "{err}");
+    }
+
+    // --- spec 011: context lines do not count (FR-001 to FR-003) -------------
+
+    /// `x.txt` of nine lines; `local` changes line 5; `main` then changes
+    /// line 3, a context line of that change; `origin` is `local` rebased
+    /// onto it.
+    fn context_world() -> Repo {
+        let r = Repo::new("cherry-context");
+        commit(&r, "x.txt", "1\n2\n3\n4\n5\n6\n7\n8\n9\n", "base");
+        r.run(&["checkout", "-q", "-b", "local"]);
+        commit(&r, "x.txt", "1\n2\n3\n4\nFIVE\n6\n7\n8\n9\n", "A");
+        r.run(&["checkout", "-q", "main"]);
+        commit(&r, "x.txt", "1\n2\nTHREE\n4\n5\n6\n7\n8\n9\n", "U");
+        r.run(&["checkout", "-q", "-b", "origin", "local"]);
+        r.run(&["rebase", "-q", "main"]);
+        r.run(&["checkout", "-q", "main"]);
+        r
+    }
+
+    #[test]
+    fn a_commit_rebased_past_a_change_to_its_context_lines_is_equivalent() {
+        let r = context_world();
+        // The patches with context differ: git's patch id tells them apart.
+        let patch_id = |rev: &str| {
+            let shown = git(&r.dir, &["show", rev]).stdout;
+            let o = crate::git::git::GitOpts {
+                stdin: Some(shown),
+                ..Default::default()
+            };
+            crate::git::git::git_with(&r.dir, &["patch-id", "--stable"], &o)
+                .stdout_text()
+                .split(' ')
+                .next()
+                .unwrap_or("")
+                .to_string()
+        };
+        assert_ne!(patch_id("local"), patch_id("origin"));
+        let found = local_commits(&r.dir, "origin", "local").unwrap();
+        assert_eq!(marks(&found), pairs(&[("A", true)]));
+    }
+
+    /// The same message, but the other machine amended an added line, added
+    /// a binary file or changed a file's mode next to the change.
+    #[test]
+    fn an_amended_line_an_added_binary_file_or_a_mode_change_is_not_equivalent() {
+        use std::os::unix::fs::PermissionsExt;
+        let r = context_world();
+        let amend = |name: &str, change: &dyn Fn()| {
+            r.run(&["checkout", "-q", "-b", name, "origin"]);
+            change();
+            r.run(&["add", "-A"]);
+            r.run(&["commit", "-q", "--amend", "--no-edit"]);
+            r.run(&["checkout", "-q", "main"]);
+        };
+        amend("line", &|| r.write("x.txt", "1\n2\nTHREE\n4\nFIVE!\n6\n7\n8\n9\n"));
+        amend("binary", &|| r.write("b.bin", "B\0"));
+        amend("mode", &|| {
+            std::fs::set_permissions(r.dir.join("x.txt"), std::fs::Permissions::from_mode(0o755)).unwrap()
+        });
+        for name in ["line", "binary", "mode"] {
+            assert_eq!(candidates(&r, name, "local"), ["A"], "{name}");
+            let found = local_commits(&r.dir, name, "local").unwrap();
+            assert_eq!(marks(&found), pairs(&[("A", false)]), "{name}");
+        }
+    }
+
+    /// A merge on origin's side never stands for a local commit, even with
+    /// its message and its change.
+    #[test]
+    fn a_merge_on_origins_side_never_stands_for_a_local_commit() {
+        let r = Repo::new("cherry-merge-theirs");
+        commit(&r, "a.txt", "a\n", "base");
+        r.run(&["checkout", "-q", "-b", "side"]);
+        commit(&r, "s.txt", "s\n", "S");
+        r.run(&["checkout", "-q", "-b", "local", "main"]);
+        commit(&r, "s.txt", "s\n", "M");
+        r.run(&["checkout", "-q", "-b", "origin", "main"]);
+        commit(&r, "o.txt", "o\n", "O");
+        r.run(&["merge", "-q", "--no-ff", "-m", "M", "side"]);
+        r.run(&["checkout", "-q", "main"]);
+        assert!(candidates(&r, "origin", "local").is_empty());
+        let found = local_commits(&r.dir, "origin", "local").unwrap();
+        assert_eq!(marks(&found), pairs(&[("M", false)]));
+    }
+
+    /// Renamed on origin's side: the same lines in another file are another change.
+    #[test]
+    fn a_change_rebased_onto_a_renamed_file_is_not_equivalent() {
+        let r = Repo::new("cherry-rename");
+        commit(&r, "x.txt", "1\n2\n3\n4\n5\n6\n7\n8\n9\n", "base");
+        r.run(&["checkout", "-q", "-b", "local"]);
+        commit(&r, "x.txt", "1\n2\n3\n4\nFIVE\n6\n7\n8\n9\n", "A");
+        r.run(&["checkout", "-q", "main"]);
+        r.run(&["mv", "x.txt", "y.txt"]);
+        r.run(&["commit", "-q", "-m", "U"]);
+        r.run(&["checkout", "-q", "-b", "origin", "local"]);
+        r.run(&["rebase", "-q", "main"]);
+        assert!(std::fs::read_to_string(r.dir.join("y.txt")).unwrap().contains("FIVE"));
+        r.run(&["checkout", "-q", "main"]);
+        let found = local_commits(&r.dir, "origin", "local").unwrap();
+        assert_eq!(marks(&found), pairs(&[("A", false)]));
+    }
+
+    /// A reworded commit is no candidate, even with the very same change.
+    #[test]
+    fn a_commit_whose_message_origins_side_lacks_is_no_candidate_whatever_its_change() {
+        let r = context_world();
+        r.run(&["checkout", "-q", "-b", "reworded", "origin"]);
+        r.run(&["commit", "-q", "--amend", "-m", "A, reworded"]);
+        r.run(&["checkout", "-q", "main"]);
+        assert!(candidates(&r, "reworded", "local").is_empty());
+        let found = local_commits(&r.dir, "reworded", "local").unwrap();
+        assert_eq!(marks(&found), pairs(&[("A", false)]));
+    }
+
+    /// FR-002: a commit without added or removed text lines is compared by
+    /// its whole change: made alike on both sides, it is equivalent.
+    #[test]
+    fn an_empty_commit_and_a_mode_change_made_alike_on_both_sides_are_equivalent() {
+        use std::os::unix::fs::PermissionsExt;
+        let r = Repo::new("cherry-no-lines");
+        commit(&r, "x.txt", "x\n", "base");
+        let make = |name: &str| {
+            r.run(&["checkout", "-q", "-b", name, "main"]);
+            r.run(&["commit", "-q", "--allow-empty", "-m", "E"]);
+            std::fs::set_permissions(r.dir.join("x.txt"), std::fs::Permissions::from_mode(0o755)).unwrap();
+            r.run(&["add", "x.txt"]);
+            r.run(&["commit", "-q", "-m", "X"]);
+            r.run(&["checkout", "-q", "main"]);
+        };
+        make("local");
+        commit(&r, "u.txt", "u\n", "U");
+        make("origin");
+        let found = local_commits(&r.dir, "origin", "local").unwrap();
+        assert_eq!(marks(&found), pairs(&[("X", true), ("E", true)]));
+    }
+
+    /// `diff.interHunkContext` would show the context lines between close
+    /// hunks again under `-U0`; `--inter-hunk-context=0` keeps them out.
+    #[test]
+    fn close_hunks_rebased_past_a_change_between_them_stay_equivalent_whatever_inter_hunk_context_says() {
+        let r = Repo::new("cherry-inter-hunk");
+        r.run(&["config", "diff.interHunkContext", "5"]);
+        commit(&r, "x.txt", "1\n2\n3\n4\n5\n6\n7\n8\n9\n", "base");
+        r.run(&["checkout", "-q", "-b", "local"]);
+        commit(&r, "x.txt", "1\nTWO\n3\n4\n5\nSIX\n7\n8\n9\n", "A");
+        r.run(&["checkout", "-q", "main"]);
+        commit(&r, "x.txt", "1\n2\n3\nFOUR\n5\n6\n7\n8\n9\n", "U");
+        r.run(&["checkout", "-q", "-b", "origin", "local"]);
+        r.run(&["rebase", "-q", "main"]);
+        r.run(&["checkout", "-q", "-b", "amended", "origin"]);
+        r.write("x.txt", "1\nTWO!\n3\nFOUR\n5\nSIX\n7\n8\n9\n");
+        r.run(&["commit", "-q", "-a", "--amend", "--no-edit"]);
+        r.run(&["checkout", "-q", "main"]);
+        // Under -U0 alone, git fuses the hunks over the changed line 4.
+        let fused = git(&r.dir, &["show", "-U0", "--format=", "origin"]).stdout_text();
+        assert!(fused.contains("\n FOUR\n"), "{fused}");
+        let found = local_commits(&r.dir, "origin", "local").unwrap();
+        assert_eq!(marks(&found), pairs(&[("A", true)]));
+        let found = local_commits(&r.dir, "amended", "local").unwrap();
+        assert_eq!(marks(&found), pairs(&[("A", false)]));
     }
 }

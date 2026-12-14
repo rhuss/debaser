@@ -115,6 +115,7 @@ pub fn to_json(event: &RunEvent) -> Value {
             upstream: up,
             ms,
             links,
+            ..
         } => {
             m.insert("t".into(), json!("stage"));
             m.insert("stage".into(), json!(stage.as_str()));

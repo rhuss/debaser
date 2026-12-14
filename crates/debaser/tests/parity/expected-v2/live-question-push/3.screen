@@ -1,0 +1,12 @@
+Force-push 1 rebased branch to origin (mine)? [y/N]  n
+✓ rebased own branches onto upstream 0163297 in 0:08  ▲
+    0:02 faster
+ ▕██████████████▏▕█████████████████████████████████████████▏
+ fetch 0:01 · rebase 0:03
+ branches  ■ 1 rebased
+ ! needs you
+   ! 1 rebased branch waits for a push
+       debaser push
+ details   <ROOT>/
+    clone/.git/debaser/reports/20261104-100002-2/report.md
+    · or run with --verbose

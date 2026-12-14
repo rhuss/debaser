@@ -17,10 +17,49 @@ use crate::recipes::load::load_recipe;
 use crate::steps::attribute::Merged;
 use crate::steps::commands::Vars;
 use crate::timings::{self, Timing};
+use crate::views::names::{NameMode, Names};
 
 /// debaser's work directory (`<dir>/work`).
 pub fn work(ctx: &Context) -> PathBuf {
     Paths::new(&ctx.dir).work()
+}
+
+/// How a run writes names (spec 013, research R11): with links and colors
+/// when the live view draws its output (a terminal with colors, no `--json`,
+/// not the events test hook), else plain, so output that is not a terminal
+/// carries no escape code (FR-019).
+pub fn run_name_mode(ctx: &Context) -> NameMode {
+    let hooked = ctx.env.get(crate::live::event_log::VAR).is_some_and(|p| !p.is_empty());
+    if ctx.color && ctx.sink.is_some() && !hooked {
+        NameMode::Terminal
+    } else {
+        NameMode::Plain
+    }
+}
+
+/// How the names of an outcome card without a run view are written (a
+/// `rollback` ending a `rebase` run, spec 013, FR-018): with links and
+/// colors on a terminal with colors, where that card is drawn, else plain.
+pub fn card_name_mode(ctx: &Context) -> NameMode {
+    let hooked = ctx.env.get(crate::live::event_log::VAR).is_some_and(|p| !p.is_empty());
+    if ctx.color && !hooked {
+        NameMode::Terminal
+    } else {
+        NameMode::Plain
+    }
+}
+
+/// How a run names patches, branches and commits in its output (spec 013,
+/// research R11): written in `mode`, from the patch list and the snapshot;
+/// without a snapshot, nothing has a page on origin, and without a patch list
+/// every name is its text.
+pub fn run_names(ctx: &Context, mode: NameMode) -> Names {
+    match (ctx.list.as_ref(), ctx.snapshot()) {
+        (Some(list), Ok(snap)) => Names::new(mode, list, snap),
+        // The build branch keeps its name for its line and its command.
+        (Some(list), Err(_)) => Names::of_target(mode, "", list),
+        _ => Names::plain(),
+    }
 }
 
 /// A commit's first seven digits, or `none`.
@@ -104,6 +143,7 @@ pub fn stage(ctx: &Context, name: Stage, state: StageState, summary: Option<&str
             upstream: None,
             ms: None,
             links: None,
+            tones: None,
         },
     )
 }

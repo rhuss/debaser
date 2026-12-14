@@ -35,6 +35,8 @@ pub const VERSION: &str = env!("DEBASER_VERSION");
 /// The date of the commit debaser was built from (`2026-12-12`), which
 /// `--version --verbose` adds; empty when the build had no git (build.rs).
 pub const DATE: &str = env!("DEBASER_DATE");
+/// When the binary's sources were last compiled, in UTC (`build.rs`).
+pub const BUILT: &str = env!("DEBASER_BUILT");
 
 /// What a command runs with from the process (0.1.2's `IO`).
 pub struct Io {
@@ -106,8 +108,11 @@ pub fn run(argv: &[String], io: &Io) -> i32 {
             io.output.out(format!("debaser {VERSION}\n").as_bytes());
             // A second line only on request: scripts and the release checks
             // compare the first line exactly.
-            if args.iter().any(|a| a == "--verbose") && !DATE.is_empty() {
-                io.output.out(format!("date: {DATE}\n").as_bytes());
+            if args.iter().any(|a| a == "--verbose") {
+                if !DATE.is_empty() {
+                    io.output.out(format!("date: {DATE}\n").as_bytes());
+                }
+                io.output.out(format!("built: {BUILT} UTC\n").as_bytes());
             }
             return Exit::Ok.code();
         }
@@ -172,6 +177,7 @@ fn run_verb(verb: &Verb, dir: Option<&str>, args: Vec<String>, io: &Io) -> Resul
         Box::new(NoTerminalAsker { offers_trust_recipe })
     };
     let mut ctx = Context::new(repo.clone(), dir.clone(), io.env.clone(), io.output.clone(), asker);
+    ctx.cwd = io.cwd.clone();
     ctx.list = list;
     let _ = ctx.snapshot.set(snap);
     ctx.offers_trust_recipe = offers_trust_recipe;
@@ -313,6 +319,7 @@ mod tests {
                 "debaser list --json",
                 "debaser add '<PR URL>'",
                 "debaser build --json",
+                "debaser push <branch>",
             ] {
                 assert!(out.contains(command), "missing {command}");
             }
@@ -345,6 +352,9 @@ mod tests {
             let line = out.lines().find(|l| l.starts_with(&format!("  {command}"))).unwrap();
             assert!(line.contains("[--verbose]"), "{line}");
         }
+        // Spec 013: `status` takes it too, and the live view's end says what it does.
+        assert!(out.lines().any(|l| l.starts_with("  status --verbose ")), "{out}");
+        assert!(out.contains("At the end, the live view says what needs you; --verbose prints the details.\n"));
     }
 
     #[test]
@@ -385,7 +395,7 @@ mod tests {
     fn a_command_s_options_are_checked_against_what_it_accepts() {
         let repo = Repo::new("main");
         for (argv, message) in [
-            (&["status", "--verbose"][..], "unexpected --verbose"),
+            (&["status", "--push"][..], "unexpected --push"),
             (
                 &["build", "--rebase", "sometimes"],
                 "--rebase must be one of all, conflicting, off",

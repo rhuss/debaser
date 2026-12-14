@@ -3,7 +3,7 @@
  fetch 0:00 · rebase 0:00 · merge 0:06 · verify 0:13 · accept 0:01
  branches  ■■ 2 current
  patches   ■ 1 merged  ■ 1 user-resolved
- report    <DIR>/
-    reports/20261104-100004/report.md
+ details   <DIR>/
+    reports/20261104-100004/report.md  · or run with --verbose
 ✓ build done · artifact <ROOT>/
   clone-debaser/dist/widget-custom

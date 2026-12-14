@@ -24,7 +24,7 @@ pub fn patch_link(source: &Source, fork: Option<&str>) -> Option<String> {
 
 /// Each kind of patch in its own color, so a list shows at a glance which are
 /// PRs, own branches and branches from other forks.
-fn kind_tone(s: &Source) -> Tone {
+pub fn kind_tone(s: &Source) -> Tone {
     match s {
         Source::Pr { .. } => Tone::Cyan,
         Source::Branch { .. } => Tone::Blue,

@@ -1,0 +1,5 @@
+path rebase/mine-build.log
+path rebase/mine-install.log
+path rebase/mine-test.log
+path rebase/mine-typecheck.log
+path result.json

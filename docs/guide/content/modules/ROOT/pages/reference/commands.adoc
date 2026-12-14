@@ -45,6 +45,12 @@
 // debaser:crates/debaser/src/cli/args.rs:125-210
 // debaser:crates/debaser/src/cli/commands/publish.rs:1-55
 // debaser:crates/debaser/src/cli/commands/build.rs:1-40
+// debaser:crates/debaser/src/cli/args.rs:150-225
+// debaser:crates/debaser/src/cli/usage.rs:1-80
+// debaser:crates/debaser/src/cli/commands/push.rs:1-283
+// debaser:crates/debaser/src/cli/commands/status.rs:300-315
+// debaser:crates/debaser/src/views/names.rs:1-158
+// debaser:crates/debaser/src/live/render.rs:1424-1508
 
 A debaser command line has the form `debaser [--dir <path>] <command> [options]`.
 `debaser --help` prints the usage text.
@@ -189,11 +195,12 @@ See xref:user/patch-list.adoc[Managing the patch list].
 `--verbose` +
 `--json` +
 `--publish` +
-`--adopt`
+`--adopt` +
+`--accept-fixes`
 |Lock: yes +
 JSON: yes
 |Asks to trust a new or changed xref:recipe-author/recipes.adoc#trust[project recipe], which `--trust-recipe` answers.
-Asks to force-push your rebased xref:overview/concepts.adoc#own-patch[own branches], which `--push` answers.
+Asks to force-push your rebased xref:overview/concepts.adoc#own-patch[own branches], which `--push` answers; a branch whose agent fixes wait for review is left out unless the run has `--accept-fixes`.
 With a publish target, asks whether to publish the build, which `--publish` answers, and asks for consent to replace commits debaser did not publish, which `--adopt` answers.
 Works in the build directory.
 See xref:user/first-build.adoc[Your first build] and xref:user/build-directory.adoc[The build directory].
@@ -205,7 +212,8 @@ See xref:user/first-build.adoc[Your first build] and xref:user/build-directory.a
 `--trust-recipe` +
 `--verbose` +
 `--json` +
-`--skip-branch`
+`--skip-branch` +
+`--accept-fixes`
 |Lock: yes +
 JSON: yes
 |Asks the same questions as `build`, answered by the same options.
@@ -220,7 +228,7 @@ See xref:user/own-branches.adoc[Rebasing your own branches].
 |Lock: yes +
 JSON: no
 |Asks the same questions as `build`, and `--trust-recipe` answers the trust question.
-If the stopped run was started with `--push`, `continue` pushes without asking.
+If the stopped run was started with `--push`, `continue` pushes without asking, and it keeps the run's `--accept-fixes` as well.
 Resumes a stopped run.
 A stopped build goes on in the build directory.
 See xref:user/stops.adoc#continue[Continue a stopped run].
@@ -244,8 +252,20 @@ Publishes the last build debaser finished, or the build `debaser rollback` resto
 Writes no report.
 See xref:user/publish.adoc#publish-later[Publish later with `debaser publish`].
 
+|`push [<branch>...]`
+|`--accept-fixes`
+|Lock: yes +
+JSON: no
+|Without branch names and without `--accept-fixes`, asks once for each branch whose agent fixes wait for review whether to accept them and push it; without a terminal, it skips such a branch with a note.
+Pushes the rebased own branches whose push is pending, and the integration branch when the last `build --push` could not push it.
+Branch names restrict it to those branches, and naming a branch accepts its agent fixes.
+Refuses while a run is stopped or running, and refuses a name that is neither an own branch of the patch list nor the build branch.
+Fetches nothing and writes no report.
+See xref:user/own-branches.adoc#debaser-push[Push what waits with `debaser push`].
+
 |`status`
 |`--fetch` +
+`--verbose` +
 `--json`
 |Lock: no +
 JSON: yes
@@ -328,7 +348,15 @@ It wins over the second positional.
 |`--verbose`
 |`build`, `rebase`, `continue`
 |In the live view on a terminal with at least 20 rows, shows the full log with the view pinned above it.
+At the end of the run, the live view prints the details in place of the short ending (see xref:user/first-build.adoc#end-of-run[What the end of a run tells you]).
 |off
+
+|`--verbose`
+|`status`
+|Gives the hints for each branch, each with its `debaser push <branch>` command, and the `agent fixes to review:` block, in place of the short hints a terminal with colors shows.
+Without such a terminal, `status` gives these hints anyway.
+See xref:user/status.adoc#hints[Hints].
+|short hints on a terminal
 
 |`--verbose`
 |`rollback`
@@ -343,9 +371,18 @@ It wins over the second positional.
 |`--push`
 |`build`, `rebase`
 |Force-pushes the rebased own branches to `origin` without asking.
+A branch whose agent fixes wait for review is not pushed unless the run also has `--accept-fixes`.
 With `build`, it also force-pushes the integration branch to `origin` at the end of a successful build.
 See xref:user/own-branches.adoc#push[Push rebased branches].
 |asked on a terminal, else not pushed
+
+|`--accept-fixes`
+|`build`, `rebase`, `push`
+|Accepts the agent's fixes of every own branch the command pushes, without asking, so such branches are pushed like any other.
+With `build` and `rebase`, it takes effect only where a push happens: with `--push`, or after a yes to the push question.
+`continue` keeps it for the run it resumes.
+See xref:user/own-branches.adoc#fix-review[Review the agent's fixes before they are pushed].
+|branches with agent fixes held back for review
 
 |`--rebase <mode>`
 |`build`, `rebase`
@@ -397,7 +434,7 @@ See xref:user/status.adoc#fetch[Check against the latest upstream].
 
 == Terminal behavior
 
-The table says when debaser asks questions, when it uses color, and which display it draws.
+The table says when debaser asks questions, when it uses color and links, and which display it draws.
 
 [cols="2,5",options="header"]
 |===
@@ -412,18 +449,40 @@ The table says when debaser asks questions, when it uses color, and which displa
 |Live view
 |`build`, `rebase`, and `continue` with color and without `--json`.
 
+|Short ending
+|A run in the live view that ends without a stop, without `--verbose`.
+The end card says what needs you and what debaser did for you, and points to `report.md`.
+With `--verbose`, the details follow the counts instead (see xref:user/first-build.adoc#end-of-run[What the end of a run tells you]).
+
+|Short hints in `status`
+|Color and no `--verbose`.
+
 |Checklist
 |`rollback` with color and without `--verbose`.
+
+|Links and kind colors
+|Color.
+A pull request (`#12`, `owner/repo#12`) links to its page and is cyan.
+An own branch links to its page on `origin` when `origin` is on github.com, and is blue.
+A branch of another repository links to its page on that repository and is magenta.
+The integration branch links to its page on `origin` and keeps its usual style.
+A commit debaser knows to be on `origin` links to its page there.
+Names have links and colors in the live view's rows, the end card and short ending, the details, the `own branches:` and `agent fixes to review:` blocks, the push lines, `debaser push`, the `status` table, its hints and `Conflicts` section, and `list`.
+A name without a known page is printed without a link.
 
 |Progress lines on standard error, the summary on standard output
 |Neither the live view nor the checklist is shown, and `--json` is not given (see <<json>>).
 |===
+
+Output without color carries no escape codes.
+`report.md` writes the same names as Markdown links.
 
 [#json]
 == JSON output
 
 With `--json`, standard output holds only the JSON, and the summary lines go to standard error.
 A command that ends in an error before it has a result, such as a refusal, prints no JSON; the message goes to standard error.
+`push` takes no `--json`: the option is a usage error there.
 
 [cols="2,5",options="header"]
 |===

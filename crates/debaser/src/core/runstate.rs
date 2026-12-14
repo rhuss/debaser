@@ -126,18 +126,64 @@ pub struct PlannedPatch {
     /// the source of `replacedLocal` in the result.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replaced: Option<Replaced>,
+    /// With rebasing off: an older copy the run merged at origin's commit
+    /// without moving it, and why (spec 011, FR-005, FR-006): the source of
+    /// its end block entry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held: Option<Held>,
+    /// The fetch found the local branch diverged from origin's copy and
+    /// planned the local branch (spec 011): the source of its end block entry
+    /// when the rebase phase did not report it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub divergence: Option<Divergence>,
 }
 
 /// A move of an own branch's older local copy to origin's commit (spec 008,
 /// data-model.md "Replaced"): planned by the rebase phase's selection, done
-/// before the branch is rebased or merged. Only a branch no worktree has
-/// checked out is ever moved.
+/// before the branch is rebased or merged. A branch a worktree has checked out
+/// moves only with `--in-worktree`, together with that worktree's files (spec
+/// 011, FR-004).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Replaced {
     /// The local branch's commit before the move (`replacedLocal`).
     pub local: String,
     /// Origin's commit the branch was moved to.
     pub origin: String,
+    /// The absolute path of the worktree whose files move with the branch
+    /// (spec 011, FR-004); `None` for a branch no worktree has checked out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree: Option<String>,
+}
+
+/// An older copy of origin's the run did not move (spec 011, data-model.md
+/// "Held"): the build merges origin's commit, and the end block gives the
+/// command that updates the branch and its worktree.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Held {
+    /// The absolute path of the worktree that holds the branch; empty for a
+    /// free branch whose move failed.
+    pub worktree: String,
+    /// Origin's commit the build merges and the update command names.
+    pub origin: String,
+    /// Why it was not moved.
+    pub why: HeldWhy,
+}
+
+/// Why an older copy was not moved (spec 011, FR-005, FR-006).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum HeldWhy {
+    /// Checked out in a worktree, and the run had no `--in-worktree` (or
+    /// rebasing was off).
+    CheckedOut,
+    /// With `--in-worktree`: the worktree's tracked files have changes.
+    Dirty,
+    /// A worktree is rebasing it.
+    Rebasing,
+    /// A worktree is bisecting it.
+    Bisecting,
+    /// Taking origin's copy failed: git's first error line.
+    MoveFailed(String),
 }
 
 /// What a real divergence of an own branch from origin's copy holds (spec
@@ -156,6 +202,10 @@ pub struct Divergence {
     /// copy" command.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree: Option<String>,
+    /// Origin's commit compared with, for the two commands (spec 011); empty
+    /// in a run state written before it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub origin: String,
 }
 
 /// A patch merged into the build, as the report and the harness prompts name it.
@@ -379,6 +429,44 @@ pub enum RebaseHow {
 pub enum PushOutcome {
     Pushed,
     Refused,
+    /// Not pushed: the agent's fixes on the branch are not accepted (spec
+    /// 013, FR-012). Not a refusal, and `continue` does not offer it again.
+    Held,
+}
+
+/// The agent's fix commits on a rebased own branch that are not pushed yet,
+/// this run's and earlier runs' (spec 013, FR-012a), and whether they are
+/// accepted.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Review {
+    /// Full ids of the fix commits on the branch, oldest first.
+    pub fixes: Vec<String>,
+    /// Accepted by naming, a yes, or `--accept-fixes` (FR-016).
+    pub accepted: bool,
+    /// The commit before the first fix, which reject commands reset or rebase to.
+    pub base: String,
+    /// Every commit after `base` is a fix: the reject is `reset --keep` or
+    /// `branch -f`, else `rebase -i` (FR-015).
+    pub newest: bool,
+    /// Absolute path of the worktree that has the branch checked out, for `git -C`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree: Option<String>,
+}
+
+/// What became of the build branch's push at the end of a build (spec 013,
+/// research R6).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BranchPush {
+    /// The push went through.
+    pub pushed: bool,
+    /// The build branch tip that was pushed.
+    pub tip: String,
+    /// Git's refusal or error line (`push::refusal_line`), when not pushed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// Absolute path of `<report>/push.log`, when not pushed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub log: Option<String>,
 }
 
 /// A check that failed once on a rebased branch and passed when run again.
@@ -428,14 +516,61 @@ pub struct RebaseResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replaced: Option<Replaced>,
     /// `true`: an older copy of origin's that was not moved (a worktree has
-    /// it checked out, rebases or bisects it, or the move failed); `reason`
-    /// says why (spec 008).
+    /// it checked out, rebases or bisects it, its tracked files have changes
+    /// under `--in-worktree`, or the move failed); `reason` says why (spec
+    /// 008), `held` where and why (spec 011).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stale: Option<bool>,
     /// With `diverged`: the local-only commits and how to resolve it (spec 008).
     /// Kept apart from `worktree`, which `status` reads as "in worktree".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub divergence: Option<Divergence>,
+    /// With `stale`: where the older copy is held and why (spec 011), for the
+    /// end block; `reason` keeps its self-contained text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held: Option<Held>,
+    /// The agent fixes on the branch that are not pushed yet, this run's and
+    /// earlier runs' (spec 013, FR-012a), and whether they are accepted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<Review>,
+}
+
+impl Review {
+    /// Its fixes wait for review: there are some, and nobody accepted them.
+    pub fn unaccepted(&self) -> bool {
+        !self.accepted && !self.fixes.is_empty()
+    }
+}
+
+impl RebaseResult {
+    /// The agent fixes on the branch that nobody accepted yet, when it has
+    /// any (spec 013, FR-012).
+    pub fn unaccepted_fixes(&self) -> Option<&[String]> {
+        self.review
+            .as_ref()
+            .filter(|v| v.unaccepted())
+            .map(|v| v.fixes.as_slice())
+    }
+
+    /// A rebase whose push is due: rebased now or earlier, and not pushed,
+    /// held or refused yet.
+    pub fn push_due(&self) -> bool {
+        (self.outcome == RebaseOutcome::Rebased || self.pending == Some(true))
+            && self.to.is_some()
+            && self.push.is_none()
+    }
+
+    /// The branch waits for a push with this result's tip: rebased now or
+    /// earlier, with a tip to push (due, held or refused). A branch that
+    /// kept fixes without such a rebase waits for its next one.
+    pub fn waits_for_push(&self) -> bool {
+        (self.outcome == RebaseOutcome::Rebased || self.pending == Some(true)) && self.to.is_some()
+    }
+
+    /// Agent fixes on the branch wait for review: unaccepted, not pushed.
+    pub fn fixes_to_review(&self) -> bool {
+        self.unaccepted_fixes().is_some() && self.push != Some(PushOutcome::Pushed)
+    }
 }
 
 /// An own branch the rebase phase is about to rebase.
@@ -610,6 +745,13 @@ pub struct RunState {
     /// committed since (SC-002).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub verified: Option<String>,
+    /// The run was started with `--accept-fixes` (spec 013, FR-017);
+    /// `continue` keeps it, as it keeps `push`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub accept_fixes: bool,
+    /// What became of the build branch's push in `finish` (spec 013, research R6).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch_push: Option<BranchPush>,
 }
 
 impl RunState {
@@ -639,6 +781,8 @@ impl RunState {
             publish: None,
             publication: None,
             verified: None,
+            accept_fixes: false,
+            branch_push: None,
         }
     }
 
@@ -753,6 +897,8 @@ mod tests {
             merge: Some("e".repeat(40)),
             older: None,
             replaced: None,
+            held: None,
+            divergence: None,
         });
         run.conflicts.push(Conflict {
             patch: "acme/widget#109".into(),
@@ -984,6 +1130,7 @@ mod tests {
         let replaced = Replaced {
             local: "1".repeat(40),
             origin: "2".repeat(40),
+            worktree: None,
         };
         let mut moved = r.clone();
         moved.replaced = Some(replaced.clone());
@@ -993,6 +1140,7 @@ mod tests {
             more: 2,
             error: Some("fatal: bad revision".into()),
             worktree: None,
+            origin: String::new(),
         });
         let raw = serde_json::to_value(&moved).unwrap();
         assert_eq!(
@@ -1025,6 +1173,142 @@ mod tests {
         run.rebased = Some(vec![moved]);
         save_run(&s.0, &run).unwrap();
         assert_eq!(load_run(&s.0).unwrap(), Some(run));
+    }
+
+    /// Spec 011: the fields for older copies held in worktrees and for the end
+    /// block are optional; a run.json written by 0.2.1 loads, and a value
+    /// without them writes out byte for byte as before.
+    #[test]
+    fn held_and_divergence_fields_are_optional_kebab_case_and_round_trip() {
+        let result = json!({
+            "patch": "mine", "branch": "mine", "from": "a", "to": null, "lease": "b",
+            "outcome": "skipped", "reason": "x", "push": null, "stale": true,
+            "replaced": { "local": "c", "origin": "d" },
+            "divergence": { "local_only": ["4c5d6e7 Fix"], "more": 0, "worktree": "/w" },
+        });
+        let planned = json!({
+            "source": { "kind": "branch", "name": "mine" }, "display": "mine", "description": "d",
+            "commit": "a", "ref": "refs/heads/mine", "pr_link": null, "skip": null, "older": "c",
+        });
+        let r: RebaseResult = serde_json::from_value(result.clone()).unwrap();
+        let p: PlannedPatch = serde_json::from_value(planned.clone()).unwrap();
+        assert_eq!((&r.held, &p.held, &p.divergence), (&None, &None, &None));
+        assert_eq!(r.replaced.as_ref().unwrap().worktree, None);
+        assert_eq!(r.divergence.as_ref().unwrap().origin, "");
+        assert_eq!(serde_json::to_value(&r).unwrap(), result);
+        assert_eq!(serde_json::to_value(&p).unwrap(), planned);
+        // With them: kebab-case reasons, the move's worktree, origin's commit of a divergence.
+        let cases = [
+            (HeldWhy::CheckedOut, json!("checked-out")),
+            (HeldWhy::Dirty, json!("dirty")),
+            (HeldWhy::Rebasing, json!("rebasing")),
+            (HeldWhy::Bisecting, json!("bisecting")),
+            (
+                HeldWhy::MoveFailed("fatal: cannot lock ref".into()),
+                json!({ "move-failed": "fatal: cannot lock ref" }),
+            ),
+        ];
+        for (why, want) in cases {
+            assert_eq!(serde_json::to_value(&why).unwrap(), want);
+            assert_eq!(serde_json::from_value::<HeldWhy>(want).unwrap(), why);
+        }
+        let held = Held {
+            worktree: "/w".into(),
+            origin: "2".repeat(40),
+            why: HeldWhy::Dirty,
+        };
+        let mut r = r;
+        r.held = Some(held.clone());
+        r.replaced.as_mut().unwrap().worktree = Some("/w".into());
+        r.divergence.as_mut().unwrap().origin = "2".repeat(40);
+        let raw = serde_json::to_value(&r).unwrap();
+        assert_eq!(
+            raw["held"],
+            json!({ "worktree": "/w", "origin": "2".repeat(40), "why": "dirty" })
+        );
+        assert_eq!(raw["replaced"]["worktree"], json!("/w"));
+        assert_eq!(raw["divergence"]["origin"], json!("2".repeat(40)));
+        let mut p = p;
+        p.held = Some(held);
+        p.divergence = r.divergence.clone();
+        let s = Scratch::new("held");
+        let mut run = sample();
+        run.plan[0] = p;
+        run.rebased = Some(vec![r]);
+        save_run(&s.0, &run).unwrap();
+        assert_eq!(load_run(&s.0).unwrap(), Some(run));
+    }
+
+    /// Spec 013: the fields for agent fixes, `--accept-fixes` and the build
+    /// branch's push are optional; a run.json written by 0.2.x loads, and a
+    /// value without them writes out byte for byte as before.
+    #[test]
+    fn review_accept_fixes_and_branch_push_are_optional_and_round_trip() {
+        let result = json!({
+            "patch": "mine", "branch": "mine", "from": "a", "to": "b", "lease": "c",
+            "outcome": "rebased", "fixes": ["d"], "push": null,
+        });
+        let r: RebaseResult = serde_json::from_value(result.clone()).unwrap();
+        assert_eq!(r.review, None);
+        assert_eq!(serde_json::to_value(&r).unwrap(), result);
+        // A run.json of 0.2.x: no new keys; it loads with neither set.
+        let s = Scratch::new("review-absent");
+        save_run(&s.0, &sample()).unwrap();
+        let text = std::fs::read_to_string(s.0.join("run.json")).unwrap();
+        let raw: Value = serde_json::from_str(&text).unwrap();
+        assert!(raw.get("accept_fixes").is_none() && raw.get("branch_push").is_none());
+        let loaded = load_run(&s.0).unwrap().unwrap();
+        assert_eq!((loaded.accept_fixes, &loaded.branch_push), (false, &None));
+        assert_eq!(
+            serde_json::to_string_pretty(&loaded).unwrap(),
+            serde_json::to_string_pretty(&sample()).unwrap()
+        );
+        // With them: snake_case keys that round-trip, and "held" as a push outcome.
+        let mut held = r.clone();
+        held.push = Some(PushOutcome::Held);
+        held.review = Some(Review {
+            fixes: vec!["d".repeat(40)],
+            accepted: false,
+            base: "e".repeat(40),
+            newest: true,
+            worktree: Some("/w".into()),
+        });
+        let raw = serde_json::to_value(&held).unwrap();
+        assert_eq!(raw["push"], json!("held"));
+        assert_eq!(
+            raw["review"],
+            json!({ "fixes": ["d".repeat(40)], "accepted": false, "base": "e".repeat(40), "newest": true, "worktree": "/w" })
+        );
+        assert_eq!(
+            serde_json::from_value::<PushOutcome>(json!("held")).unwrap(),
+            PushOutcome::Held
+        );
+        let mut run = sample();
+        run.accept_fixes = true;
+        run.branch_push = Some(BranchPush {
+            pushed: false,
+            tip: "f".repeat(40),
+            reason: Some("fatal: Could not read from remote repository.".into()),
+            log: Some("/r/push.log".into()),
+        });
+        run.rebased = Some(vec![held]);
+        let s = Scratch::new("review");
+        save_run(&s.0, &run).unwrap();
+        let raw: Value = serde_json::from_str(&std::fs::read_to_string(s.0.join("run.json")).unwrap()).unwrap();
+        assert_eq!(raw["accept_fixes"], json!(true));
+        assert_eq!(raw["branch_push"]["pushed"], json!(false));
+        assert_eq!(raw["branch_push"]["log"], json!("/r/push.log"));
+        assert_eq!(load_run(&s.0).unwrap(), Some(run));
+        let pushed = BranchPush {
+            pushed: true,
+            tip: "f".repeat(40),
+            reason: None,
+            log: None,
+        };
+        assert_eq!(
+            serde_json::to_value(&pushed).unwrap(),
+            json!({ "pushed": true, "tip": "f".repeat(40) })
+        );
     }
 
     #[test]

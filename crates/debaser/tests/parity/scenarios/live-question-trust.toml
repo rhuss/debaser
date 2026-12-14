@@ -5,7 +5,7 @@
 # pinned view, and no ends the view in the error card.
 id = "live-question-trust"
 title = "the trust question pauses a live build; no ends the pinned view in the error card"
-tags = ["recipe-format"]
+tags = ["recipe-format", "ending"]
 covers = ["contract:79"]
 
 [repo_recipe]

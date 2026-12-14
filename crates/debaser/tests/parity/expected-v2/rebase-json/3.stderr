@@ -1,0 +1,17 @@
+debaser: fetching upstream main
+debaser: rebasing mine onto upstream (9a2b6c2)
+debaser: running install on mine rebased
+debaser: running typecheck on mine rebased
+debaser: running test on mine rebased
+debaser: running build on mine rebased
+debaser: rebasing local onto upstream (abd2d7b)
+debaser: running install on local rebased
+debaser: running typecheck on local rebased
+debaser: running test on local rebased
+debaser: running build on local rebased
+debaser: rebased own branches onto upstream d9dfce3
+  rebased mine: 9a2b6c2 to cf3c71c (clean); undo: git branch -f mine refs/debaser/rebase-backup/mine
+  rebased local: abd2d7b to 2896bdc (clean); undo: git branch -f local refs/debaser/rebase-backup/local
+  push: debaser push mine
+  push: debaser push local
+  report: <DIR>/reports/20261104-100000/report.md

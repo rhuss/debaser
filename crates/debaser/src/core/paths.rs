@@ -171,6 +171,10 @@ impl Paths {
     pub fn published(&self) -> PathBuf {
         self.dir.join("published.json")
     }
+    /// Which agent fixes on own branches wait for review (spec 013, research R7).
+    pub fn fixes(&self) -> PathBuf {
+        self.dir.join("fixes.json")
+    }
 }
 
 #[cfg(test)]
@@ -239,6 +243,8 @@ mod tests {
             (p.latest(), "/d/reports/latest"),
             (p.start_artifact(), "/d/work/artifact.start"),
             (p.builds(), "/d/builds"),
+            (p.published(), "/d/published.json"),
+            (p.fixes(), "/d/fixes.json"),
         ];
         for (got, want) in all {
             assert_eq!(got, PathBuf::from(want));

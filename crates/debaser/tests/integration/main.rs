@@ -26,6 +26,7 @@ mod origin_copy;
 mod patchlist;
 mod propose_merged;
 mod publish;
+mod push;
 mod rebase;
 mod recipes;
 mod rename;

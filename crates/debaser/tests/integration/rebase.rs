@@ -146,13 +146,9 @@ fn build_rebases_own_branches_behind_upstream_conflicting_or_not_and_merges_the_
     );
     let report = read(latest(&w).join("report.md"));
     has(&report, "undo: git branch -f stale refs/debaser/rebase-backup/stale");
-    has(
-        &result.out,
-        &format!(
-            "git push --force-with-lease=refs/heads/clean: origin {}:refs/heads/clean",
-            tip_of(&w, "clean")
-        ),
-    );
+    // Spec 013, FR-008: a branch waiting for a push points to `debaser push <b>`.
+    has(&result.out, "  push: debaser push clean\n");
+    lacks(&result.out, "git push --force-with-lease=");
     has(&report, "## Rebased branches");
 }
 
@@ -297,7 +293,7 @@ fn the_harness_adapts_a_rebased_branch_whose_checks_fail_as_a_fix_commit_to_revi
     let fix = tip_of(&w, "mine");
     has(
         &result.out,
-        &format!("the harness fixed its checks in {}, review before pushing", short(&fix)),
+        &format!("the agent fixed its checks in {}, held for your review", short(&fix)),
     );
     has(
         &read(latest(&w).join("report.md")),
@@ -316,19 +312,22 @@ fn the_harness_adapts_a_rebased_branch_whose_checks_fail_as_a_fix_commit_to_revi
             ..Extra::recipe(clashes_with_upstream())
         },
     );
+    // Spec 013, FR-012: the branch is held back for review of its fix, with
+    // the line that says so; nothing else waits, so nothing is asked.
     let pushed = run_with(&mut v, With::answers(&["n"]), &["rebase"]);
     code(&pushed, 0);
-    let review = format!(
-        "review mine before pushing: the harness fixed its checks in {}",
-        short(&tip_of(&v, "mine"))
+    let tip = tip_of(&v, "mine");
+    let fix = short(&tip);
+    has(
+        &pushed.out,
+        &format!("holding back mine: the agent fixed its checks in {fix}; review them first (git show {fix})"),
     );
-    let shown = pushed
-        .out
-        .find(&review)
-        .unwrap_or_else(|| panic!("{review:?} not in:\n{}", pushed.out));
-    let asked = pushed.out.find("? [y/N]").expect("the push question");
-    assert!(shown < asked, "{}", pushed.out);
-    assert_eq!(pushed.out.matches("? [y/N]").count(), 1, "{}", pushed.out);
+    lacks(&pushed.out, "? [y/N]");
+    lacks(&pushed.out, "  push: debaser push mine");
+    has(
+        &pushed.out,
+        "  agent fixes to review:\n    mine: not pushed until you accept the agent's fixes\n",
+    );
 }
 
 #[test]
@@ -583,10 +582,9 @@ fn rebased_branches_are_pushed_with_a_lease_after_a_yes_or_with_push_and_a_moved
     let no = run_with(&mut declined, With::answers(&["n"]), &["rebase"]);
     code(&no, 0);
     assert_eq!(on_fork(&declined, "mine"), old);
-    has(
-        &no.out,
-        &format!("git push --force-with-lease=refs/heads/mine:{old} origin"),
-    );
+    // Spec 013, FR-008: the branch waits for `debaser push mine`.
+    has(&no.out, "  push: debaser push mine\n");
+    assert!(!old.is_empty());
 
     let (mut raced, old) = pushed_mine();
     let elsewhere = git(&raced, &raced.seed, &["rev-parse", "main"]);
@@ -605,10 +603,7 @@ fn rebased_branches_are_pushed_with_a_lease_after_a_yes_or_with_push_and_a_moved
     let refused = run_with(&mut raced, With::answers(&["y"]), &["rebase"]);
     code(&refused, 1);
     has(&refused.out, "push of mine refused");
-    has(
-        &refused.out,
-        &format!("retry: git push --force-with-lease=refs/heads/mine:{old} origin"),
-    );
+    has(&refused.out, "  retry: debaser push mine\n");
     assert!(latest(&raced).join("rebase/mine-push.log").exists());
     assert_eq!(on_fork(&raced, "mine"), elsewhere);
     assert_eq!(backup_of(&raced, "mine"), Some(old));
@@ -887,10 +882,7 @@ fn a_rejected_in_worktree_resolution_after_an_earlier_commit_keeps_the_branch_at
     assert!(!behind_upstream(&w, "busy"));
     let busy = tip_of(&w, "busy");
     assert_eq!(git(&w, &tree, &["rev-parse", "HEAD"]), busy);
-    has(
-        &result.out,
-        &format!("git push --force-with-lease=refs/heads/busy: origin {busy}:refs/heads/busy"),
-    );
+    has(&result.out, "  push: debaser push busy\n");
 }
 
 #[test]
@@ -1190,9 +1182,14 @@ fn a_rebased_branch_not_pushed_yet_is_offered_again_and_keeps_its_backup_until_i
     let second = run_with(&mut w, With::answers(&["n"]), &["rebase"]);
     has(&second.out, "mine: rebased earlier, push pending");
     lacks(&second.out, "diverged");
-    has(
-        &second.out,
-        &format!("git push --force-with-lease=refs/heads/mine:{old} origin {rebased}:refs/heads/mine"),
+    has(&second.out, "  push: debaser push mine\n");
+    assert_eq!(
+        try_git(&w, &w.clone, &["rev-parse", "refs/debaser/rebase-lease/mine"]).as_deref(),
+        Some(old.as_str())
+    );
+    assert_eq!(
+        try_git(&w, &w.clone, &["rev-parse", "refs/debaser/rebased/mine"]).as_deref(),
+        Some(rebased.as_str())
     );
     // A new commit on the rebased branch, then upstream moves again: rebased from
     // the new tip, which becomes the backup; the commit stays.
@@ -1440,7 +1437,7 @@ fn a_pending_push_stays_offered_while_its_branch_is_checked_out() {
     checked_out(&w, "mine");
     let again = run_with(&mut w, With::answers(&["n"]), &["rebase"]);
     has(&again.out, "mine: rebased earlier, push pending");
-    has(&again.out, "push: git push --force-with-lease=refs/heads/mine:");
+    has(&again.out, "  push: debaser push mine\n");
 }
 
 #[test]
@@ -1510,4 +1507,31 @@ fn with_origin_fetching_upstream_and_pushing_to_the_fork_build_uses_the_forks_ne
     let result = run(&mut w, &["build"]);
     code(&result, 0);
     assert_eq!(commits(&w), [pushed]);
+}
+
+/// Spec 013, FR-005a: a `rebase --push` on the live view names a branch it
+/// left alone as a `!` item, its worktree hint turned into the command.
+#[test]
+fn a_live_rebase_names_a_branch_it_left_alone_in_its_short_ending() {
+    let mut w = world();
+    branch(&mut w, "mine", &[("mine.txt", "mine\n")]);
+    branch(&mut w, "busy", &[("busy.txt", "busy\n")]);
+    upstream_moves(&mut w, &[("up.txt", "up\n")]);
+    let tree = checked_out(&w, "busy");
+    configure_own(&w, &["mine", "busy"], Extra::default());
+    let result = run_with(&mut w, With::live(), &["rebase", "--push"]);
+    code(&result, 0);
+    let out = unpainted(&result.out);
+    // A branch left alone is a problem of a rebase run: the card's head is `◐`.
+    let card = &out[out.rfind("◐ rebased own branches").expect("the card")..];
+    has(card, " ! needs you\n");
+    // The path may wrap after a slash: compared without the spaces.
+    let joined: String = card.split_whitespace().collect();
+    has(
+        &joined,
+        format!("!busywasleftalone:checkedoutin{}\n", text(&tree)).trim_end(),
+    );
+    has(card, "\n       debaser rebase --in-worktree\n");
+    has(card, " ✓ done for you\n   1 branch pushed to origin\n");
+    lacks(card, "rebases it there");
 }

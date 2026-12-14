@@ -56,6 +56,11 @@
 // debaser:src/run/harness-common.ts:10-11
 // debaser:crates/debaser/src/publish/mod.rs:1-330
 // debaser:crates/debaser/src/run/fetch.rs:80-140
+// debaser:crates/debaser/src/cli/commands/push.rs:134-283
+// debaser:crates/debaser/src/run/rebase_phase.rs:285-400
+// debaser:crates/debaser/src/run/finish.rs:153-184
+// debaser:crates/debaser/src/ask/mod.rs:60,94-97
+// debaser:crates/debaser/src/report/report.rs:368-374,1003-1011
 
 A build that runs on a schedule or from a CI job keeps the patched tool current without you starting it by hand.
 Such a run has no terminal: nobody reads the live view (the progress card debaser redraws on a color terminal), and nobody answers a question.
@@ -76,6 +81,8 @@ A non-empty `NO_COLOR`, or `TERM` set to `dumb`, turns the live view off as well
 Without the live view, debaser prints plain output.
 Progress lines that start with `debaser:` and the output of the recipe's steps go to stderr.
 The summary at the end goes to stdout, or to stderr with `--json`.
+The live view ends with a short ending instead of the summary, unless you pass `--verbose` (xref:user/first-build.adoc#end-of-run[What the end of a run tells you]).
+`debaser status` follows the same rule for its hints: short ones when standard output is a terminal with colors and `--verbose` is not given, one hint for each branch otherwise.
 
 `--json` turns off the live view, not the questions.
 A `--json` run started on a terminal still asks, because its standard input is a terminal.
@@ -83,7 +90,7 @@ A `--json` run started on a terminal still asks, because its standard input is a
 [#questions-and-the-flags-that-replace-them]
 === Questions and the flags that replace them
 
-Five of debaser's questions have a flag that gives the answer up front.
+Six of debaser's questions have a flag that gives the answer up front.
 Off a terminal, each one falls back to a fixed behavior.
 
 [cols="2,2,3,2",options="header"]
@@ -96,11 +103,17 @@ Off a terminal, each one falls back to a fixed behavior.
 |`--trust-recipe` (`build`, `rebase`, `continue`); for `rollback`, trust first with `debaser trust`
 
 |Push the rebased xref:overview/concepts.adoc#own-patch[own branches]: `Force-push <n> rebased branches to origin (<branches>)? [y/N]`
-|`debaser build`, `debaser rebase`, and `debaser continue` at the end of a run
+|`debaser build`, `debaser rebase`, and `debaser continue` at the end of a run; the question leaves out branches whose agent fixes wait for review
 |Nothing is pushed.
-The summary holds a `push:` line with the push command for each branch, so you can push by hand later.
+The summary holds a line `push: debaser push <branch>` for each branch, so you can push it later.
 The run's exit code does not change.
 |`--push` (`build`, `rebase`); `continue` keeps the `--push` setting of the run it resumes
+
+|Accept the agent's fixes on a rebased own branch and push it: `Accept them and push <branch>? [y/N]`, after `<branch> has fixes the agent made after its rebase:` and one line for each fix
+|`debaser push` without branch names, once for each branch whose agent fixes wait for review
+|The branch is not pushed.
+`debaser push` prints `not pushed <branch>: the agent's fixes wait for your review`, with a `git show` line for each fix and `accept them and push: debaser push <branch>`, pushes the other branches, and ends with exit 0 when they went through.
+|`--accept-fixes` (`build`, `rebase`, `push`), or the branch's name: `debaser push <branch>`
 
 |The reason for retiring a patch: `Why is <name> retired?`
 |`debaser remove`
@@ -157,6 +170,35 @@ Without `--push`, debaser does not push the integration branch, on a terminal or
 A run keeps its `--push` setting while it is stopped, so `debaser continue` pushes at the end of a run started with `--push`.
 
 xref:user/own-branches.adoc#push[Push rebased branches] explains the lease and what happens to a branch whose push is refused.
+
+`debaser push` pushes what an earlier run left waiting: the rebased own branches whose push is pending, and the integration branch when the last `build --push` could not push it.
+It asks a question only on a terminal, and only about branches whose agent fixes wait for review.
+Without a terminal, it skips those branches and pushes the rest, so a job can run it once the cause of a refused push is fixed:
+
+[source,bash]
+----
+debaser push < /dev/null
+----
+
+It ends with exit 0 when every waiting branch was pushed or held back for review, and with exit 1 when a push was refused or failed.
+`debaser push` takes no `--json`; it prints one line for each branch on stdout (xref:user/own-branches.adoc#debaser-push[Push what waits with `debaser push`]).
+
+[#accept-fixes]
+=== Agent fixes in an unattended run
+
+When the agent fixed a failing recipe step on a rebased own branch, debaser holds that branch back from every push until someone accepts the fixes (xref:user/own-branches.adoc#fix-review[Review the agent's fixes before they are pushed]).
+A scheduled `build --push` therefore pushes the other branches and leaves this one waiting.
+When held branches are all it left unpushed, the run still ends with exit 0.
+
+`--accept-fixes` accepts the fixes of every branch the command pushes, without asking.
+On `build` and `rebase`, it takes effect only together with a push, that is with `--push` in a job; on `debaser push`, it covers every waiting branch.
+For each such branch, the run prints `pushing <branch> with the agent's fixes in <commits> (--accept-fixes)`, and `debaser continue` keeps the flag of the run it resumes.
+`result.json` has `fixes` and `fixesAccepted` on the entry of each branch with fixes (xref:reference/files-and-codes.adoc#result-json[`result.json`]), and `debaser status --json` has the same keys on the branch's `rebaseDetail`.
+
+[CAUTION]
+====
+With `--accept-fixes` in a scheduled job, the agent's changes to your own branches reach `origin` before anyone has looked at them.
+====
 
 == Run a build from a script
 
@@ -266,6 +308,7 @@ xref:user/stops.adoc[When a build stops] explains each stop code and what to do 
 
 |0
 |The run finished.
+Branches held back for review of their agent fixes do not change this.
 |The result, with `"outcome": "success"`
 
 |1
@@ -284,9 +327,10 @@ It keeps its state as well.
 |===
 
 debaser pushes the integration branch after it installs the build output, so a failed push leaves the installed artifact in place.
-The summary line reads `push to origin failed: <reason>`.
-`report.md` labels this case `Result: stopped (exit 1): the push of <branch> to origin failed`.
+The summary reads `push of <branch> to origin failed: <reason> (<log>)`, followed by `retry: debaser push <branch>`, where `<log>` is `push.log` in the report directory.
+`report.md` labels this case `Result: failed (exit 1): the push of <branch> to origin failed`.
 A script reads `outcome` in `result.json`, which says `failed`.
+The integration branch then waits for a push, and `debaser push` pushes it later, as long as the branch still holds that build.
 
 A script that runs the build and reports how it ended could look like this:
 
@@ -318,6 +362,7 @@ exit $code
 Set `clone` to your clone, `result` to the file that receives the JSON, and `log` to the file that receives the progress and summary lines.
 A job that publishes each build to an append-only branch adds `--publish`; xref:user/publish.adoc#ci[Publish from a nightly CI job] shows the `publication` object it then reads.
 An exit 1 with a non-empty result file means the build finished but a push or publish failed or was refused.
+Once the cause is fixed, `debaser push` pushes the branches that are still waiting.
 An exit 1 with an empty file means debaser refused or failed.
 
 [#reports]
@@ -333,6 +378,8 @@ After any other exit 1 or an interruption, it still points at an earlier run.
 
 debaser keeps the ten newest run directories and deletes older ones each time it writes a report.
 A rollback without a stopped run writes its log into a `rollback-<YYYYMMDD>-<HHMMSS>` directory, and debaser keeps the ten newest of those as well.
+`debaser push` writes no report and leaves `latest` alone.
+When one of its pushes is refused or fails, it keeps Git's output in a `push-<YYYYMMDD>-<HHMMSS>` directory, and debaser keeps the ten newest of those too.
 
 The data directory is `debaser` inside the clone's shared Git directory, unless `--dir` or `DEBASER_DIR` moves it.
 xref:user/patch-list.adoc#where[Where the patch list lives] explains both settings.
@@ -340,7 +387,7 @@ xref:user/patch-list.adoc#where[Where the patch list lives] explains both settin
 [#one-run-at-a-time]
 == One run at a time
 
-debaser takes a lock in its data directory for the commands that change something: `add`, `remove`, `build`, `rebase`, `continue`, `rollback`, `publish`, and `trust`.
+debaser takes a lock in its data directory for the commands that change something: `add`, `remove`, `build`, `rebase`, `continue`, `rollback`, `publish`, `push`, and `trust`.
 A second such command refuses with exit 1 while the first one runs:
 
 [source,text]
@@ -354,7 +401,7 @@ A lock left by a process that no longer runs is taken over by the next command.
 `debaser status` takes no lock, so a script can call it at any time; the `running` key of `debaser status --json` names the command that holds the lock.
 
 A stopped run blocks the next one, too.
-While a build or rebase run is stopped, `debaser build`, `debaser rebase`, and `debaser publish` refuse with exit 1 and the message `+a run is stopped or in progress; resume it with `continue` or undo it with `rollback`+`.
+While a build or rebase run is stopped, `debaser build`, `debaser rebase`, `debaser publish`, and `debaser push` refuse with exit 1 and the message `+a run is stopped or in progress; resume it with `continue` or undo it with `rollback`+`.
 A scheduled build therefore keeps failing until someone continues or rolls back the stopped run.
 The `run` key of `debaser status --json` shows the stopped run, with its `next` commands.
 xref:user/stops.adoc#one-command-at-a-time[When a build stops] covers the lock and the refusal in plain output.

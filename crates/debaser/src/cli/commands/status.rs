@@ -13,9 +13,9 @@ use crate::core::errors::{Exit, Result};
 use crate::core::lock::live_holder;
 use crate::core::patchlist::{PatchList, PublishTarget, RebaseMode, Source};
 use crate::core::paths::{Env, Paths};
-use crate::core::runstate::{RebaseOutcome, RebaseResult, load_run};
+use crate::core::runstate::{HeldWhy, RebaseOutcome, RebaseResult, load_run};
 use crate::core::tree::config_info;
-use crate::git::git::{GitOpts, fetch, first_line, git, git_with, rev_parse};
+use crate::git::git::{GitOpts, fetch, first_line, git, git_with, rev_parse, short_ids};
 use crate::git::query::RepoSnapshot;
 use crate::git::refs;
 use crate::git::remotes::{Direction, remote_target};
@@ -24,7 +24,9 @@ use crate::live::term::{Tone, paint};
 use crate::publish::observed;
 use crate::publish::summary::foreign_count;
 use crate::publish::{fetch_head, same_content};
-use crate::rebase::push::push_command;
+use crate::rebase::fixes;
+use crate::rebase::own_block::{Entry, PathStyle, RunKind, commits_of, in_list_order, lines};
+use crate::rebase::push::{build_waiting, push_command, waiting};
 use crate::rebase::select::{SelectEnv, SelectOpts, select};
 use crate::report::report::last_build_result;
 use crate::run::common::short;
@@ -32,8 +34,9 @@ use crate::run::fetch::JOBS;
 use crate::run::known::known_commits;
 use crate::run::r#where::{span, where_stopped};
 use crate::views::config::config_header;
-use crate::views::list::patch_link;
-use crate::views::status::{Own, Published, Row, RunInfo, Running, View, render};
+use crate::views::list::{kind_tone, patch_link};
+use crate::views::names::{NameMode, Names};
+use crate::views::status::{Own, Published, Row, RunInfo, Running, View, Wait, render};
 
 /// The commands that can run an in-worktree rebase check.
 const REBASING: [&str; 3] = ["build", "rebase", "continue"];
@@ -50,16 +53,18 @@ fn own_state(r: &RebaseResult, snap: &RepoSnapshot, checking: bool) -> Own {
     // unless a worktree has it checked out (or rebases or bisects it); the row
     // describes origin's commit, the one a build merges either way.
     if r.replaced.is_some() {
-        return Own::Stale { blocked: None };
+        return Own::Stale { held: None };
     }
     if r.stale == Some(true) {
-        return Own::Stale {
-            blocked: Some(r.reason.clone().unwrap_or_default()),
-        };
+        return Own::Stale { held: r.held.clone() };
     }
     if r.pending == Some(true) {
+        let review = r.review.clone().filter(|v| !v.fixes.is_empty());
         return Own::Pending {
             command: push_command(r),
+            fixes: review.as_ref().map(|v| v.fixes.clone()),
+            fixes_accepted: review.as_ref().map(|v| v.accepted),
+            review,
         };
     }
     if r.outcome == RebaseOutcome::Current {
@@ -74,7 +79,9 @@ fn own_state(r: &RebaseResult, snap: &RepoSnapshot, checking: bool) -> Own {
         };
     }
     if r.diverged == Some(true) {
-        return Own::Diverged;
+        return Own::Diverged {
+            divergence: r.divergence.clone(),
+        };
     }
     let outcome = serde_json::to_value(r.outcome)
         .ok()
@@ -83,6 +90,55 @@ fn own_state(r: &RebaseResult, snap: &RepoSnapshot, checking: bool) -> Own {
     Own::Other {
         reason: r.reason.clone().unwrap_or(outcome),
     }
+}
+
+/// The own-branch block of `status` (spec 011, FR-017): the held older
+/// copies and divergences as read now, in patch-list order, with the
+/// `--in-worktree` label for an older copy only checked out; a free older
+/// copy, which the next build moves, has no entry (FR-016).
+fn status_block(
+    ctx: &Context,
+    list: &PatchList,
+    results: &[RebaseResult],
+    owns: &BTreeMap<String, Own>,
+    names: &Names,
+) -> Vec<String> {
+    let mut entries: Vec<Entry> = Vec::new();
+    for r in results {
+        let (branch, patch) = (r.branch.clone(), r.patch.clone());
+        match owns.get(&r.patch) {
+            Some(Own::Stale { held: Some(held) }) => entries.push(Entry::Held {
+                branch,
+                patch,
+                in_worktree_hint: held.why == HeldWhy::CheckedOut,
+                held: held.clone(),
+            }),
+            Some(Own::Diverged {
+                divergence: Some(divergence),
+            }) => {
+                let mut divergence = divergence.clone();
+                if divergence.origin.is_empty() {
+                    divergence.origin = r.lease.clone();
+                }
+                entries.push(Entry::Diverged {
+                    branch,
+                    patch,
+                    divergence,
+                });
+            }
+            _ => {}
+        }
+    }
+    in_list_order(&mut entries, list);
+    let commits = commits_of(&entries);
+    let short = short_ids(&ctx.repo, &commits.iter().map(String::as_str).collect::<Vec<_>>());
+    lines(
+        &entries,
+        RunKind::Status,
+        &PathStyle::Relative(ctx.cwd.clone()),
+        &short,
+        names,
+    )
 }
 
 /// A patch's acceptance result from the last build: `none` without a check,
@@ -192,7 +248,7 @@ fn published(
 /// Asks gh about every PR of the list, as many at once as the fetch pool
 /// fetches, so the rows (and the own-branch selection) read the answers in
 /// list order from `pr_info`'s cache.
-fn ask_gh_ahead(list: &PatchList, env: &Env) {
+pub(crate) fn ask_gh_ahead(list: &PatchList, env: &Env) {
     let prs: Vec<(&str, u64)> = list
         .patches
         .iter()
@@ -243,10 +299,18 @@ pub fn run(ctx: &Context, o: &Options) -> Result<Outcome> {
     let run = load_run(&ctx.dir)?;
     let upstream = snap.commit(&format!("refs/remotes/{name}"));
     let built = snap.commit(&format!("refs/heads/{}", list.branch));
+    // Links and kind colors on a terminal (spec 013, FR-018 to FR-020).
+    let names = Names::new(if ctx.color { NameMode::Terminal } else { NameMode::Plain }, list, snap);
     // The newest build's result.json, if any: a `rebase` run since then moves
     // `latest` but has no check or acceptance results to show.
     let last = last_build_result(&Paths::new(&ctx.dir).reports());
+    let unpushed = build_waiting(|name| snap.commit(name), &list.branch).map(|tip| (list.branch.clone(), tip));
     let mut v = View {
+        // Short hints on a terminal; every command with --verbose (FR-021).
+        short: ctx.color && !o.verbose,
+        unpushed_build: unpushed.clone(),
+        names: names.clone(),
+        style: Some(PathStyle::Relative(ctx.cwd.clone())),
         run: run.as_ref().map(|run| {
             let (place, next) = where_stopped(run);
             RunInfo {
@@ -274,18 +338,48 @@ pub fn run(ctx: &Context, o: &Options) -> Result<Outcome> {
     if let Some(upstream) = &upstream {
         ask_gh_ahead(list, &ctx.env);
         // Own branches: read the remote state git records (FR-037), never fetching.
-        let own = select(
-            &SelectEnv {
-                repo: &ctx.repo,
-                snap,
-                config: list,
-                env: &ctx.env,
-                upstream,
-                upstream_remote: &remote,
-            },
-            list.rebase.unwrap_or(RebaseMode::All),
-            &SelectOpts::default(),
-        )?;
+        let env = SelectEnv {
+            repo: &ctx.repo,
+            snap,
+            config: list,
+            env: &ctx.env,
+            upstream,
+            upstream_remote: &remote,
+        };
+        let mode = list.rebase.unwrap_or(RebaseMode::All);
+        let mut own = select(&env, mode, &SelectOpts::default())?;
+        // What waits does not depend on the list's rebase mode: `debaser
+        // push` reads every own branch (FR-021a).
+        let every = if mode == RebaseMode::Off {
+            Some(select(&env, RebaseMode::All, &SelectOpts::default())?)
+        } else {
+            None
+        };
+        // What waits for a push, with its agent fixes, as `debaser push`
+        // sees it (spec 013); the record is read without the lock, and one
+        // that cannot be read is a warning: no fixes are shown.
+        let record = fixes::load(&ctx.dir).unwrap_or_else(|e| {
+            ctx.progress(&format!("warning: {}", fixes::unreadable(&ctx.dir, &e)));
+            fixes::Record::default()
+        });
+        fixes::attach(&ctx.repo, &record, snap, &mut own.results);
+        let mut waits = waiting(every.as_ref().unwrap_or(&own), list);
+        fixes::attach(&ctx.repo, &record, snap, &mut waits);
+        v.waits = waits
+            .iter()
+            .map(|r| Wait {
+                patch: r.patch.clone(),
+                branch: r.branch.clone(),
+                review: r.review.clone().filter(|v| !v.fixes.is_empty()),
+            })
+            .collect();
+        let fix_commits: Vec<&str> = v
+            .waits
+            .iter()
+            .flat_map(|w| w.review.iter().flat_map(|r| r.fixes.iter().chain([&r.base])))
+            .map(String::as_str)
+            .collect();
+        v.short_ids = short_ids(&ctx.repo, &fix_commits);
         let checking = v
             .running
             .as_ref()
@@ -293,8 +387,15 @@ pub fn run(ctx: &Context, o: &Options) -> Result<Outcome> {
         let mut owns: BTreeMap<String, Own> = BTreeMap::new();
         let mut tips: BTreeMap<String, String> = BTreeMap::new();
         for t in &own.targets {
-            let state = if t.replaced.is_some() {
-                Own::Stale { blocked: None }
+            // A pending push behind upstream again with fixes to review is
+            // named as such, in the table and in `--json` (FR-021a).
+            let held = waits
+                .iter()
+                .find(|w| t.pending == Some(true) && w.branch == t.branch && w.fixes_to_review());
+            let state = if let Some(w) = held {
+                own_state(w, snap, checking)
+            } else if t.replaced.is_some() {
+                Own::Stale { held: None }
             } else {
                 Own::Behind { conflicts: t.conflicts }
             };
@@ -310,6 +411,15 @@ pub fn run(ctx: &Context, o: &Options) -> Result<Outcome> {
                     .or(Some(r.from.clone()).filter(|f| !f.is_empty()));
             if let Some(at) = at {
                 tips.insert(r.patch.clone(), at);
+            }
+        }
+        // With the list's rebasing off the selection above is empty: a branch
+        // that waits for a push is named in the table and `--json` all the
+        // same, with its fixes (FR-021a).
+        if every.is_some() {
+            for w in &waits {
+                owns.entry(w.patch.clone())
+                    .or_insert_with(|| own_state(w, snap, checking));
             }
         }
         let fork = (ctx.color && snap.has_remote("origin")).then(|| remote_target(snap, "origin", Direction::Push));
@@ -346,6 +456,7 @@ pub fn run(ctx: &Context, o: &Options) -> Result<Outcome> {
             v.rows.push(Row {
                 patch: k.display.clone(),
                 url: patch_link(&p.source, fork.as_deref()),
+                tone: Some(kind_tone(&p.source)),
                 clean: check.as_ref().map(|c| c.clean),
                 files: check.map(|c| c.files).unwrap_or_default(),
                 own: owns.get(&k.display).cloned(),
@@ -359,6 +470,7 @@ pub fn run(ctx: &Context, o: &Options) -> Result<Outcome> {
             });
         }
         v.note = own.note;
+        v.own_block = status_block(ctx, list, &own.results, &owns, &names);
     }
     // Read only: the build directory is described, never checked or created (FR-022).
     let config = config_info(ctx, snap)?;
@@ -401,6 +513,10 @@ pub fn run(ctx: &Context, o: &Options) -> Result<Outcome> {
         "patches": rows,
         "note": v.note,
     });
+    // Last, only when the build branch waits for a push (contracts/json.md).
+    if let (Some((branch, commit)), Value::Object(doc)) = (&unpushed, &mut json) {
+        doc.insert("unpushedBuild".into(), json!({ "branch": branch, "commit": commit }));
+    }
     // Only with a publish target, right after `upstream` (contracts/json.md).
     if let (Some((_, published)), Value::Object(doc)) = (publish, &mut json) {
         let mut ordered = serde_json::Map::new();

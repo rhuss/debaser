@@ -40,6 +40,9 @@
 // debaser:src/prompts/rebase-conflict.md:1-32
 // debaser:src/prompts/rebase-check.md:1-37
 // debaser:src/prompts/handoff.md:1-28
+// debaser:crates/debaser/src/rebase/push.rs:20-50,262-330
+// debaser:crates/debaser/src/run/rebase_phase.rs:285-345
+// debaser:crates/debaser/src/rebase/fixes.rs:1-283
 
 A harness lets debaser hand a conflict, a failing recipe step, or a failing acceptance check to a coding agent, but debaser never takes the agent's word for the result.
 For every call it writes the task into a prompt, runs the agent, and then checks what the agent left in the working tree.
@@ -337,9 +340,11 @@ The build summary shows `harness` as the way the branch was rebased, and the rep
 A replayed commit that ends up empty because upstream already has its change is dropped.
 
 A fix for a failing step of a rebased branch is a separate commit on the branch.
-The summary and the report line for the branch end with `; the harness fixed its checks in <commits>, review before pushing`.
-Before the push, a progress line repeats this warning: `review <branch> before pushing: the harness fixed its checks in <commits> (git show <commit>)`.
+debaser holds the branch back from every push until you accept the fix.
+The summary and the report line for the branch carry `; the agent fixed its checks in <commits>, held for your review`, or `; the agent fixed its checks in <commits> (accepted)` once you accepted the fixes.
+Before the push, a progress line names the branch debaser holds back: `holding back <branch>: the agent fixed its checks in <commits>; review them first (git show <commit>)`.
 It appears in plain output, and in the live view (the progress card on a color terminal) when you pass `--verbose`.
+xref:user/own-branches.adoc#fix-review[Review the agent's fixes before they are pushed] shows how to look at the fixes, accept them with `debaser push <branch>` or `--accept-fixes`, or reject them.
 
 == Fixes stay in the build
 
@@ -347,6 +352,8 @@ The integration branch starts again from the upstream commit on every build, so 
 A step fix applies to this build only, and the `check` prompt tells the agent so.
 The lasting fix belongs in the patch's branch, and the handoffs say what it is.
 Fixes on your own rebased branches are the exception: they are commits on the branch itself.
+debaser records them in `fixes.json` in the data directory and keeps the branch from being pushed to `origin` until you accept them, also across later runs.
+The build merges the branch with its fixes in the meantime.
 
 [#handoffs]
 == Handoffs per patch

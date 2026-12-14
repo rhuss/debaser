@@ -7,8 +7,12 @@
 //!
 //! It also sets `DEBASER_DATE`, the date of the commit the binary was built
 //! from (`2026-12-12`; for a release, the tagged commit), which
-//! `debaser --version --verbose` prints. It is empty without git. The commit's
-//! date, not the build's, so the same commit always gives the same binary.
+//! `debaser --version --verbose` prints. It is empty without git.
+//!
+//! And it sets `DEBASER_BUILT`, when this script last ran, which is when the
+//! crate's sources were last compiled, in UTC (`2026-12-14 15:42:07`), which
+//! `debaser --version --verbose` prints too. `SOURCE_DATE_EPOCH`, when set,
+//! takes the place of the current time, so a build can still be reproduced.
 
 use std::path::Path;
 use std::process::Command;
@@ -22,6 +26,35 @@ fn git(args: &[&str]) -> Option<String> {
     out.status
         .success()
         .then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+/// `SOURCE_DATE_EPOCH` when set, otherwise now, as `YYYY-MM-DD HH:MM:SS` in UTC.
+fn build_time() -> String {
+    let secs = std::env::var("SOURCE_DATE_EPOCH")
+        .ok()
+        .and_then(|s| s.trim().parse::<u64>().ok())
+        .unwrap_or_else(|| {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs())
+        });
+    let (days, rest) = (secs / 86_400, secs % 86_400);
+    // Days since 1970-01-01 to a calendar date (Howard Hinnant's civil_from_days).
+    let z = i64::try_from(days).unwrap_or(0) + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{day:02} {:02}:{:02}:{:02}",
+        rest / 3_600,
+        rest % 3_600 / 60,
+        rest % 60
+    )
 }
 
 /// The files whose changes make a build `.dirty`, relative to this crate;
@@ -78,4 +111,6 @@ fn main() {
     }
     println!("cargo:rustc-env=DEBASER_VERSION={shown}");
     println!("cargo:rustc-env=DEBASER_DATE={}", date.unwrap_or_default());
+    println!("cargo:rerun-if-env-changed=SOURCE_DATE_EPOCH");
+    println!("cargo:rustc-env=DEBASER_BUILT={}", build_time());
 }

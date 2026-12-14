@@ -822,6 +822,19 @@ pub fn other_machine_rebases(w: &World, branch: &str) -> String {
     })
 }
 
+/// `ctx.txt` as upstream has it before [`upstream_changes_next_to`]: nine
+/// lines, line 5 the one an own branch changes (spec 011, US2).
+pub const CONTEXT: &str = "1\n2\n3\n4\n5\n6\n7\n8\n9\n";
+
+/// Upstream changes line 3 of `ctx.txt`, a context line of own branch
+/// `branch`'s change to line 5, and the other machine rebases `branch` onto
+/// it: the rebased commit adds and removes the same lines between other
+/// context lines (spec 011, US2). The commit it pushed.
+pub fn upstream_changes_next_to(w: &mut World, branch: &str) -> String {
+    upstream_moves(w, &[("ctx.txt", "1\n2\nTHREE\n4\n5\n6\n7\n8\n9\n")]);
+    other_machine_rebases(w, branch)
+}
+
 /// The other machine adds one commit of `f` to own branch `branch` on the
 /// fork; the commit it pushed.
 pub fn other_machine_commits(w: &World, branch: &str, f: Files, message: &str) -> String {
@@ -845,4 +858,35 @@ fn on_the_other_machine(w: &World, branch: &str, change: impl FnOnce(&World)) ->
     );
     git(w, &w.seed, &["checkout", "-q", "main"]);
     pushed
+}
+
+/// A `pre-receive` hook in the bare repository `bare` that prints `text` and
+/// refuses every push (spec 013), as `protect` in `publish.rs` does.
+pub fn refuse_pushes(bare: &Path, text: &str) {
+    let hook = bare.join("hooks/pre-receive");
+    fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    fs::write(&hook, format!("#!/bin/sh\necho '{text}' >&2\nexit 1\n")).unwrap();
+    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+/// Lets `bare` take pushes again.
+pub fn take_pushes(bare: &Path) {
+    let _ = fs::remove_file(bare.join("hooks/pre-receive"));
+}
+
+/// Two own branches pushed to the fork and behind upstream, `one` an older
+/// copy of origin's (the other machine rebased it), and a fork that refuses
+/// every push (spec 013).
+pub fn refusing_world() -> World {
+    let mut w = world();
+    for name in ["one", "two"] {
+        let file = format!("{name}.txt");
+        branch(&mut w, name, &[(file.as_str(), "mine\n")]);
+        git(&w, &w.clone, &["push", "-q", "origin", name]);
+    }
+    upstream_moves(&mut w, &[("up.txt", "up\n")]);
+    other_machine_rebases(&w, "one");
+    configure_own(&w, &["one", "two"], Extra::default());
+    refuse_pushes(&fork(&w), "refused for the test");
+    w
 }

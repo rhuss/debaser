@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use crate::core::clock::monotonic_ms;
 use crate::core::context::{Context, signal};
-use crate::core::errors::Result;
+use crate::core::errors::{Error, Result};
 use crate::core::runstate::{
     FlakyStep, HarnessTask, HarnessUse, RebaseHow, RebaseOutcome, RebaseResult, RebaseStop, RebaseTarget, RunState,
 };
@@ -123,6 +123,8 @@ pub fn result_of(t: &RebaseTarget, outcome: RebaseOutcome, reason: Option<String
         replaced: t.replaced.clone(),
         stale: None,
         divergence: None,
+        held: None,
+        review: None,
     }
 }
 
@@ -637,6 +639,61 @@ fn conclude(e: &Env, t: &RebaseTarget, tree: &Path, to: &str, mut r: RebaseResul
     done(r)
 }
 
+/// Names this run's agent `fixes` of a branch rebased in its own worktree in
+/// the record as soon as the harness commits one at `to`, with the fixes
+/// its entry had (as the bridge in [`finish`] does): the branch holds them
+/// from that moment. Later writes replace the entry; a branch put back at
+/// its start keeps an entry that holds nothing and goes at the next push.
+fn record_fixes_now(e: &Env, t: &RebaseTarget, fixes: &[String], to: &str) -> Result<()> {
+    if t.worktree.is_none() || fixes.is_empty() {
+        return Ok(());
+    }
+    let dir = &e.ctx.dir;
+    let mut record =
+        crate::rebase::fixes::load(dir).map_err(|err| Error::msg(crate::rebase::fixes::unreadable(dir, &err)))?;
+    let mut all = record
+        .branches
+        .get(&t.branch)
+        .map(|old| old.fixes.clone())
+        .unwrap_or_default();
+    for f in crate::rebase::fixes::described(&e.repo, fixes)? {
+        if !all.iter().any(|x| x.commit == f.commit) {
+            all.push(f);
+        }
+    }
+    let commits = crate::rebase::fixes::log_commits(&e.repo, &e.upstream, to)?;
+    let found = crate::rebase::fixes::matched(&all, &commits);
+    let Some(review) = crate::rebase::fixes::review_of(&found, &commits, false, t.worktree.clone()) else {
+        return Ok(());
+    };
+    record.branches.insert(
+        t.branch.clone(),
+        crate::rebase::fixes::BranchFixes {
+            base: review.base,
+            // The old entry's fixes stay too: the branch may yet go back to them.
+            fixes: all,
+            accepted: false,
+        },
+    );
+    crate::rebase::fixes::save(dir, &record)
+}
+
+/// The review of the fixes a branch rebased in its own worktree kept after
+/// its checks failed (its worktree changed, so it was not put back), read
+/// from the record and the tip it has; `None` when it is back at its start
+/// or nothing can be read. It never fails: it runs after `conclude`.
+fn kept_review(e: &Env, t: &RebaseTarget, fixes: &[String]) -> Option<crate::core::runstate::Review> {
+    if t.worktree.is_none() || fixes.is_empty() {
+        return None;
+    }
+    let tip = rev_parse(&e.repo, &format!("refs/heads/{}", t.branch)).filter(|tip| *tip != t.from)?;
+    let record = crate::rebase::fixes::load(&e.ctx.dir).ok()?;
+    let entry = record.branches.get(&t.branch)?;
+    let commits = crate::rebase::fixes::log_commits(&e.repo, &e.upstream, &tip).ok()?;
+    let found = crate::rebase::fixes::matched(&entry.fixes, &commits);
+    crate::rebase::fixes::review_of(&found, &commits, entry.accepted, t.worktree.clone())
+}
+
 /// Checks the rebased tip alone and moves the branch to it.
 fn finish(e: &Env, run: &mut RunState, t: &RebaseTarget, tree: &Path, how: RebaseHow) -> Result<Driven> {
     let ctx = e.ctx;
@@ -777,6 +834,10 @@ fn finish(e: &Env, run: &mut RunState, t: &RebaseTarget, tree: &Path, how: Rebas
             fixes.push(commit.clone());
             to = commit;
             mark_checking(&to);
+            // A branch rebased in its own worktree holds the fix from now on:
+            // the record names it at once, so no interruption, error or
+            // change in the worktree leaves it unnamed (SC-003).
+            record_fixes_now(e, t, &fixes, &to)?;
             i = 0;
             continue;
         }
@@ -806,9 +867,15 @@ fn finish(e: &Env, run: &mut RunState, t: &RebaseTarget, tree: &Path, how: Rebas
         r.step = Some(step.to_string());
         r.log = Some(log.display().to_string());
         if !fixes.is_empty() {
-            r.fixes = Some(fixes);
+            r.fixes = Some(fixes.clone());
         }
-        return Ok(conclude(e, t, tree, &to, r, true));
+        let mut driven = conclude(e, t, tree, &to, r, true);
+        // The run names the fixes the branch kept, for review (FR-013);
+        // nothing after `conclude` may fail, or the worktree would be reset.
+        if let (Some(review), Driven::Done(r)) = (kept_review(e, t, &fixes), &mut driven) {
+            r.review = Some(review);
+        }
+        return Ok(driven);
     }
     let with_extra = |mut r: RebaseResult| {
         if !flaky.is_empty() {
@@ -831,11 +898,45 @@ fn finish(e: &Env, run: &mut RunState, t: &RebaseTarget, tree: &Path, how: Rebas
         ));
         return Ok(conclude(e, t, tree, &to, r, false));
     }
+    // The agent's fixes wait for review across runs (spec 013, FR-012a): a
+    // branch rebased again keeps its recorded fixes, found again by subject
+    // and author time, and this run's come after them.
+    let record = crate::rebase::fixes::load(&ctx.dir)
+        .map_err(|err| Error::msg(crate::rebase::fixes::unreadable(&ctx.dir, &err)))?;
+    let had = record.branches.contains_key(&t.branch);
+    let fix_entry = if fixes.is_empty() && !had {
+        None
+    } else {
+        let commits = crate::rebase::fixes::log_commits(&e.repo, &e.upstream, &to)?;
+        let worktree = t.worktree.clone().or_else(|| checked_out_in(&e.repo, &t.branch));
+        crate::rebase::fixes::after_rebase(&record, &t.branch, &fixes, &commits, worktree)
+    };
+    let bridge = fix_entry.as_ref().map(|(entry, _)| {
+        let mut bridge = record.clone();
+        let mut both = entry.clone();
+        for f in record.branches.get(&t.branch).iter().flat_map(|old| old.fixes.iter()) {
+            if !both.fixes.iter().any(|x| x.commit == f.commit) {
+                both.fixes.push(f.clone());
+            }
+        }
+        bridge.branches.insert(t.branch.clone(), both);
+        bridge
+    });
+    // Before the refs move, the record names the fixes of the old tip and
+    // the new one, so whatever stops the run between the two writes, every
+    // agent fix on the branch is in it (SC-003); the entry of the new tip
+    // follows once the refs moved. A branch rebased in its own worktree
+    // holds this run's fixes already.
+    if let Some(bridge) = &bridge {
+        crate::rebase::fixes::save(&ctx.dir, bridge)?;
+    }
     // The checks approved the worktree's files as they were while they ran; a
     // commit or an edit made meanwhile means they did not check `to`. The
     // worktree keeps what it has, but its tip is not recorded as checked.
+    // The bridge stays: the branch keeps this run's fixes, and the run names
+    // them for review.
     if t.worktree.is_some() && (rev_parse(tree, "HEAD").as_deref() != Some(to.as_str()) || !is_clean(tree)?) {
-        let r = with_extra(result_of(
+        let mut r = with_extra(result_of(
             t,
             RebaseOutcome::Skipped,
             Some(format!(
@@ -844,8 +945,18 @@ fn finish(e: &Env, run: &mut RunState, t: &RebaseTarget, tree: &Path, how: Rebas
                 t.branch
             )),
         ));
+        // Read from the tip the branch has now: a commit made after the fix
+        // is the user's, so the reject command must keep it (FR-015).
+        let tip = rev_parse(&e.repo, &format!("refs/heads/{}", t.branch)).unwrap_or_else(|| to.clone());
+        r.review = fix_entry.as_ref().and_then(|(entry, _)| {
+            let commits = crate::rebase::fixes::log_commits(&e.repo, &e.upstream, &tip).ok()?;
+            let found = crate::rebase::fixes::matched(&entry.fixes, &commits);
+            crate::rebase::fixes::review_of(&found, &commits, entry.accepted, t.worktree.clone())
+        });
         return Ok(conclude(e, t, tree, &to, r, false));
     }
+    // The rebase without its fixes: a rejected fix leaves the branch a pending push (FR-015).
+    let rebased_at = fix_entry.as_ref().map_or(to.clone(), |(entry, _)| entry.base.clone());
     // The backup, the record of this rebase and the move happen together; the
     // rebase itself already moved a branch rebased in its own worktree.
     let mut records = vec![
@@ -856,7 +967,7 @@ fn finish(e: &Env, run: &mut RunState, t: &RebaseTarget, tree: &Path, how: Rebas
         },
         RefUpdate {
             name: refs::rebased(&t.branch),
-            value: to.clone(),
+            value: rebased_at,
             old: Old::Any,
         },
     ];
@@ -879,6 +990,12 @@ fn finish(e: &Env, run: &mut RunState, t: &RebaseTarget, tree: &Path, how: Rebas
         delete_ref(&e.repo, &refs::rebase_lease(&t.branch));
     }
     if !moved {
+        // The refs stay as they were, and so does the record; a branch
+        // rebased in its own worktree has moved already, with this run's
+        // fixes on it, so the bridge that names them stays.
+        if fix_entry.is_some() && t.worktree.is_none() {
+            crate::rebase::fixes::save(&ctx.dir, &record)?;
+        }
         let r = with_extra(result_of(
             t,
             RebaseOutcome::Skipped,
@@ -886,9 +1003,28 @@ fn finish(e: &Env, run: &mut RunState, t: &RebaseTarget, tree: &Path, how: Rebas
         ));
         return Ok(conclude(e, t, tree, &to, r, false));
     }
+    // The entry of the new tip now that the refs moved (research R7). The
+    // bridge already holds every fix of the branch, so a failed write only
+    // leaves ids that are no longer on it: a warning, not a failed rebase.
+    if fix_entry.is_some() || had {
+        let mut record = record;
+        match &fix_entry {
+            Some((entry, _)) => {
+                record.branches.insert(t.branch.clone(), entry.clone());
+            }
+            None => crate::rebase::fixes::forget(&mut record, &t.branch),
+        }
+        if let Err(err) = crate::rebase::fixes::save(&ctx.dir, &record) {
+            ctx.progress(&format!(
+                "warning: cannot update {}: {err}",
+                crate::core::paths::Paths::new(&ctx.dir).fixes().display()
+            ));
+        }
+    }
     let mut r = with_extra(result_of(t, RebaseOutcome::Rebased, None));
     r.to = Some(to.clone());
     r.how = Some(how);
+    r.review = fix_entry.map(|(_, review)| review);
     if t.local.is_none() {
         r.created = Some(true);
     }

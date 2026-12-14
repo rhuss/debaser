@@ -25,6 +25,7 @@
 // debaser:src/live/render.ts:880-891
 // debaser:src/live/render.ts:1014-1028
 // debaser:src/live/worker.ts:103-107
+// debaser:crates/debaser/src/run/ending.rs:492-503
 // debaser:src/steps/attribute.ts:11-43
 // debaser:src/recipes/builtin/tals-corgi.toml:5
 // debaser:src/run/finish.ts:109-128
@@ -254,7 +255,8 @@ Otherwise the rerun runs the whole command again.
 
 When the rerun passes, the step counts as passed.
 In plain output, the build summary adds `warning: <step> failed once and passed when run again; it may be flaky (<log>)`.
-On a color terminal, the live view (the progress card that debaser redraws in place) shows `↻ retried <step> failed once, passed on retry: may be flaky` instead.
+On a color terminal, the live view (the progress card that debaser redraws in place) counts it at the end under `✓ done for you`, as `1 check passed only when run again`.
+With `--verbose` it shows `↻ retried <step> failed once, passed on retry: may be flaky` instead.
 The log of the first failure stays in the report directory as `steps/<step>-flaky-<n>.log`.
 When the rerun fails too, debaser tries the step on plain upstream to find out whether a patch broke it.
 xref:overview/how-it-works.adoc[How a build works] follows that path to exit 3, 4, or 5.

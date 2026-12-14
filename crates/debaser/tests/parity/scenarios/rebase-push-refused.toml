@@ -2,6 +2,7 @@
 # the run fails with 1, keeps the backup and says how to retry.
 id = "rebase-push-refused"
 title = "a refused push of a rebased branch fails the rebase run with 1 and names the retry"
+tags = ["ending"]
 covers = ["contract:104"]
 
 [world]

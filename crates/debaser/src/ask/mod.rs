@@ -54,6 +54,10 @@ pub enum Question {
         consent: bool,
         shown: Vec<String>,
     },
+    /// Whether to accept the agent's fixes on own branch `branch` and push it
+    /// (`debaser push`, spec 013, FR-014); `shown` are the fix lines above
+    /// the question, part of it as for [`Question::Publish`].
+    AcceptFixes { branch: String, shown: Vec<String> },
 }
 
 impl Question {
@@ -87,6 +91,10 @@ impl Question {
                 };
                 shown.iter().map(|l| format!("{l}\n")).collect::<String>() + &question
             }
+            Question::AcceptFixes { branch, shown } => {
+                shown.iter().map(|l| format!("{l}\n")).collect::<String>()
+                    + &format!("Accept them and push {branch}? [y/N] ")
+            }
         }
     }
 
@@ -99,6 +107,7 @@ impl Question {
                 | Question::ForcePush { .. }
                 | Question::RetireReason { .. }
                 | Question::Publish { .. }
+                | Question::AcceptFixes { .. }
         )
     }
 }
@@ -300,7 +309,10 @@ impl Asker for NoTerminalAsker {
                     )],
                 ))
             }
-            Question::ForcePush { .. } | Question::ApplyProposal | Question::Publish { .. } => Ok(Answer::No),
+            Question::ForcePush { .. }
+            | Question::ApplyProposal
+            | Question::Publish { .. }
+            | Question::AcceptFixes { .. } => Ok(Answer::No),
             // `remove` then refuses without `--reason`.
             Question::RetireReason { .. } => Ok(Answer::Text(String::new())),
             Question::MovePick { .. } | Question::MoveTarget { .. } | Question::MoveAnother => Err(Error::Usage(
@@ -363,6 +375,30 @@ mod tests {
             "Move which patch? (1-3, Enter to finish) "
         );
         assert_eq!(Question::MoveTarget { count: 3 }.text(), "To which position? (1-3) ");
+    }
+
+    /// Spec 013: `debaser push` asks per held branch, its fix lines first.
+    #[test]
+    fn the_accept_fixes_question_lists_the_fixes_and_names_the_branch() {
+        let q = Question::AcceptFixes {
+            branch: "fix-jump-to-blocked".into(),
+            shown: vec![
+                "fix-jump-to-blocked has fixes the agent made after its rebase:".into(),
+                "  1a2b3c4 fix: pass test on upstream 4f5e6d7".into(),
+            ],
+        };
+        assert_eq!(
+            q.text(),
+            "fix-jump-to-blocked has fixes the agent made after its rebase:\n  1a2b3c4 fix: pass test on upstream 4f5e6d7\nAccept them and push fix-jump-to-blocked? [y/N] "
+        );
+        let (a, _) = asker("y\n");
+        assert_eq!(a.ask(&q).unwrap(), Answer::Yes);
+        let (a, _) = asker("\n");
+        assert_eq!(a.ask(&q).unwrap(), Answer::No);
+        let none = NoTerminalAsker {
+            offers_trust_recipe: false,
+        };
+        assert_eq!(none.ask(&q).unwrap(), Answer::No);
     }
 
     #[test]

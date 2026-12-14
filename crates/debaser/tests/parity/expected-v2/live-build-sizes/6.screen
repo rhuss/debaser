@@ -1,0 +1,10 @@
+✓ built debaser on upstream 0163297 with 3 patches in 0:33
+    ▲ 0:00 faster
+ ▕██▏▕██▏▕███████████████████▏▕█████████████████████████▏▕█…
+ fetch 0:01 · rebase 0:01 · merge 0:10 · verify 0:13 · acce…
+ patches   ■■■ 3 merged
+ ! needs you
+   ! 1 note and warning in the details
+ details   <ROOT>/
+    clone/.git/debaser/reports/20261104-100004-3/report.md
+    · or run with --verbose

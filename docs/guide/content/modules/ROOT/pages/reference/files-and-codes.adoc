@@ -49,6 +49,12 @@
 // debaser:crates/debaser/src/publish/record.rs:1-170
 // debaser:crates/debaser/src/report/report.rs:600-640
 // debaser:crates/debaser/src/run/finish.rs:160-300
+// debaser:crates/debaser/src/rebase/fixes.rs:1-283
+// debaser:crates/debaser/src/core/paths.rs:175-176
+// debaser:crates/debaser/src/git/refs.rs:20-55
+// debaser:crates/debaser/src/rebase/push.rs:20-200
+// debaser:crates/debaser/src/cli/commands/push.rs:134-283
+// debaser:crates/debaser/src/report/report.rs:368-476,536-600,855-874,1003-1011
 
 This page lists the files debaser keeps, what a run's report holds, the Git refs debaser writes, the exit codes, and the environment variables debaser reads and sets.
 
@@ -81,7 +87,7 @@ debaser removes it when a build or rebase run finishes, after a rollback, and wh
 
 |`lock`
 |The run lock, a JSON object with `pid`, `command`, and `startedAt`.
-`add`, `remove`, `build`, `rebase`, `continue`, `rollback`, `publish`, and `trust` take it and release it when they end.
+`add`, `remove`, `build`, `rebase`, `continue`, `rollback`, `publish`, `push`, and `trust` take it and release it when they end.
 The next command takes over a lock whose process no longer runs.
 
 |`timings.json`
@@ -98,6 +104,14 @@ debaser keeps the ten newest records and always the ones of the last finished bu
 |`published.json`
 |Only with a xref:user/publish.adoc[publish target]: what debaser last saw of the published branch where the publish remote pushes to, `remote`, `branch`, and `head` (`null` when the branch did not exist).
 Every fetch of the published branch and every publish write it; `debaser status` reads it.
+
+|`fixes.json`
+|The agent fixes that wait for review, see xref:user/own-branches.adoc#fix-review[Review the agent's fixes before they are pushed].
+It holds `version` (`1`) and `branches`, with one entry for each own branch that has agent fixes not pushed yet: `base` (the commit before the first fix), `fixes` (each with the full `commit` id, its `subject`, and `authored`, the author time in seconds), and `accepted`.
+A rebase run, a build, and `debaser push` write it; `debaser status` reads it without the lock.
+debaser removes the file when no entry is left.
+When the file cannot be read or has another `version`, `build`, `rebase`, `continue`, and `debaser push` stop with `cannot read <path>: <error>; fix or remove it: it records which agent fixes wait for review`, and `debaser status` gives the same message as a warning.
+debaser never treats such a file as empty.
 
 |`work/`
 |Scratch space of a run, see <<work>>.
@@ -161,10 +175,15 @@ At the start of a rebase phase (the part of a build or of `debaser rebase` that 
 |`rollback-<YYYYMMDD>-<HHMMSS>`
 |The directory of a rollback that reset the integration branch to the previous build (`debaser-prev` by default) because there was no stopped run to undo.
 It holds the dependencies step's log in `steps/install.log` when the recipe has a dependencies step.
+
+|`push-<YYYYMMDD>-<HHMMSS>`
+|The directory of a `debaser push` in which a push was refused or failed.
+It holds Git's output in `rebase/<branch>-push.log` for an own branch and in `push.log` for the integration branch.
+`debaser push` removes the directory again when every push went through, and never points `latest` at it.
 |===
 
-Each time debaser writes a report, it keeps the ten newest run directories and the ten newest `rollback-*` directories and deletes older ones.
-A rollback that writes a `rollback-*` directory prunes both kinds of directory in the same way.
+Each time debaser writes a report, it keeps the ten newest run directories, the ten newest `rollback-*` directories, and the ten newest `push-*` directories, and deletes older ones.
+A rollback that writes a `rollback-*` directory and a `debaser push` prune all three kinds of directory in the same way.
 xref:user/headless.adoc#reports[Reports and `latest`] says which exits write a report.
 
 === Run directory
@@ -213,6 +232,9 @@ When a failing acceptance check stops the run, `<step>` is `acceptance`.
 |`rebase/<branch>-push.log`
 |The output of a refused push of a rebased branch.
 
+|`push.log`
+|The output of a failed push of the integration branch in `build --push`.
+
 |`prompts/NN-<task>.md`, `.log`, `.jsonl`
 |The prompt (`.md`) and the log (`.log`) of each agent call, and the raw stream (`.jsonl`) for every harness kind except `plain`, see xref:recipe-author/harness-verification.adoc[What the agent is asked and how its work is checked].
 `NN` is the call's number, padded to two digits.
@@ -231,9 +253,11 @@ The first line is `# debaser report, <start time>`, or `# debaser rebase report,
 The result line follows.
 After a build that exits 0, it reads `Result: built <installed artifact or branch> with <n> patches.` (`patch` when `<n>` is 1).
 After a rebase run that exits 0, it reads `Result: rebased own branches onto upstream <commit>.`
-After any other exit, it reads `Result: stopped (exit <code>): <reason>`.
+After exit 1, it reads `Result: failed (exit 1): <reason>`, and after any other exit `Result: stopped (exit <code>): <reason>`.
 A section without entries shows `none`; `Rebased branches` shows `no own branch needed a rebase` instead.
+`Pushes`, `Agent fixes to review`, and `Own branches` are left out when they have no entry, and the report of a stopped run has no `Pushes` and no `Agent fixes to review`.
 The Build and Rebase columns say when a section appears in the report of a build run and of a rebase run.
+Pull requests, own branches, the integration branch, and commits known to be on `origin` are Markdown links to their pages.
 
 [cols="2,4,1,1",options="header"]
 |===
@@ -248,6 +272,11 @@ The Build and Rebase columns say when a section appears in the report of a build
 |One line per own patch of the rebase phase
 |unless `--rebase off`
 |yes
+
+|`Pushes`
+|Each own branch that was pushed, refused, held back for review of its agent fixes, or left waiting, with `debaser push <branch>` for a branch that waits; then the push of the integration branch
+|when something was pushed, refused, held, or left waiting
+|when something was pushed, refused, held, or left waiting
 
 |`Merged patches`
 |Each merged patch with its commit and description, and how it merged when that was not a plain merge, for example `agent-resolved`
@@ -268,6 +297,16 @@ The Build and Rebase columns say when a section appears in the report of a build
 |Notes of the rebase
 |no
 |yes
+
+|`Agent fixes to review`
+|The branches held back for review of their agent fixes, each with the commands to look at the fixes, to accept them and push, and to reject them; worktrees by absolute path
+|with a held branch
+|with a held branch
+
+|`Own branches`
+|What is left to do for older copies, divergences, and moves to origin's copy, with the commands; worktrees by absolute path
+|with an entry
+|with an entry
 
 |`Agent-resolved merges`
 |The merges the agent resolved, with their files
@@ -352,6 +391,12 @@ xref:user/headless.adoc#json[The JSON result] lists the top-level keys.
 |`replacedLocal`
 |Only in a build run that moved the patch's branch to origin's copy (an older local copy, see xref:user/own-branches.adoc#origin-copy[Take origin's copy of an older branch]): the local commit before the move
 
+|`fixes`
+|Only for an own patch whose branch has agent fixes that were not pushed before this run: the full ids of the fix commits, oldest first
+
+|`fixesAccepted`
+|With `fixes`: `true` when the fixes are accepted, `false` for a branch held back for review (see xref:user/own-branches.adoc#fix-review[Review the agent's fixes before they are pushed])
+
 |`merges`
 |`true` when the patch's commit merges cleanly onto the fetched upstream commit alone, `false` when it conflicts; absent when debaser could not check it
 
@@ -421,7 +466,8 @@ debaser writes its own refs under `refs/debaser/` and two branches under `refs/h
 |The tip the branch had before debaser rebased it
 
 |`refs/debaser/rebased/<branch>`
-|The tip the rebase produced
+|The rebase of the branch without the agent's fixes: the commit before the first fix when the agent fixed the branch's recipe steps, else the tip the rebase produced.
+While it exists, the branch's push is pending, so a branch whose fixes you rejected still waits for a push.
 
 |`refs/debaser/rebase-lease/<branch>`
 |The fork's tip at the time of the rebase, which the push uses as its lease; absent when the fork had no such branch
@@ -438,6 +484,11 @@ debaser writes its own refs under `refs/debaser/` and two branches under `refs/h
 |`refs/debaser/last_build`
 |Only with a publish target: the integration branch tip of the last build debaser finished (after its after-build command), or the build `debaser rollback` restored; `debaser publish` publishes the integration branch only when its tip is this commit
 
+|`refs/debaser/unpushed_build`
+|The integration branch tip whose push in `build --push` failed.
+`debaser push` pushes the integration branch while the branch still holds this tip and `origin` does not have it yet.
+A successful push deletes the ref, and so does every finished build that did not fail to push.
+
 |`refs/debaser/published_head`
 |Only with a publish target: the published head debaser last saw where the publish remote pushes to, the commit `published.json` names; deleted when the branch did not exist
 
@@ -445,7 +496,7 @@ debaser writes its own refs under `refs/debaser/` and two branches under `refs/h
 |Only with a publish target, and only when `<remote>` fetches from the repository it pushes to: the published head as of the last fetch or publish
 |===
 
-After a successful push of a rebased branch, debaser deletes its `rebase-backup`, `rebased`, and `rebase-lease` refs.
+After a successful push of a rebased branch, debaser deletes its `rebase-backup`, `rebased`, and `rebase-lease` refs, and its entry in `fixes.json`.
 It then sets `refs/debaser/fork/<branch>` to the pushed tip, and `refs/remotes/origin/<branch>` too when `origin` fetches from its push URL.
 
 [#exit-codes]
@@ -459,6 +510,7 @@ xref:user/stops.adoc[When a build stops] explains each stop and what to do about
 
 |0
 |The command finished.
+A finished build or rebase run whose only unpushed branches are held back for review of their agent fixes ends with 0 as well, and so does a `debaser push` that pushed every branch that waits, or held it back for review.
 
 |1
 |A usage error. +
@@ -466,7 +518,8 @@ A failed precondition, such as no Git repository, no patch list, Git older than 
 A failed fetch or reset. +
 Any other error that ends the command. +
 Also a finished build or rebase whose push of a rebased branch was refused, a finished build whose push of the integration branch failed, and a finished build whose publish was refused or failed; each writes a report. +
-`debaser publish` with a refused or failed publish.
+`debaser publish` with a refused or failed publish. +
+`debaser push` with a refused or failed push, or when it refuses to start: a run is stopped or in progress, a name is neither an own branch of the patch list nor the build branch, `fixes.json` cannot be read, or there is no `origin` remote.
 
 |xref:user/stops.adoc#exit-2[2]
 |A merge conflict.

@@ -1,0 +1,14 @@
+debaser: build directory <ROOT>/clone-debaser; patch list <DIR>/patches.json
+debaser: fetching upstream main
+debaser: fetching busy
+debaser: rebasing busy onto upstream in <ROOT>/busy-tree (a26ca67)
+debaser: running install on busy rebased
+debaser: running typecheck on busy rebased
+debaser: running test on busy rebased
+debaser: running build on busy rebased
+debaser: resetting debaser to upstream/main (d9dfce3)
+debaser: merging busy
+debaser: running install
+debaser: running typecheck
+debaser: running test
+debaser: running build

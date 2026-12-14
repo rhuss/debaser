@@ -3,16 +3,19 @@
 use serde_json::Value;
 
 use crate::core::errors::Exit;
+use crate::run::ending::Ending;
 use crate::run::stop_view::StopView;
 
-/// How a command ended; `lines` are the summary for stdout. `brief` is what a
-/// terminal's card shows of `lines` for a finished run. `json` is printed
-/// instead of `lines` with `--json`.
+/// How a command ended; `lines` are the summary for stdout (the details of a
+/// finished run). `ending` is what a terminal's card shows of a finished run
+/// instead. `json` is printed instead of `lines` with `--json`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Outcome {
     pub code: Exit,
     pub lines: Vec<String>,
-    pub brief: Option<Vec<String>>,
+    /// A finished run's short ending, which a terminal's card shows instead
+    /// of `lines` (spec 013, FR-001).
+    pub ending: Option<Ending>,
     pub handoffs: Option<u32>,
     pub artifact: Option<String>,
     pub json: Option<Value>,
@@ -29,7 +32,7 @@ impl Default for Outcome {
         Outcome {
             code: Exit::Ok,
             lines: Vec::new(),
-            brief: None,
+            ending: None,
             handoffs: None,
             artifact: None,
             json: None,

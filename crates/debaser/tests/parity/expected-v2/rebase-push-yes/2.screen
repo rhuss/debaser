@@ -1,0 +1,9 @@
+Force-push 1 rebased branch to origin (mine)? [y/N]  y
+✓ rebased own branches onto upstream d9dfce3 in 0:10
+ ▕███████████████▏▕████████████████████████████████████████████▏▕███████████████▏
+ fetch 0:01 · rebase 0:03 · push 0:01
+ branches  ■ 1 rebased
+ ✓ done for you
+   1 branch pushed to origin
+ details   <DIR>/reports/20261104-100002/
+    report.md  · or run with --verbose

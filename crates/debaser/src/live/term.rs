@@ -156,11 +156,24 @@ pub fn stage_gradient(stage: Stage) -> Option<(&'static str, &'static str)> {
     }
 }
 
+/// `text` without control characters: what git, a check or a remote says
+/// reaches a terminal as text, never as escape codes (spec 013).
+pub fn printable(text: &str) -> String {
+    text.chars().filter(|c| !c.is_control()).collect()
+}
+
+/// A link target debaser draws: a web or file page without a control
+/// character, which would end the link early (spec 013, FR-018).
+pub fn safe_url(url: &str) -> bool {
+    ["https://", "http://", "file://"].iter().any(|s| url.starts_with(s)) && !url.chars().any(char::is_control)
+}
+
 /// `text` as an OSC 8 hyperlink, underlined so it looks like one; a reset
 /// inside the text keeps the underline. Plain off a terminal or without a URL.
 pub fn link(text: &str, url: Option<&str>, on: bool) -> String {
     match url {
-        Some(url) if on => {
+        // Any other target: the text alone.
+        Some(url) if on && safe_url(url) => {
             let underlined = format!("\x1b[4m{}\x1b[24m", text.replace(RESET, &format!("{RESET}\x1b[4m")));
             format!("\x1b]8;;{url}\x1b\\{underlined}\x1b]8;;\x1b\\")
         }

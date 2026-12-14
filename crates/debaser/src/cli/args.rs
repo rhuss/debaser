@@ -73,6 +73,9 @@ pub struct Options {
     pub publish: bool,
     /// `--adopt`: consent to replace what debaser did not publish; implies `--publish`.
     pub adopt: bool,
+    /// `--accept-fixes` on `build`, `rebase` and `push`: the agent's fixes of
+    /// the branches they push count as accepted, without asking (spec 013, FR-017).
+    pub accept_fixes: bool,
     pub index: Option<String>,
     pub reason: Option<String>,
     pub description: Option<String>,
@@ -106,6 +109,7 @@ pub enum Opt {
     Yes,
     Publish,
     Adopt,
+    AcceptFixes,
 }
 
 /// A command and what it accepts.
@@ -127,8 +131,9 @@ impl Verb {
 
 use Opt::*;
 
-/// Every command, as `src/cli/commands/index.ts:110-122` lists them.
-pub const VERBS: [Verb; 12] = [
+/// Every command, as `src/cli/commands/index.ts:110-122` lists them, plus
+/// `push` (spec 013).
+pub const VERBS: [Verb; 13] = [
     Verb {
         name: "add",
         accepts: &[Pin, Upstream, Description, After, Before],
@@ -155,13 +160,32 @@ pub const VERBS: [Verb; 12] = [
     },
     Verb {
         name: "build",
-        accepts: &[Push, Rebase, InWorktree, TrustRecipe, Verbose, Json, Publish, Adopt],
+        accepts: &[
+            Push,
+            Rebase,
+            InWorktree,
+            TrustRecipe,
+            Verbose,
+            Json,
+            Publish,
+            Adopt,
+            AcceptFixes,
+        ],
         positionals: 0,
         locks: true,
     },
     Verb {
         name: "rebase",
-        accepts: &[Push, Rebase, InWorktree, TrustRecipe, Verbose, Json, SkipBranch],
+        accepts: &[
+            Push,
+            Rebase,
+            InWorktree,
+            TrustRecipe,
+            Verbose,
+            Json,
+            SkipBranch,
+            AcceptFixes,
+        ],
         positionals: 0,
         locks: true,
     },
@@ -183,9 +207,16 @@ pub const VERBS: [Verb; 12] = [
         positionals: 0,
         locks: true,
     },
+    // Branch names, as many as given; the read stops at the first option.
+    Verb {
+        name: "push",
+        accepts: &[AcceptFixes],
+        positionals: usize::MAX,
+        locks: true,
+    },
     Verb {
         name: "status",
-        accepts: &[Fetch, Json],
+        accepts: &[Fetch, Json, Verbose],
         positionals: 0,
         locks: false,
     },
@@ -235,6 +266,7 @@ pub fn read(verb: &Verb, args: &mut Vec<String>) -> Result<Options> {
         yes: flag_if(args, Yes, "yes"),
         publish: flag_if(args, Publish, "publish"),
         adopt: flag_if(args, Adopt, "adopt"),
+        accept_fixes: flag_if(args, AcceptFixes, "accept-fixes"),
         ..Options::default()
     };
     if let Some(mode) = option_if(args, Rebase, "rebase")? {
@@ -399,7 +431,9 @@ mod tests {
         assert_eq!((command.as_str(), o.dir.as_deref()), ("--version", Some("d")));
         assert_eq!(parse(&[]).unwrap().0, "");
         assert_eq!(usage(parse(&strings(&["rebuild"]))), "unknown command rebuild");
-        assert_eq!(usage(parse(&strings(&["status", "--verbose"]))), "unexpected --verbose");
+        assert_eq!(usage(parse(&strings(&["status", "--push"]))), "unexpected --push");
+        // Spec 013: `status --verbose` shows the hints for each branch.
+        assert!(parse(&strings(&["status", "--verbose"])).unwrap().1.verbose);
         assert_eq!(usage(parse(&strings(&["--dir"]))), "--dir needs a value");
     }
 
@@ -425,14 +459,54 @@ mod tests {
         assert_eq!(usage(parse(&strings(&["publish", "x"]))), "unexpected x");
     }
 
+    /// Spec 013, FR-017: `--accept-fixes` on `build` and `rebase`, not on
+    /// the other commands.
+    #[test]
+    fn accept_fixes_goes_with_build_and_rebase() {
+        for name in ["build", "rebase"] {
+            let o = read(verb(name).unwrap(), &mut strings(&["--push", "--accept-fixes"])).unwrap();
+            assert!(o.push && o.accept_fixes, "{name}");
+            assert!(!read(verb(name).unwrap(), &mut strings(&[])).unwrap().accept_fixes);
+        }
+        for name in ["continue", "status", "publish", "rollback"] {
+            assert_eq!(
+                usage(parse(&strings(&[name, "--accept-fixes"]))),
+                "unexpected --accept-fixes",
+                "{name}"
+            );
+        }
+    }
+
     #[test]
     fn the_verbs_that_change_something_take_the_lock() {
         let locking: Vec<&str> = VERBS.iter().filter(|v| v.locks).map(|v| v.name).collect();
         assert_eq!(
             locking,
             [
-                "add", "remove", "move", "build", "rebase", "continue", "rollback", "publish", "trust"
+                "add", "remove", "move", "build", "rebase", "continue", "rollback", "publish", "push", "trust"
             ]
         );
+    }
+
+    /// Spec 013: `push` takes branch names and `--accept-fixes`, nothing else.
+    #[test]
+    fn push_takes_branch_names_and_accept_fixes() {
+        let (command, o) = parse(&strings(&["push"])).unwrap();
+        assert_eq!(
+            (command.as_str(), o.positionals.len(), o.accept_fixes),
+            ("push", 0, false)
+        );
+        let (_, o) = parse(&strings(&["push", "a", "b"])).unwrap();
+        assert_eq!(o.positionals, ["a", "b"]);
+        let (_, o) = parse(&strings(&["push", "--accept-fixes", "a"])).unwrap();
+        assert_eq!(
+            (o.positionals.as_slice(), o.accept_fixes),
+            (&["a".to_string()][..], true)
+        );
+        let (_, o) = parse(&strings(&["push", "a", "--accept-fixes", "b"])).unwrap();
+        assert_eq!((o.positionals.len(), o.accept_fixes), (2, true));
+        assert_eq!(usage(parse(&strings(&["push", "--json"]))), "unexpected --json");
+        assert_eq!(usage(parse(&strings(&["push", "--fetch"]))), "unexpected --fetch");
+        assert_eq!(usage(parse(&strings(&["push", "a", "--push"]))), "unexpected --push");
     }
 }

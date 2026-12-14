@@ -731,6 +731,7 @@ pub(crate) mod tests {
             items: p.items,
             estimate: p.estimate,
             links: BTreeMap::new(),
+            tones: BTreeMap::new(),
             harness: None,
             harness_median_ms: None,
             elapsed_ms: p.elapsed_ms,
@@ -772,7 +773,7 @@ pub(crate) mod tests {
             lines: p.lines,
             report: p.report,
             active_ms: p.active_ms,
-            brief: None,
+            ending: None,
             handoffs: None,
             artifact: p.artifact,
             stop: None,
@@ -791,6 +792,7 @@ pub(crate) mod tests {
             upstream: None,
             ms: None,
             links: None,
+            tones: None,
         }
     }
 

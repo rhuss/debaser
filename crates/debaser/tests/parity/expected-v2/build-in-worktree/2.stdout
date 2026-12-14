@@ -1,0 +1,4 @@
+debaser: built dist/widget-custom on upstream d9dfce3 with 1 patch
+  busy: skipped: checked out in <ROOT>/busy-tree; `rebase --in-worktree` rebases it there
+  merged busy a26ca67 about busy
+  report: <DIR>/reports/20261104-100000/report.md

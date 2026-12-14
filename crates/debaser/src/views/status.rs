@@ -4,8 +4,15 @@
 
 use serde::Serialize;
 
+use std::collections::HashMap;
+
+use crate::core::runstate::{Divergence, Held, Review};
 use crate::live::term::{Cell, TableOpts, Tone, link, paint, table, title};
 use crate::live::width::width;
+use crate::rebase::fix_block::{self, Entry as FixEntry};
+use crate::rebase::own_block::PathStyle;
+use crate::rebase::push::{retry_command, word};
+use crate::views::names::Names;
 
 /// Where an own branch stands; `None` in a row for patches that aren't own branches.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -17,6 +24,14 @@ pub enum Own {
     },
     Pending {
         command: String,
+        /// The agent fixes still on the branch (spec 013, contracts/json.md).
+        #[serde(skip_serializing_if = "Option::is_none")]
+        fixes: Option<Vec<String>>,
+        #[serde(rename = "fixesAccepted", skip_serializing_if = "Option::is_none")]
+        fixes_accepted: Option<bool>,
+        /// In memory: the review the hints and the block are built from.
+        #[serde(skip)]
+        review: Option<Review>,
     },
     Behind {
         conflicts: bool,
@@ -26,13 +41,18 @@ pub enum Own {
         #[serde(rename = "rebasableThere")]
         rebasable_there: bool,
     },
-    Diverged,
+    /// The local branch and origin's copy have diverged; in memory, what the
+    /// end block needs (spec 011).
+    Diverged {
+        #[serde(skip)]
+        divergence: Option<Divergence>,
+    },
     /// The local branch is an older copy of origin's (spec 008): the next run
     /// takes origin's copy, unless a worktree has it checked out, rebases or
-    /// bisects it (`blocked`, the reason with the command that updates it).
+    /// bisects it (`held`, where and why, for the end block; spec 011).
     Stale {
         #[serde(skip)]
-        blocked: Option<String>,
+        held: Option<Held>,
     },
     Checking,
     Other {
@@ -47,7 +67,7 @@ impl Own {
             Own::Pending { .. } => "pending",
             Own::Behind { .. } => "behind",
             Own::Worktree { .. } => "worktree",
-            Own::Diverged => "diverged",
+            Own::Diverged { .. } => "diverged",
             Own::Stale { .. } => "stale",
             Own::Checking => "checking",
             Own::Other { .. } => "other",
@@ -65,6 +85,8 @@ pub struct Row {
     pub own: Option<Own>,
     /// The patch's page (PR or branch), linked from its name on a terminal.
     pub url: Option<String>,
+    /// The PATCH cell's kind color, as `list` colors it (spec 013, FR-020).
+    pub tone: Option<Tone>,
     /// The PR's live state, `UNKNOWN` when gh can't say, or `None` for a patch that is no PR.
     pub pr: Option<String>,
     pub pinned: Option<String>,
@@ -143,6 +165,22 @@ impl Published {
     }
 }
 
+/// An own branch that waits for a push (spec 013): a pending result, or a
+/// pending branch behind upstream again, with its agent fixes when it has any.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Wait {
+    pub patch: String,
+    pub branch: String,
+    pub review: Option<Review>,
+}
+
+impl Wait {
+    /// Its fixes wait for review: naming it to `debaser push` would accept them.
+    fn fixes_to_review(&self) -> bool {
+        self.review.as_ref().is_some_and(Review::unaccepted)
+    }
+}
+
 /// What `status` shows.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct View {
@@ -162,6 +200,21 @@ pub struct View {
     pub home: String,
     /// The published branch, only with a publish target.
     pub publish: Option<Published>,
+    /// The own-branch block (spec 011, FR-017): what is left to do for held
+    /// older copies and divergences, below the hints.
+    pub own_block: Vec<String>,
+    /// Short hints, one line per kind (a terminal without `--verbose`; spec 013, FR-021).
+    pub short: bool,
+    /// The build branch and its tip when it waits for a push (FR-009).
+    pub unpushed_build: Option<(String, String)>,
+    /// The own branches that wait for a push, in the patch list's order.
+    pub waits: Vec<Wait>,
+    /// Git's unique abbreviation of the commits the fix lines name.
+    pub short_ids: HashMap<String, String>,
+    /// How names are written: links and colors on a terminal.
+    pub names: Names,
+    /// Where worktrees are named from in reject commands.
+    pub style: Option<PathStyle>,
 }
 
 /// How many conflicting files a row lists before it counts the rest.
@@ -227,6 +280,9 @@ fn own_cell(own: Option<&Own>, home: &str) -> Cell {
             reason.as_ref().map_or("✓ up to date".to_string(), |r| format!("✓ {r}")),
             Some(Tone::Green),
         ),
+        Own::Pending { review: Some(v), .. } if v.unaccepted() => {
+            Cell::toned("! rebased, fixes to review", Some(Tone::Yellow))
+        }
         Own::Pending { .. } => Cell::toned("! rebased, push pending", Some(Tone::Yellow)),
         Own::Behind { conflicts: true } => Cell::toned("✗ behind, conflicts", Some(Tone::Red)),
         Own::Behind { conflicts: false } => Cell::toned("! behind upstream", Some(Tone::Yellow)),
@@ -235,9 +291,10 @@ fn own_cell(own: Option<&Own>, home: &str) -> Cell {
             short_path(path, home),
             if *rebasable_there { "" } else { " (origin is ahead)" }
         )),
-        Own::Diverged => Cell::toned("! diverged from origin", Some(Tone::Yellow)),
-        Own::Stale { blocked: None } => Cell::toned("! older copy of origin", Some(Tone::Yellow)),
-        Own::Stale { blocked: Some(_) } => Cell::toned("! older copy, checked out", Some(Tone::Yellow)),
+        Own::Diverged { .. } => Cell::toned("! diverged from origin", Some(Tone::Yellow)),
+        // No warning: the next build uses origin's copy (spec 011, FR-017).
+        Own::Stale { held: None } => Cell::toned("older copy of origin", Some(Tone::Dim)),
+        Own::Stale { held: Some(_) } => Cell::toned("older copy, checked out", Some(Tone::Dim)),
         Own::Checking => Cell::plain("· rebasing, checking"),
         Own::Other { reason } => Cell::toned(format!("! {reason}"), Some(Tone::Yellow)),
     }
@@ -294,6 +351,12 @@ pub fn render(v: &View, color: bool) -> Vec<String> {
         return lines;
     }
     if v.rows.is_empty() {
+        // No patch to show, but the build branch may still wait for a push.
+        let hints = push_hints(v);
+        if !hints.is_empty() {
+            lines.push(String::new());
+            lines.extend(hints.iter().map(|(h, dimmed)| if *dimmed { dim(h) } else { h.clone() }));
+        }
         return lines;
     }
     if let Some(since) = v.since_build {
@@ -331,7 +394,7 @@ pub fn render(v: &View, color: bool) -> Vec<String> {
             let mut cells = vec![
                 Cell {
                     text: r.patch.clone(),
-                    tone: None,
+                    tone: r.tone,
                     url: r.url.clone(),
                 },
                 upstream_cell(r),
@@ -379,21 +442,17 @@ pub fn render(v: &View, color: bool) -> Vec<String> {
         for r in conflicting {
             lines.push(format!(
                 "  {}{}{}",
-                link(&r.patch, r.url.as_deref(), color),
+                paint(&link(&r.patch, r.url.as_deref(), color), r.tone, color),
                 " ".repeat(w - width(&r.patch)),
                 file_summary(&r.files)
             ));
         }
     }
 
-    let mut hints: Vec<String> = Vec::new();
-    for r in &v.rows {
-        if let Some(Own::Pending { command }) = &r.own {
-            hints.push(format!("{} was rebased earlier; push it with: {command}", r.patch));
-        }
-    }
+    // Hints, each dim unless it holds a command to copy (spec 011's block).
+    let mut hints: Vec<(String, bool)> = push_hints(v);
     if v.rows.iter().any(|r| matches!(r.own, Some(Own::Behind { .. }))) {
-        hints.push("Branches behind upstream: `rebase` updates them.".into());
+        hints.push(("Branches behind upstream: `rebase` updates them.".into(), true));
     }
     if v.rows.iter().any(|r| {
         matches!(
@@ -404,33 +463,162 @@ pub fn render(v: &View, color: bool) -> Vec<String> {
             })
         )
     }) {
-        hints.push("Branches in a worktree: `rebase --in-worktree` rebases them there.".into());
+        hints.push((
+            "Branches in a worktree: `rebase --in-worktree` rebases them there.".into(),
+            true,
+        ));
     }
-    if v.rows
-        .iter()
-        .any(|r| matches!(r.own, Some(Own::Stale { blocked: None })))
-    {
-        hints.push("Older copies of origin: the next build or rebase takes origin's copy.".into());
-    }
-    // Ends in the command that updates the branch: no period after it.
-    for r in &v.rows {
-        if let Some(Own::Stale { blocked: Some(reason) }) = &r.own {
-            hints.push(format!("{}: {reason}", r.patch));
-        }
+    if v.rows.iter().any(|r| matches!(r.own, Some(Own::Stale { held: None }))) {
+        hints.push((
+            "Older copies of origin: the next build or rebase takes origin's copy.".into(),
+            true,
+        ));
     }
     if let Some(note) = &v.note {
-        hints.push(format!("Own branches: {note}"));
+        hints.push((format!("Own branches: {note}"), true));
     }
-    if !hints.is_empty() {
+    // The agent fixes' block with its reject commands (verbose, FR-021a).
+    let fix_block = if v.short { Vec::new() } else { fix_lines(v) };
+    if !hints.is_empty() || !fix_block.is_empty() || !v.own_block.is_empty() {
         lines.push(String::new());
-        lines.extend(hints.iter().map(|h| dim(h)));
+        lines.extend(hints.iter().map(|(h, dimmed)| if *dimmed { dim(h) } else { h.clone() }));
+        // Commands to copy: as they are, never dimmed or cut.
+        lines.extend(fix_block);
+        lines.extend(v.own_block.iter().cloned());
     }
     lines
+}
+
+/// The agent fixes' block of `status` (indented 0, 2, 4, 6).
+fn fix_lines(v: &View) -> Vec<String> {
+    let entries: Vec<FixEntry> = v
+        .waits
+        .iter()
+        .filter(|w| w.fixes_to_review())
+        .filter_map(|w| {
+            Some(FixEntry {
+                branch: w.branch.clone(),
+                review: w.review.clone()?,
+                waits: true,
+            })
+        })
+        .collect();
+    let style = v.style.clone().unwrap_or(PathStyle::Absolute);
+    fix_block::lines(&entries, &style, &v.short_ids, &v.names)
+}
+
+/// The hints of the branches that wait for a push (spec 013, FR-021,
+/// FR-021a): on a terminal one line per kind with one command; otherwise
+/// one line per branch with `debaser push <b>`. `true`: shown dim.
+fn push_hints(v: &View) -> Vec<(String, bool)> {
+    let id = |sha: &str| crate::git::git::short_of(&v.short_ids, sha);
+    let names = &v.names;
+    let free: Vec<&Wait> = v.waits.iter().filter(|w| !w.fixes_to_review()).collect();
+    let held: Vec<&Wait> = v.waits.iter().filter(|w| w.fixes_to_review()).collect();
+    let build = v.unpushed_build.as_ref().map(|(b, _)| b.as_str());
+    // Linked when the names know the build branch.
+    let build_shown = |b: &str| {
+        if names.build_name() == b {
+            names.build_branch()
+        } else {
+            b.to_string()
+        }
+    };
+    let mut out: Vec<(String, bool)> = Vec::new();
+    if !v.short {
+        for w in &free {
+            out.push((
+                format!(
+                    "{} was rebased earlier; push it with: {}",
+                    names.patch(&w.patch),
+                    retry_command(&w.branch)
+                ),
+                true,
+            ));
+        }
+        if let Some(b) = build {
+            out.push((
+                format!(
+                    "the build branch {} was not pushed by the last build; push it with: {}",
+                    build_shown(b),
+                    retry_command(b)
+                ),
+                true,
+            ));
+        }
+        return out;
+    }
+    let n = free.len();
+    let branches = if n == 1 { "rebased branch" } else { "rebased branches" };
+    match (n, build) {
+        (0, None) => {}
+        (0, Some(b)) => out.push((
+            format!("the build branch {} waits for a push: debaser push", build_shown(b)),
+            true,
+        )),
+        (n, Some(_)) => out.push((
+            format!("{n} {branches} and the build branch wait for a push: debaser push"),
+            true,
+        )),
+        (1, None) => out.push(("1 rebased branch waits for a push: debaser push".into(), true)),
+        (n, None) => out.push((format!("{n} {branches} wait for a push: debaser push"), true)),
+    }
+    if !held.is_empty() {
+        let n = held.len();
+        out.push((
+            if n == 1 {
+                "1 rebased branch has agent fixes to review before it is pushed:".to_string()
+            } else {
+                format!("{n} rebased branches have agent fixes to review before they are pushed:")
+            },
+            true,
+        ));
+        for w in &held {
+            for f in w.review.iter().flat_map(|r| r.fixes.iter()) {
+                out.push((format!("  {}: git show {}", names.branch(&w.branch), id(f)), false));
+            }
+        }
+        let all: Vec<String> = held.iter().map(|w| word(&w.branch)).collect();
+        out.push((format!("  accept and push: debaser push {}", all.join(" ")), false));
+        out.push(("  status --verbose shows how to reject them".into(), true));
+    }
+    out
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Spec 013, FR-020: the PATCH column and the Conflicts section color a
+    /// patch by its kind, as `list` does; without colors no escape.
+    #[test]
+    fn a_patch_has_its_kinds_color_in_the_table_and_the_conflicts() {
+        let v = View {
+            upstream_name: "upstream/main".into(),
+            upstream_tip: Some("a".repeat(40)),
+            rows: vec![Row {
+                patch: "acme/widget#12".into(),
+                clean: Some(false),
+                files: vec!["a.ts".into()],
+                url: Some("https://github.com/acme/widget/pull/12".into()),
+                tone: Some(Tone::Cyan),
+                ..Row::default()
+            }],
+            ..View::default()
+        };
+        let colored = render(&v, true);
+        let row = colored
+            .iter()
+            .find(|l| l.contains("acme/widget#12") && l.contains("conflict"))
+            .unwrap();
+        assert!(
+            row.starts_with("\x1b[36m\x1b]8;;https://github.com/acme/widget/pull/12"),
+            "{row:?}"
+        );
+        let conflict = colored.iter().find(|l| l.contains("a.ts")).unwrap();
+        assert!(conflict.starts_with("  \x1b[36m\x1b]8;;"), "{conflict:?}");
+        assert!(render(&v, false).iter().all(|l| !l.contains('\x1b')));
+    }
 
     #[test]
     fn a_path_is_shortened_to_its_worktree_name_or_home() {
@@ -505,38 +693,248 @@ mod tests {
         );
     }
 
-    /// Spec 008: an own branch that is an older copy of origin's.
+    const FIX: &str = "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b";
+    const BASE: &str = "9f8e7d6c5b4a39281706f5e4d3c2b1a098765432";
+
+    fn review(accepted: bool) -> Review {
+        Review {
+            fixes: vec![FIX.into()],
+            accepted,
+            base: BASE.into(),
+            newest: true,
+            worktree: None,
+        }
+    }
+
+    fn pending(review: Option<Review>) -> Own {
+        Own::Pending {
+            command: "git push x".into(),
+            fixes: review.as_ref().map(|v| v.fixes.clone()),
+            fixes_accepted: review.as_ref().map(|v| v.accepted),
+            review,
+        }
+    }
+
+    fn wait(branch: &str, review: Option<Review>) -> Wait {
+        Wait {
+            patch: branch.into(),
+            branch: branch.into(),
+            review,
+        }
+    }
+
+    /// The hints after the table, from the first one on.
+    fn hints_of(v: &View) -> Vec<String> {
+        let lines = render(v, false);
+        let at = lines.iter().rposition(String::is_empty).map_or(0, |i| i + 1);
+        lines[at..].to_vec()
+    }
+
+    fn waiting_view(waits: Vec<Wait>, build: bool, short: bool) -> View {
+        View {
+            upstream_name: "upstream/main".into(),
+            upstream_tip: Some("a".repeat(40)),
+            rows: vec![Row {
+                patch: "z".into(),
+                clean: Some(true),
+                ..Row::default()
+            }],
+            waits,
+            unpushed_build: build.then(|| ("debaser".to_string(), "b".repeat(40))),
+            short,
+            short_ids: [
+                (FIX.to_string(), "1a2b3c4".to_string()),
+                (BASE.to_string(), "9f8e7d6".to_string()),
+            ]
+            .into(),
+            ..View::default()
+        }
+    }
+
+    /// contracts/cli.md "`debaser status`": the cell of a branch with
+    /// unaccepted fixes, and `fixes`/`fixesAccepted` only with fixes.
     #[test]
-    fn an_older_copy_shows_as_such_with_its_hints() {
-        let free = Own::Stale { blocked: None };
+    fn a_pending_branch_with_unaccepted_fixes_has_its_own_cell_and_json_keys() {
+        let cell = own_cell(Some(&pending(Some(review(false)))), "");
+        assert_eq!(
+            (cell.text.as_str(), cell.tone),
+            ("! rebased, fixes to review", Some(Tone::Yellow))
+        );
+        for own in [pending(Some(review(true))), pending(None)] {
+            let cell = own_cell(Some(&own), "");
+            assert_eq!(cell.text, "! rebased, push pending");
+        }
+        assert_eq!(
+            serde_json::to_value(pending(Some(review(false)))).unwrap(),
+            serde_json::json!({ "kind": "pending", "command": "git push x", "fixes": [FIX], "fixesAccepted": false })
+        );
+        assert_eq!(
+            serde_json::to_value(pending(None)).unwrap(),
+            serde_json::json!({ "kind": "pending", "command": "git push x" })
+        );
+    }
+
+    /// FR-021: the short hints' variants, one line with one command.
+    #[test]
+    fn short_hints_count_what_waits_with_one_command() {
+        let cases: [(Vec<Wait>, bool, &str); 5] = [
+            (
+                vec![wait("a", None)],
+                false,
+                "1 rebased branch waits for a push: debaser push",
+            ),
+            (
+                vec![wait("a", None), wait("b", None)],
+                false,
+                "2 rebased branches wait for a push: debaser push",
+            ),
+            (
+                vec![wait("a", None), wait("b", None), wait("c", None)],
+                true,
+                "3 rebased branches and the build branch wait for a push: debaser push",
+            ),
+            (
+                vec![wait("a", None)],
+                true,
+                "1 rebased branch and the build branch wait for a push: debaser push",
+            ),
+            (vec![], true, "the build branch debaser waits for a push: debaser push"),
+        ];
+        for (waits, build, want) in cases {
+            assert_eq!(hints_of(&waiting_view(waits, build, true)), [want]);
+        }
+        // An accepted fix waits like any branch.
+        assert_eq!(
+            hints_of(&waiting_view(vec![wait("a", Some(review(true)))], false, true)),
+            ["1 rebased branch waits for a push: debaser push"]
+        );
+        assert!(
+            render(&waiting_view(vec![], false, true), false)
+                .iter()
+                .all(|l| !l.contains("push"))
+        );
+    }
+
+    /// FR-021a: held branches get their `git show` lines and the accept
+    /// command, undimmed; the rest of the hint is dim.
+    #[test]
+    fn short_hints_name_each_fix_and_the_accept_command() {
+        let v = waiting_view(
+            vec![
+                wait("a", None),
+                wait("held", Some(review(false))),
+                wait("two", Some(review(false))),
+            ],
+            false,
+            true,
+        );
+        assert_eq!(
+            hints_of(&v),
+            [
+                "1 rebased branch waits for a push: debaser push",
+                "2 rebased branches have agent fixes to review before they are pushed:",
+                "  held: git show 1a2b3c4",
+                "  two: git show 1a2b3c4",
+                "  accept and push: debaser push held two",
+                "  status --verbose shows how to reject them",
+            ]
+        );
+        let one = waiting_view(vec![wait("held", Some(review(false)))], false, true);
+        assert_eq!(
+            hints_of(&one)[0],
+            "1 rebased branch has agent fixes to review before it is pushed:"
+        );
+        let colored = render(&one, true);
+        let undimmed: Vec<&String> = colored.iter().filter(|l| l.starts_with("  held: git show")).collect();
+        assert_eq!(undimmed.len(), 1, "{colored:?}");
+        assert!(colored.iter().any(|l| l == "  accept and push: debaser push held"));
+        assert!(
+            colored
+                .iter()
+                .any(|l| l.contains("\x1b[2m1 rebased branch has agent fixes"))
+        );
+    }
+
+    /// FR-021, FR-021a: with `--verbose` or without a terminal, one line per
+    /// branch with `debaser push <b>`, the build branch's line, and the
+    /// fixes' block with its reject command; no line for the held branch.
+    #[test]
+    fn verbose_hints_name_each_branch_and_the_fix_block() {
+        let v = waiting_view(vec![wait("mine", None), wait("held", Some(review(false)))], true, false);
+        assert_eq!(
+            hints_of(&v),
+            [
+                "mine was rebased earlier; push it with: debaser push mine",
+                "the build branch debaser was not pushed by the last build; push it with: debaser push debaser",
+                "  agent fixes to review:",
+                "    held: not pushed until you accept the agent's fixes",
+                "      look at them:",
+                "        git show 1a2b3c4",
+                "      accept them and push:",
+                "        debaser push held",
+                "      reject them and keep the rebase:",
+                "        git branch -f held 9f8e7d6",
+            ]
+        );
+    }
+
+    /// Spec 008 and 011: an own branch that is an older copy of origin's is
+    /// shown dim, a divergence keeps its warning; the block below the hints
+    /// gives what to do, and `--json` keeps its shape.
+    #[test]
+    fn an_older_copy_shows_dim_with_the_hint_and_the_block_below() {
+        use crate::core::runstate::{Divergence, Held, HeldWhy};
+        let free = Own::Stale { held: None };
         let held = Own::Stale {
-            blocked: Some("the local branch is an older copy of origin/b; a build merges origin's copy and leaves the branch and its worktree as they are: it is checked out in /w; update both with: git -C /w reset --keep 2222222222222222222222222222222222222222".into()),
+            held: Some(Held {
+                worktree: "/w".into(),
+                origin: "2".repeat(40),
+                why: HeldWhy::CheckedOut,
+            }),
+        };
+        let diverged = Own::Diverged {
+            divergence: Some(Divergence {
+                local_only: vec!["4c5d6e7 Fix".into()],
+                more: 0,
+                error: None,
+                worktree: None,
+                origin: "2".repeat(40),
+            }),
         };
         let cell = own_cell(Some(&free), "");
         assert_eq!(
             (cell.text.as_str(), cell.tone),
-            ("! older copy of origin", Some(Tone::Yellow))
+            ("older copy of origin", Some(Tone::Dim))
         );
         let cell = own_cell(Some(&held), "");
         assert_eq!(
             (cell.text.as_str(), cell.tone),
-            ("! older copy, checked out", Some(Tone::Yellow))
+            ("older copy, checked out", Some(Tone::Dim))
         );
-        assert_eq!((free.kind(), held.kind()), ("stale", "stale"));
+        let cell = own_cell(Some(&diverged), "");
         assert_eq!(
-            serde_json::to_value(&free).unwrap(),
-            serde_json::json!({ "kind": "stale" })
+            (cell.text.as_str(), cell.tone),
+            ("! diverged from origin", Some(Tone::Yellow))
         );
         assert_eq!(
-            serde_json::to_value(&held).unwrap(),
-            serde_json::json!({ "kind": "stale" })
+            (free.kind(), held.kind(), diverged.kind()),
+            ("stale", "stale", "diverged")
         );
+        for (own, kind) in [(&free, "stale"), (&held, "stale"), (&diverged, "diverged")] {
+            assert_eq!(serde_json::to_value(own).unwrap(), serde_json::json!({ "kind": kind }));
+        }
         let row = |patch: &str, own: Own| Row {
             patch: patch.into(),
             clean: Some(true),
             own: Some(own),
             ..Row::default()
         };
+        let block = vec![
+            "  own branches:".to_string(),
+            "    b: older copy, the next build uses origin's copy".into(),
+            "      update the worktree, or build with --in-worktree once it has no uncommitted changes:".into(),
+            "        git -C /w reset --keep 2222222".into(),
+        ];
         let v = View {
             upstream_name: "upstream/main".into(),
             upstream_tip: Some("a".repeat(40)),
@@ -545,8 +943,10 @@ mod tests {
                 row("b", held),
                 row("c", Own::Behind { conflicts: false }),
                 row("d", free),
+                row("e", diverged),
             ],
             note: Some("a note".into()),
+            own_block: block.clone(),
             ..View::default()
         };
         let lines = render(&v, false);
@@ -555,14 +955,12 @@ mod tests {
             .map(String::as_str)
             .skip_while(|l| !l.starts_with("Branches behind upstream"))
             .collect();
-        assert_eq!(
-            hints,
-            [
-                "Branches behind upstream: `rebase` updates them.",
-                "Older copies of origin: the next build or rebase takes origin's copy.",
-                "b: the local branch is an older copy of origin/b; a build merges origin's copy and leaves the branch and its worktree as they are: it is checked out in /w; update both with: git -C /w reset --keep 2222222222222222222222222222222222222222",
-                "Own branches: a note",
-            ]
-        );
+        let mut want = vec![
+            "Branches behind upstream: `rebase` updates them.",
+            "Older copies of origin: the next build or rebase takes origin's copy.",
+            "Own branches: a note",
+        ];
+        want.extend(block.iter().map(String::as_str));
+        assert_eq!(hints, want);
     }
 }

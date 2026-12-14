@@ -79,4 +79,7 @@ pub struct FetchedPatch {
     /// The local branch is an older copy of the copy fetched; holds the local
     /// commit (spec 008).
     pub older: Option<String>,
+    /// The local branch diverged from the copy fetched, and the local branch
+    /// is merged: its local-only commits and origin's commit (spec 011).
+    pub divergence: Option<crate::core::runstate::Divergence>,
 }
