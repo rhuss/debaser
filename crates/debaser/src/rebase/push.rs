@@ -623,6 +623,7 @@ mod tests {
                 source: Source::Branch { name: n.to_string() },
                 description: String::new(),
                 added: "2026-12-13".into(),
+                substitution: None,
                 pin: None,
                 acceptance: None,
             })

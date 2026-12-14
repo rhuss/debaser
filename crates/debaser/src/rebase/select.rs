@@ -523,6 +523,7 @@ mod tests {
             source: Source::Branch { name: "mine".into() },
             description: String::new(),
             added: "2026-12-12".into(),
+            substitution: None,
             pin: None,
             acceptance: None,
         }];

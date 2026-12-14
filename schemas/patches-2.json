@@ -508,6 +508,17 @@
               "match": "widget \\d+"
             }
           ]
+        },
+        "substitution": {
+          "description": "Use a branch on the recorded fork while retaining the PR as the patch identity.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Substitution"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -669,6 +680,32 @@
         "run"
       ]
     },
+    "Substitution": {
+      "description": "A branch in the operator's fork used for an external pull request.",
+      "type": "object",
+      "properties": {
+        "branch": {
+          "type": "string"
+        },
+        "fork": {
+          "type": "string"
+        },
+        "originalHead": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "originalUpstream": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        }
+      },
+      "required": [
+        "branch",
+        "fork",
+        "originalHead",
+        "originalUpstream"
+      ]
+    },
     "RetiredPatch": {
       "description": "A patch taken out of the merge order, kept for reference.",
       "type": "object",
@@ -726,6 +763,17 @@
                 "--version"
               ],
               "match": "widget \\d+"
+            }
+          ]
+        },
+        "substitution": {
+          "description": "Use a branch on the recorded fork while retaining the PR as the patch identity.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Substitution"
+            },
+            {
+              "type": "null"
             }
           ]
         },

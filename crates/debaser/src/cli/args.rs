@@ -76,6 +76,7 @@ pub struct Options {
     /// `--accept-fixes` on `build`, `rebase` and `push`: the agent's fixes of
     /// the branches they push count as accepted, without asking (spec 013, FR-017).
     pub accept_fixes: bool,
+    pub clear: bool,
     pub index: Option<String>,
     pub reason: Option<String>,
     pub description: Option<String>,
@@ -110,6 +111,7 @@ pub enum Opt {
     Publish,
     Adopt,
     AcceptFixes,
+    Clear,
 }
 
 /// A command and what it accepts.
@@ -133,7 +135,7 @@ use Opt::*;
 
 /// Every command, as `src/cli/commands/index.ts:110-122` lists them, plus
 /// `push` (spec 013).
-pub const VERBS: [Verb; 13] = [
+pub const VERBS: [Verb; 14] = [
     Verb {
         name: "add",
         accepts: &[Pin, Upstream, Description, After, Before],
@@ -144,6 +146,12 @@ pub const VERBS: [Verb; 13] = [
         name: "remove",
         accepts: &[Reason, Index],
         positionals: 1,
+        locks: true,
+    },
+    Verb {
+        name: "substitute",
+        accepts: &[Clear],
+        positionals: 2,
         locks: true,
     },
     Verb {
@@ -267,6 +275,7 @@ pub fn read(verb: &Verb, args: &mut Vec<String>) -> Result<Options> {
         publish: flag_if(args, Publish, "publish"),
         adopt: flag_if(args, Adopt, "adopt"),
         accept_fixes: flag_if(args, AcceptFixes, "accept-fixes"),
+        clear: flag_if(args, Clear, "clear"),
         ..Options::default()
     };
     if let Some(mode) = option_if(args, Rebase, "rebase")? {

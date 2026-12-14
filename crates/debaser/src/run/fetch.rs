@@ -591,6 +591,7 @@ mod tests {
             source: Source::Branch { name: name.into() },
             description: format!("the {name} patch"),
             added: "2026-12-03".into(),
+            substitution: None,
             pin: None,
             acceptance: None,
         }

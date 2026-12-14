@@ -217,6 +217,7 @@ pub fn run(ctx: &mut Context, o: &Options) -> Result<Outcome> {
         source,
         description,
         added: today(),
+        substitution: None,
         pin,
         acceptance: None,
     };

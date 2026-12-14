@@ -199,6 +199,7 @@ mod tests {
             source,
             description: String::new(),
             added: "2026-12-13".into(),
+            substitution: None,
             pin: None,
             acceptance: None,
         };
