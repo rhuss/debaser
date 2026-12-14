@@ -171,8 +171,10 @@ pub fn mask_git_versions(input: &[u8]) -> Vec<u8> {
 }
 
 /// The usage lines the Rust port adds (allowed difference `usage`): the
-/// `recipe schema` line, the publish lines of spec 009 (SC-006), and the agent help option.
-pub const ADDED_USAGE_LINES: [&[u8]; 7] = [
+/// `recipe schema` line, the publish lines of spec 009 (SC-006), the agent
+/// help option, and the lines of spec 013 (`--accept-fixes`, `status
+/// --verbose`, the end of the live view, `push`).
+pub const ADDED_USAGE_LINES: [&[u8]; 17] = [
     b"  recipe schema         print the JSON Schema of recipe files\n",
     b"  build --publish [--adopt]\n",
     b"                        also publish the build to the patch list's publish\n",
@@ -180,6 +182,16 @@ pub const ADDED_USAGE_LINES: [&[u8]; 7] = [
     b"  publish [--adopt] [--json]\n",
     b"                        publish the last build to the publish target\n",
     b"  --agent-help          show the agent workflow for adding a PR and rebuilding\n",
+    b"  build --accept-fixes  with a push, also push own branches whose checks the\n",
+    b"                        agent fixed; their fixes count as accepted\n",
+    b"  rebase --accept-fixes\n",
+    b"                        the same for rebase --push\n",
+    b"  status --verbose      show the hints for each branch\n",
+    b"At the end, the live view says what needs you; --verbose prints the details.\n",
+    b"  push [--accept-fixes] [<branch>...]\n",
+    b"                        push the rebased own branches and the build branch\n",
+    b"                        that wait for a push; naming a branch accepts its\n",
+    b"                        agent fixes, --accept-fixes accepts them all\n",
 ];
 
 /// The added line `input` starts with, without its line end, if any.
@@ -299,6 +311,80 @@ pub fn cut_own_block(input: &[u8]) -> Vec<u8> {
             }
         }
         at = end + 1;
+    }
+    out
+}
+
+/// `input` without the lines `drop` picks; every other line as it is.
+fn drop_lines(input: &[u8], mut drop: impl FnMut(&[u8]) -> bool) -> Vec<u8> {
+    let mut out = Vec::with_capacity(input.len());
+    let mut at = 0;
+    while at < input.len() {
+        let end = input[at..]
+            .iter()
+            .position(|b| *b == b'\n')
+            .map_or(input.len(), |n| at + n);
+        if !drop(&input[at..end]) {
+            out.extend_from_slice(&input[at..(end + 1).min(input.len())]);
+        }
+        at = end + 1;
+    }
+    out
+}
+
+/// The output without the push commands spec 013 changed (`ending`
+/// scenarios, compared with 0.1.x): the `push:` and `retry:` lines of the
+/// details, which named `git push` and now name `debaser push`, and the
+/// `status` hint `<p> was rebased earlier; push it with: ...`. `expected-v2/`
+/// pins the unmasked output.
+pub fn cut_push_commands(input: &[u8]) -> Vec<u8> {
+    const HINT: &[u8] = b" was rebased earlier; push it with: ";
+    drop_lines(input, |line| {
+        let text = line.trim_ascii_start();
+        text.starts_with(b"push: ") || text.starts_with(b"retry: ") || line.windows(HINT.len()).any(|w| w == HINT)
+    })
+}
+
+/// `report.md` without the sections spec 013 added (`ending` scenarios,
+/// compared with 0.1.x): `## Pushes` and `## Agent fixes to review`, each from
+/// its heading to the next heading.
+pub fn cut_report_sections(input: &[u8]) -> Vec<u8> {
+    let mut in_section = false;
+    drop_lines(input, |line| {
+        if line.starts_with(b"## ") {
+            in_section = line == b"## Pushes" || line == b"## Agent fixes to review";
+        }
+        in_section
+    })
+}
+
+/// `report.md` with each Markdown link `[text](url)` turned back into `text`
+/// (spec 013 names patches, branches and commits as links; 0.1.x wrote the
+/// bare names). Only links to `http`, `https` and `file` URLs are touched.
+pub fn unlink_markdown(input: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(input.len());
+    let mut i = 0;
+    while i < input.len() {
+        if input[i] == b'['
+            && let Some(close) = input[i + 1..].iter().position(|b| *b == b']' || *b == b'\n')
+            && input[i + 1 + close] == b']'
+        {
+            let text = &input[i + 1..i + 1 + close];
+            let rest = &input[i + 2 + close..];
+            let linked = [&b"(https://"[..], b"(http://", b"(file://"]
+                .iter()
+                .any(|scheme| rest.starts_with(scheme));
+            if linked
+                && let Some(end) = rest.iter().position(|b| *b == b')' || *b == b'\n')
+                && rest[end] == b')'
+            {
+                out.extend_from_slice(text);
+                i += 2 + close + end + 1;
+                continue;
+            }
+        }
+        out.push(input[i]);
+        i += 1;
     }
     out
 }
@@ -448,6 +534,41 @@ mod tests {
         assert_eq!(cut_propose_note(per_pr), b"");
         let stderr = b"debaser: note: acme/widget#1: the PR is merged, but not into the fetched main; merging it\n";
         assert_eq!(cut_propose_note(stderr), b"");
+    }
+
+    #[test]
+    fn push_commands_and_the_pushed_status_hint_are_cut() {
+        let old = b"  report: r\n  push: git push --force-with-lease=x origin y\n  retry: git push z\nafter\n";
+        let new = b"  report: r\n  push: debaser push mine\n  retry: debaser push mine\nafter\n";
+        assert_eq!(cut_push_commands(old), b"  report: r\nafter\n");
+        assert_eq!(cut_push_commands(old), cut_push_commands(new));
+        let hint = b"mine was rebased earlier; push it with: debaser push mine\nnext\n";
+        assert_eq!(cut_push_commands(hint), b"next\n");
+        let kept = b"pushed mine to origin\n  pushes: none\n";
+        assert_eq!(cut_push_commands(kept), kept);
+        assert_eq!(cut_push_commands(b"no end"), b"no end");
+    }
+
+    #[test]
+    fn the_reports_push_and_fix_sections_are_cut_to_the_next_heading() {
+        let new =
+            b"# r\n\n- a\n\n## Pushes\n\n- pushed x\n\n## Agent fixes to review\n\n- b\n\n## Merged patches\n\n- m\n";
+        assert_eq!(cut_report_sections(new), b"# r\n\n- a\n\n## Merged patches\n\n- m\n");
+        let last = b"## Merged patches\n\n- m\n\n## Pushes\n\n- pushed x\n";
+        assert_eq!(cut_report_sections(last), b"## Merged patches\n\n- m\n\n");
+        let none = b"## Merged patches\n- m\n";
+        assert_eq!(cut_report_sections(none), none);
+    }
+
+    #[test]
+    fn markdown_links_become_their_text_and_other_brackets_stay() {
+        assert_eq!(
+            unlink_markdown(b"- [acme/widget#1](https://github.com/acme/widget/pull/1) 60822f5 one\n"),
+            b"- acme/widget#1 60822f5 one\n"
+        );
+        assert_eq!(unlink_markdown(b"[a](file:///r/x.log) and [b](http://e/b)"), b"a and b");
+        let kept = b"Accept? [y/N] (default) [x](not a url) [open\n](https://e)";
+        assert_eq!(unlink_markdown(kept), kept);
     }
 
     #[test]

@@ -454,6 +454,12 @@ pub fn newest(cwd: &Path, range: &str, n: usize) -> Vec<(String, String)> {
         .collect()
 }
 
+/// `sha` by its abbreviation in `short` (from [`short_ids`]), else its
+/// first seven digits.
+pub fn short_of(short: &HashMap<String, String>, sha: &str) -> String {
+    short.get(sha).cloned().unwrap_or_else(|| sha.chars().take(7).collect())
+}
+
 /// Git's unique abbreviation of each commit in `shas` (`%h`, at least
 /// `core.abbrev` characters), by its full id, from one `git log` call for
 /// all of them (spec 011, FR-015; `rev-parse --short` takes a single

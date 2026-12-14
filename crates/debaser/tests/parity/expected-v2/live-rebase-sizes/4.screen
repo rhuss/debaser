@@ -1,0 +1,10 @@
+Force-push 2 rebased branches to origin (first, second)? [y/N]  n
+✓ rebased own branches onto upstream 0163297 in 0:10  ▲ 0:00 faster
+ ▕█████████████▏▕██████████████████████████████████████████████████████████████…
+ fetch 0:01 · rebase 0:05
+ branches  ■■ 2 rebased
+ ! needs you
+   ! 2 rebased branches wait for a push
+       debaser push
+ details   <DIR>/
+    reports/20261104-100002-2/report.md  · or run with --verbose

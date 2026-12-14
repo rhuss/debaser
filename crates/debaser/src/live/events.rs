@@ -8,7 +8,9 @@ use std::path::Path;
 
 use crate::cli::outcome::Outcome;
 use crate::core::clock::count_event;
+use crate::live::term::Tone;
 use crate::plugins::harness::{HarnessKind, Usage};
+use crate::run::ending::Ending;
 use crate::run::stop_view::StopView;
 use crate::timings::Estimate;
 
@@ -119,6 +121,9 @@ pub enum RunEvent {
         items: BTreeMap<Stage, Vec<String>>,
         estimate: Estimate,
         links: Links,
+        /// Patch displays by kind, for their color (cyan PR, blue own
+        /// branch, magenta fork branch; spec 013, FR-020).
+        tones: BTreeMap<String, Tone>,
         /// Which agent the harness runs, for its name in the view; `None` without a kind.
         harness: Option<HarnessKind>,
         /// The median harness call in earlier runs: a call that starts grows the estimate by it.
@@ -137,6 +142,9 @@ pub enum RunEvent {
         ms: Option<u64>,
         /// Links beyond `Begin`'s: the step logs once the report has a directory.
         links: Option<Links>,
+        /// Colors beyond `Begin`'s: own branch ids of the rebase stage that
+        /// are not patch displays (spec 013).
+        tones: Option<BTreeMap<String, Tone>>,
     },
     /// An item of a stage (a patch, a step, a branch) changes state.
     Item {
@@ -183,8 +191,9 @@ pub enum RunEvent {
         report: Option<String>,
         /// The run's active time at its end, for the finished card's comparison with the last run.
         active_ms: Option<u64>,
-        /// What a finished run's card shows of `lines`; `None` shows them all.
-        brief: Option<Vec<String>>,
+        /// A finished run's short ending, which the card draws after its
+        /// counts in place of `lines` (spec 013); `None` draws the details.
+        ending: Option<Ending>,
         handoffs: Option<u32>,
         /// The artifact a build installed, absolute: the card's last line points to it.
         artifact: Option<String>,
@@ -223,7 +232,7 @@ pub fn end_from_outcome(outcome: &Outcome, report: Option<&Path>, active_ms: Opt
         lines: outcome.lines.iter().skip(1).cloned().collect(),
         report: report.map(|p| p.display().to_string()),
         active_ms,
-        brief: outcome.brief.clone(),
+        ending: outcome.ending.clone(),
         handoffs: outcome.handoffs.filter(|n| *n != 0),
         artifact: outcome.artifact.clone().filter(|a| !a.is_empty()),
         stop: outcome.stop.clone(),
@@ -310,7 +319,7 @@ mod tests {
         let outcome = Outcome {
             code: Exit::Step,
             lines: vec!["debaser: stopped: test fails".into(), "  report: r".into()],
-            brief: Some(vec![]),
+            ending: None,
             handoffs: Some(0),
             artifact: Some(String::new()),
             ..Outcome::default()
@@ -321,7 +330,7 @@ mod tests {
             headline,
             lines,
             report,
-            brief,
+            ending,
             handoffs,
             artifact,
             active_ms,
@@ -336,7 +345,7 @@ mod tests {
         assert_eq!(stop, None);
         assert_eq!(report.as_deref(), Some("/r/report.md"));
         assert_eq!(active_ms, Some(5));
-        assert_eq!(brief, Some(vec![]));
+        assert_eq!(ending, None);
         assert_eq!((handoffs, artifact), (None, None));
         let bare = |first: &str| match end_from_outcome(
             &Outcome {
@@ -360,7 +369,7 @@ mod tests {
                 lines: vec![],
                 report: None,
                 active_ms: None,
-                brief: None,
+                ending: None,
                 handoffs: None,
                 artifact: None,
                 stop: None,

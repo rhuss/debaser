@@ -107,6 +107,7 @@ pub(crate) fn skipped(patch: &str, branch: &str, from: &str, lease: &str, reason
         stale: None,
         divergence: None,
         held: None,
+        review: None,
     }
 }
 

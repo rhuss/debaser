@@ -315,7 +315,7 @@ mod tests {
             lines: vec![],
             report: None,
             active_ms: None,
-            brief: None,
+            ending: None,
             handoffs: None,
             artifact: None,
             stop: None,

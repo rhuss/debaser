@@ -1,0 +1,16 @@
+debaser: build directory <ROOT>/clone-debaser; patch list <DIR>/patches.json
+debaser: fetching upstream main
+debaser: fetching clean
+debaser: fetching stale
+debaser: rebasing stale onto upstream (d572139)
+debaser: running install on stale rebased
+debaser: running typecheck on stale rebased
+debaser: running test on stale rebased
+debaser: running build on stale rebased
+debaser: resetting debaser to upstream/main (4c5d2f9)
+debaser: merging clean
+debaser: merging stale
+debaser: running install
+debaser: running typecheck
+debaser: running test
+debaser: running build

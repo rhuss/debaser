@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "command": "rebase",
+  "outcome": "success",
+  "exitCode": 0,
+  "upstream": {
+    "ref": "refs/remotes/upstream/main",
+    "tip": "d9dfce32277cc76d1e5e971046fed2c04606b283",
+    "newCommits": 0
+  },
+  "patches": [],
+  "steps": [],
+  "harness": {
+    "calls": 0,
+    "tokens": null
+  },
+  "report": "<DIR>/reports/20261104-100000/report.md"
+}

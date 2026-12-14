@@ -429,6 +429,44 @@ pub enum RebaseHow {
 pub enum PushOutcome {
     Pushed,
     Refused,
+    /// Not pushed: the agent's fixes on the branch are not accepted (spec
+    /// 013, FR-012). Not a refusal, and `continue` does not offer it again.
+    Held,
+}
+
+/// The agent's fix commits on a rebased own branch that are not pushed yet,
+/// this run's and earlier runs' (spec 013, FR-012a), and whether they are
+/// accepted.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Review {
+    /// Full ids of the fix commits on the branch, oldest first.
+    pub fixes: Vec<String>,
+    /// Accepted by naming, a yes, or `--accept-fixes` (FR-016).
+    pub accepted: bool,
+    /// The commit before the first fix, which reject commands reset or rebase to.
+    pub base: String,
+    /// Every commit after `base` is a fix: the reject is `reset --keep` or
+    /// `branch -f`, else `rebase -i` (FR-015).
+    pub newest: bool,
+    /// Absolute path of the worktree that has the branch checked out, for `git -C`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree: Option<String>,
+}
+
+/// What became of the build branch's push at the end of a build (spec 013,
+/// research R6).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BranchPush {
+    /// The push went through.
+    pub pushed: bool,
+    /// The build branch tip that was pushed.
+    pub tip: String,
+    /// Git's refusal or error line (`push::refusal_line`), when not pushed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// Absolute path of `<report>/push.log`, when not pushed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub log: Option<String>,
 }
 
 /// A check that failed once on a rebased branch and passed when run again.
@@ -491,6 +529,48 @@ pub struct RebaseResult {
     /// end block; `reason` keeps its self-contained text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub held: Option<Held>,
+    /// The agent fixes on the branch that are not pushed yet, this run's and
+    /// earlier runs' (spec 013, FR-012a), and whether they are accepted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<Review>,
+}
+
+impl Review {
+    /// Its fixes wait for review: there are some, and nobody accepted them.
+    pub fn unaccepted(&self) -> bool {
+        !self.accepted && !self.fixes.is_empty()
+    }
+}
+
+impl RebaseResult {
+    /// The agent fixes on the branch that nobody accepted yet, when it has
+    /// any (spec 013, FR-012).
+    pub fn unaccepted_fixes(&self) -> Option<&[String]> {
+        self.review
+            .as_ref()
+            .filter(|v| v.unaccepted())
+            .map(|v| v.fixes.as_slice())
+    }
+
+    /// A rebase whose push is due: rebased now or earlier, and not pushed,
+    /// held or refused yet.
+    pub fn push_due(&self) -> bool {
+        (self.outcome == RebaseOutcome::Rebased || self.pending == Some(true))
+            && self.to.is_some()
+            && self.push.is_none()
+    }
+
+    /// The branch waits for a push with this result's tip: rebased now or
+    /// earlier, with a tip to push (due, held or refused). A branch that
+    /// kept fixes without such a rebase waits for its next one.
+    pub fn waits_for_push(&self) -> bool {
+        (self.outcome == RebaseOutcome::Rebased || self.pending == Some(true)) && self.to.is_some()
+    }
+
+    /// Agent fixes on the branch wait for review: unaccepted, not pushed.
+    pub fn fixes_to_review(&self) -> bool {
+        self.unaccepted_fixes().is_some() && self.push != Some(PushOutcome::Pushed)
+    }
 }
 
 /// An own branch the rebase phase is about to rebase.
@@ -665,6 +745,13 @@ pub struct RunState {
     /// committed since (SC-002).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub verified: Option<String>,
+    /// The run was started with `--accept-fixes` (spec 013, FR-017);
+    /// `continue` keeps it, as it keeps `push`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub accept_fixes: bool,
+    /// What became of the build branch's push in `finish` (spec 013, research R6).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch_push: Option<BranchPush>,
 }
 
 impl RunState {
@@ -694,6 +781,8 @@ impl RunState {
             publish: None,
             publication: None,
             verified: None,
+            accept_fixes: false,
+            branch_push: None,
         }
     }
 
@@ -1148,6 +1237,78 @@ mod tests {
         run.rebased = Some(vec![r]);
         save_run(&s.0, &run).unwrap();
         assert_eq!(load_run(&s.0).unwrap(), Some(run));
+    }
+
+    /// Spec 013: the fields for agent fixes, `--accept-fixes` and the build
+    /// branch's push are optional; a run.json written by 0.2.x loads, and a
+    /// value without them writes out byte for byte as before.
+    #[test]
+    fn review_accept_fixes_and_branch_push_are_optional_and_round_trip() {
+        let result = json!({
+            "patch": "mine", "branch": "mine", "from": "a", "to": "b", "lease": "c",
+            "outcome": "rebased", "fixes": ["d"], "push": null,
+        });
+        let r: RebaseResult = serde_json::from_value(result.clone()).unwrap();
+        assert_eq!(r.review, None);
+        assert_eq!(serde_json::to_value(&r).unwrap(), result);
+        // A run.json of 0.2.x: no new keys; it loads with neither set.
+        let s = Scratch::new("review-absent");
+        save_run(&s.0, &sample()).unwrap();
+        let text = std::fs::read_to_string(s.0.join("run.json")).unwrap();
+        let raw: Value = serde_json::from_str(&text).unwrap();
+        assert!(raw.get("accept_fixes").is_none() && raw.get("branch_push").is_none());
+        let loaded = load_run(&s.0).unwrap().unwrap();
+        assert_eq!((loaded.accept_fixes, &loaded.branch_push), (false, &None));
+        assert_eq!(
+            serde_json::to_string_pretty(&loaded).unwrap(),
+            serde_json::to_string_pretty(&sample()).unwrap()
+        );
+        // With them: snake_case keys that round-trip, and "held" as a push outcome.
+        let mut held = r.clone();
+        held.push = Some(PushOutcome::Held);
+        held.review = Some(Review {
+            fixes: vec!["d".repeat(40)],
+            accepted: false,
+            base: "e".repeat(40),
+            newest: true,
+            worktree: Some("/w".into()),
+        });
+        let raw = serde_json::to_value(&held).unwrap();
+        assert_eq!(raw["push"], json!("held"));
+        assert_eq!(
+            raw["review"],
+            json!({ "fixes": ["d".repeat(40)], "accepted": false, "base": "e".repeat(40), "newest": true, "worktree": "/w" })
+        );
+        assert_eq!(
+            serde_json::from_value::<PushOutcome>(json!("held")).unwrap(),
+            PushOutcome::Held
+        );
+        let mut run = sample();
+        run.accept_fixes = true;
+        run.branch_push = Some(BranchPush {
+            pushed: false,
+            tip: "f".repeat(40),
+            reason: Some("fatal: Could not read from remote repository.".into()),
+            log: Some("/r/push.log".into()),
+        });
+        run.rebased = Some(vec![held]);
+        let s = Scratch::new("review");
+        save_run(&s.0, &run).unwrap();
+        let raw: Value = serde_json::from_str(&std::fs::read_to_string(s.0.join("run.json")).unwrap()).unwrap();
+        assert_eq!(raw["accept_fixes"], json!(true));
+        assert_eq!(raw["branch_push"]["pushed"], json!(false));
+        assert_eq!(raw["branch_push"]["log"], json!("/r/push.log"));
+        assert_eq!(load_run(&s.0).unwrap(), Some(run));
+        let pushed = BranchPush {
+            pushed: true,
+            tip: "f".repeat(40),
+            reason: None,
+            log: None,
+        };
+        assert_eq!(
+            serde_json::to_value(&pushed).unwrap(),
+            json!({ "pushed": true, "tip": "f".repeat(40) })
+        );
     }
 
     #[test]

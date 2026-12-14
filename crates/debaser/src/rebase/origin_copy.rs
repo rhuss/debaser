@@ -141,16 +141,6 @@ pub fn progress_line(branch: &str, r: &Replaced) -> String {
     )
 }
 
-/// The line that reports a move (FR-004); its undo is in the end block (spec
-/// 011, FR-013a).
-pub fn move_line(branch: &str, r: &Replaced) -> String {
-    format!(
-        "took origin's copy of {branch} ({} to {})",
-        short7(&r.local),
-        short7(&r.origin)
-    )
-}
-
 /// A move's detail on the live view's row.
 pub fn live_detail(r: &Replaced) -> String {
     format!("took origin's copy ({} to {})", short7(&r.local), short7(&r.origin))
@@ -587,10 +577,6 @@ mod tests {
         assert_eq!(
             progress_line(b, &replaced()),
             "taking origin's copy of fix-jump-to-blocked (1a2b3c4 to 9f8e7d6)"
-        );
-        assert_eq!(
-            move_line(b, &replaced()),
-            "took origin's copy of fix-jump-to-blocked (1a2b3c4 to 9f8e7d6)"
         );
         assert_eq!(live_detail(&replaced()), "took origin's copy (1a2b3c4 to 9f8e7d6)");
     }

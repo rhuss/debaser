@@ -351,7 +351,9 @@ fn build_push_publish_names_the_side_that_failed_and_does_the_other() {
     protect(&fork(&w));
     let r = run(&mut w, &["build", "--push", "--publish"]);
     assert_eq!(r.code, 1, "{}", r.all());
-    assert!(r.out.contains("push to origin failed: "), "{}", r.out);
+    // Spec 013, FR-008: the build branch's failure with its reason and `debaser push`.
+    assert!(r.out.contains("push of debaser to origin failed: "), "{}", r.out);
+    assert!(r.out.contains("\n  retry: debaser push debaser\n"), "{}", r.out);
     assert!(!r.out.contains("publish to downstream/main failed"), "{}", r.out);
     assert!(install_path(&w).exists());
     let head = assert_published(&w, None, &build_tip(&w));

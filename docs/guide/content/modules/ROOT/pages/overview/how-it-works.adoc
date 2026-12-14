@@ -47,6 +47,9 @@
 // debaser:src/live/render.ts:939
 // debaser:src/report/report.ts:99,132
 // visual:build-regular
+// debaser:crates/debaser/src/run/finish.rs:153-184
+// debaser:crates/debaser/src/run/rebase_phase.rs:308-400
+// debaser:crates/debaser/src/rebase/push.rs:117-200
 
 `debaser build` runs its phases in a fixed order.
 It fetches upstream and the patches, rebases your own branches, resets the integration branch, and merges the patches onto it.
@@ -167,7 +170,8 @@ When the agent runs out of attempts on the check, or the run reaches its limit o
 === Install and finish
 
 Before the install, debaser pushes your rebased branches to `origin` when you pass `--push` or confirm the prompt on a terminal.
-Otherwise it prints the push commands.
+A branch on which the agent fixed a failing step stays behind until you accept the fixes (xref:user/own-branches.adoc#fix-review[Review the agent's fixes before they are pushed]).
+Without a push, debaser prints `debaser push <branch>` for each branch, the command that pushes it later.
 Only now does the installed artifact change.
 The build output replaces the installed artifact, and debaser keeps the one from the start of the run as `<target>.prev`, where `<target>` is the install path.
 When the build output does not exist, debaser warns and installs nothing.
@@ -180,6 +184,9 @@ After that, when you pass `--push`, debaser pushes the integration branch to `or
 
 What stops it: nothing, not even a failed push.
 A failed push only makes the run end with exit 1 instead of 0.
+Each branch whose push failed keeps waiting for a push, and `debaser push` pushes it later, the integration branch included.
+Branches held back for review of their agent fixes do not change the exit code.
+On a terminal, the end of the run says what needs you, for example the failed pushes with the command `debaser push` (xref:user/first-build.adoc#end-of-run[What the end of a run tells you]).
 
 === Report
 

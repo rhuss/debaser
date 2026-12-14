@@ -2,6 +2,7 @@
 
 pub mod config;
 pub mod list;
+pub mod names;
 pub mod propose;
 pub mod recipe;
 pub mod status;

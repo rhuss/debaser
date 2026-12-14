@@ -2,6 +2,7 @@
 # rebase that keeps the push pending and one that pushes.
 id = "rebase-json"
 title = "rebase --json prints the rebase run's result document, pending and pushed"
+tags = ["ending"]
 
 [world]
 steps = "stub"

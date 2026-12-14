@@ -3,6 +3,7 @@
 # harness resolves stale's rebase conflict.
 id = "build-rebase-modes"
 title = "build --rebase off leaves own branches, conflicting rebases only stale, all rebases clean too"
+tags = ["ending"]
 covers = ["contract:91", "contract:92"]
 
 [world]

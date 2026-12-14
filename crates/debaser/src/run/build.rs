@@ -36,6 +36,9 @@ pub struct BuildOptions {
     pub publish: bool,
     /// Consent to replace what debaser did not publish, as the start check finds it.
     pub adopt: bool,
+    /// `--accept-fixes`: the agent's fixes of the branches the run pushes
+    /// count as accepted (spec 013, FR-017).
+    pub accept_fixes: bool,
 }
 
 /// Starts a full run: preflight, fetch everything, reset the integration
@@ -94,6 +97,8 @@ pub fn build(ctx: &mut Context, o: &BuildOptions) -> Result<Outcome> {
         Phase::Merge { cursor: 0 },
     );
     run.push = o.push;
+    // Kept for `continue`, as `push` is (FR-017).
+    run.accept_fixes = o.accept_fixes;
     // The publish choices go with the run, so `continue` honors them (FR-006).
     if list.publish.is_some() {
         run.publish = Some(PublishRun {

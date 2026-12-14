@@ -1,0 +1,9 @@
+path rebase/clean-build.log
+path rebase/clean-install.log
+path rebase/clean-test.log
+path rebase/clean-typecheck.log
+path result.json
+path steps/build.log
+path steps/install.log
+path steps/test.log
+path steps/typecheck.log

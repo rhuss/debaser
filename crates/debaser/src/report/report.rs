@@ -18,20 +18,20 @@ use crate::core::json::{JsNumber, value_to_pretty, write_atomic};
 use crate::core::patchlist::Source;
 use crate::core::paths::Paths;
 use crate::core::runstate::{
-    AcceptanceOutcome, FixBy, HarnessTask, HarnessUse, Phase, PlannedPatch, Publication, RebaseOutcome, RebaseResult,
-    RunState, Skip,
+    AcceptanceOutcome, FixBy, HarnessTask, HarnessUse, Phase, PlannedPatch, Publication, PushOutcome, RebaseOutcome,
+    RebaseResult, RunState, Skip,
 };
 use crate::core::text::to_fixed;
 use crate::git::git::{must, rev_parse};
 use crate::git::merge::{files_touched_by_merge, merge_tree_check};
 use crate::plugins::harness::Usage;
 use crate::plugins::sources::parse::{display, source_key};
-use crate::rebase::origin_copy::move_line;
 use crate::rebase::own_block::{RunKind, run_markdown};
-use crate::rebase::push::lines as rebase_lines;
+use crate::rebase::push::{lines as rebase_lines, push_reason, retry_command};
 use crate::run::common::{merged_patches, save, short};
 use crate::steps::attribute::attribute;
 use crate::timings::Command;
+use crate::views::names::{NameMode, Names};
 
 use crate::report::handoff::write_handoffs;
 pub use crate::report::handoff::{Handoff, MergeCheck};
@@ -282,13 +282,15 @@ struct Pulled {
 /// Writes `report.md` and `result.json` into the run's directory, the handoffs
 /// beside them, points `latest` at it and prunes old runs; returns the handoff
 /// paths. A fix by the harness that no stop attributed yet is attributed first
-/// (and saved in the run state). `artifact` is what a finished build installed.
+/// (and saved in the run state). `artifact` is what a finished build installed;
+/// `names` name patches, branches and commits.
 pub fn write_report(
     ctx: &Context,
     run: &mut RunState,
     code: Exit,
     reason: &[String],
     artifact: Option<&InstalledArtifact>,
+    names: &Names,
 ) -> Result<Vec<String>> {
     let repo = ctx.repo.clone();
     // The commits this run built, not the refs: a patch branch may have moved on during a stop.
@@ -348,7 +350,9 @@ pub fn write_report(
     };
     let dir = Path::new(&run.report_dir);
     std::fs::create_dir_all(dir)?;
-    let text = report_text(ctx, run, code, reason, &pulled, &merge_check, &handoffs)?;
+    // `report.md` is read anywhere: names are Markdown links (FR-019).
+    let markdown = names.with_mode(NameMode::Markdown);
+    let text = report_text(ctx, run, code, reason, &pulled, &merge_check, &handoffs, &markdown)?;
     std::fs::write(dir.join("report.md"), text)?;
     let result = result(ctx, run, code, pulled.len(), &merge_check, &handoffs, artifact)?;
     let envelope = json!({ "version": RESULT_VERSION, "result": result });
@@ -377,11 +381,11 @@ fn basename(path: &str) -> String {
         .unwrap_or_default()
 }
 
-/// The items of report.md's "Rebased branches": each own patch's line, a
-/// move to origin's copy right before it; a divergence's block (entries that
-/// start with a space) stays under its item.
-fn rebased_items(results: &[RebaseResult]) -> Vec<String> {
-    rebase_lines(results, true)
+/// The items of report.md's "Rebased branches": each own patch's line (a
+/// move to origin's copy is in "Own branches" only, spec 013, FR-008); a
+/// divergence's block (entries that start with a space) stays under its item.
+fn rebased_items(results: &[RebaseResult], names: &Names) -> Vec<String> {
+    rebase_lines(results, true, names)
         .into_iter()
         .map(|l| if l.starts_with(' ') { l } else { format!("- {l}") })
         .collect()
@@ -396,12 +400,70 @@ fn spread(head: &str, detail: &str) -> Vec<String> {
     out
 }
 
-/// The own branch a planned patch names, for its move line.
-fn branch_of(p: &PlannedPatch) -> &str {
-    match &p.source {
-        Source::Branch { name } => name,
-        _ => &p.display,
+/// The items of report.md's "Pushes" (spec 013, research R5): each own
+/// branch pushed, refused, held for review or left waiting, then the build
+/// branch's push; none when nothing was pushed or waits.
+fn pushes_items(run: &RunState, names: &Names, published: Option<&str>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    // The published branch is never pushed (spec 009): it waits for nothing.
+    for r in run
+        .rebased
+        .iter()
+        .flatten()
+        .filter(|r| published != Some(r.branch.as_str()))
+    {
+        let b = names.branch(&r.branch);
+        let retry = retry_command(&r.branch);
+        let unaccepted = r.unaccepted_fixes().is_some();
+        let due = (r.outcome == RebaseOutcome::Rebased || r.pending == Some(true)) && r.to.is_some();
+        match r.push {
+            Some(PushOutcome::Pushed) => out.push(format!("- pushed {b} to origin")),
+            Some(PushOutcome::Refused) => out.push(format!(
+                "- push of {b} refused: {} (log: {}); retry: `{retry}`",
+                push_reason(r).unwrap_or_else(|| "see the log".into()),
+                basename(r.push_detail.as_deref().unwrap_or(""))
+            )),
+            _ if due && unaccepted => out.push(format!(
+                "- {b} is held for review of its agent fixes (see \"Agent fixes to review\")"
+            )),
+            Some(PushOutcome::Held) => {}
+            None if due => out.push(format!("- {b} waits for a push: `{retry}`")),
+            None => {}
+        }
     }
+    if let Some(p) = &run.branch_push {
+        let b = names.build_branch();
+        if p.pushed {
+            out.push(format!("- pushed {b} to origin"));
+        } else {
+            out.push(format!(
+                "- push of {b} to origin failed: {} (log: {}); retry: `{}`",
+                p.reason.as_deref().unwrap_or("see the log"),
+                basename(p.log.as_deref().unwrap_or("")),
+                retry_command(names.build_name())
+            ));
+        }
+    }
+    out
+}
+
+/// The "Pushes" section, only with an item, so every other report keeps its text.
+fn pushes_section(run: &RunState, names: &Names, published: Option<&str>) -> Vec<String> {
+    let items = pushes_items(run, names, published);
+    if items.is_empty() {
+        return Vec::new();
+    }
+    section("Pushes", items, "")
+}
+
+/// The "Agent fixes to review" section (spec 013, research R5): the held
+/// branches with the commands to look at, accept and reject their fixes;
+/// left out without one, so every other report keeps its text.
+fn fixes_section(body: Vec<String>) -> Vec<String> {
+    if body.is_empty() {
+        return Vec::new();
+    }
+    section("Agent fixes to review", body, "")
 }
 
 /// The "Own branches" section (spec 011, FR-013, FR-014): what is left to do
@@ -414,21 +476,14 @@ fn own_section(body: Vec<String>) -> Vec<String> {
     section("Own branches", body, "")
 }
 
-/// The items of a build report's "Warnings and notes": with rebasing off,
-/// the moves to origin's copy first (spec 008, their undo in "Own branches");
-/// then warnings and notes.
+/// The items of a build report's "Warnings and notes": warnings and notes.
+/// A move to origin's copy is stated once, in "Own branches" with its undo
+/// (spec 011; spec 013, FR-008).
 fn notes_items(run: &RunState) -> Vec<String> {
     let of = |kind: &'static str| run.events.iter().filter(move |e| e.kind == kind);
     let patch_of = |e: &crate::core::runstate::Event| e.patch.clone().unwrap_or_default();
     let detail_of = |e: &crate::core::runstate::Event| e.detail.clone().unwrap_or_default();
     let mut notes: Vec<String> = Vec::new();
-    if run.rebased.is_none() {
-        notes.extend(
-            run.plan
-                .iter()
-                .filter_map(|p| p.replaced.as_ref().map(|r| format!("- {}", move_line(branch_of(p), r)))),
-        );
-    }
     notes.extend(of("closed-warning").map(|e| format!("- {}: {}", patch_of(e), detail_of(e))));
     notes.extend(of("warning").flat_map(|e| spread(&format!("- warning: {}: ", patch_of(e)), &detail_of(e))));
     notes.extend(of("note").flat_map(|e| spread(&format!("- {}: ", patch_of(e)), &detail_of(e))));
@@ -446,6 +501,7 @@ fn notes_items(run: &RunState) -> Vec<String> {
     notes
 }
 
+#[allow(clippy::too_many_arguments)]
 fn report_text(
     ctx: &Context,
     run: &RunState,
@@ -454,6 +510,7 @@ fn report_text(
     pulled: &[Pulled],
     merge_check: &[MergeCheck],
     handoffs: &[String],
+    names: &Names,
 ) -> Result<String> {
     let of = |kind: &'static str| run.events.iter().filter(move |e| e.kind == kind);
     let patch_of = |e: &crate::core::runstate::Event| e.patch.clone().unwrap_or_default();
@@ -472,11 +529,22 @@ fn report_text(
     );
     let rebased = match &run.rebased {
         Some(results) => {
-            let mut items = rebased_items(results);
-            items.extend(unfinished_moves(run));
+            let items = rebased_items(results, names);
             section("Rebased branches", items, "no own branch needed a rebase")
         }
         None => Vec::new(),
+    };
+    // A stopped run pushes its branches when it ends; until then
+    // `debaser push` is refused (FR-009a), so a stop's report names none.
+    let stopped = run.stop.is_some();
+    let published = ctx
+        .list
+        .as_ref()
+        .and_then(|list| crate::publish::target::published_own_branch(&ctx.repo, list));
+    let pushes = if stopped {
+        Vec::new()
+    } else {
+        pushes_section(run, names, published)
     };
     let harness = if run.harness.uses.is_empty() {
         Vec::new()
@@ -494,7 +562,12 @@ fn report_text(
     } else {
         RunKind::Build
     };
-    let own = own_section(run_markdown(ctx, run, kind));
+    let own = own_section(run_markdown(ctx, run, kind, names));
+    let held = if stopped {
+        Vec::new()
+    } else {
+        fixes_section(crate::rebase::fix_block::run_markdown(ctx, run, names))
+    };
     let mut out: Vec<String> = Vec::new();
     if run.command == Command::Rebase {
         out.push(format!("# debaser rebase report, {}", run.started_at));
@@ -506,12 +579,14 @@ fn report_text(
         });
         out.push(String::new());
         out.extend(rebased);
+        out.extend(pushes);
         out.extend(harness);
         out.extend(section(
             "Notes",
             of("rebase-note").map(|e| format!("- {}", detail_of(e))).collect(),
             "none",
         ));
+        out.extend(held);
         out.extend(own);
         out.extend(handoff_section);
         return Ok(out.join("\n"));
@@ -532,7 +607,12 @@ fn report_text(
                 Some(h) if h != "merged" => format!(" ({h})"),
                 _ => String::new(),
             };
-            format!("- {} {} {}{how}", p.source, short(Some(&p.commit)), p.description)
+            format!(
+                "- {} {} {}{how}",
+                names.patch(&p.source),
+                short(Some(&p.commit)),
+                p.description
+            )
         })
         .collect();
     // Only patches with an acceptance check are listed; the others have nothing to report.
@@ -576,6 +656,7 @@ fn report_text(
     }
     out.extend(section("Upstream", upstream, "none"));
     out.extend(rebased);
+    out.extend(pushes);
     out.extend(section("Merged patches", merged, "none"));
     let mut skipped: Vec<String> = of("skipped-merged")
         .map(|e| format!("- {}: merged upstream; remove it from the list", patch_of(e)))
@@ -583,6 +664,7 @@ fn report_text(
     skipped.extend(of("skipped-contained").map(|e| format!("- {}: already contained in the branch", patch_of(e))));
     out.extend(section("Skipped", skipped, "none"));
     out.extend(section("Warnings and notes", notes_items(run), "none"));
+    out.extend(held);
     out.extend(own);
     out.extend(section(
         "Agent-resolved merges",
@@ -785,6 +867,11 @@ fn plan_entry(
     if let Some(r) = &p.replaced {
         o.insert("replacedLocal".into(), json!(r.local));
     }
+    // Agent fixes on the branch not pushed before this run (spec 013, contracts/json.md).
+    if let Some(v) = rebased.and_then(|r| r.review.as_ref()) {
+        o.insert("fixes".into(), json!(v.fixes));
+        o.insert("fixesAccepted".into(), json!(v.accepted));
+    }
     if let Some(clean) = clean {
         o.insert("merges".into(), json!(clean));
     }
@@ -796,20 +883,6 @@ fn plan_entry(
         o.insert("handoff".into(), json!(h));
     }
     Value::Object(o)
-}
-
-/// The move lines, as report items, of a stopped rebase run's targets it moved
-/// to origin's copy and has not rebased yet: the one it stopped at and those
-/// after it (research R7).
-fn unfinished_moves(run: &RunState) -> Vec<String> {
-    match &run.phase {
-        Phase::Rebase { targets, cursor, .. } => targets
-            .iter()
-            .skip(*cursor)
-            .filter_map(|t| t.replaced.as_ref().map(|r| format!("- {}", move_line(&t.branch, r))))
-            .collect(),
-        _ => Vec::new(),
-    }
 }
 
 /// The result document (`report.ts`'s `result`): what `build --json` and
@@ -924,10 +997,11 @@ pub fn link_latest(reports: &Path, run_dir: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Deletes all but the `keep` newest run directories, and all but the `keep`
-/// newest logs of rollbacks made without a stopped run (FR-047).
+/// Deletes all but the `keep` newest run directories, all but the `keep`
+/// newest logs of rollbacks made without a stopped run (FR-047), and all but
+/// the `keep` newest logs of `debaser push` (spec 013).
 pub fn prune(reports: &Path, keep: usize) {
-    for prefix in ["", "rollback-"] {
+    for prefix in ["", "rollback-", "push-"] {
         let dirs = report_dirs(reports, prefix);
         let excess = dirs.len().saturating_sub(keep);
         for name in &dirs[..excess] {
@@ -1111,6 +1185,7 @@ mod tests {
         for i in 0..12 {
             std::fs::create_dir_all(root.join(format!("20261104-1000{i:02}"))).unwrap();
             std::fs::create_dir_all(root.join(format!("rollback-20261104-1000{i:02}"))).unwrap();
+            std::fs::create_dir_all(root.join(format!("push-20261104-1000{i:02}"))).unwrap();
         }
         link_latest(&root, &root.join("20261104-100011")).unwrap();
         link_latest(&root, &root.join("20261104-100010")).unwrap();
@@ -1123,6 +1198,8 @@ mod tests {
         assert_eq!(runs.len(), 10);
         assert_eq!(runs[0], "20261104-100002");
         assert_eq!(report_dirs(&root, "rollback-").len(), 10);
+        assert_eq!(report_dirs(&root, "push-").len(), 10);
+        assert_eq!(report_dirs(&root, "push-")[0], "push-20261104-100002");
         // No temporary link is left behind.
         assert!(
             std::fs::read_dir(&root)
@@ -1254,6 +1331,35 @@ mod tests {
                 "acceptance"
             ]
         );
+        // Agent fixes (spec 013): after `rebase` and `replacedLocal`, before `merges`.
+        let mut fixed = r.clone();
+        fixed.review = Some(crate::core::runstate::Review {
+            fixes: vec!["5".repeat(40)],
+            accepted: false,
+            base: "6".repeat(40),
+            newest: true,
+            worktree: None,
+        });
+        let e = plan_entry(&p, Some(&fixed), Some(true), Some("pass"), "none", None);
+        assert_eq!(
+            keys_of(&e),
+            [
+                "source",
+                "display",
+                "state",
+                "rebase",
+                "replacedLocal",
+                "fixes",
+                "fixesAccepted",
+                "merges",
+                "checks",
+                "acceptance"
+            ]
+        );
+        assert_eq!(
+            (&e["fixes"], &e["fixesAccepted"]),
+            (&json!(["5".repeat(40)]), &json!(false))
+        );
         // Nothing moved: the entry is as it was.
         let p = planned(branch("one"), "one", false);
         let r = result_for("one", "current", false);
@@ -1291,15 +1397,15 @@ mod tests {
     }
 
     #[test]
-    fn the_report_lists_a_move_before_the_branchs_line_or_with_rebasing_off_among_the_notes() {
-        // Its undo is in the "Own branches" section (spec 011, FR-013a).
-        let line = "took origin's copy of one (1111111 to 2222222)";
+    fn the_report_states_a_move_only_in_own_branches_neither_in_the_rebased_branches_nor_the_notes() {
+        // Spec 013, FR-008: the move is stated once, in "Own branches".
+        let names = Names::plain();
         assert_eq!(
-            rebased_items(&[result_for("one", "current", true)]),
-            [format!("- {line}"), "- one: current".to_string()]
+            rebased_items(&[result_for("one", "current", true)], &names),
+            ["- one: current"]
         );
         assert_eq!(
-            rebased_items(&[result_for("one", "current", false)]),
+            rebased_items(&[result_for("one", "current", false)], &names),
             ["- one: current"]
         );
         let mut run = a_run(Command::Build);
@@ -1313,10 +1419,11 @@ mod tests {
             step: None,
             detail: Some("a note".into()),
         });
-        assert_eq!(notes_items(&run), [format!("- {line}"), "- two: a note".to_string()]);
+        // With rebasing off too: the move is in "Own branches" only.
+        assert_eq!(notes_items(&run), ["- two: a note"]);
         run.plan[0].replaced = None;
         assert_eq!(notes_items(&run), ["- two: a note"]);
-        // With rebasing on, the move is in the rebase section, not the notes.
+        // With rebasing on: neither in the notes.
         run.plan[0].replaced = Some(moved());
         run.rebased = Some(vec![result_for("one", "current", true)]);
         assert_eq!(notes_items(&run), ["- two: a note"]);
@@ -1338,7 +1445,7 @@ mod tests {
         });
         // The local-only commits and both ways out are in "Own branches" (spec 011).
         assert_eq!(
-            rebased_items(&[r]),
+            rebased_items(&[r], &Names::plain()),
             ["- one: skipped: the local branch and origin/one have diverged"]
         );
         // A warning of several lines from a run state of spec 008 stays together.
@@ -1377,8 +1484,168 @@ mod tests {
         assert_eq!(own_section(body), want);
     }
 
+    /// Spec 013, FR-019: in the report a PR is a Markdown link; a name
+    /// without a page stays plain.
+    #[test]
+    fn the_report_links_prs_and_leaves_names_without_a_page_plain() {
+        let mut list = crate::core::patchlist::create(crate::core::patchlist::Upstream {
+            repo: "acme/widget".into(),
+            remote: "upstream".into(),
+            branch: "main".into(),
+        });
+        list.patches = vec![crate::core::patchlist::Patch {
+            source: Source::Pr {
+                repo: "acme/widget".into(),
+                number: 12,
+            },
+            description: String::new(),
+            added: "2026-12-13".into(),
+            pin: None,
+            acceptance: None,
+        }];
+        let names = Names::of_target(NameMode::Markdown, "/tmp/fork", &list);
+        let pr = result_for("acme/widget#12", "current", false);
+        let own = result_for("mine", "current", false);
+        assert_eq!(
+            rebased_items(&[pr, own], &names),
+            [
+                "- [acme/widget#12](https://github.com/acme/widget/pull/12): current",
+                "- mine: current"
+            ]
+        );
+    }
+
+    /// Spec 013, FR-019: in "Rebased branches" the new tip of a branch pushed
+    /// in the run and the agent's fixes pushed with it are Markdown links to
+    /// their commits on origin; a branch whose push was refused keeps its ids
+    /// as text, and so does every id without an origin page.
+    #[test]
+    fn the_report_links_the_commits_a_run_pushed_to_origin() {
+        use crate::core::runstate::{RebaseHow, Review};
+        let list = crate::core::patchlist::create(crate::core::patchlist::Upstream {
+            repo: "acme/widget".into(),
+            remote: "upstream".into(),
+            branch: "main".into(),
+        });
+        let rebased = |name: &str, push: PushOutcome| {
+            let mut r = result_for(name, "rebased", false);
+            r.to = Some("4".repeat(40));
+            r.how = Some(RebaseHow::Clean);
+            r.review = Some(Review {
+                fixes: vec!["5".repeat(40)],
+                accepted: true,
+                base: "6".repeat(40),
+                newest: true,
+                worktree: None,
+            });
+            r.push = Some(push);
+            r
+        };
+        let results = [
+            rebased("one", PushOutcome::Pushed),
+            rebased("two", PushOutcome::Refused),
+        ];
+        let names = Names::of_target(NameMode::Markdown, "github.com/me/widget", &list);
+        let (to, fix) = ("4".repeat(40), "5".repeat(40));
+        assert_eq!(
+            rebased_items(&results, &names),
+            [
+                format!(
+                    "- rebased one: 2222222 to [4444444](https://github.com/me/widget/commit/{to}) (clean); the agent fixed its checks in [5555555](https://github.com/me/widget/commit/{fix}) (accepted); pushed"
+                ),
+                "- rebased two: 2222222 to 4444444 (clean); the agent fixed its checks in 5555555 (accepted); undo: git branch -f two refs/debaser/rebase-backup/two; push refused".to_string(),
+            ]
+        );
+        let unlinked = Names::of_target(NameMode::Markdown, "/tmp/fork", &list);
+        assert_eq!(
+            rebased_items(&results[..1], &unlinked),
+            ["- rebased one: 2222222 to 4444444 (clean); the agent fixed its checks in 5555555 (accepted); pushed"]
+        );
+    }
+
+    /// Spec 013, research R5: "Pushes" lists each push, refusal, held
+    /// branch and waiting branch once, the build branch last, with
+    /// `debaser push <b>` for what waits; without any, no section.
+    #[test]
+    fn the_pushes_section_names_each_push_and_what_waits() {
+        use crate::core::runstate::{BranchPush, Review};
+        let dir = std::env::temp_dir().join(format!("debaser-report-pushes-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("two-push.log");
+        std::fs::write(
+            &log,
+            "$ git push x\nTo /f.git\n ! [remote rejected] abc -> two (pre-receive hook declined)\n",
+        )
+        .unwrap();
+        let rebased = |name: &str| {
+            let mut r = result_for(name, "rebased", false);
+            r.to = Some("4".repeat(40));
+            r
+        };
+        let mut pushed = rebased("one");
+        pushed.push = Some(PushOutcome::Pushed);
+        let mut refused = rebased("two");
+        refused.push = Some(PushOutcome::Refused);
+        refused.push_detail = Some(log.display().to_string());
+        let mut held = rebased("three");
+        held.push = Some(PushOutcome::Held);
+        held.review = Some(Review {
+            fixes: vec!["5".repeat(40)],
+            accepted: false,
+            base: "6".repeat(40),
+            newest: true,
+            worktree: None,
+        });
+        let waits = rebased("four");
+        let current = result_for("five", "current", false);
+        let mut run = a_run(Command::Build);
+        let names = Names::plain();
+        assert!(pushes_section(&run, &names, None).is_empty());
+        run.rebased = Some(vec![current.clone()]);
+        assert!(pushes_section(&run, &names, None).is_empty());
+        run.rebased = Some(vec![pushed, refused, held, waits, current]);
+        run.branch_push = Some(BranchPush {
+            pushed: false,
+            tip: "7".repeat(40),
+            reason: Some("fatal: Could not read from remote repository.".into()),
+            log: Some("/r/push.log".into()),
+        });
+        let names = Names::of_target(
+            crate::views::names::NameMode::Plain,
+            "",
+            &crate::core::patchlist::create(crate::core::patchlist::Upstream {
+                repo: "acme/widget".into(),
+                remote: "upstream".into(),
+                branch: "main".into(),
+            }),
+        );
+        assert_eq!(
+            pushes_section(&run, &names, None),
+            [
+                "## Pushes",
+                "",
+                "- pushed one to origin",
+                "- push of two refused: ! [remote rejected] abc -> two (pre-receive hook declined) (log: two-push.log); retry: `debaser push two`",
+                "- three is held for review of its agent fixes (see \"Agent fixes to review\")",
+                "- four waits for a push: `debaser push four`",
+                "- push of debaser to origin failed: fatal: Could not read from remote repository. (log: push.log); retry: `debaser push debaser`",
+                "",
+            ]
+        );
+        // The published branch waits for nothing.
+        assert!(
+            !pushes_items(&run, &names, Some("four"))
+                .iter()
+                .any(|l| l.contains("four"))
+        );
+        run.rebased = None;
+        run.branch_push.as_mut().unwrap().pushed = true;
+        assert_eq!(pushes_items(&run, &names, None), ["- pushed debaser to origin"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// A stopped rebase run's report names the moves of the targets it has
-    /// not rebased yet (research R7).
+    /// not rebased yet (research R7), once: in "Own branches" (spec 013, FR-008).
     #[test]
     fn a_stopped_rebase_runs_report_names_the_moves_of_targets_not_reached_yet() {
         use crate::core::runstate::RebaseTarget;
@@ -1399,16 +1666,23 @@ mod tests {
             cursor: 0,
             stop: None,
         };
-        assert_eq!(
-            unfinished_moves(&run),
-            ["- took origin's copy of two (1111111 to 2222222)"]
-        );
+        let moved_of = |run: &RunState| -> Vec<String> {
+            crate::rebase::own_block::entries_of_run(run)
+                .into_iter()
+                .filter_map(|e| match e {
+                    crate::rebase::own_block::Entry::Moved { branch, .. } => Some(branch),
+                    _ => None,
+                })
+                .collect()
+        };
+        assert_eq!(moved_of(&run), ["two"]);
+        assert!(rebased_items(&[], &Names::plain()).is_empty());
         // Past the cursor, the target's result tells.
         run.phase = Phase::Rebase {
             targets: vec![target("two")],
             cursor: 1,
             stop: None,
         };
-        assert!(unfinished_moves(&run).is_empty());
+        assert!(moved_of(&run).is_empty());
     }
 }

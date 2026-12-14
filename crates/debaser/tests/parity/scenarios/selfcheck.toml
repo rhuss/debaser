@@ -2,6 +2,7 @@
 # both reference and subject, two worlds must give identical results.
 id = "selfcheck"
 title = "a PR is added, then built, plainly and on a terminal"
+tags = ["ending"]
 
 [world]
 gh = "stub"

@@ -352,3 +352,57 @@ Ideas captured from code reviews for future brainstorming.
 - **Summary**: The commit comparison holds `git show --binary -U0` of every message-matched commit on origin's side in memory, base85 binary data included.
 
 > A cheap pre-filter (`git diff-tree -r --raw --full-index` file lists and blob ids) before fetching patches, or comparing binary files by blob id, would bound it for commits with common messages and large binaries.
+
+### push-accepts-seen-fixes-only
+
+- **Source**: deep-review
+- **Date**: 2026-12-13
+- **Reference**: 013-clear-build-ending
+- **Summary**: `debaser push <b>` accepts whatever fixes the record holds when it runs, so a command remembered from an earlier `status` can accept a fix made since.
+
+> A token from `status` (the fix ids it showed), or requiring `--accept-fixes` for a named branch without a terminal when it has fixes, would make naming accept only what was seen.
+
+### status-json-push-command
+
+- **Source**: deep-review
+- **Date**: 2026-12-13
+- **Reference**: 013-clear-build-ending
+- **Summary**: `status --json` keeps `rebaseDetail.command`, a raw `git push` that includes unaccepted agent fixes; `--agent-help` now says never to run it.
+
+> A later spec could blank `command` while `fixesAccepted` is false, so no consumer can bypass the review by running it.
+
+### typed-styled-text
+
+- **Source**: deep-review
+- **Date**: 2026-12-13
+- **Reference**: 013-clear-build-ending
+- **Summary**: Names bake SGR and OSC 8 codes into plain strings that `styled` parses back; FR-019 rests on each caller choosing the right name mode.
+
+> A typed styled-text value (segments with tone and link) would keep plain and terminal text apart by type.
+
+### fix-record-single-owner
+
+- **Source**: deep-review
+- **Date**: 2026-12-13
+- **Reference**: 013-clear-build-ending
+- **Summary**: `fixes.json` is loaded in several places and `push_each` reloads and saves it on its own.
+
+> Passing one `&mut Record` through a command would make the guarantee that no unaccepted fix is pushed structural rather than conventional.
+
+### parity-frames-for-ending-scenarios
+
+- **Source**: deep-review
+- **Date**: 2026-12-13
+- **Reference**: 013-clear-build-ending
+- **Summary**: Parity scenarios tagged `ending` skip the 0.1.x comparison of terminal frames entirely, not only the end card.
+
+> Comparing frames with escape codes stripped up to the card's head line would keep the live view's frames guarded against the reference.
+
+### divergence-keep-command-and-fixes
+
+- **Source**: deep-review
+- **Date**: 2026-12-13
+- **Reference**: 013-clear-build-ending
+- **Summary**: A held branch whose copy on origin moved shows as a divergence, and spec 011's "keep" command pushes the local copy, agent fixes included.
+
+> The own-branch block could name the branch's unaccepted fixes next to that command.

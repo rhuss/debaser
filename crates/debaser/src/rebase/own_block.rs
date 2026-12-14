@@ -18,6 +18,7 @@ use crate::core::runstate::{Divergence, Held, HeldWhy, Phase, PlannedPatch, Repl
 use crate::git::git::short_ids;
 use crate::plugins::sources::parse::display;
 use crate::rebase::origin_copy::{keep_command, take_command};
+use crate::views::names::Names;
 
 /// Which run the block ends: its headlines say what the build used.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -238,12 +239,14 @@ enum Item {
 }
 
 /// An entry's branch line and the lines under it, with `path` naming worktrees
-/// and `short` commits.
+/// and `short` commits; `names` link the branch, the patch and origin's
+/// commit in the branch line (spec 013), the commands stay plain.
 fn shown(
     e: &Entry,
     kind: RunKind,
     path: &dyn Fn(&str) -> String,
     short: &HashMap<String, String>,
+    names: &Names,
 ) -> (String, Vec<Item>) {
     let id = |sha: &str| short.get(sha).cloned().unwrap_or_else(|| sha.to_string());
     let used = match kind {
@@ -253,13 +256,17 @@ fn shown(
     };
     let (branch, patch) = (e.branch(), e.patch());
     let name = if patch == branch {
-        branch.to_string()
+        names.branch(branch)
     } else {
-        format!("{branch} ({patch})")
+        format!("{} ({})", names.branch(branch), names.patch(patch))
     };
     let (head, items) = match e {
         Entry::Moved { replaced: r, .. } => (
-            format!("took origin's copy ({} to {})", id(&r.local), id(&r.origin)),
+            format!(
+                "took origin's copy ({} to {})",
+                id(&r.local),
+                names.commit(&r.origin, &id(&r.origin))
+            ),
             vec![Item::Way(
                 "undo".into(),
                 take_command(branch, &id(&r.local), r.worktree.as_deref().map(path).as_deref()),
@@ -332,14 +339,20 @@ fn shown(
 
 /// The block in terminal output: the heading two spaces in, each branch at
 /// four, labels at six, commands at eight; no lines without an entry.
-pub fn lines(entries: &[Entry], kind: RunKind, style: &PathStyle, short: &HashMap<String, String>) -> Vec<String> {
+pub fn lines(
+    entries: &[Entry],
+    kind: RunKind,
+    style: &PathStyle,
+    short: &HashMap<String, String>,
+    names: &Names,
+) -> Vec<String> {
     if entries.is_empty() {
         return Vec::new();
     }
     let path = |w: &str| shown_path(w, style);
     let mut out = vec!["  own branches:".to_string()];
     for e in entries {
-        let (head, items) = shown(e, kind, &path, short);
+        let (head, items) = shown(e, kind, &path, short, names);
         out.push(format!("    {head}"));
         for item in items {
             match item {
@@ -356,11 +369,11 @@ pub fn lines(entries: &[Entry], kind: RunKind, style: &PathStyle, short: &HashMa
 
 /// The body of `report.md`'s "Own branches" section: absolute paths, each
 /// command a fenced code line; no lines without an entry.
-pub fn markdown(entries: &[Entry], kind: RunKind, short: &HashMap<String, String>) -> Vec<String> {
+pub fn markdown(entries: &[Entry], kind: RunKind, short: &HashMap<String, String>, names: &Names) -> Vec<String> {
     let path = |w: &str| w.to_string();
     let mut out: Vec<String> = Vec::new();
     for e in entries {
-        let (head, items) = shown(e, kind, &path, short);
+        let (head, items) = shown(e, kind, &path, short, names);
         out.push(format!("- {head}"));
         for item in items {
             match item {
@@ -392,15 +405,15 @@ fn of_run(ctx: &Context, run: &RunState) -> (Vec<Entry>, HashMap<String, String>
 
 /// A run's block in terminal output, worktrees named from the directory
 /// debaser was run from (FR-015).
-pub fn run_lines(ctx: &Context, run: &RunState, kind: RunKind) -> Vec<String> {
+pub fn run_lines(ctx: &Context, run: &RunState, kind: RunKind, names: &Names) -> Vec<String> {
     let (entries, short) = of_run(ctx, run);
-    lines(&entries, kind, &PathStyle::Relative(ctx.cwd.clone()), &short)
+    lines(&entries, kind, &PathStyle::Relative(ctx.cwd.clone()), &short, names)
 }
 
 /// A run's block as `report.md`'s "Own branches" section body.
-pub fn run_markdown(ctx: &Context, run: &RunState, kind: RunKind) -> Vec<String> {
+pub fn run_markdown(ctx: &Context, run: &RunState, kind: RunKind, names: &Names) -> Vec<String> {
     let (entries, short) = of_run(ctx, run);
-    markdown(&entries, kind, &short)
+    markdown(&entries, kind, &short, names)
 }
 
 #[cfg(test)]
@@ -465,7 +478,56 @@ mod tests {
     }
 
     fn build(entries: &[Entry]) -> Vec<String> {
-        lines(entries, RunKind::Build, &PathStyle::Absolute, &short())
+        lines(entries, RunKind::Build, &PathStyle::Absolute, &short(), &Names::plain())
+    }
+
+    /// Spec 013, FR-018: on a terminal the branch is blue and linked, and
+    /// origin's commit links to its page; the command stays plain; in the
+    /// report they are Markdown links.
+    #[test]
+    fn names_link_the_branch_and_origins_commit_but_never_the_command() {
+        use crate::core::patchlist::{Upstream, create};
+        use crate::views::names::NameMode;
+        let list = create(Upstream {
+            repo: "acme/widget".into(),
+            remote: "upstream".into(),
+            branch: "main".into(),
+        });
+        let names = Names::of_target(NameMode::Terminal, "github.com/me/widget", &list);
+        let got = lines(
+            &[moved("b", None)],
+            RunKind::Build,
+            &PathStyle::Absolute,
+            &short(),
+            &names,
+        );
+        assert!(
+            got[1].starts_with("    \x1b[34m\x1b]8;;https://github.com/me/widget/tree/b\x1b\\"),
+            "{got:?}"
+        );
+        assert!(
+            got[1].contains(&format!("\x1b]8;;https://github.com/me/widget/commit/{NEW}\x1b\\")),
+            "{got:?}"
+        );
+        assert_eq!(got[3], "        git branch -f b 1a2b3c4");
+        let md = markdown(
+            &[moved("b", None)],
+            RunKind::Build,
+            &short(),
+            &names.with_mode(NameMode::Markdown),
+        );
+        assert_eq!(
+            md[0],
+            format!(
+                "- [b](https://github.com/me/widget/tree/b): took origin's copy (1a2b3c4 to [9f8e7d6](https://github.com/me/widget/commit/{NEW}))"
+            )
+        );
+        assert_eq!(md[2..5], ["    ```", "    git branch -f b 1a2b3c4", "    ```"]);
+        // Plain: as before, byte for byte.
+        assert_eq!(
+            build(&[moved("b", None)])[1],
+            "    b: took origin's copy (1a2b3c4 to 9f8e7d6)"
+        );
     }
 
     /// contracts/cli.md "The end block": the build run example.
@@ -511,7 +573,7 @@ mod tests {
             (RunKind::Rebase, "a build uses"),
             (RunKind::Status, "the next build uses"),
         ] {
-            let got = lines(&entries, kind, &PathStyle::Absolute, &short());
+            let got = lines(&entries, kind, &PathStyle::Absolute, &short(), &Names::plain());
             assert_eq!(got[1], format!("    b: older copy, {used} origin's copy"));
             assert_eq!(got[4], format!("    d: diverged, {used} your local copy"));
         }
@@ -587,7 +649,13 @@ mod tests {
             in_worktree_hint: true,
         };
         assert_eq!(
-            lines(&[hinted], RunKind::Status, &PathStyle::Absolute, &short())[1..],
+            lines(
+                &[hinted],
+                RunKind::Status,
+                &PathStyle::Absolute,
+                &short(),
+                &Names::plain()
+            )[1..],
             [
                 "    b: older copy, the next build uses origin's copy",
                 "      update the worktree, or build with --in-worktree once it has no uncommitted changes:",
@@ -655,6 +723,7 @@ mod tests {
             RunKind::Build,
             &PathStyle::Absolute,
             &HashMap::new(),
+            &Names::plain(),
         );
         assert_eq!(got[1], format!("    b: took origin's copy ({OLD} to {NEW})"));
         assert_eq!(got[3], format!("        git branch -f b {OLD}"));
@@ -695,7 +764,7 @@ mod tests {
     #[test]
     fn no_entry_gives_no_lines() {
         assert!(build(&[]).is_empty());
-        assert!(markdown(&[], RunKind::Build, &short()).is_empty());
+        assert!(markdown(&[], RunKind::Build, &short(), &Names::plain()).is_empty());
     }
 
     #[test]
@@ -707,6 +776,7 @@ mod tests {
             ],
             RunKind::Rebase,
             &short(),
+            &Names::plain(),
         );
         assert_eq!(
             got,
@@ -776,7 +846,13 @@ mod tests {
         assert_eq!(shown_path(&fix, &PathStyle::Relative(d.0.join("nope"))), fix);
         assert_eq!(shown_path(&fix, &PathStyle::Absolute), fix);
         // In a command, the shown path.
-        let got = lines(&[held("b", &fix, HeldWhy::CheckedOut)], RunKind::Build, &top, &short());
+        let got = lines(
+            &[held("b", &fix, HeldWhy::CheckedOut)],
+            RunKind::Build,
+            &top,
+            &short(),
+            &Names::plain(),
+        );
         assert_eq!(got[3], "        git -C wt/fix reset --keep 9f8e7d6");
     }
 

@@ -222,13 +222,13 @@ fn a_build_takes_origins_copy_of_older_copies_reports_each_move_and_merges_origi
         fetched < took_one && took_one < took_two && took_two < rebasing,
         "{err}"
     );
-    // The summary: the move line before the branch's own line, also for a current one.
-    has(&result.out, &format!("  {}\n", moved("one", &one, &one_new)));
+    // The summary: each move once, in the end block (spec 013, FR-008).
+    lacks(&result.out, &moved("one", &one, &one_new));
+    lacks(&result.out, &moved("two", &two, &two_new));
     has(
         &result.out,
         &format!(
-            "  {}\n  rebased two: {} to {} (clean); undo: git branch -f two refs/debaser/rebase-backup/two",
-            moved("two", &two, &two_new),
+            "  rebased two: {} to {} (clean); undo: git branch -f two refs/debaser/rebase-backup/two",
             s7(&two_new),
             s7(&two_rebased)
         ),
@@ -238,14 +238,9 @@ fn a_build_takes_origins_copy_of_older_copies_reports_each_move_and_merges_origi
     assert_eq!(merged(&w), [one_new.clone(), two_rebased]);
     let report = read(latest(&w).join("report.md"));
     let rebased = section(&report, "Rebased branches");
-    has(
-        &rebased,
-        &format!("- {}\n- one: current\n", moved("one", &one, &one_new)),
-    );
-    has(
-        &rebased,
-        &format!("- {}\n- rebased two: ", moved("two", &two, &two_new)),
-    );
+    has(&rebased, "- one: current\n");
+    has(&rebased, "- rebased two: ");
+    lacks(&report, "took origin's copy of");
     // The end block: each move once, with its undo, right before the report (FR-013, FR-016).
     has(
         &result.out,
@@ -316,17 +311,19 @@ fn a_rebase_run_takes_origins_copy_and_rebases_what_is_behind_upstream() {
     assert_eq!(tip_of(&w, "one"), one_new);
     has(&result.err, &progress("one", &one, &one_new));
     has(&result.err, &progress("two", &two, &two_new));
-    has(&result.out, &format!("  {}\n", moved("one", &one, &one_new)));
+    // Each move once, in the end block with its undo (spec 013, FR-008).
+    lacks(&result.out, &moved("one", &one, &one_new));
+    has(&result.out, &moved_entry(&w, "one", &one, &one_new));
     // The rebase's undo goes back to origin's commit, the move's to the old local one.
     has(
         &result.out,
         &format!(
-            "  {}\n  rebased two: {} to {} (clean); undo: git branch -f two refs/debaser/rebase-backup/two",
-            moved("two", &two, &two_new),
+            "  rebased two: {} to {} (clean); undo: git branch -f two refs/debaser/rebase-backup/two",
             s7(&two_new),
             s7(&two_rebased)
         ),
     );
+    has(&result.out, &moved_entry(&w, "two", &two, &two_new));
     assert_eq!(backup_of(&w, "two"), Some(two_new));
 }
 
@@ -424,7 +421,7 @@ fn a_checked_out_older_copy_moves_only_with_in_worktree_and_otherwise_the_block_
     assert!(!behind_upstream(&w, "one"));
     assert_eq!(git(&w, &tree, &["rev-parse", "HEAD"]), rebased);
     assert_eq!(git(&w, &tree, &["status", "--short"]), "");
-    has(&result.out, &format!("  {}\n", moved("one", &one, &new)));
+    lacks(&result.out, &moved("one", &one, &new));
     has(&result.out, &moved_in_worktree_entry(&w, "one", &one, &new, &wt));
     lacks(&result.out, &held("one"));
     lacks(&result.out, "update the worktree");
@@ -609,7 +606,7 @@ fn failed_moves_of_branches_behind_upstream_leave_them_unrebased_and_merge_origi
     has(&result.err, "debaser: rebasing two onto upstream");
     let two_rebased = tip_of(&w, "two");
     assert_ne!(two_rebased, two_new);
-    has(&result.out, &moved("two", &two, &two_new));
+    has(&result.out, &moved_entry(&w, "two", &two, &two_new));
     assert_eq!(merged(&w), [one_new, two_rebased, three_new]);
 }
 
@@ -686,13 +683,19 @@ fn with_rebasing_off_the_build_takes_origins_copy_after_fetching_and_before_rese
     assert!(fetched < took && took < reset, "{err}");
     let lines: Vec<&str> = result.out.lines().collect();
     assert!(lines[0].starts_with("debaser: built "), "{}", result.out);
-    assert_eq!(lines[1], format!("  {}", moved("one", &one, &new)));
+    // Spec 013, FR-008: the move once, in the end block.
+    lacks(&result.out, &moved("one", &one, &new));
     assert_eq!([tip_of(&w, "one"), merged(&w)[0].clone()], [new.clone(), new.clone()]);
     has(&result.out, &moved_entry(&w, "one", &one, &new));
     let report = read(latest(&w).join("report.md"));
+    lacks(&report, &moved("one", &one, &new));
     has(
-        &section(&report, "Warnings and notes"),
-        &format!("- {}\n", moved("one", &one, &new)),
+        &section(&report, "Own branches"),
+        &format!(
+            "- one: took origin's copy ({} to {})\n",
+            short(&w, &one),
+            short(&w, &new)
+        ),
     );
     let doc = result_doc(&w);
     let e = entry(&doc, "one");
@@ -795,7 +798,7 @@ fn with_the_conflicting_mode_an_older_copy_that_merges_cleanly_is_moved_but_not_
         let e = entry(&doc, "one");
         match tree {
             None => {
-                has(&result.out, &format!("  {}\n", moved("one", &one, &new)));
+                has(&result.out, &moved_entry(&w, "one", &one, &new));
                 assert_eq!(tip_of(&w, "one"), new);
                 assert_eq!(e["replacedLocal"], json!(one));
             }
@@ -858,8 +861,11 @@ fn a_stopped_rebase_run_moves_once_and_continue_or_rollback_report_each_move_onc
     let done = run(&mut w, &["continue"]);
     code(&done, 0);
     lacks(&done.err, "taking origin's copy");
-    for line in [moved("one", &one, &one_new), moved("two", &two, &two_new)] {
-        assert_eq!(done.out.matches(&line).count(), 1, "{line}\n{}", done.out);
+    // Each move once, in the end block (spec 013, FR-008).
+    for (b, old, new) in [("one", &one, &one_new), ("two", &two, &two_new)] {
+        lacks(&done.out, &moved(b, old, new));
+        let entry = moved_entry(&w, b, old, new);
+        assert_eq!(done.out.matches(&entry).count(), 1, "{entry}\n{}", done.out);
     }
 
     // Ended instead: the branch whose rebase never finished still shows its move.
@@ -868,8 +874,10 @@ fn a_stopped_rebase_run_moves_once_and_continue_or_rollback_report_each_move_onc
     code(&run(&mut w, &["rebase"]), 2);
     let ended = run(&mut w, &["rollback"]);
     code(&ended, 0);
-    for line in [moved("one", &one, &one_new), moved("two", &two, &two_new)] {
-        assert_eq!(ended.out.matches(&line).count(), 1, "{line}\n{}", ended.out);
+    for (b, old, new) in [("one", &one, &one_new), ("two", &two, &two_new)] {
+        lacks(&ended.out, &moved(b, old, new));
+        let entry = moved_entry(&w, b, old, new);
+        assert_eq!(ended.out.matches(&entry).count(), 1, "{entry}\n{}", ended.out);
     }
     assert_eq!(tip_of(&w, "two"), two_new);
 }
@@ -896,7 +904,10 @@ fn a_build_stopped_after_a_move_reports_the_move_once_after_continue() {
     let done = run(&mut w, &["continue"]);
     code(&done, 0);
     lacks(&done.err, "taking origin's copy");
-    assert_eq!(done.out.matches(&moved("one", &one, &new)).count(), 1, "{}", done.out);
+    // Once, in the end block (spec 013, FR-008).
+    lacks(&done.out, &moved("one", &one, &new));
+    let entry = moved_entry(&w, "one", &one, &new);
+    assert_eq!(done.out.matches(&entry).count(), 1, "{}", done.out);
     assert_eq!(tip_of(&w, "one"), new);
 }
 
@@ -922,11 +933,9 @@ fn the_live_view_shows_each_move_on_its_row_and_continue_replays_it() {
         &out,
         &format!(r"two +rebased: took origin's copy \({} to {}\)", s7(&two), s7(&two_new)),
     );
+    // The card's short ending counts the moves (spec 013, FR-007).
     let card = &out[out.rfind("✓ built").expect("the card")..];
-    has(
-        card,
-        &format!("took origin's copy of one ({} to {})", s7(&one), s7(&one_new)),
-    );
+    has(card, " ✓ done for you\n   2 older copies moved to origin's copy\n");
     // Rebasing off: the fetch stage's row.
     let mut w = world();
     let (one, new) = one_older(&mut w);
@@ -955,8 +964,9 @@ fn the_live_view_shows_each_move_on_its_row_and_continue_replays_it() {
         code(&resumed, 0);
         lacks(&resumed.err, "taking origin's copy");
         lacks(&resumed.out, "origin's copy failed");
+        lacks(&resumed.out, &moved("one", &one, &new));
         assert_eq!(
-            resumed.out.matches(&moved("one", &one, &new)).count(),
+            resumed.out.matches(&moved_entry(&w, "one", &one, &new)).count(),
             1,
             "{}",
             resumed.out
@@ -1233,7 +1243,16 @@ fn a_live_rebase_runs_card_lists_the_divergence_block() {
     let mut w = world();
     let (local, origin) = diverged(&mut w);
     configure_own(&w, &["one"], Extra::default());
-    let result = run_with(&mut w, With::live(), &["rebase"]);
+    // The short ending names the divergence; the details have the block (spec 013).
+    let short_card = run_with(&mut w, With::live(), &["rebase"]);
+    code(&short_card, 0);
+    let out = unpainted(&short_card.out);
+    has(
+        &out,
+        "   ! 1 branch diverged from origin; builds use your local copy, and the details give the two ways\n",
+    );
+    lacks(&out, "local only:");
+    let result = run_with(&mut w, With::live(), &["rebase", "--verbose"]);
     code(&result, 0);
     let out = unpainted(&result.out);
     let card = &out[out.rfind("debaser rebase").expect("the view")..];
@@ -1513,11 +1532,20 @@ fn the_live_view_gives_each_held_or_diverged_branch_one_row_without_a_path_or_co
     {
         assert!(!line.contains('/') && !line.contains("git "), "{line}");
     }
-    // The card ends with the block, each command a line of its own.
+    // The card's short ending counts the older copies and names the
+    // divergence; the block is in the details (spec 013, FR-007).
     let card = &out[out.rfind("✓ built").expect("the card")..];
     has(
         card,
-        &format!("\n        git -C trees/one reset --keep {}\n", short(&w, &h.one_new)),
+        "   ! 1 branch diverged from origin; the build used your local copy, and the details give the two\n",
+    );
+    has(
+        card,
+        "   2 older copies left in their worktrees; the build used origin's copy\n",
+    );
+    lacks(
+        card,
+        &format!("git -C trees/one reset --keep {}", short(&w, &h.one_new)),
     );
 }
 
@@ -1574,7 +1602,7 @@ fn a_branch_rebased_past_changed_context_lines_is_an_older_copy_for_status_and_t
     code(&result, 0);
     lacks(&result.all(), "diverged");
     has(&result.err, &progress("one", &one, &new));
-    has(&result.out, &format!("  {}\n", moved("one", &one, &new)));
+    has(&result.out, &moved_entry(&w, "one", &one, &new));
     assert_eq!(tip_of(&w, "one"), new);
     assert_eq!(merged(&w), std::slice::from_ref(&new));
     assert_eq!(entry(&result_doc(&w), "one")["replacedLocal"], json!(one));

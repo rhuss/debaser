@@ -1,0 +1,4 @@
+debaser: rebased own branches onto upstream d9dfce3
+  mine: rebased earlier, push pending; undo: git branch -f mine refs/debaser/rebase-backup/mine
+  push: debaser push mine
+  report: <DIR>/reports/20261104-100000-2/report.md

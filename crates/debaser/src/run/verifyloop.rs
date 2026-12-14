@@ -97,6 +97,7 @@ pub fn verify_loop(ctx: &Context, run: &mut RunState) -> Result<Option<Outcome>>
             upstream: None,
             ms: None,
             links: Some(step_links(ctx, run)),
+            tones: None,
         },
     );
     let failed = |step: &str, detail: String| verify_item(ctx, step, ItemState::Failed, Some("failed"), Some(detail));
@@ -273,6 +274,7 @@ pub fn verify_loop(ctx: &Context, run: &mut RunState) -> Result<Option<Outcome>>
             upstream: None,
             ms: None,
             links: None,
+            tones: None,
         },
     );
     Ok(None)

@@ -23,6 +23,7 @@ pub fn run(ctx: &mut Context, o: &Options) -> Result<Outcome> {
             // --adopt implies --publish.
             publish: o.publish || o.adopt,
             adopt: o.adopt,
+            accept_fixes: o.accept_fixes,
         },
     )
 }

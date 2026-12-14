@@ -813,3 +813,45 @@ fn an_absolute_artifact_install_path_is_used_as_is() {
     assert_eq!(result.code, 0, "{}", result.all());
     assert_eq!(sources(&stamped_at(&target)), ["mine"]);
 }
+
+/// Spec 013, FR-008: without a terminal a build whose pushes are refused
+/// prints the details: each refusal with its reason, log and `debaser push
+/// <b>`, the build branch's failure with its log, the move once (in the
+/// own-branch block), and `report.md` names each push.
+#[test]
+fn refused_pushes_are_listed_in_the_details_with_debaser_push_and_each_move_once() {
+    let mut w = refusing_world();
+    let result = run(&mut w, &["build", "--rebase", "all", "--push"]);
+    assert_eq!(result.code, 1, "{}", result.all());
+    let out = &result.out;
+    let report = fs::canonicalize(latest(&w)).unwrap();
+    let log = report.join("rebase/two-push.log");
+    assert!(
+        out.contains(&format!(
+            "  push of two refused: ! [remote rejected] {} -> two (pre-receive hook declined) ({})\n  retry: debaser push two\n",
+            tip(&w, "two").unwrap(),
+            log.display()
+        )),
+        "{out}"
+    );
+    assert!(
+        out.contains(&format!(
+            "push of debaser to origin failed: ! [remote rejected] debaser -> debaser (pre-receive hook declined) ({})\n  retry: debaser push debaser\n",
+            report.join("push.log").display()
+        )),
+        "{out}"
+    );
+    assert!(read(report.join("push.log")).contains("refused for the test"));
+    assert!(!out.contains("took origin's copy of"), "{out}");
+    assert_eq!(out.matches("    one: took origin's copy (").count(), 1, "{out}");
+    assert!(!out.contains("git push --force-with-lease="), "{out}");
+    let md = read(report.join("report.md"));
+    assert!(md.contains("\n## Pushes\n\n- push of two refused: "), "{md}");
+    assert!(md.contains("retry: `debaser push two`"), "{md}");
+    assert!(md.contains("- push of debaser to origin failed: "), "{md}");
+    // The build branch waits for a push.
+    assert_eq!(
+        try_git(&w, &w.clone, &["rev-parse", "refs/debaser/unpushed_build"]),
+        tip(&w, "debaser")
+    );
+}

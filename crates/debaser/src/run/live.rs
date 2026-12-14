@@ -17,11 +17,13 @@ use crate::core::runstate::RunState;
 use crate::git::git::{git, rev_parse};
 use crate::live::events::{BeginCommand, Links, RunEvent, Stage, StageState, Upstream};
 use crate::live::state::{FromRun, Planning, from_run, live_estimate, stages_of};
+use crate::live::term::Tone;
 use crate::plugins::harness::HarnessKind;
 use crate::plugins::sources::parse::display;
 use crate::run::common::ms;
 use crate::timings::{self, Command, History};
-use crate::views::list::patch_link;
+use crate::views::list::kind_tone;
+use crate::views::names::{NameMode, Names};
 
 /// The timing history, loaded the first time a live event needs it.
 fn history(ctx: &Context) -> &History {
@@ -96,30 +98,54 @@ pub fn upstream_of(ctx: &Context, run: &RunState, tip: &str) -> Result<Upstream>
     })
 }
 
-/// `origin`'s push URL as `host/owner/repo`: 0.1.2's
-/// `replace(/^https?:\/\/|^git@|\.git$/g, "").replace(":", "/")`.
-fn fork_path(url: &str) -> String {
-    let url = url
-        .strip_prefix("https://")
-        .or_else(|| url.strip_prefix("http://"))
-        .or_else(|| url.strip_prefix("git@"))
-        .unwrap_or(url);
-    url.strip_suffix(".git").unwrap_or(url).replacen(':', "/", 1)
+/// Each patch's page, as `list` links it, origin's found as every name
+/// finds it (spec 013, research R11).
+pub fn patch_links(ctx: &Context) -> Result<Links> {
+    let list = ctx.list_of()?;
+    let names = Names::new(NameMode::Plain, list, ctx.snapshot()?);
+    Ok(list
+        .patches
+        .iter()
+        .filter_map(|p| {
+            let shown = display(&p.source);
+            names.patch_page(&shown).map(|url| (shown, url))
+        })
+        .collect())
 }
 
-/// Each patch's page, as `list` links it.
-pub fn patch_links(ctx: &Context) -> Result<Links> {
-    let snap = ctx.snapshot()?;
-    let fork = snap
-        .has_remote("origin")
-        .then(|| fork_path(snap.remote_url("origin", true).unwrap_or("").trim()));
-    let mut links = Links::new();
-    for p in &ctx.list_of()?.patches {
-        if let Some(url) = patch_link(&p.source, fork.as_deref()) {
-            links.insert(display(&p.source), url);
-        }
+/// Each patch's color by its kind, as `list` colors it (spec 013, FR-020).
+pub fn patch_tones(ctx: &Context) -> Result<BTreeMap<String, Tone>> {
+    Ok(ctx
+        .list_of()?
+        .patches
+        .iter()
+        .map(|p| (display(&p.source), kind_tone(&p.source)))
+        .collect())
+}
+
+/// The rebase stage's own branches that are no patch display (the head
+/// branch of an own PR): blue, linked to their page on origin (spec 013).
+pub fn branch_marks(ctx: &Context, branches: &[String]) -> Result<()> {
+    if ctx.sink.is_none() {
+        return Ok(());
     }
-    Ok(links)
+    let (links, tones) = own_marks(ctx, branches)?;
+    if tones.is_empty() {
+        return Ok(());
+    }
+    signal(
+        ctx,
+        RunEvent::Stage {
+            stage: Stage::Rebase,
+            state: StageState::Start,
+            summary: None,
+            upstream: None,
+            ms: None,
+            links: Some(links),
+            tones: Some(tones),
+        },
+    );
+    Ok(())
 }
 
 /// Each step's log, for its name in the view.
@@ -172,6 +198,7 @@ pub fn begin(ctx: &Context, run: &RunState, stages: Vec<Stage>) -> Result<()> {
             items,
             estimate: live_estimate(run, list, &steps, history, &Planning::default()),
             links: patch_links(ctx)?,
+            tones: patch_tones(ctx)?,
             harness: harness_kind(ctx)?,
             harness_median_ms: timings::harness_median(history, run.command),
             elapsed_ms: 0,
@@ -186,6 +213,7 @@ pub fn begin(ctx: &Context, run: &RunState, stages: Vec<Stage>) -> Result<()> {
             upstream: None,
             ms: None,
             links: None,
+            tones: None,
         },
     );
     Ok(())
@@ -213,9 +241,25 @@ pub fn fetched(ctx: &Context, run: &mut RunState, patches: Option<usize>) -> Res
             upstream: Some(upstream),
             ms: None,
             links: None,
+            tones: None,
         },
     );
     send_estimate(ctx, run)
+}
+
+/// The links and colors of `branches` that are no patch display (the head
+/// branch of an own PR): blue, linked to their page on origin.
+fn own_marks(ctx: &Context, branches: &[String]) -> Result<(Links, BTreeMap<String, Tone>)> {
+    let list = ctx.list_of()?;
+    let names = Names::new(NameMode::Plain, list, ctx.snapshot()?);
+    let shown: Vec<&str> = names.displays().collect();
+    let others: Vec<&String> = branches.iter().filter(|b| !shown.contains(&b.as_str())).collect();
+    let links: Links = others
+        .iter()
+        .filter_map(|b| names.branch_page(b).map(|url| ((*b).clone(), url)))
+        .collect();
+    let tones: BTreeMap<String, Tone> = others.iter().map(|b| ((*b).clone(), Tone::Blue)).collect();
+    Ok((links, tones))
 }
 
 /// Replays a stopped run's events before it goes on (`continue`, or `rebase`
@@ -228,6 +272,16 @@ pub fn replay(ctx: &Context, run: &RunState, command: BeginCommand) -> Result<()
     if run.command != Command::Rebase {
         links.extend(step_links(ctx, run));
     }
+    // The rebase stage's own branches keep the color and link they had
+    // before the stop (spec 013, FR-018).
+    let mut tones = patch_tones(ctx)?;
+    let mut branches: Vec<String> = run.rebased.iter().flatten().map(|r| r.branch.clone()).collect();
+    if let crate::core::runstate::Phase::Rebase { targets, .. } = &run.phase {
+        branches.extend(targets.iter().map(|t| t.branch.clone()));
+    }
+    let (own_links, own_tones) = own_marks(ctx, &branches)?;
+    links.extend(own_links);
+    tones.extend(own_tones);
     let events = from_run(
         run,
         ctx.list_of()?,
@@ -237,6 +291,7 @@ pub fn replay(ctx: &Context, run: &RunState, command: BeginCommand) -> Result<()
             command: Some(command),
             upstream: Some(upstream_of(ctx, run, &run.upstream.tip)?),
             links: Some(links),
+            tones: Some(tones),
             after_build: after_build(ctx),
             install: ctx
                 .recipe
@@ -261,12 +316,32 @@ pub fn stages_for(ctx: &Context, run: &RunState, rebasing: bool) -> Vec<Stage> {
 mod tests {
     use super::*;
 
+    /// Spec 013, research R11: the view finds origin's page as every name
+    /// does (`Names`), so `ssh://` URLs and upper case resolve too; only
+    /// github.com has pages.
     #[test]
-    fn the_fork_path_drops_the_scheme_and_git_suffix_and_turns_the_first_colon_into_a_slash() {
-        assert_eq!(fork_path("git@github.com:me/widget.git"), "github.com/me/widget");
-        assert_eq!(fork_path("https://github.com/me/widget.git"), "github.com/me/widget");
-        assert_eq!(fork_path("http://github.com/me/widget"), "github.com/me/widget");
-        assert_eq!(fork_path("ssh://git@host:22/me/w.git"), "ssh///git@host:22/me/w");
-        assert_eq!(fork_path("file:///tmp/me/widget.git"), "file////tmp/me/widget");
+    fn origins_page_is_found_from_any_url_form_and_only_on_github() {
+        use crate::core::patchlist::{Upstream, create};
+        use crate::git::remotes::repository_of;
+        let list = create(Upstream {
+            repo: "acme/widget".into(),
+            remote: "upstream".into(),
+            branch: "main".into(),
+        });
+        let origin = |url: &str| {
+            Names::of_target(NameMode::Plain, &repository_of(url), &list)
+                .origin()
+                .map(String::from)
+        };
+        for url in [
+            "git@github.com:me/widget.git",
+            "https://github.com/me/widget.git",
+            "http://github.com/me/widget",
+            "ssh://git@github.com/Me/widget",
+        ] {
+            assert_eq!(origin(url).as_deref(), Some("https://github.com/me/widget"), "{url}");
+        }
+        assert_eq!(origin("ssh://git@host:22/me/w.git"), None);
+        assert_eq!(origin("file:///tmp/me/widget.git"), None);
     }
 }

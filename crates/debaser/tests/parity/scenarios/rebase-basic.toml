@@ -3,6 +3,7 @@
 # --push sends it with a lease.
 id = "rebase-basic"
 title = "rebase moves an own branch onto upstream, keeps the push pending, and rebase --push pushes it"
+tags = ["ending"]
 covers = ["contract:104", "contract:126"]
 
 [world]

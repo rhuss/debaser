@@ -79,7 +79,14 @@ pub fn stop(
         reason.push(format!("caused by: {why}"));
     }
     reason.extend(report_reason.iter().skip(1).cloned());
-    let handoffs = write_report(ctx, run, code, &reason, None)?;
+    let handoffs = write_report(
+        ctx,
+        run,
+        code,
+        &reason,
+        None,
+        &crate::run::common::run_names(ctx, crate::run::common::run_name_mode(ctx)),
+    )?;
     let agent = match (failure, &blamed) {
         (Some(f), Some(b)) if f.acceptance.is_none() => Some(agent_hint(ctx, run, f, b, why.as_deref())?),
         _ => None,

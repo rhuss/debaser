@@ -2,6 +2,7 @@
 # lease.
 id = "rebase-push-yes"
 title = "rebase on a terminal asks to force-push the rebased branch, and yes pushes it"
+tags = ["ending"]
 covers = ["contract:83", "contract:104"]
 
 [world]

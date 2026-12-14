@@ -10,6 +10,7 @@ pub mod continue_cmd;
 pub mod list;
 pub mod move_cmd;
 pub mod publish;
+pub mod push;
 pub mod rebase;
 pub mod recipe;
 pub mod remove;
@@ -60,6 +61,7 @@ pub fn run(verb: &Verb, ctx: &mut Context, o: &Options) -> Result<Outcome> {
         "continue" => continue_cmd::run(ctx, o),
         "rollback" => rollback::run(ctx, o),
         "publish" => publish::run(ctx, o),
+        "push" => push::run(ctx, o),
         "status" => status::run(ctx, o),
         "recipe" => recipe::run(ctx, o),
         "trust" => trust::run(ctx),
@@ -182,7 +184,7 @@ fn warned(e: RunEvent, warnings: &[String]) -> RunEvent {
             lines,
             report,
             active_ms,
-            brief,
+            ending,
             handoffs,
             artifact,
             stop,
@@ -193,7 +195,43 @@ fn warned(e: RunEvent, warnings: &[String]) -> RunEvent {
             lines: shown.iter().cloned().chain(lines).collect(),
             report,
             active_ms,
-            brief: brief.map(|b| shown.iter().cloned().chain(b).collect()),
+            ending: ending.map(|mut e| {
+                e.add_warnings(warnings);
+                e
+            }),
+            handoffs,
+            artifact,
+            stop,
+        },
+        other => other,
+    }
+}
+
+/// The end without its short ending, so the card draws the details after its
+/// counts: what `--verbose` asks for (spec 013, FR-001). `--verbose` belongs
+/// to the invocation and is never stored in the run (research R1), so
+/// `continue --verbose` shows the details of a run started without it.
+fn detailed(e: RunEvent, verbose: bool) -> RunEvent {
+    match e {
+        RunEvent::End {
+            ok,
+            code,
+            headline,
+            lines,
+            report,
+            active_ms,
+            handoffs,
+            artifact,
+            stop,
+            ending,
+        } => RunEvent::End {
+            ok,
+            code,
+            headline,
+            lines,
+            report,
+            active_ms,
+            ending: ending.filter(|_| !verbose),
             handoffs,
             artifact,
             stop,
@@ -213,7 +251,7 @@ pub fn end_view(ctx: &Context, verb: &Verb, view: Option<Shown>, opts: &Options,
     match view.kind {
         ViewKind::Live(live) => {
             let e = live.received().unwrap_or_else(|| ended(&outcome));
-            live.finish(warned(e, &warnings));
+            live.finish(warned(detailed(e, opts.verbose), &warnings));
         }
         ViewKind::Tasks(tasks) => tasks.finish(&warned(ended(&outcome), &warnings)),
     }
@@ -291,4 +329,65 @@ pub fn end_plain(ctx: &Context, verb: &Verb, o: &Options, outcome: &Outcome) -> 
         ctx.output.out(format!("{}\n", lines.join("\n")).as_bytes());
     }
     outcome.code
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::run::ending::{Ending, Need, Severity};
+
+    fn end_with_ending() -> RunEvent {
+        end_from_outcome(
+            &Outcome {
+                lines: vec!["debaser: built dist/widget".into(), "  report: /r/report.md".into()],
+                ending: Some(Ending {
+                    needs: vec![Need {
+                        severity: Severity::Look,
+                        text: "1 note and warning in the details".into(),
+                        lines: Vec::new(),
+                    }],
+                    done: Vec::new(),
+                    report: "/r/report.md".into(),
+                    handoffs: 0,
+                }),
+                ..Outcome::default()
+            },
+            None,
+            None,
+        )
+    }
+
+    fn parts(e: &RunEvent) -> (Vec<String>, Option<Vec<String>>) {
+        match e {
+            RunEvent::End { lines, ending, .. } => (
+                lines.clone(),
+                ending
+                    .as_ref()
+                    .map(|e| e.needs.iter().map(|n| n.text.clone()).collect()),
+            ),
+            _ => panic!("not an end"),
+        }
+    }
+
+    /// Spec 013: warnings the view collected stay in the details, prepended
+    /// as before, and become one `!` item each in the ending.
+    #[test]
+    fn warnings_go_before_the_details_and_into_the_ending() {
+        let e = warned(end_with_ending(), &["warning: disk full".into()]);
+        let (lines, needs) = parts(&e);
+        assert_eq!(lines, ["  warning: disk full", "  report: /r/report.md"]);
+        assert_eq!(needs.unwrap(), ["disk full", "1 note and warning in the details"]);
+        // Without warnings, the end is as it was.
+        assert_eq!(warned(end_with_ending(), &[]), end_with_ending());
+    }
+
+    /// Spec 013, FR-001: with `--verbose` the card draws the details, so the
+    /// end carries no ending; without it, the ending stays.
+    #[test]
+    fn verbose_drops_the_ending_so_the_card_draws_the_details() {
+        assert_eq!(parts(&detailed(end_with_ending(), true)).1, None);
+        assert_eq!(detailed(end_with_ending(), false), end_with_ending());
+        let log = RunEvent::Log { text: "x".into() };
+        assert_eq!(detailed(log.clone(), true), log);
+    }
 }

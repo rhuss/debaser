@@ -314,6 +314,7 @@ mod tests {
                 "debaser list --json",
                 "debaser add '<PR URL>'",
                 "debaser build --json",
+                "debaser push <branch>",
             ] {
                 assert!(out.contains(command), "missing {command}");
             }
@@ -346,6 +347,9 @@ mod tests {
             let line = out.lines().find(|l| l.starts_with(&format!("  {command}"))).unwrap();
             assert!(line.contains("[--verbose]"), "{line}");
         }
+        // Spec 013: `status` takes it too, and the live view's end says what it does.
+        assert!(out.lines().any(|l| l.starts_with("  status --verbose ")), "{out}");
+        assert!(out.contains("At the end, the live view says what needs you; --verbose prints the details.\n"));
     }
 
     #[test]
@@ -386,7 +390,7 @@ mod tests {
     fn a_command_s_options_are_checked_against_what_it_accepts() {
         let repo = Repo::new("main");
         for (argv, message) in [
-            (&["status", "--verbose"][..], "unexpected --verbose"),
+            (&["status", "--push"][..], "unexpected --push"),
             (
                 &["build", "--rebase", "sometimes"],
                 "--rebase must be one of all, conflicting, off",

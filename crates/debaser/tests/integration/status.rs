@@ -344,3 +344,147 @@ fn status_from_a_subdirectory_shows_what_it_shows_from_the_top_level() {
     assert_eq!(from_sub, from_top);
     assert_eq!(from_top["patches"][0]["conflicts"], json!(["base.txt"]));
 }
+
+// --- spec 013, US6: what waits for a push, and the agent fixes ------------
+
+use crate::push::{after_held_build, after_refused_build, code, has, lacks, short, tip_of};
+
+/// FR-021: after a refused `build --push`, a terminal's `status` counts what
+/// waits in one line with one command; `--verbose` and plain output name
+/// each branch with `debaser push <b>`; `status --json` ends with
+/// `unpushedBuild`.
+#[test]
+fn status_counts_what_waits_for_a_push_on_a_terminal_and_names_each_otherwise() {
+    let mut w = after_refused_build();
+    let pty = run_with(&mut w, With::live(), &["status"]);
+    code(&pty, 0);
+    let out = unpainted(&pty.out).replace('\r', "");
+    has(
+        &out,
+        "\n1 rebased branch and the build branch wait for a push: debaser push\n",
+    );
+    lacks(&out, "git push");
+    lacks(&out, "was rebased earlier");
+    for r in [
+        run_with(&mut w, With::live(), &["status", "--verbose"]),
+        run(&mut w, &["status"]),
+    ] {
+        code(&r, 0);
+        let out = unpainted(&r.out).replace('\r', "");
+        has(&out, "\ntwo was rebased earlier; push it with: debaser push two\n");
+        has(
+            &out,
+            "\nthe build branch debaser was not pushed by the last build; push it with: debaser push debaser\n",
+        );
+        lacks(&out, "wait for a push");
+        lacks(&out, "git push");
+    }
+    let doc = status_json(&mut w, &[]);
+    assert_eq!(
+        doc["unpushedBuild"],
+        json!({ "branch": "debaser", "commit": tip_of(&w, "debaser") })
+    );
+    assert_eq!(
+        doc.as_object().unwrap().keys().next_back().map(String::as_str),
+        Some("unpushedBuild")
+    );
+    let two = doc["patches"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["display"] == "two")
+        .unwrap()
+        .clone();
+    assert_eq!(two["rebaseDetail"]["kind"], json!("pending"));
+    assert!(two["rebaseDetail"].get("fixes").is_none(), "{two}");
+}
+
+/// FR-021a: a branch held for its agent fixes is named with its `git show`
+/// line in the short view and its block in the verbose one; `status --json`
+/// has `fixes` and `fixesAccepted: false`, and no `unpushedBuild`.
+#[test]
+fn status_names_a_held_branchs_fixes_and_how_to_reject_them() {
+    let (mut w, _) = after_held_build();
+    let id = short(&w, "mine");
+    let pty = run_with(&mut w, With::live(), &["status"]);
+    code(&pty, 0);
+    let out = unpainted(&pty.out).replace('\r', "");
+    has(
+        &out,
+        &format!(
+            "\n1 rebased branch has agent fixes to review before it is pushed:\n  mine: git show {id}\n  accept and push: debaser push mine\n  status --verbose shows how to reject them\n"
+        ),
+    );
+    has(&out, "! rebased, fixes to review");
+    let verbose = run(&mut w, &["status"]);
+    code(&verbose, 0);
+    has(
+        &verbose.out,
+        &format!(
+            "\n  agent fixes to review:\n    mine: not pushed until you accept the agent's fixes\n      look at them:\n        git show {id}\n      accept them and push:\n        debaser push mine\n      reject them and keep the rebase:\n        git branch -f mine {}\n",
+            short(&w, "mine~1")
+        ),
+    );
+    lacks(&verbose.out, "mine was rebased earlier");
+    let doc = status_json(&mut w, &[]);
+    let mine = doc["patches"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["display"] == "mine")
+        .unwrap()
+        .clone();
+    assert_eq!(mine["rebaseDetail"]["fixes"], json!([tip_of(&w, "mine")]));
+    assert_eq!(mine["rebaseDetail"]["fixesAccepted"], json!(false));
+    assert!(doc.get("unpushedBuild").is_none());
+    // An unreadable record: a warning, no fixes, no error.
+    fs::write(dir_of(&w).join("fixes.json"), "{ nope").unwrap();
+    let warned = run(&mut w, &["status"]);
+    code(&warned, 0);
+    has(&warned.err, "warning: cannot read ");
+    has(&warned.err, "fixes.json: ");
+    lacks(&warned.out, "agent fixes to review");
+    has(
+        &warned.out,
+        "mine was rebased earlier; push it with: debaser push mine\n",
+    );
+}
+
+/// FR-021a in every view: a held branch is named with its fixes in the
+/// table, the hints and `--json` when it is behind upstream again, and
+/// when the patch list turns rebasing off.
+#[test]
+fn status_names_a_held_branch_behind_upstream_again_or_with_rebasing_off() {
+    let (mut w, _) = after_held_build();
+    let fix = tip_of(&w, "mine");
+    upstream_moves(&mut w, &[("up2.txt", "up\n")]);
+    git(&w, &w.clone, &["fetch", "-q", "upstream"]);
+    let check = |w: &mut World| {
+        let doc = status_json(w, &[]);
+        let mine = doc["patches"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["display"] == "mine")
+            .unwrap()
+            .clone();
+        assert_eq!(mine["rebaseDetail"]["kind"], json!("pending"), "{mine}");
+        assert_eq!(mine["rebaseDetail"]["fixes"], json!([fix]), "{mine}");
+        let out = run(w, &["status"]).out;
+        has(&out, "! rebased, fixes to review");
+        has(
+            &out,
+            "  agent fixes to review:\n    mine: not pushed until you accept the agent's fixes\n",
+        );
+    };
+    check(&mut w);
+    configure_own(
+        &w,
+        &["mine", "other"],
+        Extra {
+            list: json!({ "rebase": "off" }),
+            ..Extra::default()
+        },
+    );
+    check(&mut w);
+}

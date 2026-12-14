@@ -48,6 +48,11 @@ pub fn built() -> String {
 pub fn published_head() -> String {
     format!("{ROOT}/published_head")
 }
+/// The build branch tip whose push in `build --push` failed (spec 013,
+/// research R6); `_` keeps it apart from the patch refs as in [`built`].
+pub fn unpushed_build() -> String {
+    format!("{ROOT}/unpushed_build")
+}
 
 /// What a ref must hold before an update.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -129,6 +134,7 @@ mod tests {
         assert_eq!(prev("b"), "refs/heads/b-prev");
         assert_eq!(built(), "refs/debaser/last_build");
         assert_eq!(published_head(), "refs/debaser/published_head");
+        assert_eq!(unpushed_build(), "refs/debaser/unpushed_build");
     }
 
     #[test]

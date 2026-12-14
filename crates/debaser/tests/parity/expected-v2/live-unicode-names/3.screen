@@ -3,5 +3,5 @@
  fetch 0:01 · rebase 0:03 · merge 0:07 · verify 0:16 · accept 0:01
  branches  ■■ 2 current
  patches   ■■ 2 merged
- report    <DIR>/
-    reports/20261104-100004/report.md
+ details   <DIR>/
+    reports/20261104-100004/report.md  · or run with --verbose

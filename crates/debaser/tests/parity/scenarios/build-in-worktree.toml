@@ -2,6 +2,7 @@
 # plain build and rebased in its own worktree with --in-worktree.
 id = "build-in-worktree"
 title = "build skips a checked-out own branch, build --in-worktree rebases it in its worktree"
+tags = ["ending"]
 covers = ["contract:105", "contract:106"]
 
 [world]

@@ -14,9 +14,11 @@ use crate::core::text::{js_round, js_trim};
 use crate::live::events::{
     BeginCommand, HarnessState, ItemState, Links, RetryWhy, RunEvent, Stage, StageState, Upstream,
 };
+use crate::live::term::Tone;
 use crate::plugins::harness::{HarnessKind, Usage};
 use crate::plugins::sources::parse::display;
 use crate::rebase::origin_copy::live_detail;
+use crate::run::ending::Ending;
 use crate::run::stop_view::StopView;
 use crate::timings::{self, Command, Estimate, History};
 
@@ -164,7 +166,8 @@ pub struct Ended {
     pub lines: Vec<String>,
     pub report: Option<String>,
     pub active_ms: Option<u64>,
-    pub brief: Option<Vec<String>>,
+    /// A finished run's short ending (spec 013).
+    pub ending: Option<Ending>,
     pub handoffs: Option<u32>,
     pub artifact: Option<String>,
     /// The stop the run ended at (spec 007).
@@ -181,6 +184,9 @@ pub struct LiveState {
     pub upstream: Upstream,
     pub harness_kind: Option<HarnessKind>,
     pub links: Links,
+    /// Item ids by kind, for their color (spec 013, FR-020); merged from the
+    /// events like `links`.
+    pub tones: BTreeMap<String, Tone>,
     pub stages: Vec<StageView>,
     pub items: BTreeMap<Stage, Vec<ItemView>>,
     pub harness: HarnessTotals,
@@ -219,6 +225,7 @@ pub fn initial() -> LiveState {
         },
         harness_kind: None,
         links: Links::new(),
+        tones: BTreeMap::new(),
         stages: Vec::new(),
         items: BTreeMap::new(),
         harness: HarnessTotals::default(),
@@ -342,11 +349,13 @@ pub fn apply(state: &LiveState, event: &RunEvent, now_ms: u64) -> LiveState {
             items,
             estimate,
             links,
+            tones,
             harness,
             harness_median_ms,
             elapsed_ms,
         } => {
             let mut fresh = initial();
+            fresh.tones = tones.clone();
             fresh.command = Some(*command);
             fresh.rebase_run = *rebase_run;
             fresh.branch = branch.clone();
@@ -377,6 +386,7 @@ pub fn apply(state: &LiveState, event: &RunEvent, now_ms: u64) -> LiveState {
             upstream,
             ms,
             links,
+            tones,
         } => {
             let st = stage_of(&mut next, *stage);
             match state {
@@ -400,6 +410,9 @@ pub fn apply(state: &LiveState, event: &RunEvent, now_ms: u64) -> LiveState {
             }
             if let Some(links) = links {
                 next.links.extend(links.iter().map(|(k, v)| (k.clone(), v.clone())));
+            }
+            if let Some(tones) = tones {
+                next.tones.extend(tones.iter().map(|(k, v)| (k.clone(), *v)));
             }
             next
         }
@@ -529,7 +542,7 @@ pub fn apply(state: &LiveState, event: &RunEvent, now_ms: u64) -> LiveState {
             lines,
             report,
             active_ms,
-            brief,
+            ending,
             handoffs,
             artifact,
             stop,
@@ -541,7 +554,7 @@ pub fn apply(state: &LiveState, event: &RunEvent, now_ms: u64) -> LiveState {
                 lines: lines.clone(),
                 report: report.clone(),
                 active_ms: *active_ms,
-                brief: brief.clone(),
+                ending: ending.clone(),
                 handoffs: *handoffs,
                 artifact: artifact.clone(),
                 stop: stop.clone(),
@@ -853,6 +866,8 @@ pub struct FromRun {
     pub command: Option<BeginCommand>,
     pub upstream: Option<Upstream>,
     pub links: Option<Links>,
+    /// Patch displays by kind, for their color (spec 013).
+    pub tones: Option<BTreeMap<String, Tone>>,
     /// Whether the effective recipe has an after-build command.
     pub after_build: bool,
     /// The effective recipe's install step, for the estimate.
@@ -870,6 +885,7 @@ fn stage_event(stage: Stage, state: StageState, summary: Option<String>, ms: Opt
         upstream: None,
         ms,
         links: None,
+        tones: None,
     }
 }
 
@@ -973,6 +989,7 @@ pub fn from_run(run: &RunState, list: &PatchList, steps: &[String], o: &FromRun)
             items: begin_items,
             estimate: live_estimate(run, list, steps, history, &planning),
             links: o.links.clone().unwrap_or_default(),
+            tones: o.tones.clone().unwrap_or_default(),
             harness,
             harness_median_ms: timings::harness_median(history, command),
             elapsed_ms: run.timing.active_ms,
@@ -1230,6 +1247,7 @@ mod tests {
                 .collect(),
             estimate: no_estimate(),
             links: Links::new(),
+            tones: BTreeMap::new(),
             harness: Some(HarnessKind::Claude),
             harness_median_ms: None,
             elapsed_ms: 0,
@@ -1621,6 +1639,7 @@ mod tests {
                     upstream: Some(fetched.clone()),
                     ms: None,
                     links: None,
+                    tones: None,
                 },
                 10,
             ),
@@ -1735,7 +1754,7 @@ mod tests {
             lines: lines.iter().map(|l| l.to_string()).collect(),
             report: report.map(String::from),
             active_ms,
-            brief: None,
+            ending: None,
             handoffs: None,
             artifact: None,
             stop: None,
@@ -1760,7 +1779,7 @@ mod tests {
                 lines: vec!["  x".into()],
                 report: Some("/r.md".into()),
                 active_ms: None,
-                brief: None,
+                ending: None,
                 handoffs: None,
                 artifact: None,
                 stop: None,
@@ -2217,6 +2236,7 @@ mod tests {
                     upstream: None,
                     ms: None,
                     links: Some([("test".to_string(), "file:///r/steps/test.log".to_string())].into()),
+                    tones: None,
                 },
                 1,
             ),

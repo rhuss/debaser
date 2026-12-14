@@ -3,6 +3,7 @@
 # terminal after upstream moved again, answered no.
 id = "live-question-push"
 title = "the force-push question pauses a pinned and an inline live view"
+tags = ["ending"]
 covers = ["contract:83"]
 
 [world]

@@ -461,8 +461,10 @@ fn frames_diff(a: &[u8], b: &[u8]) -> String {
     )
 }
 
-/// The differences between `a` (`-`) and `b` (`+`) for run `n`.
-fn compare_run(sc: &Scenario, n: usize, a: &RunRecord, b: &RunRecord, how: Strictness) -> Vec<String> {
+/// The differences between `a` (`-`) and `b` (`+`) for run `n`;
+/// `reference`: `a` is the 0.1.x recording, so what spec 013 changed on
+/// purpose is masked (research R13).
+fn compare_run(sc: &Scenario, n: usize, a: &RunRecord, b: &RunRecord, how: Strictness, reference: bool) -> Vec<String> {
     let label = format!("run {} ({})", n + 1, sc.run[n].label());
     let mut out = Vec::new();
     if how == Strictness::Nothing {
@@ -474,13 +476,20 @@ fn compare_run(sc: &Scenario, n: usize, a: &RunRecord, b: &RunRecord, how: Stric
     if how == Strictness::CodeOnly {
         return out;
     }
+    // `ending`: the push commands cut after the other tag's mask.
+    let ending = reference && sc.ending();
     let shape = |x: &[u8]| -> Vec<u8> {
-        match how {
+        let shaped = match how {
             Strictness::RepoRecipe => mask::mask_hex(&mask::drop_trust_recipe_text(x)),
             Strictness::StopLayout => mask::cut_stop_block(x),
             Strictness::ProposeNote => mask::cut_propose_note(x),
             Strictness::OwnBlock => mask::cut_own_block(x),
             _ => x.to_vec(),
+        };
+        if ending {
+            mask::cut_push_commands(&shaped)
+        } else {
+            shaped
         }
     };
     for (what, x, y) in [("stdout", &a.stdout, &b.stdout), ("stderr", &a.stderr, &b.stderr)] {
@@ -490,8 +499,8 @@ fn compare_run(sc: &Scenario, n: usize, a: &RunRecord, b: &RunRecord, how: Stric
         }
     }
     match (&a.pty, &b.pty) {
-        // The stop's frames are new; expected-v2/ pins them.
-        _ if how == Strictness::StopLayout => {}
+        // The stop's frames and the short ending are new; expected-v2/ pins them.
+        _ if how == Strictness::StopLayout || ending => {}
         (Some(x), Some(y)) => {
             let terminal = |t: &[u8]| shape(&mask::collapse_carriage_returns(t));
             let (x, y) = (terminal(x), terminal(y));
@@ -512,8 +521,18 @@ fn compare_run(sc: &Scenario, n: usize, a: &RunRecord, b: &RunRecord, how: Stric
     if how == Strictness::RepoRecipe {
         return out;
     }
+    // 0.1.x wrote names bare, without Markdown links; an `ending` scenario's
+    // report has push and fix sections 0.1.x never wrote.
+    let report = |r: &Option<Vec<u8>>| -> Option<Vec<u8>> {
+        r.as_ref().map(|r| match (reference, ending) {
+            (true, true) => mask::cut_report_sections(&mask::unlink_markdown(r)),
+            (true, false) => mask::unlink_markdown(r),
+            _ => r.clone(),
+        })
+    };
+    let (report_a, report_b) = (report(&a.report), report(&b.report));
     for (what, x, y) in [
-        ("report.md", &a.report, &b.report),
+        ("report.md", &report_a, &report_b),
         ("report files", &a.files, &b.files),
     ] {
         match (x, y) {
@@ -526,9 +545,9 @@ fn compare_run(sc: &Scenario, n: usize, a: &RunRecord, b: &RunRecord, how: Stric
     out
 }
 
-fn compare(sc: &Scenario, a: &[RunRecord], b: &[RunRecord], how: Strictness) -> Vec<String> {
+fn compare(sc: &Scenario, a: &[RunRecord], b: &[RunRecord], how: Strictness, reference: bool) -> Vec<String> {
     (0..sc.run.len())
-        .flat_map(|n| compare_run(sc, n, &a[n], &b[n], how))
+        .flat_map(|n| compare_run(sc, n, &a[n], &b[n], how, reference))
         .collect()
 }
 
@@ -563,7 +582,7 @@ fn reference_expectations(sc: &Scenario, records: &[RunRecord]) -> Vec<String> {
 }
 
 /// The full Rust output pinned in `expected-v2/` for `recipe-format`,
-/// `stop-layout`, `propose-note` and `own-block` scenarios.
+/// `stop-layout`, `propose-note`, `own-block` and `ending` scenarios.
 fn expected_v2(sc: &Scenario, subject: &Bin, records: &[RunRecord]) -> Res<Vec<String>> {
     let dir = parity_dir().join("expected-v2").join(&sc.id);
     if subject.format != Format::V2 || !sc.pins_v2() {
@@ -573,8 +592,13 @@ fn expected_v2(sc: &Scenario, subject: &Bin, records: &[RunRecord]) -> Res<Vec<S
         // Without a full 0.1.2 comparison, expected-v2/ is what pins the new output.
         if matches!(
             sc.strictness(),
-            Strictness::Nothing | Strictness::StopLayout | Strictness::ProposeNote | Strictness::OwnBlock
-        ) {
+            Strictness::Nothing
+                | Strictness::StopLayout
+                | Strictness::ProposeNote
+                | Strictness::OwnBlock
+                | Strictness::Ending
+        ) || sc.ending()
+        {
             return Err(format!(
                 "no recorded results in {}; record them with cargo xtask parity record --v2",
                 dir.display()
@@ -583,7 +607,7 @@ fn expected_v2(sc: &Scenario, subject: &Bin, records: &[RunRecord]) -> Res<Vec<S
         return Ok(Vec::new());
     }
     let pinned = load_expected(&dir, sc.run.len())?;
-    Ok(compare(sc, &pinned, records, Strictness::Full)
+    Ok(compare(sc, &pinned, records, Strictness::Full, false)
         .into_iter()
         .map(|d| format!("expected-v2: {d}"))
         .collect())
@@ -609,7 +633,7 @@ fn execute(cfg: &Config, path: &Path) -> Res<Vec<String>> {
             worlds.extend([root_a, root_b]);
             let mut failures = reference_expectations(&sc, &a);
             failures.extend(expectations(&sc, "subject", &b));
-            failures.extend(compare(&sc, &a, &b, sc.strictness()));
+            failures.extend(compare(&sc, &a, &b, sc.strictness(), true));
             failures.extend(expected_v2(&sc, &cfg.subject, &b)?);
             failures
         }
@@ -637,7 +661,7 @@ fn execute(cfg: &Config, path: &Path) -> Res<Vec<String>> {
             worlds.push(root);
             let mut failures = expectations(&sc, "subject", &b);
             if let Some(expected) = &expected {
-                failures.extend(compare(&sc, expected, &b, sc.strictness()));
+                failures.extend(compare(&sc, expected, &b, sc.strictness(), true));
             }
             failures.extend(expected_v2(&sc, &cfg.subject, &b)?);
             failures

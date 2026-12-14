@@ -13,9 +13,12 @@ use super::world::{Action, GhMode, InterruptAfter, Invocation, Resize, Variants}
 /// The tags a scenario may carry: `recipe-format` (FR-031 of spec 006),
 /// `stop-layout` (spec 007: the stop block changed on purpose),
 /// `propose-note` (spec 010: the plain `move --propose` prints a merged-state
-/// note the 0.1.x reference never had) and `own-block` (spec 011: `status`
-/// ends its hints with the own-branch block the reference never had).
-pub const TAGS: &[&str] = &["recipe-format", "stop-layout", "propose-note", "own-block"];
+/// note the 0.1.x reference never had), `own-block` (spec 011: `status`
+/// ends its hints with the own-branch block the reference never had) and
+/// `ending` (spec 013: the live view's short ending, `debaser push` in the
+/// push commands, the report's `## Pushes` and `## Agent fixes to review`).
+/// `ending` combines with any other tag: it is read on its own.
+pub const TAGS: &[&str] = &["recipe-format", "stop-layout", "propose-note", "own-block", "ending"];
 
 /// How strictly two records of a scenario are compared.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,6 +44,12 @@ pub enum Strictness {
     /// (its heading and indented lines), which the reference never printed and
     /// is cut; the whole new output is pinned in `expected-v2/`
     OwnBlock,
+    /// `ending` alone (spec 013): everything but the push commands, the
+    /// pushed-branch status hint and the report's push and fix sections,
+    /// which are cut; terminal frames are left to `expected-v2/`. With another
+    /// tag, that tag's strictness, and the `ending` cuts on top
+    /// ([`Scenario::ending`]).
+    Ending,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -181,8 +190,16 @@ impl Scenario {
             (false, _) if self.has_tag("stop-layout") => Strictness::StopLayout,
             (false, _) if self.has_tag("propose-note") => Strictness::ProposeNote,
             (false, _) if self.has_tag("own-block") => Strictness::OwnBlock,
+            (false, _) if self.ending() => Strictness::Ending,
             (false, _) => Strictness::Full,
         }
+    }
+
+    /// Whether its comparison with 0.1.x cuts what spec 013 changed on
+    /// purpose, after any other tag's mask, and leaves its terminal output to
+    /// `expected-v2/` (research R13).
+    pub fn ending(&self) -> bool {
+        self.has_tag("ending")
     }
 
     /// Whether its full Rust output is pinned in `expected-v2/` too.
@@ -191,6 +208,7 @@ impl Scenario {
             || self.has_tag("stop-layout")
             || self.has_tag("propose-note")
             || self.has_tag("own-block")
+            || self.ending()
     }
 
     /// Whether any part of the scenario commits a repository recipe.
@@ -388,6 +406,25 @@ resize = [{ after_event = 3, cols = 80, rows = 24, touch = "held" }]
         let tagged = format!("tags = [\"recipe-format\"]\n{MINIMAL}[repo_recipe]\nv1 = \"x\"\nv2 = \"y\"\n");
         let d = dir(&[("a.toml", &tagged)]);
         assert!(Scenario::load(&d.0.join("a.toml")).unwrap().has_repo_recipe());
+    }
+
+    /// Spec 013, research R13: `ending` alone has its own strictness; with
+    /// `stop-layout` the stop cut stays and the `ending` cuts come on top.
+    #[test]
+    fn a_scenario_tagged_stop_layout_and_ending_keeps_the_stop_cut_and_gains_the_push_cut() {
+        let load = |text: &str| {
+            let d = dir(&[("a.toml", text)]);
+            Scenario::load(&d.0.join("a.toml")).unwrap()
+        };
+        let ending = load(&format!("tags = [\"ending\"]\n{MINIMAL}"));
+        assert_eq!(ending.strictness(), Strictness::Ending);
+        assert!(ending.ending() && ending.pins_v2());
+        let both = load(&format!("tags = [\"stop-layout\", \"ending\"]\n{MINIMAL}"));
+        assert_eq!(both.strictness(), Strictness::StopLayout);
+        assert!(both.ending() && both.pins_v2());
+        let stop = load(&format!("tags = [\"stop-layout\"]\n{MINIMAL}"));
+        assert!(!stop.ending());
+        assert!(!load(MINIMAL).ending());
     }
 
     #[test]
