@@ -17,7 +17,7 @@ Last updated: 2026-12-13
 | 09 | 2026-12-10 | append-only-publish | spec-created | 009 | - |
 | 10 | 2026-12-12 | older-copy-worktrees | spec-created | 011 | - |
 | 11 | 2026-12-13 | attribute-stage | active | - | - |
-| 12 | 2026-12-13 | clear-build-ending | active | - | - |
+| 12 | 2026-12-13 | clear-build-ending | spec-created | 013 | - |
 
 ## Open Threads
 - Which host runs the remote suite, and may the script install Bun there? (from #03)
@@ -56,13 +56,5 @@ Last updated: 2026-12-13
 - Per-patch time for the estimate when the run had no plain-upstream rerun? (from #11)
 - How does the "last" bar compare runs with and without an `attribute` stage? (from #11)
 - Which parity scenarios and expected live-view recordings change? (from #11)
-- Exit code of a build or `push` that held back branches for review: 0, or 1? (from #12)
-- Does `debaser push` also cover a publish target, or only own branches and the build branch? (from #12)
-- Which commits count as the agent's fixes when the user committed after the agent, and what does reject do then? (from #12)
-- What counts as the same cause for grouping failures? (from #12)
-- What does `status --verbose` show beyond today's hints? (from #12)
-- In a terminal with `--verbose`, does the live view stay with the details after the card? (from #12)
-- Do spec 011's undo commands move to the details and `report.md` only? (from #12)
-- Which parity scenarios change, and which need a mask tag? (from #12)
 
 ## Parked Ideas

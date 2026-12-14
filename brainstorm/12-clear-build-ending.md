@@ -1,7 +1,7 @@
 # Brainstorm: A clear end of a build, `debaser push`, reviewed agent fixes, and clickable links
 
 **Date:** 2026-12-13
-**Status:** active
+**Status:** spec-created (specs/013-clear-build-ending, merged in 732b5c1)
 
 ## Problem Framing
 
