@@ -7,11 +7,11 @@
 use std::path::Path;
 
 use crate::core::errors::Result;
-use crate::core::patchlist::PatchList;
+use crate::core::patchlist::{PatchList, Substitution};
 use crate::core::runstate::{BranchPush, PushOutcome, RebaseHow, RebaseOutcome, RebaseResult};
 use crate::git::git::{delete_ref, git, rev_parse};
 use crate::git::refs::{self, Old, RefUpdate, update_refs};
-use crate::git::remotes::push_with_lease;
+use crate::git::remotes::{push_with_lease, without_credentials};
 use crate::plugins::sources::github::slug;
 use crate::plugins::sources::parse::display;
 use crate::rebase::rebase::result_of;
@@ -32,8 +32,9 @@ pub fn push(
     results: &mut [&mut RebaseResult],
     published: Option<&str>,
     names: &Names,
+    substitutes: &[&Substitution],
 ) -> Result<Vec<String>> {
-    let (each, after) = push_each(repo, dir, report_dir, results, published, names)?;
+    let (each, after) = push_each(repo, dir, report_dir, results, published, names, substitutes)?;
     Ok(each.into_iter().flatten().chain(after).collect())
 }
 
@@ -47,6 +48,7 @@ pub fn push_each(
     results: &mut [&mut RebaseResult],
     published: Option<&str>,
     names: &Names,
+    substitutes: &[&Substitution],
 ) -> Result<(Vec<Vec<String>>, Vec<String>)> {
     let mut out: Vec<Vec<String>> = Vec::new();
     let mut after: Vec<String> = Vec::new();
@@ -67,6 +69,18 @@ pub fn push_each(
         if published == Some(r.branch.as_str()) {
             lines.push(format!(
                 "  not pushed {}: it is the published branch",
+                names.branch(&r.branch)
+            ));
+            out.push(lines);
+            continue;
+        }
+        if substitutes
+            .iter()
+            .any(|copy| copy.branch == r.branch && without_credentials(&url) != copy.fork)
+        {
+            r.push = Some(PushOutcome::Refused);
+            lines.push(format!(
+                "  push of {} refused: origin no longer pushes to the recorded fork",
                 names.branch(&r.branch)
             ));
             out.push(lines);
@@ -515,6 +529,7 @@ mod tests {
             &mut [&mut held, &mut accepted],
             None,
             &Names::plain(),
+            &[],
         )
         .unwrap();
         assert_eq!(lines, ["  pushed accepted to origin"]);
@@ -712,6 +727,7 @@ mod tests {
             &mut [&mut release, &mut mine],
             Some("release"),
             &Names::plain(),
+            &[],
         )
         .unwrap();
         assert_eq!(
@@ -759,6 +775,7 @@ mod tests {
             &mut [&mut a, &mut b],
             None,
             &Names::plain(),
+            &[],
         )
         .unwrap();
         let (la, lb) = (a.push_detail.clone().unwrap(), b.push_detail.clone().unwrap());
@@ -798,6 +815,7 @@ mod tests {
             &mut [&mut mine],
             None,
             &Names::plain(),
+            &[],
         )
         .unwrap();
         let log = format!("{report}/rebase/it-s-push.log");

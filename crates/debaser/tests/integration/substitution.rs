@@ -180,3 +180,79 @@ fn resume_uses_the_planned_substitute_after_the_pr_moves() {
     assert_ne!(result.code, 0);
     assert!(result.all().contains("original PR head moved"), "{}", result.all());
 }
+
+#[test]
+fn status_distinguishes_cached_and_fetched_pr_heads() {
+    let mut w = world();
+    external_pr(&mut w, &[("tricks.txt", "original\n")]);
+    configure_own(&w, &["#74"], Extra::default());
+    run_ok(&mut w, &["substitute", PR, COPY]);
+    pull_request(&mut w, "acme/widget", 74, &[("tricks.txt", "new\n")]);
+    let status = |w: &mut World, args| {
+        let out = run_ok(w, args).out;
+        serde_json::from_str::<Value>(&out).unwrap()["patches"][0]["substitution"].clone()
+    };
+    let cached = status(&mut w, &["status", "--json"][..]);
+    assert_eq!(cached["freshness"], "current");
+    assert_eq!(cached["fetched"], false);
+    let changed = status(&mut w, &["status", "--fetch", "--json"]);
+    assert_eq!(changed["freshness"], "stale");
+    assert_eq!(changed["fetched"], true);
+    assert!(run_ok(&mut w, &["status"]).out.contains("prepare a fresh copy"));
+    git(&w, &w.upstream, &["update-ref", "-d", "refs/pull/74/head"]);
+    let unknown = status(&mut w, &["status", "--fetch", "--json"]);
+    assert_eq!(unknown["freshness"], "unknown");
+    assert_eq!(unknown["fetched"], false);
+}
+
+#[test]
+fn reports_keep_the_pr_and_effective_commit_in_one_slot() {
+    let mut w = world();
+    let original = external_pr(&mut w, &[("tricks.txt", "tricks\n")]);
+    upstream_moves(&mut w, &[("new.txt", "new\n")]);
+    configure_own(&w, &["#74"], Extra::default());
+    run_ok(&mut w, &["substitute", PR, COPY]);
+    assert!(run_ok(&mut w, &["list"]).out.contains(COPY));
+    let result: Value = serde_json::from_str(&run_ok(&mut w, &["build", "--json"]).out).unwrap();
+    let effective = git(&w, &w.clone, &["rev-parse", COPY]);
+    assert_ne!(original, effective);
+    let row = &result["patches"][0];
+    assert_eq!(row["display"], PR);
+    assert_eq!(row["pr"]["url"], "https://github.com/acme/widget/pull/74");
+    assert_eq!(row["substitution"]["originalHead"], original);
+    assert_eq!(row["substitution"]["effectiveCommit"], effective);
+    let manifest: Value = serde_json::from_str(&read(dir_of(&w).join("manifest.json"))).unwrap();
+    assert_eq!(manifest["patches"][0]["substitution"], row["substitution"]);
+    assert_eq!(manifest["patches"][0]["commit"], effective);
+}
+
+#[test]
+fn pending_push_cannot_follow_a_changed_origin() {
+    let mut w = world();
+    external_pr(&mut w, &[("tricks.txt", "original\n")]);
+    upstream_moves(&mut w, &[("new.txt", "new\n")]);
+    configure_own(&w, &["#74"], Extra::default());
+    run_ok(&mut w, &["substitute", PR, COPY]);
+    run_ok(&mut w, &["rebase"]);
+    let candidate = git(&w, &w.clone, &["rev-parse", COPY]);
+    let elsewhere = w.root.join("elsewhere.git");
+    git(&w, &w.clone, &["init", "--bare", elsewhere.to_str().unwrap()]);
+    git(
+        &w,
+        &w.clone,
+        &["remote", "set-url", "--push", "origin", elsewhere.to_str().unwrap()],
+    );
+    let refused = run(&mut w, &["push", COPY]);
+    assert_ne!(refused.code, 0);
+    assert!(refused.all().contains("recorded fork"), "{}", refused.all());
+    let reference = format!("refs/heads/{COPY}");
+    assert!(try_git(&w, &elsewhere, &["rev-parse", "--verify", &reference]).is_none());
+    git(
+        &w,
+        &w.clone,
+        &["remote", "set-url", "--push", "origin", fork(&w).to_str().unwrap()],
+    );
+    pull_request(&mut w, "acme/widget", 74, &[("tricks.txt", "new\n")]);
+    run_ok(&mut w, &["push", COPY]);
+    assert_eq!(git(&w, &fork(&w), &["rev-parse", &reference]), candidate);
+}

@@ -394,7 +394,16 @@ pub fn offer_push(ctx: &Context, run: &mut RunState) -> Result<Pushed> {
     let list = ctx.list_of()?;
     let published = published_own_branch(&ctx.repo, list);
     let names = run_names(ctx, run_name_mode(ctx));
-    let pushed_lines = push(&ctx.repo, &ctx.dir, &report_dir, &mut targets, published, &names)?;
+    let substitutes: Vec<_> = run.plan.iter().filter_map(|p| p.substitution.as_ref()).collect();
+    let pushed_lines = push(
+        &ctx.repo,
+        &ctx.dir,
+        &report_dir,
+        &mut targets,
+        published,
+        &names,
+        &substitutes,
+    )?;
     let pushed = targets.iter().filter(|r| r.push == Some(PushOutcome::Pushed)).count();
     let refused = targets.iter().any(|r| r.push == Some(PushOutcome::Refused));
     end_item(run, "push", 0);

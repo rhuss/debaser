@@ -35,7 +35,7 @@ use crate::github::gh::{PrState, ask_ahead};
 use crate::live::events::{ItemState, RunEvent, Stage};
 use crate::plugins::sources::github::github_base;
 use crate::plugins::sources::parse::{display, fetch_spec, fetched_source, link};
-use crate::plugins::sources::{FetchContext, FetchSpec, FetchUpstream};
+use crate::plugins::sources::{FetchContext, FetchSpec, FetchUpstream, FetchedPatch};
 use crate::proc::Canceller;
 use crate::publish::marker::is_own_publish;
 use crate::publish::summary::ForeignSummary;
@@ -338,6 +338,14 @@ impl<'a> Fetcher<'a> {
 /// to `events`; `upstream_tip` is the fetched upstream commit.
 pub fn fetch_patch(ctx: &Context, patch: &Patch, upstream_tip: &str, events: &mut Vec<Event>) -> Result<PlannedPatch> {
     Fetcher::new(ctx, upstream_tip, None)?.one(patch, events)
+}
+
+/// Look up the original PR without resolving its substitute or reading a stale ref.
+pub(crate) fn fetch_original(ctx: &Context, patch: &Patch) -> Result<FetchedPatch> {
+    let fetcher = Fetcher::new(ctx, "", None)?;
+    let failed = fetcher.spec(patch).and_then(|s| fetcher.fetch(&s.from, &[&s.refspec]));
+    fetched_source(&patch.source, &fetcher.source_ctx(), failed)
+        .map_err(|_| super::substitution::source_error(patch, "cannot verify the original PR head"))
 }
 
 /// One patch's fetch, held until the coordinator releases it.

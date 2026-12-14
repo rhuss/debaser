@@ -492,7 +492,17 @@ mod tests {
         assert_eq!(
             locking,
             [
-                "add", "remove", "move", "build", "rebase", "continue", "rollback", "publish", "push", "trust"
+                "add",
+                "remove",
+                "substitute",
+                "move",
+                "build",
+                "rebase",
+                "continue",
+                "rollback",
+                "publish",
+                "push",
+                "trust"
             ]
         );
     }

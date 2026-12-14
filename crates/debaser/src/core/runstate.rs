@@ -140,7 +140,24 @@ pub struct PlannedPatch {
     pub divergence: Option<Divergence>,
 }
 
+/// The PR head a substitute was taken from and the commit selected for this run.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubstitutedCommit {
+    pub branch: String,
+    pub original_head: String,
+    pub effective_commit: Option<String>,
+}
+
 impl PlannedPatch {
+    pub fn substituted_commit(&self) -> Option<SubstitutedCommit> {
+        self.substitution.as_ref().map(|copy| SubstitutedCommit {
+            branch: copy.branch.clone(),
+            original_head: copy.original_head.clone(),
+            effective_commit: self.commit.clone().filter(|_| self.skip.is_none()),
+        })
+    }
+
     pub fn own_branch(&self) -> Option<&str> {
         self.substitution
             .as_ref()
