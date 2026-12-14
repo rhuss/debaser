@@ -97,11 +97,17 @@ pub struct AcceptanceCheck {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Substitution {
+    /// The branch that supplies this patch's commits.
+    #[cfg_attr(feature = "schema", schemars(example = &"rebase/widget-109"))]
     pub branch: String,
+    /// The credential-free destination that origin pushes to.
+    #[cfg_attr(feature = "schema", schemars(example = &"https://github.com/me/widget.git"))]
     pub fork: String,
-    #[cfg_attr(feature = "schema", schemars(regex(pattern = r"^[0-9a-f]{40}$")))]
+    /// The original PR head when the substitute was created.
+    #[cfg_attr(feature = "schema", schemars(regex(pattern = r"^[0-9a-f]{40}$"), example = &"0123456789abcdef0123456789abcdef01234567"))]
     pub original_head: String,
-    #[cfg_attr(feature = "schema", schemars(regex(pattern = r"^[0-9a-f]{40}$")))]
+    /// The configured upstream commit fetched when the substitute was created.
+    #[cfg_attr(feature = "schema", schemars(regex(pattern = r"^[0-9a-f]{40}$"), example = &"fedcba9876543210fedcba9876543210fedcba9876"))]
     pub original_upstream: String,
 }
 
@@ -131,6 +137,7 @@ pub struct Patch {
     pub acceptance: Option<AcceptanceCheck>,
     /// Use a branch on the recorded fork while retaining the PR as the patch identity.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(example = examples::substitution()))]
     pub substitution: Option<Substitution>,
 }
 
@@ -353,6 +360,14 @@ mod examples {
 
     pub fn source() -> Value {
         json!({ "kind": "pr", "repo": "acme/widget", "number": 109 })
+    }
+    pub fn substitution() -> Value {
+        json!({
+            "branch": "rebase/widget-109",
+            "fork": "https://github.com/me/widget.git",
+            "originalHead": "0123456789abcdef0123456789abcdef01234567",
+            "originalUpstream": "fedcba9876543210fedcba9876543210fedcba9876"
+        })
     }
     pub fn acceptance() -> Value {
         json!({ "run": ["{output}", "--version"], "match": "widget \\d+" })
@@ -653,9 +668,7 @@ fn patch(value: &Value, place: &str) -> Result<Patch> {
             }
             let value: Substitution = serde_json::from_value(value.clone())
                 .map_err(|e| fail(format!("{place}: invalid substitution: {e}")))?;
-            if value.branch.is_empty()
-                || value.branch.starts_with('-')
-                || value.branch.chars().any(|c| c.is_control() || c.is_whitespace())
+            if !is_branch_name(&value.branch)
                 || value.fork.is_empty()
                 || value.fork.chars().any(char::is_control)
                 || !is_full_sha(&value.original_head)
