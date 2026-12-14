@@ -35,7 +35,19 @@ pub fn attribute(
     fix_files: &[String],
     log: &Path,
 ) -> Result<Vec<Attribution>> {
-    attribute_inner(ctx, run, None, false, 0, step, merged, fix_files, log)
+    attribute_inner(
+        ctx,
+        run,
+        AttributeMode {
+            timing: None,
+            live: false,
+            fix_index: 0,
+        },
+        step,
+        merged,
+        fix_files,
+        log,
+    )
 }
 
 /// Finished-build attribution with live progress and per-candidate timing.
@@ -54,9 +66,11 @@ pub fn attribute_live(
     attribute_inner(
         ctx,
         &snapshot,
-        Some(&mut run.timing),
-        true,
-        fix_index,
+        AttributeMode {
+            timing: Some(&mut run.timing),
+            live: true,
+            fix_index,
+        },
         step,
         merged,
         fix_files,
@@ -64,12 +78,16 @@ pub fn attribute_live(
     )
 }
 
+struct AttributeMode<'a> {
+    timing: Option<&'a mut crate::timings::Timing>,
+    live: bool,
+    fix_index: usize,
+}
+
 fn attribute_inner(
     ctx: &Context,
     run: &RunState,
-    mut timing: Option<&mut crate::timings::Timing>,
-    live: bool,
-    fix_index: usize,
+    mut mode: AttributeMode<'_>,
     step: &str,
     merged: &[Merged],
     fix_files: &[String],
@@ -81,9 +99,9 @@ fn attribute_inner(
         .iter()
         .find(|s| s.name == step)
         .and_then(|s| s.parser);
-    if live {
+    if mode.live {
         let mut current = run.clone();
-        if let Some(timing) = timing.as_deref() {
+        if let Some(timing) = mode.timing.as_deref() {
             current.timing = timing.clone();
         }
         attribute_progress(ctx, &current, step, None, None, None);
@@ -105,9 +123,9 @@ fn attribute_inner(
                 .any(|file| fix_files.contains(file) || named.contains(file) || scanned.contains(file.as_str()))
         })
         .collect();
-    if live {
+    if mode.live {
         let mut current = run.clone();
-        if let Some(timing) = timing.as_deref() {
+        if let Some(timing) = mode.timing.as_deref() {
             current.timing = timing.clone();
         }
         attribute_progress(ctx, &current, step, None, None, Some(implicated.len()));
@@ -129,9 +147,9 @@ fn attribute_inner(
             i + 1,
             implicated.len()
         ));
-        if live {
+        if mode.live {
             let mut current = run.clone();
-            if let Some(timing) = timing.as_deref() {
+            if let Some(timing) = mode.timing.as_deref() {
                 current.timing = timing.clone();
             }
             attribute_progress(
@@ -145,16 +163,17 @@ fn attribute_inner(
         }
         let name = format!("attribute-{}", m.merge.chars().take(7).collect::<String>());
         let key_prefix = "attribute-rerun:";
-        let sequence = timing
+        let sequence = mode
+            .timing
             .as_deref()
-            .map(|timing| timing.items.keys().filter(|key| key.starts_with(&key_prefix)).count())
+            .map(|timing| timing.items.keys().filter(|key| key.starts_with(key_prefix)).count())
             .unwrap_or(0);
-        let key = format!("{key_prefix}{sequence:06}:{fix_index:06}:{step}:{}", m.display);
-        if let Some(timing) = timing.as_deref_mut() {
+        let key = format!("{key_prefix}{sequence:06}:{:06}:{step}:{}", mode.fix_index, m.display);
+        if let Some(timing) = mode.timing.as_deref_mut() {
             timings::start_item(timing, &key, ms());
         }
         let isolated = run_isolated(ctx, run, &name, &run.upstream.tip, std::slice::from_ref(&m.r#ref), step);
-        if let Some(timing) = timing.as_deref_mut() {
+        if let Some(timing) = mode.timing.as_deref_mut() {
             timings::end_item(timing, &key, ms(), 0);
         }
         let alone = isolated?;

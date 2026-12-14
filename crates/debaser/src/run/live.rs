@@ -113,8 +113,7 @@ pub fn attribute_progress(
         .timing
         .items
         .iter()
-        .filter(|(key, _)| key.starts_with(&upstream_prefix))
-        .next_back()
+        .rfind(|(key, _)| key.starts_with(&upstream_prefix))
         .map(|(_, duration)| *duration as f64);
     let per_patch = current_rerun.or_else(|| timings::attribute_rerun_latest(history, run.command));
     let stage_estimate = if run.timing.open.contains_key("attribute") {

@@ -383,8 +383,7 @@ pub fn attribute_rerun_latest(h: &History, command: Command) -> Option<f64> {
         .find(|r| r.command == command && !r.partial && r.items.keys().any(|key| rerun(key)))?;
     run.items
         .iter()
-        .filter(|(key, _)| rerun(key))
-        .next_back()
+        .rfind(|(key, _)| rerun(key))
         .map(|(_, &duration)| duration as f64)
 }
 
