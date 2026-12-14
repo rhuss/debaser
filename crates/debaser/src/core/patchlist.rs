@@ -5,6 +5,7 @@
 //! errors keep 0.1.2's wording (with the v2 key names). Saving writes the typed
 //! structs, whose field order is the order of the file.
 
+use std::borrow::Cow;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -131,6 +132,17 @@ pub struct Patch {
     /// Use a branch on the recorded fork while retaining the PR as the patch identity.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub substitution: Option<Substitution>,
+}
+
+impl Patch {
+    pub fn effective_source(&self) -> Cow<'_, Source> {
+        match &self.substitution {
+            Some(copy) => Cow::Owned(Source::Branch {
+                name: copy.branch.clone(),
+            }),
+            None => Cow::Borrowed(&self.source),
+        }
+    }
 }
 
 /// A patch taken out of the merge order, kept for reference.

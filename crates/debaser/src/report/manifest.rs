@@ -146,6 +146,7 @@ mod tests {
         merge: Option<&str>,
     ) -> PlannedPatch {
         PlannedPatch {
+            substitution: None,
             source,
             display: display.into(),
             description: String::new(),

@@ -1504,6 +1504,7 @@ mod tests {
 
     fn planned(source: Source, display: &str, replaced: bool) -> PlannedPatch {
         PlannedPatch {
+            substitution: None,
             source,
             display: display.into(),
             description: String::new(),

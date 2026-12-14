@@ -265,6 +265,7 @@ pub(crate) mod tests {
 
     pub(crate) fn plan(repo: &Repo, branch: &str, skip: Option<Skip>) -> PlannedPatch {
         PlannedPatch {
+            substitution: None,
             source: Source::Branch { name: branch.into() },
             display: branch.into(),
             description: format!("the {branch} patch"),

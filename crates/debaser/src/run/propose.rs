@@ -177,7 +177,11 @@ fn commits(ctx: &Context, fetch: bool) -> Result<Commits> {
                 (Some(_), None) => Lookup::Skipped, // gh was already unavailable (FR-007)
                 (None, None) => Lookup::NotAsked,
             };
-            let contained = is_ancestor(repo, c, &upstream);
+            let contained = is_ancestor(repo, c, &upstream)
+                || (p.substitution.is_some()
+                    && crate::plugins::sources::parse::private_ref(&p.source)
+                        .and_then(|r| rev_parse(repo, &r))
+                        .is_some_and(|head| is_ancestor(repo, &head, &upstream)));
             // A pinned patch merges its own commit: only whether upstream contains it counts, as in `build`.
             let input = PatchInput {
                 display: display(&p.source),
@@ -284,7 +288,7 @@ pub fn compute_proposal(ctx: &Context, fetch: bool) -> Result<(Proposal, Vec<Str
         single.insert(index, alone.commit.unwrap_or_default());
         participants.push(Participant {
             index,
-            own: matches!(p.source, Source::Branch { .. }),
+            own: matches!(p.effective_source().as_ref(), Source::Branch { .. }),
             commit: commit[index].clone(),
         });
     }

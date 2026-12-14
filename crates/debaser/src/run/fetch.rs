@@ -204,26 +204,35 @@ impl<'a> Fetcher<'a> {
     fn finish(&self, patch: &Patch, failed: Option<String>, events: &mut Vec<Event>) -> Result<PlannedPatch> {
         let (list, upstream_tip) = (self.list, self.upstream.tip.as_str());
         let shown = display(&patch.source);
-        let fetched = match fetched_source(&patch.source, &self.source_ctx(), failed) {
-            Ok(f) => f,
-            // A pinned patch needs only its commit (FR-053): a source that is gone
-            // (a deleted branch, an unreachable PR) doesn't stop it.
-            Err(e) => match &patch.pin {
-                None => {
-                    return Err(Error::explained(
-                        e.to_string(),
-                        vec!["  nothing was reset; fix the source or remove the patch, then build".into()],
-                    ));
-                }
-                Some(pin) => crate::plugins::sources::FetchedPatch {
-                    commit: pin.clone(),
-                    r#ref: pin.clone(),
-                    pr: None,
-                    notes: vec![format!("warning: {e}; using the pinned commit")],
-                    older: None,
-                    divergence: None,
+        let source_ctx = self.source_ctx();
+        let original = fetched_source(&patch.source, &source_ctx, failed);
+        let mut verified_skip = None;
+        let fetched = if let Some(copy) = &patch.substitution {
+            let (fetched, skip) = super::substitution::resolve(patch, copy, &source_ctx, original)?;
+            verified_skip = skip;
+            fetched
+        } else {
+            match original {
+                Ok(f) => f,
+                // A pinned patch needs only its commit (FR-053): a source that is gone
+                // (a deleted branch, an unreachable PR) doesn't stop it.
+                Err(e) => match &patch.pin {
+                    None => {
+                        return Err(Error::explained(
+                            e.to_string(),
+                            vec!["  nothing was reset; fix the source or remove the patch, then build".into()],
+                        ));
+                    }
+                    Some(pin) => crate::plugins::sources::FetchedPatch {
+                        commit: pin.clone(),
+                        r#ref: pin.clone(),
+                        pr: None,
+                        notes: vec![format!("warning: {e}; using the pinned commit")],
+                        older: None,
+                        divergence: None,
+                    },
                 },
-            },
+            }
         };
         // A pinned patch merges its pin, never the local copy: a divergence of
         // its branch says nothing about the build (spec 011), as the rebase
@@ -238,6 +247,7 @@ impl<'a> Fetcher<'a> {
             }
         }
         let mut planned = PlannedPatch {
+            substitution: patch.substitution.clone(),
             source: patch.source.clone(),
             display: shown.clone(),
             description: patch.description.clone(),
@@ -248,7 +258,7 @@ impl<'a> Fetcher<'a> {
             pr_state: fetched.pr.as_ref().map(|pr| pr.state),
             pin: patch.pin.clone(),
             acceptance: patch.acceptance.clone(),
-            skip: None,
+            skip: verified_skip,
             merge: None,
             // A pinned patch merges its pin: never an older copy to move or note.
             older: fetched.older.clone().filter(|_| patch.pin.is_none()),
@@ -315,7 +325,7 @@ impl<'a> Fetcher<'a> {
         }
         if planned.skip.is_none() && is_ancestor(self.repo, &commit, upstream_tip) {
             planned.skip = Some(match patch.source {
-                Source::Pr { .. } => Skip::Merged,
+                Source::Pr { .. } if patch.substitution.is_none() => Skip::Merged,
                 _ => Skip::Contained,
             });
         }

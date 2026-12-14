@@ -80,3 +80,103 @@ fn refuses_collisions_and_invalid_sources() {
     assert_eq!(patch_list(&w), before);
     assert_eq!(git(&w, &w.clone, &["rev-parse", &format!("origin/{COPY}")]), existing);
 }
+
+#[test]
+fn build_reuses_the_substitute_and_checks_the_original_slot() {
+    let mut w = world();
+    let original = external_pr(&mut w, &[("base.txt", &conflicting_line("PR"))]);
+    let upstream = upstream_moves(&mut w, &[("base.txt", &conflicting_line("UPSTREAM"))]);
+    branch(&mut w, "second", &[("later.txt", "later\n")]);
+    let h = stub_harness(&w, take_theirs());
+    let extra = Extra::list(json!({ "harness": h.config(json!({})) }))
+        .patch("#74", json!({ "acceptance": { "run": ["test", "-f", "later.txt"] } }));
+    configure_own(&w, &["#74", "second"], extra);
+    run_ok(&mut w, &["substitute", PR, COPY]);
+    run_ok(&mut w, &["build"]);
+    let candidate = git(&w, &w.clone, &["rev-parse", COPY]);
+    assert_ne!(candidate, original);
+    git(&w, &w.clone, &["merge-base", "--is-ancestor", &upstream, &candidate]);
+    let original_ref = "refs/debaser/acme/widget/pull/74";
+    assert_eq!(git(&w, &w.clone, &["rev-parse", original_ref]), original);
+    let calls = h.calls();
+    assert!(calls > 0);
+    run_ok(&mut w, &["build"]);
+    assert_eq!(git(&w, &w.clone, &["rev-parse", COPY]), candidate);
+    assert_eq!(h.calls(), calls);
+    assert_eq!(read(w.clone.join("base.txt")), conflicting_line("PR"));
+}
+
+#[test]
+fn stale_or_unfetchable_original_stops_build_and_rebase_before_branch_updates() {
+    let mut w = world();
+    let original = external_pr(&mut w, &[("tricks.txt", "first\n")]);
+    let own = branch(&mut w, "own", &[("own.txt", "own\n")]);
+    configure_own(&w, &["own", "#74"], Extra::default());
+    run_ok(&mut w, &["substitute", PR, COPY]);
+    upstream_moves(&mut w, &[("new.txt", "new\n")]);
+    pull_request(&mut w, "acme/widget", 74, &[("tricks.txt", "v2\n")]);
+    for cmd in ["build", "rebase"] {
+        let result = run(&mut w, &[cmd]);
+        assert_ne!(result.code, 0, "{}", result.all());
+        assert!(result.all().contains("original PR head moved"), "{}", result.all());
+        assert_eq!(git(&w, &w.clone, &["rev-parse", "own"]), own);
+        assert_eq!(git(&w, &w.clone, &["rev-parse", COPY]), original);
+        assert!(try_git(&w, &w.clone, &["rev-parse", "--verify", "refs/heads/debaser"]).is_none());
+    }
+    let fresh = pull_request(&mut w, "acme/widget", 74, &[("tricks.txt", "v3\n")]);
+    run_ok(&mut w, &["substitute", PR, "rebase/v3"]);
+    assert_eq!(git(&w, &w.clone, &["rev-parse", "rebase/v3"]), fresh);
+    git(&w, &w.upstream, &["update-ref", "-d", "refs/pull/74/head"]);
+    let result = run(&mut w, &["build"]);
+    assert_ne!(result.code, 0);
+    assert!(
+        result.all().contains("cannot verify the original PR head"),
+        "{}",
+        result.all()
+    );
+}
+
+#[test]
+fn upstream_merge_skips_a_missing_substitute() {
+    let mut w = world();
+    external_pr(&mut w, &[("tricks.txt", "tricks\n")]);
+    configure_own(&w, &["#74"], Extra::default());
+    run_ok(&mut w, &["substitute", PR, COPY]);
+    git(&w, &w.clone, &["branch", "-D", COPY]);
+    let merged = upstream_moves(&mut w, &[("tricks.txt", "squashed\n")]);
+    stub_gh(
+        &mut w,
+        vec![(
+            PR,
+            GhAnswer {
+                merge_commit: Some(merged),
+                ..gh("MERGED", "Tricks")
+            },
+        )],
+    );
+    let result = run_ok(&mut w, &["build", "--json"]);
+    let result: Value = serde_json::from_str(&result.out).unwrap();
+    assert_eq!(result["patches"][0]["state"], "skipped-merged");
+}
+
+#[test]
+fn resume_uses_the_planned_substitute_after_the_pr_moves() {
+    let mut w = world();
+    external_pr(
+        &mut w,
+        &[("base.txt", &conflicting_line("FIRST")), ("pr.txt", "original\n")],
+    );
+    branch(&mut w, "second", &[("base.txt", &conflicting_line("SECOND"))]);
+    configure(&w, &["#74", "second"], Extra::default());
+    run_ok(&mut w, &["substitute", PR, COPY]);
+    let stopped = run(&mut w, &["build"]);
+    assert_eq!(stopped.code, 2, "{}", stopped.all());
+    pull_request(&mut w, "acme/widget", 74, &[("pr.txt", "new\n")]);
+    git(&w, &w.clone, &["checkout", "--theirs", "--", "base.txt"]);
+    git(&w, &w.clone, &["add", "base.txt"]);
+    run_ok(&mut w, &["continue"]);
+    assert_eq!(read(w.clone.join("pr.txt")), "original\n");
+    let result = run(&mut w, &["build"]);
+    assert_ne!(result.code, 0);
+    assert!(result.all().contains("original PR head moved"), "{}", result.all());
+}

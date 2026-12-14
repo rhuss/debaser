@@ -16,6 +16,7 @@ use std::path::Path;
 
 use crate::core::context::{Context, signal};
 use crate::core::errors::Result;
+#[cfg(test)]
 use crate::core::patchlist::Source;
 use crate::core::runstate::{Divergence, Held, HeldWhy, RebaseResult, Replaced, RunState};
 use crate::core::text::visible;
@@ -413,10 +414,10 @@ pub fn take_planned(ctx: &Context, run: &mut RunState) -> Result<()> {
     let snap = ctx.snapshot()?.fresh();
     for i in 0..run.plan.len() {
         let p = &run.plan[i];
-        let (Some(local), Source::Branch { name }) = (p.older.clone(), &p.source) else {
+        let (Some(local), Some(name)) = (p.older.clone(), p.own_branch()) else {
             continue;
         };
-        let (name, patch) = (name.clone(), p.display.clone());
+        let (name, patch) = (name.to_string(), p.display.clone());
         let looked_at = p.pin.is_none() && p.skip.is_none() && published.as_deref() != Some(name.as_str());
         if !looked_at {
             event(&mut run.events, "note", Some(&patch), None, Some(unmoved_note(&name)));
@@ -889,6 +890,7 @@ mod tests {
             branch: "main".into(),
         }));
         let planned = |pin: Option<String>| PlannedPatch {
+            substitution: None,
             source: Source::Branch { name: "local".into() },
             display: "local".into(),
             description: String::new(),

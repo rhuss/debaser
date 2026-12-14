@@ -160,7 +160,13 @@ pub fn select(e: &SelectEnv, mode: RebaseMode, o: &SelectOpts) -> Result<Selecti
     let mut unknown: Vec<String> = Vec::new();
     for p in candidates {
         let patch = display(&p.source);
-        let branch = match &p.source {
+        if p.substitution
+            .as_ref()
+            .is_some_and(|copy| crate::git::remotes::without_credentials(&url) != copy.fork)
+        {
+            continue;
+        }
+        let branch = match p.effective_source().as_ref() {
             Source::Branch { name } => name.clone(),
             Source::Pr { repo, number } => {
                 if !on_github() {
