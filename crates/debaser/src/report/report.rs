@@ -336,9 +336,10 @@ pub fn write_report(
         .fixes
         .iter()
         .any(|fix| fix.by == FixBy::Agent && fix.attribution.is_none() && fix.acceptance.is_none());
-    let attribute_started = live_attribute && has_pending_attribution;
+    let attribute_open = run.timing.open.contains_key("attribute");
+    let attribute_started = live_attribute && (has_pending_attribution || attribute_open);
     if attribute_started {
-        if !run.timing.open.contains_key("attribute") {
+        if !attribute_open {
             start_item(run, "attribute");
         }
         stage(ctx, Stage::Attribute, StageState::Start, None);
@@ -1200,16 +1201,11 @@ mod tests {
         w.run.timing.open.insert("attribute".into(), previous_start);
         std::fs::remove_dir_all(&config_dir).unwrap();
         std::fs::write(&config_dir, "block work directory creation").unwrap();
-        let result = write_report(
-            &w.ctx,
-            &mut w.run,
-            Exit::Ok,
-            &[],
-            Some(&InstalledArtifact {
-                installed: None,
-                previous: None,
-            }),
-        );
+        let artifact = InstalledArtifact {
+            installed: None,
+            previous: None,
+        };
+        let result = write_report(&w.ctx, &mut w.run, Exit::Ok, &[], Some(&artifact));
         assert!(result.is_err());
         assert_eq!(w.run.timing.open.get("attribute"), Some(&previous_start));
         let events = sink_events.lock().unwrap();
@@ -1238,6 +1234,27 @@ mod tests {
                 state: StageState::Done,
                 ..
             }
+        )));
+        drop(events);
+
+        // A resumed report may have every fix attributed already while the
+        // stage timer from the interrupted attempt remains open.
+        w.run.fixes[0].attribution = Some(Vec::new());
+        std::fs::remove_file(&config_dir).unwrap();
+        std::fs::create_dir_all(config_dir.join("reports")).unwrap();
+        sink_events.lock().unwrap().clear();
+        write_report(&w.ctx, &mut w.run, Exit::Ok, &[], Some(&artifact)).unwrap();
+        assert!(!w.run.timing.open.contains_key("attribute"));
+        assert!(w.run.timing.items.contains_key("attribute"));
+        let events = sink_events.lock().unwrap();
+        assert!(events.iter().any(|event| matches!(
+            event,
+            RunEvent::Stage {
+                stage: Stage::Attribute,
+                state: StageState::Done,
+                summary: Some(summary),
+                ..
+            } if summary == "not attributed"
         )));
     }
 
