@@ -8,7 +8,10 @@ use crate::core::runstate::{Attribution, AttributionKind, RunState};
 use crate::git::merge::files_touched_by_merge;
 use crate::plugins::parsers::generic::failure_text;
 use crate::plugins::parsers::registry::for_step;
+use crate::run::common::ms;
+use crate::run::live::attribute_progress;
 use crate::steps::isolated::{Isolated, run_isolated};
+use crate::timings;
 
 /// A merged patch: its name, the commit merged and its merge commit.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,12 +35,77 @@ pub fn attribute(
     fix_files: &[String],
     log: &Path,
 ) -> Result<Vec<Attribution>> {
+    attribute_inner(
+        ctx,
+        run,
+        AttributeMode {
+            timing: None,
+            live: false,
+            fix_index: 0,
+        },
+        step,
+        merged,
+        fix_files,
+        log,
+    )
+}
+
+/// Finished-build attribution with live progress and per-candidate timing.
+/// The snapshot keeps the isolated runner's read-only run context separate
+/// from the timing collection being updated.
+pub fn attribute_live(
+    ctx: &Context,
+    run: &mut RunState,
+    fix_index: usize,
+    step: &str,
+    merged: &[Merged],
+    fix_files: &[String],
+    log: &Path,
+) -> Result<Vec<Attribution>> {
+    let snapshot = run.clone();
+    attribute_inner(
+        ctx,
+        &snapshot,
+        AttributeMode {
+            timing: Some(&mut run.timing),
+            live: true,
+            fix_index,
+        },
+        step,
+        merged,
+        fix_files,
+        log,
+    )
+}
+
+struct AttributeMode<'a> {
+    timing: Option<&'a mut crate::timings::Timing>,
+    live: bool,
+    fix_index: usize,
+}
+
+fn attribute_inner(
+    ctx: &Context,
+    run: &RunState,
+    mut mode: AttributeMode<'_>,
+    step: &str,
+    merged: &[Merged],
+    fix_files: &[String],
+    log: &Path,
+) -> Result<Vec<Attribution>> {
     let parser = ctx
         .recipe_of()?
         .steps
         .iter()
         .find(|s| s.name == step)
         .and_then(|s| s.parser);
+    if mode.live {
+        let mut current = run.clone();
+        if let Some(timing) = mode.timing.as_deref() {
+            current.timing = timing.clone();
+        }
+        attribute_progress(ctx, &current, step, None, None, None);
+    }
     let text = std::fs::read(log)
         .map(|b| String::from_utf8_lossy(&b).into_owned())
         .unwrap_or_default();
@@ -55,6 +123,13 @@ pub fn attribute(
                 .any(|file| fix_files.contains(file) || named.contains(file) || scanned.contains(file.as_str()))
         })
         .collect();
+    if mode.live {
+        let mut current = run.clone();
+        if let Some(timing) = mode.timing.as_deref() {
+            current.timing = timing.clone();
+        }
+        attribute_progress(ctx, &current, step, None, None, Some(implicated.len()));
+    }
     if implicated.is_empty() {
         ctx.progress(&if fix_files.is_empty() {
             format!("no merged patch touches a file the {step} failure names; not attributed")
@@ -72,8 +147,36 @@ pub fn attribute(
             i + 1,
             implicated.len()
         ));
+        if mode.live {
+            let mut current = run.clone();
+            if let Some(timing) = mode.timing.as_deref() {
+                current.timing = timing.clone();
+            }
+            attribute_progress(
+                ctx,
+                &current,
+                step,
+                Some(m.display.clone()),
+                Some(i + 1),
+                Some(implicated.len()),
+            );
+        }
         let name = format!("attribute-{}", m.merge.chars().take(7).collect::<String>());
-        let alone = run_isolated(ctx, run, &name, &run.upstream.tip, std::slice::from_ref(&m.r#ref), step)?;
+        let key_prefix = "attribute-rerun:";
+        let sequence = mode
+            .timing
+            .as_deref()
+            .map(|timing| timing.items.keys().filter(|key| key.starts_with(key_prefix)).count())
+            .unwrap_or(0);
+        let key = format!("{key_prefix}{sequence:06}:{:06}:{step}:{}", mode.fix_index, m.display);
+        if let Some(timing) = mode.timing.as_deref_mut() {
+            timings::start_item(timing, &key, ms());
+        }
+        let isolated = run_isolated(ctx, run, &name, &run.upstream.tip, std::slice::from_ref(&m.r#ref), step);
+        if let Some(timing) = mode.timing.as_deref_mut() {
+            timings::end_item(timing, &key, ms(), 0);
+        }
+        let alone = isolated?;
         if alone == Isolated::Failed {
             failing.push(m.display.clone());
         }
@@ -236,6 +339,24 @@ mod tests {
         assert!(isolated.join(format!("attribute-{first}-build.log")).is_file());
         assert!(!ctx.dir.join(format!("work/isolated-attribute-{first}")).exists());
         assert!(!repo.dir.join("built").exists());
+    }
+
+    #[test]
+    fn repeated_candidate_reruns_get_distinct_timing_items() {
+        let (repo, ctx, mut run, merged, _) = world("attribute-timing");
+        let log = repo.dir.join("check.log");
+        std::fs::write(&log, "failure near b.txt\n").unwrap();
+        for _ in 0..2 {
+            assert_eq!(
+                attribute_live(&ctx, &mut run, 1, "check", &merged, &[], &log)
+                    .unwrap()
+                    .len(),
+                1
+            );
+        }
+        let keys: Vec<&str> = run.timing.items.keys().map(String::as_str).collect();
+        assert!(keys.contains(&"attribute-rerun:000000:000001:check:adds-b"), "{keys:?}");
+        assert!(keys.contains(&"attribute-rerun:000001:000001:check:adds-b"), "{keys:?}");
     }
 
     #[test]

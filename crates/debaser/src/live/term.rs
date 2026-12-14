@@ -144,6 +144,7 @@ pub fn stage_color(stage: Stage) -> &'static str {
         Stage::AfterBuild => "#73daca",
         Stage::Push => "#7dcfff",
         Stage::Publish => "#9d7cd8",
+        Stage::Attribute => "#bb9af7",
     }
 }
 

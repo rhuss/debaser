@@ -185,6 +185,18 @@ pub fn to_json(event: &RunEvent) -> Value {
         RunEvent::Estimate { .. } => {
             m.insert("t".into(), json!("estimate"));
         }
+        RunEvent::AttributeProgress {
+            step,
+            patch,
+            index,
+            total,
+        } => {
+            m.insert("t".into(), json!("attributeProgress"));
+            m.insert("step".into(), json!(step));
+            put(&mut m, "patch", patch);
+            put(&mut m, "index", index);
+            put(&mut m, "total", total);
+        }
         RunEvent::End {
             ok,
             code,
@@ -234,5 +246,24 @@ mod tests {
              {\"t\":\"log\",\"text\":\"x\\n\"}\n"
         );
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn attribute_progress_is_logged_with_its_optional_candidate_fields() {
+        assert_eq!(
+            to_json(&RunEvent::AttributeProgress {
+                step: "test".into(),
+                patch: Some("#231".into()),
+                index: Some(2),
+                total: Some(5),
+            }),
+            json!({
+                "t": "attributeProgress",
+                "step": "test",
+                "patch": "#231",
+                "index": 2,
+                "total": 5
+            })
+        );
     }
 }

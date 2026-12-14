@@ -535,6 +535,22 @@ pub fn apply(state: &LiveState, event: &RunEvent, now_ms: u64) -> LiveState {
             next.estimate = estimated(&next);
             next
         }
+        RunEvent::AttributeProgress {
+            step,
+            patch,
+            index,
+            total,
+        } => {
+            let st = stage_of(&mut next, Stage::Attribute);
+            st.summary = Some(match (patch, index, total) {
+                (Some(patch), Some(index), Some(total)) => {
+                    format!("{step}: patch {index} of {total} · {patch}")
+                }
+                (_, _, Some(0)) => format!("{step}: not attributed"),
+                _ => format!("working out which patches the {step} fix answered"),
+            });
+            next
+        }
         RunEvent::End {
             ok,
             code,
@@ -636,6 +652,14 @@ pub fn planned_keys(
                 .map(|step| format!("step:{step}")),
         );
         keys.extend(
+            run.timing
+                .items
+                .keys()
+                .chain(run.timing.open.keys())
+                .filter(|key| key.starts_with("step:") && key.contains(":upstream:"))
+                .cloned(),
+        );
+        keys.extend(
             patches
                 .iter()
                 .filter(|(_, accept)| *accept)
@@ -650,6 +674,9 @@ pub fn planned_keys(
     }
     if run.publish.as_ref().is_some_and(|p| p.requested) {
         keys.push("publish".into());
+    }
+    if run.timing.items.contains_key("attribute") || run.timing.open.contains_key("attribute") {
+        keys.push("attribute".into());
     }
     keys.retain(|key| !o.skipped.contains(key));
     keys
@@ -1809,6 +1836,55 @@ mod tests {
         assert_eq!(stages_of(&run, true, Some(false)), with);
         let keys = planned_keys(&run, &list(), &steps(), &History::default(), &Planning::default());
         assert_eq!(&keys[keys.len() - 2..], ["push", "publish"]);
+    }
+
+    #[test]
+    fn attribute_timing_items_join_estimates_only_after_they_start() {
+        let run = stopped();
+        let before = planned_keys(&run, &list(), &steps(), &History::default(), &Planning::default());
+        assert!(!before.iter().any(|key| key.starts_with("attribute")));
+
+        let mut run = run;
+        run.timing.open.insert("attribute".into(), run.timing.active_ms);
+        run.timing
+            .items
+            .insert("attribute-rerun:000000:000001:test:#231".into(), 300);
+        let during = planned_keys(&run, &list(), &steps(), &History::default(), &Planning::default());
+        assert!(during.contains(&"attribute".to_string()));
+        assert!(!during.iter().any(|key| key.starts_with("attribute-rerun:")));
+    }
+
+    #[test]
+    fn attribute_stage_is_appended_only_when_its_start_event_arrives() {
+        let initial = initial();
+        assert!(!initial.stages.iter().any(|s| s.name == Stage::Attribute));
+        let started = apply(&initial, &stage(Stage::Attribute, StageState::Start), 10);
+        let progress = RunEvent::AttributeProgress {
+            step: "test".into(),
+            patch: Some("#231".into()),
+            index: Some(2),
+            total: Some(5),
+        };
+        let s = apply(&started, &progress, 20);
+        assert_eq!(s.stages.last().map(|st| st.name), Some(Stage::Attribute));
+        assert_eq!(
+            stage_view(&s, Stage::Attribute).summary.as_deref(),
+            Some("test: patch 2 of 5 · #231")
+        );
+        let no_candidate = apply(
+            &started,
+            &RunEvent::AttributeProgress {
+                step: "test".into(),
+                patch: None,
+                index: None,
+                total: Some(0),
+            },
+            30,
+        );
+        assert_eq!(
+            stage_view(&no_candidate, Stage::Attribute).summary.as_deref(),
+            Some("test: not attributed")
+        );
     }
 
     fn list() -> PatchList {

@@ -7,6 +7,7 @@
 //! document>}` (data-model.md "Report result"); the inner document is what
 //! `build --json` and `rebase --json` print, in 0.1.2's shape (FR-003).
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use serde_json::{Map, Value, json};
@@ -18,18 +19,19 @@ use crate::core::json::{JsNumber, value_to_pretty, write_atomic};
 use crate::core::patchlist::Source;
 use crate::core::paths::Paths;
 use crate::core::runstate::{
-    AcceptanceOutcome, FixBy, HarnessTask, HarnessUse, Phase, PlannedPatch, Publication, PushOutcome, RebaseOutcome,
-    RebaseResult, RunState, Skip,
+    AcceptanceOutcome, Attribution, AttributionKind, Fix, FixBy, HarnessTask, HarnessUse, Phase, PlannedPatch,
+    Publication, PushOutcome, RebaseOutcome, RebaseResult, RunState, Skip,
 };
 use crate::core::text::to_fixed;
 use crate::git::git::{must, rev_parse};
 use crate::git::merge::{files_touched_by_merge, merge_tree_check};
+use crate::live::events::{Stage, StageState};
 use crate::plugins::harness::Usage;
 use crate::plugins::sources::parse::{display, source_key};
 use crate::rebase::own_block::{RunKind, run_markdown};
 use crate::rebase::push::{lines as rebase_lines, push_reason, retry_command};
-use crate::run::common::{merged_patches, save, short};
-use crate::steps::attribute::attribute;
+use crate::run::common::{end_item, merged_patches, save, short, stage, start_item};
+use crate::steps::attribute::{attribute, attribute_live};
 use crate::timings::Command;
 use crate::views::names::{NameMode, Names};
 
@@ -332,16 +334,42 @@ pub fn write_report(
         .collect(),
         None => Vec::new(),
     };
+    let live_attribute = artifact.is_some() && run.command == Command::Build && run.stop.is_none();
+    let has_pending_attribution = run
+        .fixes
+        .iter()
+        .any(|fix| fix.by == FixBy::Agent && fix.attribution.is_none() && fix.acceptance.is_none());
+    let attribute_open = run.timing.open.contains_key("attribute");
+    let attribute_started = live_attribute && (has_pending_attribution || attribute_open);
+    if attribute_started {
+        if !attribute_open {
+            start_item(run, "attribute");
+        }
+        stage(ctx, Stage::Attribute, StageState::Start, None);
+    }
     for i in 0..run.fixes.len() {
         let fix = &run.fixes[i];
         if fix.by != FixBy::Agent || fix.attribution.is_some() || fix.acceptance.is_some() {
             continue;
         }
-        ctx.progress(&format!("working out which patches the {} fix answered", fix.step));
+        let step = fix.step.clone();
+        let files = fix.files.clone();
         let log = fix.log.clone().unwrap_or_default();
-        let found = attribute(ctx, run, &fix.step, &merged_patches(run), &fix.files, Path::new(&log))?;
+        ctx.progress(&format!("working out which patches the {step} fix answered"));
+        let merged = merged_patches(run);
+        let found = if attribute_started {
+            attribute_live(ctx, run, i + 1, &step, &merged, &files, Path::new(&log))?
+        } else {
+            attribute(ctx, run, &step, &merged, &files, Path::new(&log))?
+        };
         run.fixes[i].attribution = Some(found);
         save(ctx, run)?;
+    }
+    if attribute_started {
+        let summary = attribution_summary_for_fixes(&run.fixes);
+        end_item(run, "attribute", 0);
+        stage(ctx, Stage::Attribute, StageState::Done, Some(&summary));
+        crate::run::live::send_estimate(ctx, run)?;
     }
     let handoffs = if run.command == Command::Rebase || !run.report_dir.is_empty() {
         write_handoffs(ctx, run, &merge_check)?
@@ -361,6 +389,60 @@ pub fn write_report(
     link_latest(&reports, dir)?;
     prune(&reports, 10);
     Ok(handoffs)
+}
+
+fn attribution_summary_for_fixes(fixes: &[Fix]) -> String {
+    let groups: Vec<Vec<Attribution>> = fixes
+        .iter()
+        .filter(|fix| fix.by == FixBy::Agent && fix.acceptance.is_none())
+        .filter_map(|fix| fix.attribution.clone())
+        .collect();
+    let had_not_attributed_fix = groups.iter().any(Vec::is_empty);
+    attribution_summary(&groups, had_not_attributed_fix)
+}
+
+fn attribution_summary(groups: &[Vec<Attribution>], had_not_attributed_fix: bool) -> String {
+    let drift: BTreeSet<&str> = groups
+        .iter()
+        .flatten()
+        .filter(|a| a.kind == AttributionKind::BuildDrift)
+        .map(|a| a.patch.as_str())
+        .collect();
+    let clash_groups: Vec<usize> = groups
+        .iter()
+        .filter_map(|group| {
+            let mut clashing = BTreeSet::new();
+            for a in group.iter().filter(|a| a.kind == AttributionKind::BuildClash) {
+                clashing.insert(a.patch.as_str());
+                clashing.extend(a.others.iter().map(String::as_str));
+            }
+            (!clashing.is_empty()).then_some(clashing.len())
+        })
+        .collect();
+    let mut parts = Vec::new();
+    if !drift.is_empty() {
+        parts.push(if drift.len() == 1 {
+            format!("drift: {}", drift.into_iter().next().unwrap())
+        } else {
+            format!("drift: {} patches", drift.len())
+        });
+    }
+    match clash_groups.as_slice() {
+        [] => {}
+        [count] => parts.push(format!(
+            "clash between {count} {}",
+            if *count == 1 { "patch" } else { "patches" }
+        )),
+        groups => parts.push(format!("clashes: {} groups", groups.len())),
+    }
+    if had_not_attributed_fix {
+        parts.push("not attributed".to_string());
+    }
+    if parts.is_empty() {
+        "not attributed".to_string()
+    } else {
+        parts.join(" · ")
+    }
 }
 
 /// The run's outcome word, shared by report.md's result line and result.json:
@@ -1094,7 +1176,181 @@ pub fn result_keys(result: &Value, state: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::live::events::RunEvent;
     use serde_json::json;
+
+    #[test]
+    fn attribute_summary_matches_drift_clash_and_empty_results() {
+        assert_eq!(attribution_summary(&[], true), "not attributed");
+        assert_eq!(
+            attribution_summary(
+                &[vec![Attribution {
+                    kind: AttributionKind::BuildDrift,
+                    patch: "#231".into(),
+                    others: Vec::new(),
+                }]],
+                false
+            ),
+            "drift: #231"
+        );
+        assert_eq!(
+            attribution_summary(
+                &[vec![
+                    Attribution {
+                        kind: AttributionKind::BuildClash,
+                        patch: "#231".into(),
+                        others: vec!["#232".into()],
+                    },
+                    Attribution {
+                        kind: AttributionKind::BuildClash,
+                        patch: "#232".into(),
+                        others: vec!["#231".into()],
+                    },
+                ]],
+                false
+            ),
+            "clash between 2 patches"
+        );
+        assert_eq!(
+            attribution_summary(
+                &[vec![Attribution {
+                    kind: AttributionKind::BuildDrift,
+                    patch: "#231".into(),
+                    others: Vec::new(),
+                }]],
+                true,
+            ),
+            "drift: #231 · not attributed"
+        );
+        assert_eq!(
+            attribution_summary(
+                &[
+                    vec![Attribution {
+                        kind: AttributionKind::BuildClash,
+                        patch: "#231".into(),
+                        others: vec!["#232".into()],
+                    }],
+                    vec![Attribution {
+                        kind: AttributionKind::BuildClash,
+                        patch: "#233".into(),
+                        others: vec!["#234".into()],
+                    }],
+                ],
+                false,
+            ),
+            "clashes: 2 groups"
+        );
+        let fixes = vec![
+            Fix {
+                step: "test".into(),
+                commit: String::new(),
+                by: FixBy::Agent,
+                files: Vec::new(),
+                log: None,
+                acceptance: None,
+                attribution: Some(vec![Attribution {
+                    kind: AttributionKind::BuildClash,
+                    patch: "#231".into(),
+                    others: vec!["#232".into()],
+                }]),
+            },
+            Fix {
+                step: "test".into(),
+                commit: String::new(),
+                by: FixBy::Agent,
+                files: Vec::new(),
+                log: None,
+                acceptance: None,
+                attribution: Some(vec![Attribution {
+                    kind: AttributionKind::BuildClash,
+                    patch: "#233".into(),
+                    others: vec!["#234".into()],
+                }]),
+            },
+        ];
+        assert_eq!(attribution_summary_for_fixes(&fixes), "clashes: 2 groups");
+    }
+
+    #[test]
+    fn an_isolated_attribution_error_does_not_complete_the_live_stage() {
+        let mut w = crate::run::verifyloop::tests::merged("attribute-error", None, &[("test", "true")]);
+        let log = w.repo.dir.join("test.log");
+        std::fs::write(&log, "failure near b.txt\n").unwrap();
+        w.run.report_dir = w.repo.dir.join("reports/r").display().to_string();
+        w.run.fixes.push(crate::core::runstate::Fix {
+            step: "test".into(),
+            commit: w.repo.run(&["rev-parse", "HEAD"]),
+            by: FixBy::Agent,
+            files: vec!["b.txt".into()],
+            log: Some(log.display().to_string()),
+            acceptance: None,
+            attribution: None,
+        });
+        let sink_events = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let captured = sink_events.clone();
+        w.ctx.sink = Some(Box::new(move |event| captured.lock().unwrap().push(event)));
+
+        let config_dir = w.ctx.dir.clone();
+        let previous_start = w.run.timing.active_ms;
+        w.run.timing.open.insert("attribute".into(), previous_start);
+        std::fs::remove_dir_all(&config_dir).unwrap();
+        std::fs::write(&config_dir, "block work directory creation").unwrap();
+        let artifact = InstalledArtifact {
+            installed: None,
+            previous: None,
+        };
+        let result = write_report(&w.ctx, &mut w.run, Exit::Ok, &[], Some(&artifact), &Names::plain());
+        assert!(result.is_err());
+        assert_eq!(w.run.timing.open.get("attribute"), Some(&previous_start));
+        let events = sink_events.lock().unwrap();
+        assert!(events.iter().any(|event| matches!(
+            event,
+            RunEvent::Stage {
+                stage: Stage::Attribute,
+                state: StageState::Start,
+                ..
+            }
+        )));
+        let discovery = events
+            .iter()
+            .position(|event| matches!(event, RunEvent::AttributeProgress { total: None, .. }))
+            .unwrap();
+        assert!(
+            events
+                .iter()
+                .enumerate()
+                .any(|(index, event)| index > discovery && matches!(event, RunEvent::Estimate { .. }))
+        );
+        assert!(!events.iter().any(|event| matches!(
+            event,
+            RunEvent::Stage {
+                stage: Stage::Attribute,
+                state: StageState::Done,
+                ..
+            }
+        )));
+        drop(events);
+
+        // A resumed report may have every fix attributed already while the
+        // stage timer from the interrupted attempt remains open.
+        w.run.fixes[0].attribution = Some(Vec::new());
+        std::fs::remove_file(&config_dir).unwrap();
+        std::fs::create_dir_all(config_dir.join("reports")).unwrap();
+        sink_events.lock().unwrap().clear();
+        write_report(&w.ctx, &mut w.run, Exit::Ok, &[], Some(&artifact), &Names::plain()).unwrap();
+        assert!(!w.run.timing.open.contains_key("attribute"));
+        assert!(w.run.timing.items.contains_key("attribute"));
+        let events = sink_events.lock().unwrap();
+        assert!(events.iter().any(|event| matches!(
+            event,
+            RunEvent::Stage {
+                stage: Stage::Attribute,
+                state: StageState::Done,
+                summary: Some(summary),
+                ..
+            } if summary == "not attributed"
+        )));
+    }
 
     #[test]
     fn report_directories_sort_by_time_and_then_by_their_number() {

@@ -215,7 +215,18 @@ pub fn verify_loop(ctx: &Context, run: &mut RunState) -> Result<Option<Outcome>>
             },
         );
         let tip = run.upstream.tip.clone();
-        let alone = run_isolated(ctx, run, "upstream", &tip, &[], name)?;
+        let timing_prefix = format!("step:{name}:upstream:");
+        let sequence = run
+            .timing
+            .items
+            .keys()
+            .filter(|key| key.starts_with(&timing_prefix))
+            .count();
+        let timing_key = format!("{timing_prefix}{sequence:06}");
+        start_item(run, &timing_key);
+        let isolated = run_isolated(ctx, run, "upstream", &tip, &[], name);
+        end_item(run, &timing_key, 0);
+        let alone = isolated?;
         let log_text = log.display().to_string();
         let failure = StepFailure {
             step: name.to_string(),
@@ -401,7 +412,32 @@ pub(crate) mod tests {
             None,
             &[("test", "test ! -e b.txt || { echo 'b.txt must not exist'; exit 1; }")],
         );
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let captured = seen.clone();
+        w.ctx.sink = Some(Box::new(move |event| {
+            captured.lock().unwrap().push(event);
+        }));
         let outcome = verify_loop(&w.ctx, &mut w.run).unwrap().unwrap();
+        let events = seen.lock().unwrap();
+        assert!(events.iter().any(|event| matches!(
+            event,
+            RunEvent::Stage {
+                stage: Stage::Verify,
+                state: StageState::Start,
+                ..
+            }
+        )));
+        assert!(!events.iter().any(|event| matches!(
+            event,
+            RunEvent::Stage {
+                stage: Stage::Verify,
+                state: StageState::Done,
+                ..
+            } | RunEvent::Stage {
+                stage: Stage::Attribute,
+                ..
+            }
+        )));
         assert_eq!(outcome.code, Exit::Step);
         assert_eq!(outcome.lines[0], "debaser stopped: test failed");
         assert!(
@@ -458,6 +494,21 @@ pub(crate) mod tests {
             ("test", FixBy::Agent, vec!["b.txt".to_string()])
         );
         assert!(log.as_deref().unwrap().ends_with("/steps/test-failed-1.log"));
+        assert!(
+            w.run
+                .timing
+                .items
+                .keys()
+                .any(|key| key.starts_with("step:test:upstream:")),
+            "{}",
+            w.run
+                .timing
+                .items
+                .keys()
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
         assert_eq!(
             w.repo.run(&["log", "-1", "--format=%B"]),
             "debaser: fix test (agent)\n\nFixed-By: harness"
