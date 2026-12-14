@@ -32,10 +32,8 @@ use crate::proc::interrupt;
 /// The version `--version` prints.
 pub const VERSION: &str = env!("DEBASER_VERSION");
 
-/// The date of the commit debaser was built from (`2026-12-12`), which
-/// `--version --verbose` adds; empty when the build had no git (build.rs).
-pub const DATE: &str = env!("DEBASER_DATE");
-/// When the binary's sources were last compiled, in UTC (`build.rs`).
+/// When the binary's sources were last compiled, in UTC, which
+/// `--version --verbose` adds (`build.rs`).
 pub const BUILT: &str = env!("DEBASER_BUILT");
 
 /// What a command runs with from the process (0.1.2's `IO`).
@@ -109,9 +107,6 @@ pub fn run(argv: &[String], io: &Io) -> i32 {
             // A second line only on request: scripts and the release checks
             // compare the first line exactly.
             if args.iter().any(|a| a == "--verbose") {
-                if !DATE.is_empty() {
-                    io.output.out(format!("date: {DATE}\n").as_bytes());
-                }
                 io.output.out(format!("built: {BUILT} UTC\n").as_bytes());
             }
             return Exit::Ok.code();

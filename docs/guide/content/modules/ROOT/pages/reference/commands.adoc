@@ -73,7 +73,8 @@ A relative path in `--dir` or `DEBASER_DIR` counts from the current directory.
 
 |`--version`, `-V`
 |Prints `debaser {debaser-version}` and exits 0.
-With `--verbose`, a second line gives the date of the commit the binary was built from (for a release, the tagged commit), for example `date: 2026-12-12`.
+With `--verbose`, a second line gives the time the binary's sources were last compiled, in UTC, for example `built: 2026-12-14 14:37:50 UTC`.
+When `SOURCE_DATE_EPOCH` is set at build time, it gives that time instead, so a build can be reproduced.
 |`--version` only
 
 |`--help`, `-h`, `help`
