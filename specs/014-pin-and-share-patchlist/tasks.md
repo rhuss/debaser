@@ -42,7 +42,7 @@ Test commands (machine is shared, see plan.md Testing): after each task `CARGO_T
 
 **Purpose**: test world support used by all stories
 
-- [ ] T001 Add a tag helper to the integration world (`tag(&self, name, commit)` creating and pushing an annotated tag in `github/acme/widget.git`, and `move_tag`) in crates/debaser/tests/support/world.rs and expose it through crates/debaser/tests/integration/common.rs
+- [X] T001 Add a tag helper to the integration world (`tag(&self, name, commit)` creating and pushing an annotated tag in `github/acme/widget.git`, and `move_tag`) in crates/debaser/tests/support/world.rs and expose it through crates/debaser/tests/integration/common.rs
 
 ---
 
@@ -50,10 +50,10 @@ Test commands (machine is shared, see plan.md Testing): after each task `CARGO_T
 
 **Purpose**: the pin's data model and refs, which build, status, export and import all read
 
-- [ ] T002 Tests first, then add `UpstreamPin { commit, tag }` and `Upstream.pin` (data-model.md `UpstreamPin.commit`, `UpstreamPin.tag`) with serde skip attributes, schemars description and example, and hand parsing in `validate()` (unit tests for a valid pin, a bad commit, an empty tag, and an unpinned list round-tripping byte for byte) in crates/debaser/src/core/patchlist.rs
-- [ ] T003 Regenerate schemas/patches-2.json with `cargo xtask schema`, add the pin to the key corpus test that "covers every key", and confirm `cargo xtask schema --check` and the description/example tests pass (crates/debaser/src/core/patchlist.rs tests, schemas/patches-2.json)
-- [ ] T004 [P] Add optional `tracked` and `pin` to `UpstreamTip` (data-model.md `RunState.upstream.tracked`, `RunState.upstream.pin`) with a unit test that an unpinned `run.json` keeps its bytes, in crates/debaser/src/core/runstate.rs
-- [ ] T005 [P] Define `UPSTREAM_PIN = "refs/debaser/upstream_pin"` and `upstream_tag(tag)` (`refs/debaser/upstream_tags/<tag>`) beside `last_build` and `published_head`, with a unit test that they cannot collide with a patch ref `refs/debaser/<owner>/...`, in crates/debaser/src/git/refs.rs
+- [X] T002 Tests first, then add `UpstreamPin { commit, tag }` and `Upstream.pin` (data-model.md `UpstreamPin.commit`, `UpstreamPin.tag`) with serde skip attributes, schemars description and example, and hand parsing in `validate()` (unit tests for a valid pin, a bad commit, an empty tag, and an unpinned list round-tripping byte for byte) in crates/debaser/src/core/patchlist.rs
+- [X] T003 Regenerate schemas/patches-2.json with `cargo xtask schema`, add the pin to the key corpus test that "covers every key", and confirm `cargo xtask schema --check` and the description/example tests pass (crates/debaser/src/core/patchlist.rs tests, schemas/patches-2.json)
+- [X] T004 [P] Add optional `tracked` and `pin` to `UpstreamTip` (data-model.md `RunState.upstream.tracked`, `RunState.upstream.pin`) with a unit test that an unpinned `run.json` keeps its bytes, in crates/debaser/src/core/runstate.rs
+- [X] T005 [P] Define `UPSTREAM_PIN = "refs/debaser/upstream_pin"` and `upstream_tag(tag)` (`refs/debaser/upstream_tags/<tag>`) beside `last_build` and `published_head`, with a unit test that they cannot collide with a patch ref `refs/debaser/<owner>/...`, in crates/debaser/src/git/refs.rs
 
 **Checkpoint**: an unpinned list, `list --json` and `run.json` are unchanged; a pinned list loads and saves.
 

@@ -435,6 +435,7 @@ mod tests {
             repo: "acme/widget".into(),
             remote: "upstream".into(),
             branch: "main".into(),
+            pin: None,
         });
         list.harness = harness.map(|c| HarnessConfig {
             command: HarnessCommand {

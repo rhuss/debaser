@@ -93,6 +93,8 @@ pub fn build(ctx: &mut Context, o: &BuildOptions) -> Result<Outcome> {
         UpstreamTip {
             r#ref: format!("refs/remotes/{remote}/{}", list.upstream.branch),
             tip: String::new(),
+            tracked: None,
+            pin: None,
         },
         Phase::Merge { cursor: 0 },
     );

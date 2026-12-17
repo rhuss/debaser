@@ -1748,6 +1748,7 @@ mod tests {
             repo: "acme/widget".into(),
             remote: "upstream".into(),
             branch: "main".into(),
+            pin: None,
         });
         list.patches = vec![crate::core::patchlist::Patch {
             source: Source::Pr {
@@ -1782,6 +1783,7 @@ mod tests {
             repo: "acme/widget".into(),
             remote: "upstream".into(),
             branch: "main".into(),
+            pin: None,
         });
         let rebased = |name: &str, push: PushOutcome| {
             let mut r = result_for(name, "rebased", false);
@@ -1873,6 +1875,7 @@ mod tests {
                 repo: "acme/widget".into(),
                 remote: "upstream".into(),
                 branch: "main".into(),
+                pin: None,
             }),
         );
         assert_eq!(

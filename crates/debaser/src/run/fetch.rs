@@ -633,6 +633,7 @@ mod tests {
             repo: "acme/widget".into(),
             remote: "upstream".into(),
             branch: "main".into(),
+            pin: None,
         });
         list.patches = patches.iter().map(|p| branch(p)).collect();
         ctx.list = Some(list);
@@ -647,6 +648,8 @@ mod tests {
             UpstreamTip {
                 r#ref: "refs/remotes/upstream/main".into(),
                 tip: String::new(),
+                tracked: None,
+                pin: None,
             },
             Phase::Merge { cursor: 0 },
         )

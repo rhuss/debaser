@@ -604,6 +604,7 @@ mod tests {
             repo: "acme/widget".into(),
             remote: "upstream".into(),
             branch: "main".into(),
+            pin: None,
         });
         Names::of_target(NameMode::Plain, "/tmp/fork", &list)
     }

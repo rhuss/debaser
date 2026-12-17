@@ -292,6 +292,7 @@ mod tests {
             repo: "acme/widget".into(),
             remote: "upstream".into(),
             branch: "main".into(),
+            pin: None,
         });
         list.patches = ["a", "b", "c"].map(patch).to_vec();
         save_list(&dir, &list).unwrap();
@@ -372,6 +373,7 @@ mod tests {
             repo: "acme/widget".into(),
             remote: "upstream".into(),
             branch: "main".into(),
+            pin: None,
         });
         list.patches = ["a", "b"].map(patch).to_vec();
         save_list(&dir, &list).unwrap();

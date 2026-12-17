@@ -471,6 +471,8 @@ pub fn rebase_command(
         UpstreamTip {
             r#ref: format!("refs/remotes/{remote}/{}", list.upstream.branch),
             tip: String::new(),
+            tracked: None,
+            pin: None,
         },
         Phase::Rebase {
             targets: Vec::new(),
@@ -921,6 +923,8 @@ mod tests {
             UpstreamTip {
                 r#ref: "refs/remotes/upstream/main".into(),
                 tip: "c".repeat(40),
+                tracked: None,
+                pin: None,
             },
             Phase::Report,
         );

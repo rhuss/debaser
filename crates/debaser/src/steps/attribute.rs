@@ -287,6 +287,7 @@ mod tests {
             repo: "acme/widget".into(),
             remote: "upstream".into(),
             branch: "main".into(),
+            pin: None,
         }));
         ctx.recipe = Some(EffectiveRecipe {
             steps: vec![
@@ -305,6 +306,8 @@ mod tests {
             UpstreamTip {
                 r#ref: "refs/remotes/upstream/main".into(),
                 tip,
+                tracked: None,
+                pin: None,
             },
             Phase::Verify {
                 step: Some("check".into()),

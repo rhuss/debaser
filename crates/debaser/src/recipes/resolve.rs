@@ -200,6 +200,7 @@ mod tests {
             repo: repo.into(),
             remote: "upstream".into(),
             branch: "main".into(),
+            pin: None,
         });
         l.base_recipe = base_recipe.map(String::from);
         l
