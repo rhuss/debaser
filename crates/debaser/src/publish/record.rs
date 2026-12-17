@@ -96,7 +96,7 @@ impl BuildRecord {
                 repo: m.upstream.repo,
                 branch: m.upstream.branch,
                 commit: m.upstream.commit,
-                pin: m.upstream.pin,
+                pin: run.upstream.pin.clone(),
             },
             patches: m
                 .patches

@@ -11,6 +11,7 @@ use crate::core::errors::{Error, Exit, Result};
 use crate::core::patchlist::{self, PatchList, UpstreamPin, is_full_sha, is_tag_name};
 use crate::git::git::{delete_ref, fetch, fetch_remote, first_line, git, is_ancestor, rev_parse};
 use crate::git::refs::{self, UPSTREAM_PIN};
+use crate::run::base::has_commit;
 use crate::run::r#where::refuse_while_running;
 
 /// What a `pin` argument looks like, before asking the remote.
@@ -124,8 +125,18 @@ fn resolve(ctx: &Context, remote: &str, list: &PatchList, arg: &str) -> Result<U
         Shape::Full => {
             // The tracked branch too, to tell whether the commit is on it.
             let _ = fetch_remote(repo, remote, &list.upstream.branch);
+            // git does not ask the remote for a commit it already has, so a
+            // local one must be on what upstream provides (clarification Q2).
+            let local = has_commit(repo, arg);
             if let Some(failed) = fetch(repo, remote, &format!("+{arg}:{UPSTREAM_PIN}")) {
                 return Err(cannot_provide(arg, &failed));
+            }
+            if local && !on_upstream(repo, remote, list, arg) {
+                delete_ref(repo, UPSTREAM_PIN);
+                return Err(cannot_provide(
+                    arg,
+                    &format!("not on {} or its tags", following(remote, list)),
+                ));
             }
             return Ok(UpstreamPin {
                 commit: arg.to_string(),
@@ -172,7 +183,16 @@ fn resolve(ctx: &Context, remote: &str, list: &PatchList, arg: &str) -> Result<U
         ))
     };
     let commit = rev_parse(repo, arg).ok_or_else(not_found)?;
+    if !contained(repo, remote, list, &commit) {
+        return Err(not_found());
+    }
+    Ok(UpstreamPin { commit, tag: None })
+}
+
+/// Whether `commit` is on the tracked branch or a fetched upstream tag.
+fn contained(repo: &std::path::Path, remote: &str, list: &PatchList, commit: &str) -> bool {
     let tracked = format!("refs/remotes/{remote}/{}", list.upstream.branch);
+    let tags = refs::upstream_tag("");
     let containing = git(
         repo,
         &[
@@ -180,13 +200,16 @@ fn resolve(ctx: &Context, remote: &str, list: &PatchList, arg: &str) -> Result<U
             "--format=%(refname)",
             &format!("--contains={commit}"),
             &tracked,
-            &refs::upstream_tag("").trim_end_matches('/').to_string(),
+            tags.trim_end_matches('/'),
         ],
     );
-    if !containing.success() || containing.stdout_text().trim().is_empty() {
-        return Err(not_found());
-    }
-    Ok(UpstreamPin { commit, tag: None })
+    containing.success() && !containing.stdout_text().trim().is_empty()
+}
+
+/// [`contained`] after fetching upstream's tags.
+fn on_upstream(repo: &std::path::Path, remote: &str, list: &PatchList, commit: &str) -> bool {
+    let _ = fetch(repo, remote, &format!("+refs/tags/*:{}", refs::upstream_tag("*")));
+    contained(repo, remote, list, commit)
 }
 
 #[cfg(test)]

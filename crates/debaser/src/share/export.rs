@@ -129,11 +129,15 @@ pub fn export(ctx: &Context) -> Result<(SharedList, Vec<String>)> {
                         ));
                     }
                 }
-                if let Some(pin) = &p.pin
-                    && here
-                    && !is_ancestor(&ctx.repo, pin, at)
-                {
-                    stops.push(format!("{name}'s pin {} is not on its pushed copy", &pin[..7]));
+                if let Some(pin) = &p.pin {
+                    if !here {
+                        stops.push(format!(
+                            "{name}'s pin {} cannot be checked: its pushed copy is not in this clone; fetch it first: git fetch origin {name}",
+                            &pin[..7]
+                        ));
+                    } else if !is_ancestor(&ctx.repo, pin, at) {
+                        stops.push(format!("{name}'s pin {} is not on its pushed copy", &pin[..7]));
+                    }
                 }
                 match fork.clone() {
                     Some(ForkRef::Repo(repo)) => SharedSource::ForkBranch {

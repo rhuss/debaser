@@ -120,6 +120,14 @@ fn pin_refuses_branches_prs_unknown_refs_and_commits_upstream_lacks() {
     let r = run(&mut w, &["pin", missing]);
     assert_eq!(r.code, 1, "{}", r.all());
     has(&r.err, &format!("upstream cannot provide {missing}: "));
+    // A commit only this clone has: upstream cannot provide it either.
+    let local = branch(&mut w, "local", &[("local.txt", "local\n")]);
+    let r = run(&mut w, &["pin", &local]);
+    assert_eq!(r.code, 1, "{}", r.all());
+    has(
+        &r.err,
+        &format!("upstream cannot provide {local}: not on upstream/main or its tags"),
+    );
     assert_eq!(read(dir_of(&w).join("patches.json")), before);
     assert!(tip(&w, "refs/debaser/upstream_pin").is_none());
 }

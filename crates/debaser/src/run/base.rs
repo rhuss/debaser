@@ -113,18 +113,34 @@ pub fn fetch_base_in(repo: &Path, remote: &str, list: &PatchList, doing: &str) -
             pin.short()
         ));
     }
+    let mut on_tag = false;
     if let Some(tag) = &pin.tag {
         let r#ref = refs::upstream_tag(tag);
         if fetch(repo, remote, &format!("+refs/tags/{tag}:{}", r#ref)).is_none()
             && let Some(now) = rev_parse(repo, &r#ref)
-            && now != pin.commit
         {
-            warnings.push(format!(
-                "the tag {tag} moved: pinned {}, now {}; building the pinned commit",
-                pin.short(),
-                &now[..7]
-            ));
+            on_tag = is_ancestor(repo, &pin.commit, &now);
+            if now != pin.commit {
+                warnings.push(format!(
+                    "the tag {tag} moved: pinned {}, now {}; building the pinned commit",
+                    pin.short(),
+                    &now[..7]
+                ));
+            }
         }
+    }
+    // git does not ask a reachable upstream for a commit it already has: a
+    // tag pin on neither its tag nor the branch is no longer provided (FR-005).
+    if !unreachable
+        && !lacks
+        && pin.tag.is_some()
+        && !on_tag
+        && !tracked.as_deref().is_some_and(|t| is_ancestor(repo, &pin.commit, t))
+    {
+        warnings.push(format!(
+            "upstream cannot provide the pinned commit {}; building the copy found locally",
+            pin.short()
+        ));
     }
     Ok(Base {
         tip: pin.commit.clone(),

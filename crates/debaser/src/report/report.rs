@@ -1036,7 +1036,7 @@ fn result(
     let mut upstream = json!({ "ref": run.upstream.r#ref, "tip": run.upstream.tip, "newCommits": pulled });
     // Only when pinned (spec 014, FR-007).
     if let (Some(pin), Value::Object(up)) = (&run.upstream.pin, &mut upstream) {
-        up.insert("pin".into(), json!(pin));
+        up.insert("pin".into(), json!({ "commit": pin.commit, "tag": pin.tag }));
     }
     doc.insert("upstream".into(), upstream);
     doc.insert("patches".into(), Value::Array(patches));
