@@ -248,6 +248,42 @@ fn a_fork_that_is_not_public_stops_the_export() {
     );
 }
 
+#[test]
+fn a_fork_branch_fetched_from_a_local_path_stops_the_export() {
+    let (mut w, _, _) = sharing_world();
+    edit_list(&w, |l| {
+        l["patches"][2]["source"] = json!({ "kind": "fork-branch", "url": "/srv/git/widget.git", "branch": "topic" });
+    });
+    let r = run(&mut w, &["export"]);
+    assert_eq!(r.code, 1, "{}", r.all());
+    has(
+        &r.err,
+        "cannot export: /srv/git/widget.git:topic fetches from /srv/git/widget.git, which a receiver cannot reach",
+    );
+    assert!(r.out.is_empty(), "{}", r.out);
+}
+
+#[test]
+fn a_prompt_file_that_is_a_link_or_debasers_own_file_stops_the_export() {
+    let (mut w, _, _) = sharing_world();
+    recipe_with_prompt(&w, "trust.json");
+    let own = run(&mut w, &["export"]);
+    assert_eq!(own.code, 1, "{}", own.all());
+    has(
+        &own.err,
+        "cannot export: the recipe's prompt file trust.json is one of debaser's own files",
+    );
+    recipe_with_prompt(&w, "prompts/conflict.md");
+    let outside = w.root.join("private.md");
+    fs::write(&outside, "private\n").unwrap();
+    fs::remove_file(dir_of(&w).join("prompts/conflict.md")).unwrap();
+    std::os::unix::fs::symlink(&outside, dir_of(&w).join("prompts/conflict.md")).unwrap();
+    let linked = run(&mut w, &["export"]);
+    assert_eq!(linked.code, 1, "{}", linked.all());
+    has(&linked.err, "prompts/conflict.md goes through a symbolic link");
+    assert!(!linked.all().contains("private"), "{}", linked.all());
+}
+
 // T032: import.
 
 /// The sharing world's export, written to `<root>/shared.json`: its path.
@@ -414,6 +450,54 @@ fn import_refuses_an_existing_list_or_branch_and_changes_nothing() {
 }
 
 #[test]
+fn a_prompt_file_naming_debasers_own_files_is_refused_and_nothing_is_written() {
+    let (mut w, _, _) = sharing_world();
+    let file = shared_file(&mut w);
+    let receiver = fresh(&w, "receiver");
+    for own in ["recipe.toml", "./patches.json", "trust.json"] {
+        let bad = changed_file(&w, &file, "own.json", |d| {
+            d["recipe"] = json!({
+                "text": format!("version = 2\n\n[prompts.conflict]\nfile = \"{own}\"\n"),
+                "prompts": { own: "version = 2\n" }
+            });
+        });
+        let r = run_in(&mut w, &receiver, &["import", &text(&bad), "--yes"]);
+        assert_eq!(r.code, 1, "{}", r.all());
+        has(&r.err, &format!("recipe.prompts: {own} is one of debaser's own files"));
+        assert!(!receiver.join("widget").exists(), "{own}");
+    }
+}
+
+#[test]
+fn import_into_a_clone_never_replaces_its_recipe_and_a_refused_clone_is_removed() {
+    let (mut w, _, _) = sharing_world();
+    let file = shared_file(&mut w);
+    let adopted = clone_of(&w, "acme/widget", "adopted");
+    let dir = adopted.join(".git/debaser");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("recipe.toml"), "version = 2\n").unwrap();
+    let r = run_in(&mut w, &adopted, &["import", &text(&file), "--yes"]);
+    assert_eq!(r.code, 1, "{}", r.all());
+    has(&r.err, "already holds a local recipe override");
+    assert_eq!(read(dir.join("recipe.toml")), "version = 2\n");
+    assert!(!dir.join("patches.json").exists());
+    assert!(!dir.join("prompts").exists());
+    // Outside a clone, a refusal found only after cloning removes the clone.
+    let receiver = fresh(&w, "receiver");
+    let r = run_in(
+        &mut w,
+        &receiver,
+        &["import", &text(&file), "--yes", "--branch", "main"],
+    );
+    assert_eq!(r.code, 1, "{}", r.all());
+    has(
+        &r.err,
+        "cannot import: branch main already exists; pass --branch <other>",
+    );
+    assert!(!receiver.join("widget").exists());
+}
+
+#[test]
 fn the_commands_a_file_brings_need_a_yes() {
     let (mut w, _, _) = sharing_world();
     let file = shared_file(&mut w);
@@ -422,7 +506,10 @@ fn the_commands_a_file_brings_need_a_yes() {
     assert_eq!(headless.code, 1, "{}", headless.all());
     has(&headless.err, "cannot import: the file brings commands\n");
     has(&headless.err, "  acceptance check of acme/widget#1: echo widget\n");
-    has(&headless.err, "  agent prompt from: prompts/conflict.md\n");
+    has(
+        &headless.err,
+        "  agent prompt conflict from prompts/conflict.md: Resolve conflicts by keeping upstream's API.\\u000a\n",
+    );
     has(&headless.err, "  read them above and pass --yes to import");
     assert!(!receiver.join("widget").exists());
     let rel = receiver.strip_prefix(&w.root).unwrap().display().to_string();
@@ -497,6 +584,11 @@ fn malformed_files_are_refused_and_nothing_is_written() {
                 d["recipe"]["prompts"] = json!({ "../../hooks/x": "x" });
             }),
             "recipe.prompts: ../../hooks/x is outside debaser's directory".into(),
+        ),
+        (
+            "timeout",
+            Box::new(|d| d["patches"][1]["acceptance"]["timeout"] = json!(0)),
+            "acceptance.timeout".into(),
         ),
     ];
     for (name, change, want) in cases {

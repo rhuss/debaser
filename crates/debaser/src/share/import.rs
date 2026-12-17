@@ -12,14 +12,16 @@ use crate::core::errors::{Error, Result};
 use crate::core::json::write_atomic;
 use crate::core::lock;
 use crate::core::patchlist::{self, Upstream, UpstreamPin};
-use crate::core::paths::{Env, Paths, common_dir_of, relative, resolve};
-use crate::git::git::{branch_exists, first_line, git};
+use crate::core::paths::{Env, Paths, common_dir_of, relative, resolve, resolve_dir};
+use crate::core::text::visible;
+use crate::core::upgrade;
+use crate::git::git::{GitOpts, branch_exists, first_line, git, git_with, rev_parse};
 use crate::plugins::sources::github::github_base;
 use crate::plugins::sources::parse::display;
 use crate::recipes::trust::{commands_of, load_trust, read_repo_recipe};
 use crate::recipes::validate::{LayerKind, parse_recipe};
 use crate::run::base::has_commit;
-use crate::share::export::safe_relative;
+use crate::share::export::{prompt_path_problem, without_links};
 use crate::share::format::{Problem, SharedList, parse};
 use crate::share::urls::{github_repo_of, remote_for};
 
@@ -34,6 +36,8 @@ pub struct ImportArgs {
     pub branch: Option<String>,
     /// `--yes`: import the file's commands without asking.
     pub yes: bool,
+    /// `--dir`: debaser's directory, as for every other command.
+    pub dir: Option<String>,
     pub cwd: PathBuf,
     pub env: Env,
 }
@@ -48,7 +52,7 @@ pub struct Imported {
     /// `owner/repo` of upstream.
     pub repo: String,
     /// The upstream branch.
-    pub branch: String,
+    pub upstream_branch: String,
     pub patches: usize,
     pub pin: Option<UpstreamPin>,
     /// The commands to run next.
@@ -68,7 +72,10 @@ enum Target {
     Clone(PathBuf),
 }
 
-/// Reads and checks the file (FR-016, FR-016a): the shared list and upstream's `owner/repo`.
+/// Reads and checks the file (FR-016, FR-016a): the shared list and upstream's
+/// `owner/repo`. The patch list it becomes passes the patch list's own
+/// validation here, before anything changes, so an import never writes a list
+/// the other commands refuse (FR-020).
 pub fn read_file(args: &ImportArgs) -> Result<(SharedList, String)> {
     let shown = &args.file;
     let path = resolve(&args.cwd, Path::new(shown));
@@ -84,6 +91,10 @@ pub fn read_file(args: &ImportArgs) -> Result<(SharedList, String)> {
         )));
     };
     check_recipe(shown, &list)?;
+    // `--branch` is checked against the target, with its own refusals.
+    let as_list = patch_list(&list, &repo, "origin", &list.branch);
+    let raw = serde_json::to_value(&as_list).map_err(|e| refuse(format!("{shown}: {e}")))?;
+    patchlist::validate(&raw, shown).map_err(|e| refuse(e.to_string()))?;
     Ok((list, repo))
 }
 
@@ -102,7 +113,8 @@ fn referenced(list: &SharedList) -> Result<BTreeSet<String>> {
 }
 
 /// The inlined recipe parses as a local recipe, its prompt files stay inside
-/// debaser's directory, and the file holds exactly the ones it references (R10).
+/// debaser's directory and are none of debaser's own files, and the file holds
+/// exactly the ones it references (R10).
 fn check_recipe(shown: &str, list: &SharedList) -> Result<()> {
     let Some(recipe) = &list.recipe else {
         return Ok(());
@@ -110,10 +122,10 @@ fn check_recipe(shown: &str, list: &SharedList) -> Result<()> {
     let wanted =
         referenced(list).map_err(|e| refuse(format!("{shown}: recipe.text: {}", first_line(&e.to_string()))))?;
     let given: BTreeSet<String> = recipe.prompts.iter().flat_map(|p| p.keys().cloned()).collect();
-    if let Some(bad) = wanted.iter().chain(&given).find(|p| !safe_relative(p)) {
-        return Err(refuse(format!(
-            "{shown}: recipe.prompts: {bad} is outside debaser's directory"
-        )));
+    for path in wanted.iter().chain(&given) {
+        if let Some(problem) = prompt_path_problem(path) {
+            return Err(refuse(format!("{shown}: recipe.prompts: {path} {problem}")));
+        }
     }
     if wanted != given {
         let names: Vec<&str> = wanted.iter().map(String::as_str).collect();
@@ -129,20 +141,59 @@ fn check_recipe(shown: &str, list: &SharedList) -> Result<()> {
     Ok(())
 }
 
-/// Every command and agent prompt the file brings, one line each (FR-021).
+/// An argument as the confirmation shows it: quoted with its escapes when it
+/// is empty or holds spaces, quotes or control characters, so two different
+/// argument lists never read the same.
+fn shown_arg(arg: &str) -> String {
+    let plain = !arg.is_empty()
+        && !arg
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '"' | '\'' | '\\'));
+    if plain { arg.to_string() } else { format!("{arg:?}") }
+}
+
+/// Every command and agent prompt the file brings, one line each, with
+/// control characters made visible (FR-021): recipe steps, prompt overrides
+/// with their text (inline or from their file), and acceptance checks.
 pub fn commands(list: &SharedList) -> Result<Vec<String>> {
     let mut out = Vec::new();
     if let Some(recipe) = &list.recipe {
         let file = parse_recipe(&recipe.text, "recipe.toml", LayerKind::Local)?;
-        out.extend(commands_of(&file, ""));
+        let mut lines = commands_of(&file, "");
+        // `commands_of` ends with one line per prompt file, named only; the
+        // prompts are listed below with their text instead.
+        let named = file
+            .prompts
+            .iter()
+            .flat_map(|p| p.iter())
+            .filter(|(_, over)| over.file.is_some())
+            .count();
+        lines.truncate(lines.len().saturating_sub(named));
+        out.extend(lines);
+        for (name, over) in file.prompts.iter().flat_map(|p| p.iter()) {
+            let line = match (&over.text, &over.file) {
+                (Some(text), _) => format!("agent prompt {}: {text}", name.as_str()),
+                (None, Some(path)) => {
+                    let text = recipe
+                        .prompts
+                        .as_ref()
+                        .and_then(|p| p.get(path))
+                        .map_or("", String::as_str);
+                    format!("agent prompt {} from {path}: {text}", name.as_str())
+                }
+                (None, None) => continue,
+            };
+            out.push(visible(&line));
+        }
     }
     for p in &list.patches {
         if let Some(a) = &p.acceptance {
-            out.push(format!(
+            let run: Vec<String> = a.run.iter().map(|x| shown_arg(x)).collect();
+            out.push(visible(&format!(
                 "acceptance check of {}: {}",
                 display(&p.source.to_source()),
-                a.run.join(" ")
-            ));
+                run.join(" ")
+            )));
         }
     }
     Ok(out)
@@ -175,15 +226,36 @@ fn target(args: &ImportArgs, repo: &str) -> Result<Target> {
     Ok(Target::Clone(dir))
 }
 
-/// The refusals of an existing list or branch in the clone at `top` (FR-019).
-fn refusals(top: &Path, dir: &Path, branch: &str, upstream_branch: &str) -> Result<()> {
-    if Paths::new(dir).patch_list().exists() {
+/// debaser's directory for the clone at `top`: `--dir`, `DEBASER_DIR` or the
+/// clone's own, as every other command resolves it.
+fn debaser_dir(args: &ImportArgs, top: &Path) -> Result<PathBuf> {
+    resolve_dir(args.dir.as_deref(), &args.env, &args.cwd, Some(&common_dir_of(top)?))
+}
+
+/// The refusals of an existing list, recipe override, prompt file or branch
+/// in the clone at `top` (FR-019): nothing of the target is ever replaced.
+fn refusals(top: &Path, dir: &Path, branch: &str, shared: &SharedList) -> Result<()> {
+    let paths = Paths::new(dir);
+    if paths.patch_list().exists() {
         return Err(refuse(format!("{} already holds a patch list", top.display())));
+    }
+    if let Some(recipe) = &shared.recipe {
+        if paths.local_recipe().exists() {
+            return Err(refuse(format!(
+                "{} already holds a local recipe override",
+                paths.local_recipe().display()
+            )));
+        }
+        for file in recipe.prompts.iter().flat_map(|p| p.keys()) {
+            if !without_links(dir, file) || std::fs::symlink_metadata(dir.join(file)).is_ok() {
+                return Err(refuse(format!("{} already exists", dir.join(file).display())));
+            }
+        }
     }
     if branch_exists(top, branch) {
         return Err(refuse(format!("branch {branch} already exists; pass --branch <other>")));
     }
-    if branch == upstream_branch {
+    if branch == shared.upstream.branch {
         return Err(refuse(format!(
             "branch {branch} is the upstream branch; pass --branch <other>"
         )));
@@ -196,6 +268,40 @@ fn refusals(top: &Path, dir: &Path, branch: &str, upstream_branch: &str) -> Resu
     Ok(())
 }
 
+/// Removes what `dir` holds, keeping `dir` itself.
+fn empty_dir(dir: &Path) {
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        let _ = if entry.file_type().is_ok_and(|t| t.is_dir()) {
+            std::fs::remove_dir_all(&path)
+        } else {
+            std::fs::remove_file(&path)
+        };
+    }
+}
+
+/// Clones `url` into `dir` as the network git commands run: never asking
+/// for credentials, stopped when the transfer stalls.
+fn clone(cwd: &Path, url: &str, dir: &str) -> crate::proc::ProcOutput {
+    let env = [
+        ("GIT_TERMINAL_PROMPT", "0"),
+        ("GIT_HTTP_LOW_SPEED_LIMIT", "1000"),
+        ("GIT_HTTP_LOW_SPEED_TIME", "60"),
+    ]
+    .into_iter()
+    .filter(|(key, _)| std::env::var_os(key).is_none())
+    .map(|(k, v)| (k.to_string(), v.to_string()))
+    .collect();
+    git_with(
+        cwd,
+        &["clone", "--quiet", "--end-of-options", url, dir],
+        &GitOpts {
+            env,
+            ..GitOpts::default()
+        },
+    )
+}
+
 /// Imports the shared file (research R10).
 pub fn import(args: &ImportArgs, asker: &dyn Asker) -> Result<Imported> {
     let (shared, repo) = read_file(args)?;
@@ -203,22 +309,25 @@ pub fn import(args: &ImportArgs, asker: &dyn Asker) -> Result<Imported> {
     let target = target(args, &repo)?;
     // Refusals that need no clone come before the question.
     if let Target::Adopt { top, .. } = &target {
-        let dir = common_dir_of(top)?.join("debaser");
-        refusals(top, &dir, &branch, &shared.upstream.branch)?;
+        let dir = debaser_dir(args, top)?;
+        upgrade::check(&dir)?;
+        refusals(top, &dir, &branch, &shared)?;
     }
     let lines = commands(&shared)?;
     if !lines.is_empty() && !args.yes && asker.ask(&Question::ImportCommands { lines })? != Answer::Yes {
         return Err(refuse("the commands were not imported; nothing was changed"));
     }
     let (top, remote, cloned) = match target {
-        Target::Adopt { top, remote } => (top, remote, false),
+        Target::Adopt { top, remote } => (top, remote, None),
         Target::Clone(dir) => {
             let url = format!("{}/{repo}.git", github_base(&args.env));
             let existed = dir.exists();
             let shown = dir.display().to_string();
-            let out = git(&args.cwd, &["clone", "--quiet", "--end-of-options", &url, &shown]);
+            let out = clone(&args.cwd, &url, &shown);
             if !out.success() {
-                if !existed {
+                if existed {
+                    empty_dir(&dir);
+                } else {
                     let _ = std::fs::remove_dir_all(&dir);
                 }
                 return Err(refuse(format!(
@@ -227,38 +336,44 @@ pub fn import(args: &ImportArgs, asker: &dyn Asker) -> Result<Imported> {
                 )));
             }
             let top = std::fs::canonicalize(&dir).unwrap_or(dir);
-            (top, "origin".to_string(), true)
+            (top, "origin".to_string(), Some(existed))
         }
     };
-    let dir = common_dir_of(&top)?.join("debaser");
+    // A failed import leaves no clone it made: an `--into` directory that
+    // existed (empty) stays, emptied again.
     let undo = |e: Error| {
-        if cloned {
-            let _ = std::fs::remove_dir_all(&top);
+        match cloned {
+            Some(true) => empty_dir(&top),
+            Some(false) => {
+                let _ = std::fs::remove_dir_all(&top);
+            }
+            None => {}
         }
         e
     };
+    let dir = debaser_dir(args, &top).map_err(undo)?;
     // The lock while the list is written into a clone others may use.
-    let _held = if cloned {
-        None
-    } else {
-        Some(lock::acquire(&dir, "import", &now_iso())?)
+    let _held = match cloned {
+        Some(_) => None,
+        None => Some(lock::acquire(&dir, "import", &now_iso())?),
     };
-    refusals(&top, &dir, &branch, &shared.upstream.branch).map_err(undo)?;
-    write_list(&dir, &shared, &repo, &remote, &branch).map_err(undo)?;
-    let next = next_commands(args, &top, &dir, &repo, &shared, cloned);
+    refusals(&top, &dir, &branch, &shared).map_err(undo)?;
+    let list = patch_list(&shared, &repo, &remote, &branch);
+    write_list(&dir, &shared, &list).map_err(undo)?;
+    let next = next_commands(args, &top, &dir, &list, &shared, cloned.is_some());
     Ok(Imported {
         directory: top,
-        cloned,
+        cloned: cloned.is_some(),
         repo,
-        branch: shared.upstream.branch.clone(),
+        upstream_branch: shared.upstream.branch.clone(),
         patches: shared.patches.len(),
         pin: shared.upstream.pin.clone(),
         next,
     })
 }
 
-/// Writes the patch list, the local recipe and its prompt files (FR-020).
-fn write_list(dir: &Path, shared: &SharedList, repo: &str, remote: &str, branch: &str) -> Result<()> {
+/// The ordinary patch list a shared file becomes (FR-020).
+fn patch_list(shared: &SharedList, repo: &str, remote: &str, branch: &str) -> patchlist::PatchList {
     let mut list = patchlist::create(Upstream {
         repo: repo.to_string(),
         remote: remote.to_string(),
@@ -269,18 +384,51 @@ fn write_list(dir: &Path, shared: &SharedList, repo: &str, remote: &str, branch:
     list.base_recipe = shared.base_recipe.clone();
     list.rebase = None;
     list.patches = shared.patches.iter().map(|p| p.to_patch()).collect();
-    patchlist::save(dir, &list)?;
+    list
+}
+
+/// Writes the prompt files, the local recipe and then the patch list
+/// (FR-020): the list last, so a target without it holds no import. On a
+/// failure every file written here is removed again.
+fn write_list(dir: &Path, shared: &SharedList, list: &patchlist::PatchList) -> Result<()> {
+    let mut written: Vec<PathBuf> = Vec::new();
+    let mut write = |path: PathBuf, text: &str| -> Result<()> {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        write_atomic(&path, text.as_bytes())?;
+        written.push(path);
+        Ok(())
+    };
+    let mut result = Ok(());
     if let Some(recipe) = &shared.recipe {
-        write_atomic(&Paths::new(dir).local_recipe(), recipe.text.as_bytes())?;
         for (file, text) in recipe.prompts.iter().flatten() {
-            let path = dir.join(file);
-            if let Some(parent) = path.parent() {
-                std::fs::create_dir_all(parent)?;
+            // Checked again right before the write: no link leads out of `dir`.
+            result = if without_links(dir, file) {
+                write(dir.join(file), text)
+            } else {
+                Err(refuse(format!(
+                    "{} goes through a symbolic link",
+                    dir.join(file).display()
+                )))
+            };
+            if result.is_err() {
+                break;
             }
-            write_atomic(&path, text.as_bytes())?;
+        }
+        if result.is_ok() {
+            result = write(Paths::new(dir).local_recipe(), &recipe.text);
         }
     }
-    Ok(())
+    if result.is_ok() {
+        result = patchlist::save(dir, list);
+    }
+    if result.is_err() {
+        for path in written.iter().rev() {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+    result
 }
 
 /// What to run next (FR-022): `cd` into a fresh clone, `list`, `trust` when
@@ -289,7 +437,7 @@ fn next_commands(
     args: &ImportArgs,
     top: &Path,
     dir: &Path,
-    repo: &str,
+    list: &patchlist::PatchList,
     shared: &SharedList,
     cloned: bool,
 ) -> Vec<String> {
@@ -299,18 +447,21 @@ fn next_commands(
         next.push(format!("cd {}", if rel.is_empty() { ".".into() } else { rel }));
     }
     next.push("debaser list".into());
-    // The project recipe at the pinned commit when the clone has it, else at HEAD.
+    // The project recipe a build would read: at the pinned commit when the
+    // clone has it, else at the tracked upstream branch, else at HEAD.
+    let tracked = format!("refs/remotes/{}/{}", list.upstream.remote, list.upstream.branch);
     let at = shared
         .upstream
         .pin
         .as_ref()
         .map(|p| p.commit.clone())
         .filter(|c| has_commit(top, c))
+        .or_else(|| rev_parse(top, &tracked))
         .unwrap_or_else(|| "HEAD".into());
     if let Ok(Some(found)) = read_repo_recipe(top, &at) {
         let trusted = load_trust(dir)
             .trusted
-            .get(repo)
+            .get(&list.upstream.repo)
             .is_some_and(|t| t.sha256 == found.sha256);
         if !trusted {
             next.push("debaser trust".into());
@@ -381,10 +532,41 @@ mod tests {
             commands(&list).unwrap(),
             [
                 "build: make",
-                "agent prompt from: c.md",
+                "agent prompt conflict from c.md: x",
                 "acceptance check of acme/widget#1: {output} --version"
             ]
         );
+        // An inline prompt alone still asks; escapes and odd arguments are shown as they are.
+        let mut inline = shared(json!({ "text": "version = 2\n\n[prompts.check]\ntext = \"fix \\u001b[2Jit\"\n" }));
+        inline.patches[0].acceptance.as_mut().unwrap().run = vec!["sh".into(), "-c".into(), "a b".into(), "".into()];
+        assert_eq!(
+            commands(&inline).unwrap(),
+            [
+                "agent prompt check: fix \\u001b[2Jit",
+                "acceptance check of acme/widget#1: sh -c \"a b\" \"\""
+            ]
+        );
+    }
+
+    #[test]
+    fn prompt_files_may_not_be_debasers_own_files() {
+        for own in [
+            "recipe.toml",
+            "./patches.json",
+            "Trust.json",
+            "reports/x.md",
+            "lock.tmp-1",
+        ] {
+            let text = format!("version = 2\n\n[prompts.conflict]\nfile = \"{own}\"\n");
+            let bad = shared(json!({ "text": text, "prompts": { own: "x" } }));
+            assert!(
+                check_recipe("f.json", &bad)
+                    .unwrap_err()
+                    .to_string()
+                    .ends_with("is one of debaser's own files"),
+                "{own}"
+            );
+        }
     }
 
     #[test]
@@ -397,6 +579,7 @@ mod tests {
             into: into.map(String::from),
             branch: None,
             yes: false,
+            dir: None,
             cwd: base.clone(),
             env: Env::new(),
         };

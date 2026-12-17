@@ -35,6 +35,59 @@ pub fn safe_relative(path: &str) -> bool {
             .all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
 }
 
+/// debaser's own files and directories beside the patch list (`core::paths`):
+/// a recipe's prompt file is never one of them, nor one of their temporary
+/// copies, so an imported prompt cannot replace the list, the recipe or the
+/// trust record (spec 014, FR-020, FR-021).
+const RESERVED: [&str; 12] = [
+    "patches.json",
+    "recipe.toml",
+    "trust.json",
+    "run.json",
+    "lock",
+    "timings.json",
+    "manifest.json",
+    "published.json",
+    "fixes.json",
+    "work",
+    "reports",
+    "builds",
+];
+
+/// Why `path` cannot be a recipe's prompt file in debaser's directory:
+/// outside it, or one of debaser's own files; `None` when it can.
+pub fn prompt_path_problem(path: &str) -> Option<&'static str> {
+    if !safe_relative(path) {
+        return Some("is outside debaser's directory");
+    }
+    let Some(first) = Path::new(path).components().find_map(|c| match c {
+        Component::Normal(n) => Some(n.to_string_lossy().to_lowercase()),
+        _ => None,
+    }) else {
+        return Some("names no file");
+    };
+    let own = RESERVED
+        .iter()
+        .any(|r| first == *r || first.starts_with(&format!("{r}.")));
+    own.then_some("is one of debaser's own files")
+}
+
+/// Whether no part of `path` below `dir` (the file itself included) is a
+/// symbolic link, so reading or writing it stays inside `dir`.
+pub fn without_links(dir: &Path, path: &str) -> bool {
+    let mut at = dir.to_path_buf();
+    for c in Path::new(path).components() {
+        let Component::Normal(part) = c else {
+            continue;
+        };
+        at.push(part);
+        if std::fs::symlink_metadata(&at).is_ok_and(|m| m.file_type().is_symlink()) {
+            return false;
+        }
+    }
+    true
+}
+
 /// The pushed copies of `branches` on the fork at `url`, by one `ls-remote`;
 /// `None` when the fork cannot be read.
 fn ls_remote(repo: &Path, url: &str, branches: &[&str]) -> Option<BTreeMap<String, String>> {
@@ -189,22 +242,26 @@ pub fn export(ctx: &Context) -> Result<(SharedList, Vec<String>)> {
         return Err(stop(stops));
     }
     let recipe = local_recipe(&ctx.dir)?;
-    Ok((
-        SharedList {
-            schema: SCHEMA_URL.to_string(),
-            version: VERSION,
-            upstream: SharedUpstream {
-                url: upstream_url(&list.upstream.repo),
-                branch: list.upstream.branch.clone(),
-                pin: list.upstream.pin.clone(),
-            },
-            branch: list.branch.clone(),
-            base_recipe: list.base_recipe.clone(),
-            patches,
-            recipe,
+    let shared = SharedList {
+        schema: SCHEMA_URL.to_string(),
+        version: VERSION,
+        upstream: SharedUpstream {
+            url: upstream_url(&list.upstream.repo),
+            branch: list.upstream.branch.clone(),
+            pin: list.upstream.pin.clone(),
         },
-        warnings,
-    ))
+        branch: list.branch.clone(),
+        base_recipe: list.base_recipe.clone(),
+        patches,
+        recipe,
+    };
+    // Never a file `import` refuses: the same checks it makes (FR-016).
+    if let Err(problem) = shared.check() {
+        return Err(stop(vec![format!(
+            "the shared file would be refused on import: {problem}"
+        )]));
+    }
+    Ok((shared, warnings))
 }
 
 /// The local recipe override and the prompt files it references, inlined;
@@ -223,9 +280,12 @@ fn local_recipe(dir: &Path) -> Result<Option<SharedRecipe>> {
         let Some(file) = over.file.as_deref() else {
             continue;
         };
-        if !safe_relative(file) {
+        if let Some(problem) = prompt_path_problem(file) {
+            return Err(stop(vec![format!("the recipe's prompt file {file} {problem}")]));
+        }
+        if !without_links(dir, file) {
             return Err(stop(vec![format!(
-                "the recipe's prompt file {file} is outside debaser's directory"
+                "the recipe's prompt file {file} goes through a symbolic link; copy the prompt into debaser's directory"
             )]));
         }
         let full = dir.join(file);

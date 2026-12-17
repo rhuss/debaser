@@ -142,7 +142,7 @@ pub fn run(argv: &[String], io: &Io) -> i32 {
     // `import` runs without a repository: it clones one, or adopts the clone
     // it runs in and takes that clone's lock itself (spec 014, research R10).
     if verb.name == "import" {
-        return match run_import(verb, args, io) {
+        return match run_import(verb, dir.as_deref(), args, io) {
             Ok(exit) => exit.code(),
             Err(e) => fail(io, &e),
         };
@@ -155,7 +155,7 @@ pub fn run(argv: &[String], io: &Io) -> i32 {
 
 /// `debaser import`: its options, an asker for the terminal or none, and the
 /// outcome printed as any command's (`--json` included).
-fn run_import(verb: &Verb, mut args: Vec<String>, io: &Io) -> Result<Exit> {
+fn run_import(verb: &Verb, dir: Option<&str>, mut args: Vec<String>, io: &Io) -> Result<Exit> {
     let options = read(verb, &mut args)?;
     no_more(&args)?;
     let asker: Box<dyn Asker> = if io.terminal {
@@ -165,7 +165,7 @@ fn run_import(verb: &Verb, mut args: Vec<String>, io: &Io) -> Result<Exit> {
             offers_trust_recipe: false,
         })
     };
-    let outcome = commands::import::run(&options, &io.cwd, &io.env, asker.as_ref())?;
+    let outcome = commands::import::run(&options, dir, &io.cwd, &io.env, asker.as_ref())?;
     let ctx = Context::new(io.cwd.clone(), io.cwd.clone(), io.env.clone(), io.output.clone(), asker);
     Ok(commands::end_plain(&ctx, verb, &options, &outcome))
 }

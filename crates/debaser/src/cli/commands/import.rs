@@ -11,7 +11,7 @@ use crate::core::errors::{Error, Exit, Result};
 use crate::core::paths::Env;
 use crate::share::import::{ImportArgs, import};
 
-pub fn run(o: &Options, cwd: &std::path::Path, env: &Env, asker: &dyn Asker) -> Result<Outcome> {
+pub fn run(o: &Options, dir: Option<&str>, cwd: &std::path::Path, env: &Env, asker: &dyn Asker) -> Result<Outcome> {
     let Some(file) = o.positionals.first() else {
         return Err(Error::Usage(
             "import needs the shared file: debaser import <file>".into(),
@@ -23,6 +23,7 @@ pub fn run(o: &Options, cwd: &std::path::Path, env: &Env, asker: &dyn Asker) -> 
             into: o.into.clone(),
             branch: o.branch.clone(),
             yes: o.yes,
+            dir: dir.map(String::from),
             cwd: cwd.to_path_buf(),
             env: env.clone(),
         },
@@ -31,7 +32,7 @@ pub fn run(o: &Options, cwd: &std::path::Path, env: &Env, asker: &dyn Asker) -> 
     let n = done.patches;
     let base = match &done.pin {
         Some(pin) => format!("pinned at {}", pin.named()),
-        None => format!("following {}", done.branch),
+        None => format!("following {}", done.upstream_branch),
     };
     let mut lines = vec![
         format!(
