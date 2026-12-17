@@ -103,7 +103,7 @@ xtask/src/schema.rs          # writes/checks shared-1.json
 crates/debaser/tests/integration/{pin,share}.rs  # NEW; main.rs registers them
 crates/debaser/tests/support/{world.rs,mask.rs}  # tag helper; ADDED_USAGE_LINES
 docs/guide/.../reference/{commands,patches-json,manifest-json}.adoc, user/{patch-list,status}.adoc
-docs/release-notes/0.3.0.md, README.md
+docs/release-notes/0.2.2.md, README.md
 ```
 
 **Structure Decision**: single crate, as today. The pin is spread over existing modules because it changes the base every phase already reads; export/import get their own `share/` module because they define a new file format with no ties to the run machinery.

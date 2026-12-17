@@ -98,4 +98,4 @@ Paths are relative to `crates/debaser/src/` unless they start with `crates/`, `s
 
 ## R12: Docs
 
-- **Decision**: `README.md` (Quick start, Patch list), guide `reference/commands.adoc` (`pin`, `export`, `import`), `reference/patches-json.adoc` (`upstream.pin`), `reference/manifest-json.adoc` (`upstream.pin`), a new section "Pin a release and share the list" in `user/patch-list.adoc`, `user/status.adoc` (pinned header), `cli/agent-help.md`, and a release note `docs/release-notes/0.3.0.md` (new commands, minor bump). `cargo xtask schema check-guide` must pass.
+- **Decision**: `README.md` (Quick start, Patch list), guide `reference/commands.adoc` (`pin`, `export`, `import`), `reference/patches-json.adoc` (`upstream.pin`), `reference/manifest-json.adoc` (`upstream.pin`), a new section "Pin a release and share the list" in `user/patch-list.adoc`, `user/status.adoc` (pinned header), `cli/agent-help.md`, and a release note `docs/release-notes/0.2.2.md` (the workspace version is 0.2.2-dev). `cargo xtask schema check-guide` must pass.
