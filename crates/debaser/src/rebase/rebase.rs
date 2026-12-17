@@ -723,8 +723,14 @@ fn finish(e: &Env, run: &mut RunState, t: &RebaseTarget, tree: &Path, how: Rebas
     let ctx = e.ctx;
     // A harness fix moves the rebased tip on.
     let mut to = must(tree, &["rev-parse", "HEAD"])?;
-    // An aborted or failed rebase leaves the old tip, which is no rebase at all.
-    if !is_ancestor(&e.repo, &e.upstream, &to) {
+    // An aborted or failed rebase leaves the old tip, which is no rebase at
+    // all. Under a pin an old tip on a newer upstream already descends from
+    // the pin: done only when its own commits start right at the pin (FR-004).
+    let rebased = match &e.tracked {
+        Some(_) => e.cut(&to) == e.upstream,
+        None => is_ancestor(&e.repo, &e.upstream, &to),
+    };
+    if !rebased {
         return Ok(failed(e, t, tree, "the rebase did not complete".into()));
     }
     let mark_checking = |to: &str| {

@@ -126,10 +126,33 @@ fn pin_refuses_branches_prs_unknown_refs_and_commits_upstream_lacks() {
     assert_eq!(r.code, 1, "{}", r.all());
     has(
         &r.err,
-        &format!("upstream cannot provide {local}: not on upstream/main or its tags"),
+        &format!("upstream cannot provide {local}: not on a branch or tag of upstream"),
     );
     assert_eq!(read(dir_of(&w).join("patches.json")), before);
     assert!(tip(&w, "refs/debaser/upstream_pin").is_none());
+    // A refused replacement leaves the pin in force and its ref (FR-002).
+    ok(&run(&mut w, &["pin", "v1.0.0"]));
+    let pinned = read(dir_of(&w).join("patches.json"));
+    let held = tip(&w, "refs/debaser/upstream_pin");
+    for arg in [local.as_str(), missing, "deadbeef"] {
+        assert_eq!(run(&mut w, &["pin", arg]).code, 1, "{arg}");
+        assert_eq!(read(dir_of(&w).join("patches.json")), pinned, "{arg}");
+        assert_eq!(tip(&w, "refs/debaser/upstream_pin"), held, "{arg}");
+    }
+}
+
+#[test]
+fn a_full_commit_on_an_untagged_upstream_branch_the_clone_has_is_pinned() {
+    let (mut w, _, _) = tagged_world();
+    let first = git(&w, &w.seed, &["rev-list", "--max-parents=0", "main"]);
+    git(&w, &w.seed, &["checkout", "-q", "-b", "release", &first]);
+    let release = commit(&w, &w.seed, &[("rel.txt", "rel\n")], "release line");
+    git(&w, &w.seed, &["checkout", "-q", "main"]);
+    git(&w, &w.seed, &["push", "-q", "origin", "release"]);
+    git(&w, &w.clone, &["fetch", "-q", "upstream", "release"]);
+    let r = run(&mut w, &["pin", &release]);
+    ok(&r);
+    assert_eq!(r.out, format!("pinned at {release} (not on upstream/main)\n"));
 }
 
 #[test]
@@ -348,7 +371,10 @@ fn status_names_the_pin_and_counts_newer_upstream_commits() {
         ),
     );
     assert!(!text.out.contains("off the tracked branch"), "{}", text.out);
+    // The newer upstream commit is information, never drift since the build (US1-3).
+    has(&text.out, "0 upstream commits since the last build");
     let doc: Value = serde_json::from_str(&run(&mut w, &["status", "--json"]).out).unwrap();
+    assert_eq!(doc["upstream"]["newCommitsSinceBuild"], json!(0));
     assert_eq!(doc["upstream"]["tip"], json!(newer));
     assert_eq!(
         doc["upstream"]["pin"],
@@ -418,13 +444,19 @@ fn a_pr_merged_upstream_after_the_pin_is_still_needed() {
     has(&text.out, "merged upstream after the pin");
     let doc: Value = serde_json::from_str(&run(&mut w, &["status", "--json"]).out).unwrap();
     assert_eq!(doc["patches"][0]["mergedAfterPin"], json!(true));
+    // `move --propose` checks against the pin: the PR is still needed (FR-008).
     let proposed = run(&mut w, &["move", "--propose"]);
+    ok(&proposed);
     assert!(
-        !proposed.all().contains("merged upstream; remove"),
+        !proposed.all().contains("skipped (in upstream already"),
         "{}",
         proposed.all()
     );
-    assert!(!proposed.all().contains("acme/widget#1 (skipped"), "{}", proposed.all());
+    // Following the head again, the same PR is in upstream already.
+    ok(&run(&mut w, &["pin", "--clear"]));
+    let unpinned = run(&mut w, &["move", "--propose"]);
+    ok(&unpinned);
+    has(&unpinned.all(), "skipped (in upstream already");
 }
 
 #[test]

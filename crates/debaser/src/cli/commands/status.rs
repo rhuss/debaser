@@ -277,11 +277,14 @@ pub fn run(ctx: &Context, o: &Options) -> Result<Outcome> {
         ctx.progress(&format!("warning: cannot fetch {name}: {failed}"));
     }
     // Under a pin, `--fetch` fetches the pinned commit too, as a build does (spec 014, R6).
-    if o.fetch
-        && list.upstream.pin.is_some()
-        && let Err(e) = fetch_base(ctx, list, "status")
-    {
-        ctx.progress(&format!("warning: {e}"));
+    if o.fetch && list.upstream.pin.is_some() {
+        match fetch_base(ctx, list, "status") {
+            Ok(base) => base
+                .warnings
+                .iter()
+                .for_each(|w| ctx.progress(&format!("warning: {w}"))),
+            Err(e) => ctx.progress(&format!("warning: {e}")),
+        }
     }
     // The published branch too, with a publish target (FR-019); a failure is a warning likewise.
     let mut publish_fetched = false;

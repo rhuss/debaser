@@ -45,8 +45,10 @@ fn count(n: usize, one: &str, many: &str) -> String {
 }
 
 /// The patches the newest build report found merged upstream, by `source_key`.
-fn merged_upstream(ctx: &Context) -> BTreeSet<String> {
+fn merged_upstream(ctx: &Context, pin: Option<&str>) -> BTreeSet<String> {
     last_build_result(&Paths::new(&ctx.dir).reports())
+        // Under a pin only a build on that pin tells what it contains (FR-008).
+        .filter(|r| pin.is_none_or(|p| r.pointer("/upstream/tip").and_then(serde_json::Value::as_str) == Some(p)))
         .map(|r| result_keys(&r, "skipped-merged").into_iter().collect())
         .unwrap_or_default()
 }
@@ -183,7 +185,8 @@ fn commits(ctx: &Context, fetch: bool) -> Result<Commits> {
             .collect();
         // The base a build merges onto: the pin when pinned (spec 014, FR-008).
         let upstream = known_base(ctx, list)?.tip;
-        let merged = merged_upstream(ctx);
+        let pin = list.upstream.pin.as_ref().map(|p| p.commit.as_str());
+        let merged = merged_upstream(ctx, pin);
         let mut missing: Vec<String> = Vec::new();
         if upstream.is_none() {
             missing.push(format!("upstream ({remote}/{})", list.upstream.branch));

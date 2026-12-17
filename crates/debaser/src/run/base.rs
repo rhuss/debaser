@@ -97,10 +97,21 @@ pub fn fetch_base_in(repo: &Path, remote: &str, list: &PatchList, doing: &str) -
     // unreachable upstream shows in the branch fetch above.
     let lacks = fetch(repo, remote, &format!("+{}:{UPSTREAM_PIN}", pin.commit)).is_some();
     if lacks {
+        // A server that refuses a commit by its id may still serve the tag
+        // pointing at it; the recorded commit is what builds either way.
+        if !has_commit(repo, &pin.commit)
+            && let Some(tag) = &pin.tag
+        {
+            let _ = fetch(repo, remote, &format!("+refs/tags/{tag}:{}", refs::upstream_tag(tag)));
+        }
         if !has_commit(repo, &pin.commit) {
             return Err(cannot_provide(pin, doing));
         }
         set_ref(repo, UPSTREAM_PIN, &pin.commit);
+    } else if !has_commit(repo, &pin.commit) {
+        // Fetched, but not a commit (a pin from a shared file names any object).
+        git(repo, &["update-ref", "-d", UPSTREAM_PIN]);
+        return Err(cannot_provide(pin, doing));
     }
     if unreachable {
         warnings.push(format!(
@@ -114,13 +125,15 @@ pub fn fetch_base_in(repo: &Path, remote: &str, list: &PatchList, doing: &str) -
         ));
     }
     let mut on_tag = false;
-    if let Some(tag) = &pin.tag {
+    let mut moved = false;
+    if let Some(tag) = pin.tag.as_ref().filter(|_| !unreachable) {
         let r#ref = refs::upstream_tag(tag);
         if fetch(repo, remote, &format!("+refs/tags/{tag}:{}", r#ref)).is_none()
             && let Some(now) = rev_parse(repo, &r#ref)
         {
             on_tag = is_ancestor(repo, &pin.commit, &now);
             if now != pin.commit {
+                moved = true;
                 warnings.push(format!(
                     "the tag {tag} moved: pinned {}, now {}; building the pinned commit",
                     pin.short(),
@@ -130,12 +143,15 @@ pub fn fetch_base_in(repo: &Path, remote: &str, list: &PatchList, doing: &str) -
         }
     }
     // git does not ask a reachable upstream for a commit it already has: a
-    // tag pin on neither its tag nor the branch is no longer provided (FR-005).
+    // tag pin on neither its tag nor an upstream branch is no longer provided
+    // (FR-005); a moved tag says so already.
     if !unreachable
         && !lacks
+        && !moved
         && pin.tag.is_some()
         && !on_tag
         && !tracked.as_deref().is_some_and(|t| is_ancestor(repo, &pin.commit, t))
+        && !on_remote_branch(repo, remote, &pin.commit)
     {
         warnings.push(format!(
             "upstream cannot provide the pinned commit {}; building the copy found locally",
@@ -148,6 +164,20 @@ pub fn fetch_base_in(repo: &Path, remote: &str, list: &PatchList, doing: &str) -
         pin: Some(pin.clone()),
         warnings,
     })
+}
+
+/// Whether a remote-tracking branch of `remote` contains `commit`.
+fn on_remote_branch(repo: &Path, remote: &str, commit: &str) -> bool {
+    let out = git(
+        repo,
+        &[
+            "for-each-ref",
+            "--format=%(refname)",
+            &format!("--contains={commit}"),
+            &format!("refs/remotes/{remote}/"),
+        ],
+    );
+    out.success() && !out.stdout_text().trim().is_empty()
 }
 
 /// [`fetch_base_in`] in the context's checkout from its upstream remote.
