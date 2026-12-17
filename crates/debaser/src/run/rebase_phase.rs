@@ -191,7 +191,7 @@ fn warn_newer_own(ctx: &Context, run: &mut RunState) {
     };
     let pin = run.upstream.tip.clone();
     let mut warnings = Vec::new();
-    for p in run.plan.iter().filter(|p| p.skip.is_none() && p.pin.is_none()) {
+    for p in run.plan.iter().filter(|p| p.skip.is_none()) {
         let (Source::Branch { .. }, Some(commit)) = (&p.source, &p.commit) else {
             continue;
         };

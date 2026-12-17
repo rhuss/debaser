@@ -315,7 +315,14 @@ impl<'a> Fetcher<'a> {
             if into_upstream {
                 planned.skip = Some(Skip::Merged);
             } else if merged_upstream && !is_ancestor(self.repo, &commit, upstream_tip) {
-                let detail = if patch.pin.is_some() {
+                // Under a pin the merge may be in the tracked branch, only not in the pin (FR-008).
+                let after_pin = self.tracked.as_deref().is_some_and(|tracked| {
+                    merge_commit_in(self.repo, pr.merge_commit.as_deref(), tracked)
+                        || is_ancestor(self.repo, &commit, tracked)
+                });
+                let detail = if after_pin {
+                    "the PR is merged upstream after the pin; merging it".to_string()
+                } else if patch.pin.is_some() {
                     format!(
                         "the PR is merged; {} doesn't contain the pinned commit, so merging it",
                         list.upstream.branch

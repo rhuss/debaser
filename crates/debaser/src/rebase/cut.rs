@@ -17,8 +17,9 @@ fn merge_base(repo: &Path, a: &str, b: &str) -> Option<String> {
 
 /// The branch's own base: the later of where `branch` meets the tracked
 /// branch tip `tracked` and where it meets `pin` (whichever descends from the
-/// other); where it meets `tracked` when the two are not comparable. A branch
-/// whose cut point is the pin is up to date under the pin.
+/// other); where it meets `tracked` when the two are not comparable, and
+/// `tracked` itself when it shares no history with either. A branch whose cut
+/// point is the pin is up to date under the pin.
 pub fn cut_point(repo: &Path, branch: &str, pin: &str, tracked: &str) -> String {
     let on_tracked = merge_base(repo, branch, tracked);
     let on_pin = merge_base(repo, branch, pin);
@@ -32,7 +33,8 @@ pub fn cut_point(repo: &Path, branch: &str, pin: &str, tracked: &str) -> String 
         }
         (Some(t), None) => t,
         (None, Some(p)) => p,
-        (None, None) => pin.to_string(),
+        // No shared history: never up to date, every commit is the branch's own.
+        (None, None) => tracked.to_string(),
     }
 }
 

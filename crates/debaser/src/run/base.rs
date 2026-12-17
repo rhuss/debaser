@@ -88,23 +88,28 @@ pub fn fetch_base_in(repo: &Path, remote: &str, list: &PatchList, doing: &str) -
     };
     // The tracked branch for the newer-commit counts; under a pin an
     // unreachable upstream is not fatal while the pinned commit is local.
-    let (tracked, mut unreachable) = match fetch_remote(repo, remote, branch) {
+    let (tracked, unreachable) = match fetch_remote(repo, remote, branch) {
         Ok(tip) => (Some(tip), false),
         Err(_) => (rev_parse(repo, &format!("refs/remotes/{remote}/{branch}")), true),
     };
     let mut warnings = Vec::new();
     // git does not ask the remote for a commit it already has, so an
-    // unreachable upstream shows in the branch fetch above too.
-    if fetch(repo, remote, &format!("+{}:{UPSTREAM_PIN}", pin.commit)).is_some() {
+    // unreachable upstream shows in the branch fetch above.
+    let lacks = fetch(repo, remote, &format!("+{}:{UPSTREAM_PIN}", pin.commit)).is_some();
+    if lacks {
         if !has_commit(repo, &pin.commit) {
             return Err(cannot_provide(pin, doing));
         }
         set_ref(repo, UPSTREAM_PIN, &pin.commit);
-        unreachable = true;
     }
     if unreachable {
         warnings.push(format!(
             "upstream unreachable; building the pinned commit {} found locally",
+            pin.short()
+        ));
+    } else if lacks {
+        warnings.push(format!(
+            "upstream cannot provide the pinned commit {}; building the copy found locally",
             pin.short()
         ));
     }
