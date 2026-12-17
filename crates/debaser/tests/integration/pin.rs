@@ -46,7 +46,8 @@ fn has(text: &str, part: &str) {
 
 /// A tag `name` on a commit of a release branch only (not on main): the commit.
 fn release_tag(w: &World, name: &str, files: Files) -> String {
-    let tagged = base(w);
+    // Off the first commit, behind main's newer commits.
+    let tagged = git(w, &w.seed, &["rev-list", "--max-parents=0", "main"]);
     git(w, &w.seed, &["checkout", "-q", "-b", &format!("rel-{name}"), &tagged]);
     let commit = commit(w, &w.seed, files, &format!("release {name}"));
     git(w, &w.seed, &["checkout", "-q", "main"]);
@@ -442,22 +443,24 @@ fn push_after_a_pinned_rebase_does_not_call_own_branches_behind() {
 #[test]
 fn trust_under_a_pin_trusts_the_recipe_at_the_pin() {
     let mut w = world();
-    let recipe = "version = 2\n\n[steps]\nafter_build = [\"true\"]\n";
-    commit(&w, &w.seed, &[(".debaser/recipe.toml", recipe)], "project recipe");
-    let pinned = git(&w, &w.seed, &["rev-parse", "HEAD"]);
-    git(&w, &w.seed, &["push", "-q", "origin", "main"]);
+    let pinned_recipe = recipe_text(&with_step("build", &["true"]), "");
+    let newer_recipe = recipe_text(&with_step("build", &["false"]), "");
+    let pinned = upstream_moves(&mut w, &[(".debaser/recipe.toml", &pinned_recipe)]);
     tag(&w, "v1.0.0", &pinned);
-    upstream_moves(
-        &mut w,
-        &[(
-            ".debaser/recipe.toml",
-            "version = 2\n\n[steps]\nafter_build = [\"false\"]\n",
-        )],
-    );
+    upstream_moves(&mut w, &[(".debaser/recipe.toml", &newer_recipe)]);
     branch(&mut w, "mine", &[("mine.txt", "mine\n")]);
-    configure(&w, &["mine"], Extra::default());
+    configure(
+        &w,
+        &["mine"],
+        Extra {
+            recipe: None,
+            ..Default::default()
+        },
+    );
     ok(&run(&mut w, &["pin", "v1.0.0"]));
-    ok(&run(&mut w, &["trust"]));
+    let trusted = run_with(&mut w, With::answers(&["y"]), &["trust"]);
+    assert_eq!(trusted.code, 0, "{}", trusted.out);
+    has(&trusted.out, &format!("at {}", short(&pinned)));
     let built = run(&mut w, &["build"]);
     ok(&built);
     assert!(!built.all().contains("not trusted"), "{}", built.all());

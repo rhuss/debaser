@@ -174,7 +174,7 @@ pub fn mask_git_versions(input: &[u8]) -> Vec<u8> {
 /// `recipe schema` line, the publish lines of spec 009 (SC-006), the agent
 /// help option, and the lines of spec 013 (`--accept-fixes`, `status
 /// --verbose`, the end of the live view, `push`).
-pub const ADDED_USAGE_LINES: [&[u8]; 17] = [
+pub const ADDED_USAGE_LINES: [&[u8]; 21] = [
     b"  recipe schema         print the JSON Schema of recipe files\n",
     b"  build --publish [--adopt]\n",
     b"                        also publish the build to the patch list's publish\n",
@@ -192,6 +192,10 @@ pub const ADDED_USAGE_LINES: [&[u8]; 17] = [
     b"                        push the rebased own branches and the build branch\n",
     b"                        that wait for a push; naming a branch accepts its\n",
     b"                        agent fixes, --accept-fixes accepts them all\n",
+    b"  pin [<tag>|<commit>] [--json]\n",
+    b"                        build on an upstream tag or commit instead of the\n",
+    b"                        branch head; without one, show the pin\n",
+    b"  pin --clear           follow the upstream branch head again\n",
 ];
 
 /// The added line `input` starts with, without its line end, if any.

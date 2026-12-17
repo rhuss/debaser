@@ -76,6 +76,8 @@ pub struct Options {
     /// `--accept-fixes` on `build`, `rebase` and `push`: the agent's fixes of
     /// the branches they push count as accepted, without asking (spec 013, FR-017).
     pub accept_fixes: bool,
+    /// `pin --clear`: follow the upstream branch head again (spec 014).
+    pub clear: bool,
     pub index: Option<String>,
     pub reason: Option<String>,
     pub description: Option<String>,
@@ -110,6 +112,7 @@ pub enum Opt {
     Publish,
     Adopt,
     AcceptFixes,
+    Clear,
 }
 
 /// A command and what it accepts.
@@ -132,8 +135,8 @@ impl Verb {
 use Opt::*;
 
 /// Every command, as `src/cli/commands/index.ts:110-122` lists them, plus
-/// `push` (spec 013).
-pub const VERBS: [Verb; 13] = [
+/// `push` (spec 013) and `pin` (spec 014).
+pub const VERBS: [Verb; 14] = [
     Verb {
         name: "add",
         accepts: &[Pin, Upstream, Description, After, Before],
@@ -232,6 +235,12 @@ pub const VERBS: [Verb; 13] = [
         positionals: 0,
         locks: true,
     },
+    Verb {
+        name: "pin",
+        accepts: &[Clear, Json],
+        positionals: 1,
+        locks: true,
+    },
 ];
 
 /// The command named `name`.
@@ -267,6 +276,7 @@ pub fn read(verb: &Verb, args: &mut Vec<String>) -> Result<Options> {
         publish: flag_if(args, Publish, "publish"),
         adopt: flag_if(args, Adopt, "adopt"),
         accept_fixes: flag_if(args, AcceptFixes, "accept-fixes"),
+        clear: flag_if(args, Clear, "clear"),
         ..Options::default()
     };
     if let Some(mode) = option_if(args, Rebase, "rebase")? {
@@ -483,9 +493,23 @@ mod tests {
         assert_eq!(
             locking,
             [
-                "add", "remove", "move", "build", "rebase", "continue", "rollback", "publish", "push", "trust"
+                "add", "remove", "move", "build", "rebase", "continue", "rollback", "publish", "push", "trust", "pin"
             ]
         );
+    }
+
+    /// Spec 014: `pin` takes one ref, `--clear` and `--json`.
+    #[test]
+    fn pin_takes_a_ref_clear_and_json() {
+        let (command, o) = parse(&strings(&["pin", "v1.2.3", "--json"])).unwrap();
+        assert_eq!(
+            (command.as_str(), o.positionals.as_slice(), o.json),
+            ("pin", &["v1.2.3".to_string()][..], true)
+        );
+        let (_, o) = parse(&strings(&["pin", "--clear"])).unwrap();
+        assert!(o.clear && o.positionals.is_empty());
+        assert_eq!(usage(parse(&strings(&["pin", "a", "b"]))), "unexpected b");
+        assert_eq!(usage(parse(&strings(&["pin", "--fetch"]))), "unexpected --fetch");
     }
 
     /// Spec 013: `push` takes branch names and `--accept-fixes`, nothing else.
