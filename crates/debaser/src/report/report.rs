@@ -567,6 +567,7 @@ fn notes_items(run: &RunState) -> Vec<String> {
     let detail_of = |e: &crate::core::runstate::Event| e.detail.clone().unwrap_or_default();
     let mut notes: Vec<String> = Vec::new();
     notes.extend(of("closed-warning").map(|e| format!("- {}: {}", patch_of(e), detail_of(e))));
+    notes.extend(of("base-warning").map(|e| format!("- warning: {}", detail_of(e))));
     notes.extend(of("warning").flat_map(|e| spread(&format!("- warning: {}: ", patch_of(e)), &detail_of(e))));
     notes.extend(of("note").flat_map(|e| spread(&format!("- {}: ", patch_of(e)), &detail_of(e))));
     notes.extend(of("rebase-note").map(|e| format!("- {}", detail_of(e))));

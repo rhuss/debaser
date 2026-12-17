@@ -19,7 +19,7 @@ use crate::core::runstate::{
     HarnessTask, Phase, PushOutcome, RebaseOutcome, RebaseResult, RebaseStop, Replaced, RunState, Start, Stop,
     UpstreamTip, clear_run, load_run,
 };
-use crate::git::git::{current_branch, fetch_remote, head, must, require_version, short_of};
+use crate::git::git::{current_branch, head, must, require_version, short_of};
 use crate::git::merge::unmerged_files;
 use crate::harness::invoke::call_files;
 use crate::harness::select::{Task, configured, harness_for};
@@ -38,12 +38,14 @@ use crate::rebase::rebase::{
 use crate::rebase::select::{SelectEnv, SelectOpts, select};
 use crate::recipes::load::load_recipe;
 use crate::report::report::write_report;
+use crate::run::base::{fetch_base, newer_than_pin, newer_warning};
 use crate::run::common::{
     end_item, event, load_run_recipe, ms, new_report_dir, plural, run_name_mode, run_names, save, short, stage,
     start_item, work,
 };
 use crate::run::end::end_run;
 use crate::run::ending::{self, Extra};
+use crate::run::fetch::set_base;
 use crate::run::finish::record_timings;
 use crate::run::harness_common::{Broken, failed_tries, harness_cause, last_call};
 use crate::run::live;
@@ -61,6 +63,7 @@ fn env_of<'a>(ctx: &'a Context, run: &RunState) -> Result<Env<'a>> {
         repo: ctx.repo.clone(),
         work_dir: work(ctx),
         upstream: run.upstream.tip.clone(),
+        tracked: run.upstream.pin.as_ref().and(run.upstream.tracked.clone()),
         report_dir: run.report_dir.clone(),
         harness: harness_for(ctx, Task::Rebase)?,
     })
@@ -91,7 +94,9 @@ pub fn before_build(ctx: &Context, run: &mut RunState, mode: RebaseMode, in_work
     clean_leftovers(&ctx.repo, &work(ctx));
     if mode == RebaseMode::Off {
         // Every patch was fetched: older copies move now, before the reset (FR-006).
-        return take_planned(ctx, run);
+        take_planned(ctx, run)?;
+        warn_newer_own(ctx, run);
+        return Ok(());
     }
     let e = env_of(ctx, run)?;
     stage(ctx, Stage::Rebase, StageState::Start, None);
@@ -110,6 +115,7 @@ pub fn before_build(ctx: &Context, run: &mut RunState, mode: RebaseMode, in_work
             config: ctx.list_of()?,
             env: &ctx.env,
             upstream: &run.upstream.tip,
+            tracked: run.upstream.pin.as_ref().and(run.upstream.tracked.as_deref()),
             upstream_remote: &remote,
         },
         mode,
@@ -163,7 +169,40 @@ pub fn before_build(ctx: &Context, run: &mut RunState, mode: RebaseMode, in_work
     let rebased = run.rebased.clone().unwrap_or_default();
     stage(ctx, Stage::Rebase, StageState::Done, Some(&rebase_summary(&rebased)));
     plan_own_branches(run, &rebased);
+    warn_newer_own(ctx, run);
     Ok(())
+}
+
+/// How the run's upstream base is named: `<tag> (<short>)` or the short
+/// commit under a pin, the short tip otherwise (spec 014).
+pub fn base_name(run: &RunState) -> String {
+    match &run.upstream.pin {
+        Some(pin) => pin.named(),
+        None => short(Some(&run.upstream.tip)),
+    }
+}
+
+/// Under a pin, an own branch that keeps a tip not based on the pin (rebase
+/// mode `off`, a rebase that failed) brings the upstream commits it was
+/// based on: merged all the same, with a warning (FR-004a, research R4).
+fn warn_newer_own(ctx: &Context, run: &mut RunState) {
+    let (Some(_), Some(tracked)) = (&run.upstream.pin, run.upstream.tracked.clone()) else {
+        return;
+    };
+    let pin = run.upstream.tip.clone();
+    let mut warnings = Vec::new();
+    for p in run.plan.iter().filter(|p| p.skip.is_none() && p.pin.is_none()) {
+        let (Source::Branch { .. }, Some(commit)) = (&p.source, &p.commit) else {
+            continue;
+        };
+        let n = newer_than_pin(&ctx.repo, commit, &pin, &tracked);
+        if n > 0 {
+            warnings.push((p.display.clone(), newer_warning(&p.display, n)));
+        }
+    }
+    for (patch, warning) in warnings {
+        event(&mut run.events, "base-warning", Some(&patch), None, Some(warning));
+    }
 }
 
 /// `r` with [`keep_review`] applied, the record read only when it applies.
@@ -490,7 +529,8 @@ pub fn rebase_command(
     live::begin(ctx, &run, live::stages_for(ctx, &run, true))?;
     start_item(&mut run, "fetch");
     ctx.progress(&format!("fetching {remote} {}", list.upstream.branch));
-    run.upstream.tip = fetch_remote(&repo, &remote, &list.upstream.branch)?;
+    let base = fetch_base(ctx, &list, "rebase")?;
+    set_base(&mut run, &base, &remote, &list.upstream.branch);
     let tip = run.upstream.tip.clone();
     load_run_recipe(ctx, &mut run, &tip)?;
     run.report_dir = new_report_dir(ctx, "")?;
@@ -504,6 +544,7 @@ pub fn rebase_command(
             config: &list,
             env: &ctx.env,
             upstream: &tip,
+            tracked: run.upstream.pin.as_ref().and(run.upstream.tracked.as_deref()),
             upstream_remote: &remote,
         },
         mode.or(list.rebase).unwrap_or(RebaseMode::All),
@@ -603,7 +644,7 @@ fn rebase_run_lines(
         .collect();
     let mut out = vec![format!(
         "debaser: rebased own branches onto upstream {}",
-        short(Some(&run.upstream.tip))
+        base_name(run)
     )];
     if shown.is_empty() {
         out.push("  nothing to rebase".into());
@@ -611,6 +652,12 @@ fn rebase_run_lines(
         out.extend(shown.iter().map(|l| format!("  {l}")));
     }
     out.extend(notes.iter().cloned());
+    out.extend(
+        run.events
+            .iter()
+            .filter(|e| e.kind == "base-warning")
+            .map(|e| format!("  warning: {}", e.detail.as_deref().unwrap_or_default())),
+    );
     out.extend(pushed.lines.iter().cloned());
     out.extend(handoffs.iter().map(|p| format!("  handoff: {p}")));
     out.extend(block.iter().cloned());

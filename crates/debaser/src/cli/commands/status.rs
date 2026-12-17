@@ -344,6 +344,7 @@ pub fn run(ctx: &Context, o: &Options) -> Result<Outcome> {
             config: list,
             env: &ctx.env,
             upstream,
+            tracked: None,
             upstream_remote: &remote,
         };
         let mode = list.rebase.unwrap_or(RebaseMode::All);

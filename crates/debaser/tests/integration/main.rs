@@ -24,6 +24,7 @@ mod live_parallel_fetch;
 mod order;
 mod origin_copy;
 mod patchlist;
+mod pin;
 mod propose_merged;
 mod publish;
 mod push;

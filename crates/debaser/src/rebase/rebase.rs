@@ -20,7 +20,8 @@ use crate::git::git::{
 };
 use crate::git::merge::unmerged_files;
 use crate::git::rebase::{
-    rebase, rebase_abort, rebase_continue, rebase_in_progress, rebase_keeping_todo, rebase_stopped_at, rebasing_branch,
+    rebase, rebase_abort, rebase_continue, rebase_in_progress, rebase_keeping_todo, rebase_onto, rebase_stopped_at,
+    rebasing_branch,
 };
 use crate::git::refs::{self, Old, RefUpdate, update_refs};
 use crate::git::snapshot::snapshot;
@@ -49,8 +50,31 @@ pub struct Env<'a> {
     pub repo: PathBuf,
     pub work_dir: PathBuf,
     pub upstream: String,
+    /// The tracked branch tip when the list is pinned (`upstream` is the
+    /// pin): own branches replay only their own commits (spec 014, R3).
+    pub tracked: Option<String>,
     pub report_dir: String,
     pub harness: Option<Harness>,
+}
+
+impl Env<'_> {
+    /// Where the own commits of a branch at `tip` start: `upstream`, or
+    /// under a pin the branch's cut point (spec 014, research R3).
+    pub fn cut(&self, tip: &str) -> String {
+        match &self.tracked {
+            Some(tracked) => crate::rebase::cut::cut_point(&self.repo, tip, &self.upstream, tracked),
+            None => self.upstream.clone(),
+        }
+    }
+
+    /// Starts rebasing the checkout `tree`, at the branch tip `tip`, onto
+    /// upstream: under a pin with `--onto <pin> <cut>`.
+    fn start_rebase(&self, tree: &Path, tip: &str) -> crate::proc::ProcOutput {
+        match &self.tracked {
+            Some(_) => rebase_onto(tree, &self.upstream, &self.cut(tip)),
+            None => rebase(tree, &self.upstream),
+        }
+    }
 }
 
 /// How a branch's rebase ended: a result, or (only with `stop_on_conflict`)
@@ -148,7 +172,7 @@ pub fn rebase_target(e: &Env, run: &mut RunState, t: &RebaseTarget, stop_on_conf
         add_worktree(&e.repo, &tree, &t.from)?;
         e.ctx
             .progress(&format!("rebasing {} onto upstream ({})", t.branch, short7(&t.from)));
-        let out = rebase(&tree, &e.upstream);
+        let out = e.start_rebase(&tree, &t.from);
         if !out.success() && !rebase_in_progress(&tree) {
             return Ok(failed(e, t, &tree, format!("git rebase failed: {}", output_text(&out))));
         }
@@ -212,7 +236,7 @@ fn in_own_worktree(e: &Env, run: &mut RunState, t: &RebaseTarget, tree: &Path, s
                 }],
             );
         }
-        let out = rebase(tree, &e.upstream);
+        let out = e.start_rebase(tree, &t.from);
         if !out.success() && !rebase_in_progress(tree) {
             return Ok(failed(e, t, tree, format!("git rebase failed: {}", output_text(&out))));
         }
@@ -580,7 +604,7 @@ fn drive(
         }
         let drop: Vec<String> = git(
             &e.repo,
-            &["rev-list", "--no-merges", &format!("{}..{commit}^", e.upstream)],
+            &["rev-list", "--no-merges", &format!("{}..{commit}^", e.cut(&t.from))],
         )
         .stdout_text()
         .split('\n')
@@ -588,12 +612,12 @@ fn drive(
         .map(String::from)
         .collect();
         let again = if drop.is_empty() {
-            rebase(tree, &e.upstream)
+            e.start_rebase(tree, &t.from)
         } else {
             // A branch's own worktree rebases the branch itself, so it moves
             // with the checkout; a throwaway worktree rebases its detached tip.
             let branch = if t.worktree.is_some() { &t.branch } else { &t.from };
-            rebase_keeping_todo(tree, &head, &e.upstream, branch, &drop, &todo_editor(&e.work_dir)?)
+            rebase_keeping_todo(tree, &head, &e.cut(&t.from), branch, &drop, &todo_editor(&e.work_dir)?)
         };
         if !again.success() && !rebase_in_progress(tree) {
             return Ok(failed(
@@ -1069,7 +1093,7 @@ fn fix_branch(
         let lines: Vec<&str> = text.split('\n').collect();
         lines[lines.len().saturating_sub(200)..].join("\n")
     };
-    let base: String = git(&e.repo, &["merge-base", &t.from, &e.upstream])
+    let base: String = git(&e.repo, &["merge-base", &t.from, &e.cut(&t.from)])
         .stdout_text()
         .trim()
         .chars()

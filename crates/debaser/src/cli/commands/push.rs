@@ -170,6 +170,7 @@ pub fn run(ctx: &mut Context, o: &Options) -> Result<Outcome> {
                     config: &list,
                     env: &ctx.env,
                     upstream,
+                    tracked: None,
                     upstream_remote: &remote,
                 },
                 RebaseMode::All,
