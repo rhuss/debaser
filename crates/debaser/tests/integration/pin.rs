@@ -417,6 +417,30 @@ fn status_of_a_pin_not_fetched_yet_says_so_and_fetch_fetches_it() {
 }
 
 #[test]
+fn a_build_on_a_newer_base_never_tells_propose_what_the_pin_contains() {
+    let (mut w, _, _) = tagged_world();
+    let pr = pull_request(&mut w, "acme/widget", 1, &[("pr.txt", "pr\n")]);
+    git(&w, &w.seed, &["merge", "-q", "--no-edit", &pr]);
+    git(&w, &w.seed, &["push", "-q", "origin", "main"]);
+    stub_gh(&mut w, vec![("acme/widget#1", gh("MERGED", "one"))]);
+    configure(&w, &["#1"], Extra::default());
+    // Unpinned, the build skips the PR as merged upstream.
+    let built = run(&mut w, &["build"]);
+    ok(&built);
+    assert!(!stamped(&w).iter().any(|s| s.commit == pr), "{}", built.all());
+    // Pinned before the merge and without gh, that report says nothing about the pin (FR-008).
+    ok(&run(&mut w, &["pin", "v1.0.0"]));
+    no_gh(&mut w);
+    let proposed = run(&mut w, &["move", "--propose"]);
+    ok(&proposed);
+    assert!(
+        !proposed.all().contains("skipped (in upstream already"),
+        "{}",
+        proposed.all()
+    );
+}
+
+#[test]
 fn a_pr_merged_upstream_after_the_pin_is_still_needed() {
     let (mut w, _, _) = tagged_world();
     let pr = pull_request(&mut w, "acme/widget", 1, &[("pr.txt", "pr\n")]);

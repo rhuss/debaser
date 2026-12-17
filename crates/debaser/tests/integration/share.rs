@@ -498,6 +498,34 @@ fn import_into_a_clone_never_replaces_its_recipe_and_a_refused_clone_is_removed(
 }
 
 #[test]
+fn an_existing_into_directory_is_kept_and_a_chosen_dir_travels_with_the_next_commands() {
+    let (mut w, _, _) = sharing_world();
+    let file = shared_file(&mut w);
+    let receiver = fresh(&w, "receiver");
+    fs::create_dir_all(receiver.join("mine")).unwrap();
+    let r = run_in(
+        &mut w,
+        &receiver,
+        &["import", &text(&file), "--yes", "--into", "mine", "--branch", "main"],
+    );
+    assert_eq!(r.code, 1, "{}", r.all());
+    assert!(receiver.join("mine").is_dir(), "the directory the receiver made stays");
+    assert_eq!(fs::read_dir(receiver.join("mine")).unwrap().count(), 0);
+    // `--dir` chooses debaser's directory: the list goes there and the next commands name it.
+    let state = receiver.join("state dir");
+    let r = run_in(
+        &mut w,
+        &receiver,
+        &["--dir", &text(&state), "import", &text(&file), "--yes"],
+    );
+    ok(&r);
+    assert!(state.join("patches.json").exists());
+    assert!(!receiver.join("widget/.git/debaser/patches.json").exists());
+    has(&r.out, &format!("  debaser --dir '{}' list\n", text(&state)));
+    has(&r.out, &format!("  debaser --dir '{}' build\n", text(&state)));
+}
+
+#[test]
 fn the_commands_a_file_brings_need_a_yes() {
     let (mut w, _, _) = sharing_world();
     let file = shared_file(&mut w);

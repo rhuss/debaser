@@ -46,9 +46,18 @@ fn count(n: usize, one: &str, many: &str) -> String {
 
 /// The patches the newest build report found merged upstream, by `source_key`.
 fn merged_upstream(ctx: &Context, pin: Option<&str>) -> BTreeSet<String> {
-    last_build_result(&Paths::new(&ctx.dir).reports())
-        // Under a pin only a build on that pin tells what it contains (FR-008).
-        .filter(|r| pin.is_none_or(|p| r.pointer("/upstream/tip").and_then(serde_json::Value::as_str) == Some(p)))
+    let reports = Paths::new(&ctx.dir).reports();
+    let result = match pin {
+        None => last_build_result(&reports),
+        // Under a pin only a build on the pin or on a base it contains tells
+        // what the pin contains (FR-008).
+        Some(pin) => last_build_result(&reports).filter(|r| {
+            r.pointer("/upstream/tip")
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(|tip| tip == pin || is_ancestor(&ctx.repo, tip, pin))
+        }),
+    };
+    result
         .map(|r| result_keys(&r, "skipped-merged").into_iter().collect())
         .unwrap_or_default()
 }

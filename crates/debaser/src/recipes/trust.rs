@@ -127,6 +127,17 @@ fn prompt_files(recipe: &RecipeFile) -> Vec<&str> {
 
 /// What a recipe would run or write, for the trust question.
 pub fn commands_of(recipe: &RecipeFile, prefix: &str) -> Vec<String> {
+    let mut all = runs_of(recipe);
+    all.extend(
+        prompt_files(recipe)
+            .iter()
+            .map(|p| visible(&format!("agent prompt from: {prefix}{p}"))),
+    );
+    all
+}
+
+/// What a recipe would run or write, its prompts left out.
+pub fn runs_of(recipe: &RecipeFile) -> Vec<String> {
     let mut all: Vec<String> = recipe
         .steps
         .iter()
@@ -141,11 +152,6 @@ pub fn commands_of(recipe: &RecipeFile, prefix: &str) -> Vec<String> {
             all.push(format!("installs the build at: {to}"));
         }
     }
-    all.extend(
-        prompt_files(recipe)
-            .iter()
-            .map(|p| format!("agent prompt from: {prefix}{p}")),
-    );
     all.iter().map(|c| visible(c)).collect()
 }
 

@@ -18,7 +18,7 @@ use crate::core::upgrade;
 use crate::git::git::{GitOpts, branch_exists, first_line, git, git_with, rev_parse};
 use crate::plugins::sources::github::github_base;
 use crate::plugins::sources::parse::display;
-use crate::recipes::trust::{commands_of, load_trust, read_repo_recipe};
+use crate::recipes::trust::{load_trust, read_repo_recipe, runs_of};
 use crate::recipes::validate::{LayerKind, parse_recipe};
 use crate::run::base::has_commit;
 use crate::share::export::{prompt_path_problem, without_links};
@@ -159,17 +159,8 @@ pub fn commands(list: &SharedList) -> Result<Vec<String>> {
     let mut out = Vec::new();
     if let Some(recipe) = &list.recipe {
         let file = parse_recipe(&recipe.text, "recipe.toml", LayerKind::Local)?;
-        let mut lines = commands_of(&file, "");
-        // `commands_of` ends with one line per prompt file, named only; the
-        // prompts are listed below with their text instead.
-        let named = file
-            .prompts
-            .iter()
-            .flat_map(|p| p.iter())
-            .filter(|(_, over)| over.file.is_some())
-            .count();
-        lines.truncate(lines.len().saturating_sub(named));
-        out.extend(lines);
+        // The prompts follow with their text, not only their file names.
+        out.extend(runs_of(&file));
         for (name, over) in file.prompts.iter().flat_map(|p| p.iter()) {
             let line = match (&over.text, &over.file) {
                 (Some(text), _) => format!("agent prompt {}: {text}", name.as_str()),
@@ -226,6 +217,29 @@ fn target(args: &ImportArgs, repo: &str) -> Result<Target> {
     Ok(Target::Clone(dir))
 }
 
+/// debaser's directory when `--dir` or `DEBASER_DIR` chooses one, whatever
+/// the clone.
+fn chosen_dir(args: &ImportArgs) -> Option<PathBuf> {
+    let chosen = args.dir.as_deref().is_some_and(|d| !d.is_empty())
+        || args.env.get("DEBASER_DIR").is_some_and(|d| !d.is_empty());
+    chosen
+        .then(|| resolve_dir(args.dir.as_deref(), &args.env, &args.cwd, Some(&args.cwd)).ok())
+        .flatten()
+}
+
+/// A path as a shell reads it: quoted when it holds anything but plain characters.
+fn shell_word(path: &str) -> String {
+    let plain = !path.is_empty()
+        && path
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '.' | '_' | '-' | '+' | ',' | ':' | '@'));
+    if plain {
+        path.to_string()
+    } else {
+        format!("'{}'", path.replace('\'', "'\\''"))
+    }
+}
+
 /// debaser's directory for the clone at `top`: `--dir`, `DEBASER_DIR` or the
 /// clone's own, as every other command resolves it.
 fn debaser_dir(args: &ImportArgs, top: &Path) -> Result<PathBuf> {
@@ -235,9 +249,17 @@ fn debaser_dir(args: &ImportArgs, top: &Path) -> Result<PathBuf> {
 /// The refusals of an existing list, recipe override, prompt file or branch
 /// in the clone at `top` (FR-019): nothing of the target is ever replaced.
 fn refusals(top: &Path, dir: &Path, branch: &str, shared: &SharedList) -> Result<()> {
+    state_refusals(dir, shared)?;
+    branch_refusals(top, branch, shared)
+}
+
+/// The refusals of debaser's directory `dir`: state of another debaser, an
+/// existing list, recipe override or prompt file.
+fn state_refusals(dir: &Path, shared: &SharedList) -> Result<()> {
+    upgrade::check(dir)?;
     let paths = Paths::new(dir);
     if paths.patch_list().exists() {
-        return Err(refuse(format!("{} already holds a patch list", top.display())));
+        return Err(refuse(format!("{} already holds a patch list", dir.display())));
     }
     if let Some(recipe) = &shared.recipe {
         if paths.local_recipe().exists() {
@@ -252,6 +274,11 @@ fn refusals(top: &Path, dir: &Path, branch: &str, shared: &SharedList) -> Result
             }
         }
     }
+    Ok(())
+}
+
+/// The refusals of the integration branch in the clone at `top`.
+fn branch_refusals(top: &Path, branch: &str, shared: &SharedList) -> Result<()> {
     if branch_exists(top, branch) {
         return Err(refuse(format!("branch {branch} already exists; pass --branch <other>")));
     }
@@ -280,8 +307,9 @@ fn empty_dir(dir: &Path) {
     }
 }
 
-/// Clones `url` into `dir` as the network git commands run: never asking
-/// for credentials, stopped when the transfer stalls.
+/// Clones `url` into `dir` with the network commands' safeguards: never
+/// asking for credentials, stopped when the transfer stalls (no overall time
+/// limit, so a large upstream can take its time).
 fn clone(cwd: &Path, url: &str, dir: &str) -> crate::proc::ProcOutput {
     let env = [
         ("GIT_TERMINAL_PROMPT", "0"),
@@ -308,10 +336,13 @@ pub fn import(args: &ImportArgs, asker: &dyn Asker) -> Result<Imported> {
     let branch = args.branch.clone().unwrap_or_else(|| shared.branch.clone());
     let target = target(args, &repo)?;
     // Refusals that need no clone come before the question.
-    if let Target::Adopt { top, .. } = &target {
-        let dir = debaser_dir(args, top)?;
-        upgrade::check(&dir)?;
-        refusals(top, &dir, &branch, &shared)?;
+    match &target {
+        Target::Adopt { top, .. } => refusals(top, &debaser_dir(args, top)?, &branch, &shared)?,
+        Target::Clone(_) => {
+            if let Some(dir) = chosen_dir(args) {
+                state_refusals(&dir, &shared)?;
+            }
+        }
     }
     let lines = commands(&shared)?;
     if !lines.is_empty() && !args.yes && asker.ask(&Question::ImportCommands { lines })? != Answer::Yes {
@@ -322,12 +353,15 @@ pub fn import(args: &ImportArgs, asker: &dyn Asker) -> Result<Imported> {
         Target::Clone(dir) => {
             let url = format!("{}/{repo}.git", github_base(&args.env));
             let existed = dir.exists();
+            // Checked again after the question: whatever appeared meanwhile is never touched.
+            if std::fs::read_dir(&dir).is_ok_and(|mut d| d.next().is_some()) {
+                return Err(refuse(format!("{} exists and is not empty", dir.display())));
+            }
             let shown = dir.display().to_string();
             let out = clone(&args.cwd, &url, &shown);
             if !out.success() {
-                if existed {
-                    empty_dir(&dir);
-                } else {
+                // git removes what it created; a directory that existed is left alone.
+                if !existed {
                     let _ = std::fs::remove_dir_all(&dir);
                 }
                 return Err(refuse(format!(
@@ -352,11 +386,9 @@ pub fn import(args: &ImportArgs, asker: &dyn Asker) -> Result<Imported> {
         e
     };
     let dir = debaser_dir(args, &top).map_err(undo)?;
-    // The lock while the list is written into a clone others may use.
-    let _held = match cloned {
-        Some(_) => None,
-        None => Some(lock::acquire(&dir, "import", &now_iso())?),
-    };
+    // The lock while the list is written: an adopted clone or a `--dir`
+    // others may use.
+    let _held = lock::acquire(&dir, "import", &now_iso()).map_err(undo)?;
     refusals(&top, &dir, &branch, &shared).map_err(undo)?;
     let list = patch_list(&shared, &repo, &remote, &branch);
     write_list(&dir, &shared, &list).map_err(undo)?;
@@ -444,9 +476,17 @@ fn next_commands(
     let mut next = Vec::new();
     if cloned {
         let rel = relative(&args.cwd, top);
-        next.push(format!("cd {}", if rel.is_empty() { ".".into() } else { rel }));
+        next.push(format!(
+            "cd {}",
+            if rel.is_empty() { ".".into() } else { shell_word(&rel) }
+        ));
     }
-    next.push("debaser list".into());
+    // A chosen directory travels with the commands, absolute, so they find the list after the `cd`.
+    let debaser = match chosen_dir(args) {
+        Some(_) => format!("debaser --dir {}", shell_word(&dir.display().to_string())),
+        None => "debaser".to_string(),
+    };
+    next.push(format!("{debaser} list"));
     // The project recipe a build would read: at the pinned commit when the
     // clone has it, else at the tracked upstream branch, else at HEAD.
     let tracked = format!("refs/remotes/{}/{}", list.upstream.remote, list.upstream.branch);
@@ -464,10 +504,10 @@ fn next_commands(
             .get(&list.upstream.repo)
             .is_some_and(|t| t.sha256 == found.sha256);
         if !trusted {
-            next.push("debaser trust".into());
+            next.push(format!("{debaser} trust"));
         }
     }
-    next.push("debaser build".into());
+    next.push(format!("{debaser} build"));
     next
 }
 

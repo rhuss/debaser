@@ -13,7 +13,7 @@ use std::path::Path;
 use crate::core::context::Context;
 use crate::core::errors::{Error, Result};
 use crate::core::patchlist::{PatchList, UpstreamPin};
-use crate::git::git::{fetch, fetch_remote, git, is_ancestor, rev_parse};
+use crate::git::git::{delete_ref, fetch, fetch_remote, git, is_ancestor, rev_parse};
 use crate::git::refs::{self, UPSTREAM_PIN};
 
 /// The base of a run, after a fetch.
@@ -69,6 +69,13 @@ pub fn has_commit(repo: &Path, commit: &str) -> bool {
     git(repo, &["cat-file", "-e", &format!("{commit}^{{commit}}")]).success()
 }
 
+/// Whether `id` names a commit object itself (an annotated tag pointing at
+/// one does not): what a pin records.
+pub fn is_commit_object(repo: &Path, id: &str) -> bool {
+    let out = git(repo, &["cat-file", "-t", id]);
+    out.success() && out.stdout_text().trim() == "commit"
+}
+
 /// Points `name` at `commit`.
 fn set_ref(repo: &Path, name: &str, commit: &str) {
     git(repo, &["update-ref", name, commit]);
@@ -95,22 +102,31 @@ pub fn fetch_base_in(repo: &Path, remote: &str, list: &PatchList, doing: &str) -
     let mut warnings = Vec::new();
     // git does not ask the remote for a commit it already has, so an
     // unreachable upstream shows in the branch fetch above.
-    let lacks = fetch(repo, remote, &format!("+{}:{UPSTREAM_PIN}", pin.commit)).is_some();
+    let mut lacks = fetch(repo, remote, &format!("+{}:{UPSTREAM_PIN}", pin.commit)).is_some();
+    // The pin's tag, fetched once: for a server that refuses a commit by its
+    // id but serves the tag pointing at it, and for the moved-tag check.
+    let tag_now = pin.tag.as_ref().and_then(|tag| {
+        let r#ref = refs::upstream_tag(tag);
+        fetch(repo, remote, &format!("+refs/tags/{tag}:{}", r#ref))
+            .is_none()
+            .then(|| rev_parse(repo, &r#ref))
+            .flatten()
+            .map(|now| (tag, now))
+    });
     if lacks {
-        // A server that refuses a commit by its id may still serve the tag
-        // pointing at it; the recorded commit is what builds either way.
-        if !has_commit(repo, &pin.commit)
-            && let Some(tag) = &pin.tag
-        {
-            let _ = fetch(repo, remote, &format!("+refs/tags/{tag}:{}", refs::upstream_tag(tag)));
-        }
         if !has_commit(repo, &pin.commit) {
             return Err(cannot_provide(pin, doing));
         }
+        // Brought by its tag, upstream does provide it.
+        lacks = !tag_now
+            .as_ref()
+            .is_some_and(|(_, now)| is_ancestor(repo, &pin.commit, now));
         set_ref(repo, UPSTREAM_PIN, &pin.commit);
-    } else if !has_commit(repo, &pin.commit) {
-        // Fetched, but not a commit (a pin from a shared file names any object).
-        git(repo, &["update-ref", "-d", UPSTREAM_PIN]);
+    }
+    // A pin names a commit object itself, never a tag or another object (a
+    // pin from a shared file names any object).
+    if !is_commit_object(repo, &pin.commit) {
+        delete_ref(repo, UPSTREAM_PIN);
         return Err(cannot_provide(pin, doing));
     }
     if unreachable {
@@ -126,20 +142,15 @@ pub fn fetch_base_in(repo: &Path, remote: &str, list: &PatchList, doing: &str) -
     }
     let mut on_tag = false;
     let mut moved = false;
-    if let Some(tag) = pin.tag.as_ref().filter(|_| !unreachable) {
-        let r#ref = refs::upstream_tag(tag);
-        if fetch(repo, remote, &format!("+refs/tags/{tag}:{}", r#ref)).is_none()
-            && let Some(now) = rev_parse(repo, &r#ref)
-        {
-            on_tag = is_ancestor(repo, &pin.commit, &now);
-            if now != pin.commit {
-                moved = true;
-                warnings.push(format!(
-                    "the tag {tag} moved: pinned {}, now {}; building the pinned commit",
-                    pin.short(),
-                    &now[..7]
-                ));
-            }
+    if let Some((tag, now)) = &tag_now {
+        on_tag = is_ancestor(repo, &pin.commit, now);
+        if *now != pin.commit {
+            moved = true;
+            warnings.push(format!(
+                "the tag {tag} moved: pinned {}, now {}; building the pinned commit",
+                pin.short(),
+                &now[..7]
+            ));
         }
     }
     // git does not ask a reachable upstream for a commit it already has: a

@@ -13,7 +13,7 @@ use crate::git::git::{
     GitOpts, delete_ref, fetch, fetch_remote, first_line, git, git_with, is_ancestor, lines, rev_parse,
 };
 use crate::git::refs::{self, UPSTREAM_PIN};
-use crate::run::base::has_commit;
+use crate::run::base::{has_commit, is_commit_object};
 use crate::run::r#where::refuse_while_running;
 
 /// What a `pin` argument looks like, before asking the remote.
@@ -144,7 +144,7 @@ fn resolve(ctx: &Context, remote: &str, list: &PatchList, arg: &str) -> Result<U
             if let Some(failed) = failed {
                 return Err(cannot_provide(arg, &failed));
             }
-            if !has_commit(repo, arg) {
+            if !is_commit_object(repo, arg) {
                 return Err(cannot_provide(arg, "it names no commit"));
             }
             if local && !on_upstream(repo, remote, arg) {
@@ -231,8 +231,12 @@ fn fetch_tags(repo: &std::path::Path, remote: &str) -> Option<String> {
 
 /// Deletes the mirrored upstream tags but `keep`, so they never pile up.
 fn drop_tags(repo: &std::path::Path, keep: Option<&str>) {
-    let keep = keep.map(refs::upstream_tag);
-    let listed = git(repo, &["for-each-ref", "--format=%(refname)", &refs::upstream_tag("")]);
+    drop_refs(repo, &refs::upstream_tag(""), keep.map(refs::upstream_tag));
+}
+
+/// Deletes the refs under `prefix` but `keep`.
+fn drop_refs(repo: &std::path::Path, prefix: &str, keep: Option<String>) {
+    let listed = git(repo, &["for-each-ref", "--format=%(refname)", prefix]);
     let deletes: String = lines(&listed.stdout_text())
         .into_iter()
         .filter(|r| Some(r) != keep.as_ref())
@@ -250,12 +254,20 @@ fn drop_tags(repo: &std::path::Path, keep: Option<&str>) {
     }
 }
 
+/// Where upstream's branches are mirrored while a full commit is checked,
+/// then deleted: the user's remote-tracking refs are never touched.
+const HEADS: &str = "refs/debaser/upstream_heads/";
+
 /// Whether a full commit the clone already has is on what upstream provides
 /// now: any of its branches or tags (FR-002: off the tracked branch is fine).
+/// Branches and tags deleted upstream vouch for nothing.
 fn on_upstream(repo: &std::path::Path, remote: &str, commit: &str) -> bool {
-    let _ = fetch(repo, remote, &format!("+refs/heads/*:refs/remotes/{remote}/*"));
+    drop_refs(repo, HEADS, None);
+    let _ = fetch(repo, remote, &format!("+refs/heads/*:{HEADS}*"));
     let _ = fetch_tags(repo, remote);
-    contained(repo, commit, &format!("refs/remotes/{remote}/"))
+    let found = contained(repo, commit, HEADS);
+    drop_refs(repo, HEADS, None);
+    found
 }
 
 #[cfg(test)]
