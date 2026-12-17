@@ -15,7 +15,7 @@ use crate::core::clock::now_iso;
 use crate::core::context::Context;
 use crate::core::errors::Result;
 use crate::core::json::write_json_atomic;
-use crate::core::patchlist::{PatchList, Source, describe};
+use crate::core::patchlist::{PatchList, Source, UpstreamPin, describe};
 use crate::core::paths::Paths;
 use crate::core::runstate::RunState;
 use crate::git::git::rev_parse;
@@ -34,6 +34,9 @@ pub struct RecordUpstream {
     pub repo: String,
     pub branch: String,
     pub commit: String,
+    /// The pin the build was made on, only when pinned (spec 014).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pin: Option<UpstreamPin>,
 }
 
 /// A patch the build merged.
@@ -93,6 +96,7 @@ impl BuildRecord {
                 repo: m.upstream.repo,
                 branch: m.upstream.branch,
                 commit: m.upstream.commit,
+                pin: m.upstream.pin,
             },
             patches: m
                 .patches
@@ -193,6 +197,7 @@ mod tests {
                 repo: "acme/widget".into(),
                 branch: "main".into(),
                 commit: "u".repeat(40),
+                pin: None,
             },
             patches: vec![RecordPatch {
                 source: Source::Pr {

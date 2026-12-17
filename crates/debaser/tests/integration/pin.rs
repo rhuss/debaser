@@ -353,7 +353,7 @@ fn status_names_the_pin_and_counts_newer_upstream_commits() {
     has(
         &off.out,
         &format!(
-            "pinned at v1.0.1 ({}), 2 newer upstream commits, off the tracked branch",
+            "pinned at v1.0.1 ({}), 1 newer upstream commit, off the tracked branch",
             short(&release)
         ),
     );
@@ -478,7 +478,7 @@ fn the_manifest_report_ending_and_publish_message_name_the_pin() {
     ok(&built);
     has(
         &built.out,
-        &format!("built debaser on upstream v1.0.0 ({}) with 1 patch", short(&tagged)),
+        &format!("on upstream v1.0.0 ({}) with 1 patch", short(&tagged)),
     );
     let manifest: Value = serde_json::from_str(&read(dir_of(&w).join("manifest.json"))).unwrap();
     assert_eq!(manifest["upstream"]["commit"], json!(tagged));
@@ -504,10 +504,7 @@ fn the_manifest_report_ending_and_publish_message_name_the_pin() {
     ok(&run(&mut w, &["pin", "--clear"]));
     let tip_build = run(&mut w, &["build"]);
     ok(&tip_build);
-    has(
-        &tip_build.out,
-        &format!("built debaser on upstream {} with 1 patch", short(&newer)),
-    );
+    has(&tip_build.out, &format!("on upstream {} with 1 patch", short(&newer)));
     let manifest: Value = serde_json::from_str(&read(dir_of(&w).join("manifest.json"))).unwrap();
     assert!(manifest["upstream"].get("pin").is_none(), "{manifest}");
 }

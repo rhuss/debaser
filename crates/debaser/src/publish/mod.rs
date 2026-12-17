@@ -490,6 +490,7 @@ mod tests {
                 repo: "acme/widget".into(),
                 branch: "main".into(),
                 commit: theirs.clone(),
+                pin: None,
             },
             patches: Vec::new(),
         };

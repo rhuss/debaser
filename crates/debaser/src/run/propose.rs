@@ -16,11 +16,12 @@ use crate::core::order::{Counts, Fixed, PairResult, Participant, Proposal, Why, 
 use crate::core::patchlist::Source;
 use crate::core::paths::Paths;
 use crate::core::runstate::Event;
-use crate::git::git::{fetch_remote, is_ancestor, rev_parse};
+use crate::git::git::{is_ancestor, rev_parse};
 use crate::git::merge::{merge_onto, merge_tree_check};
 use crate::github::gh::{PrLookup, lookup_pr};
 use crate::plugins::sources::parse::{display, source_key};
 use crate::report::report::{last_build_result, result_keys};
+use crate::run::base::{fetch_base, known_base};
 use crate::run::fetch::fetch_patch;
 use crate::run::known::known_commits;
 use crate::run::merged_state::{
@@ -180,7 +181,8 @@ fn commits(ctx: &Context, fetch: bool) -> Result<Commits> {
             .iter()
             .map(|k| k.r#ref.as_deref().and_then(|r| rev_parse(repo, r)))
             .collect();
-        let upstream = rev_parse(repo, &format!("refs/remotes/{remote}/{}", list.upstream.branch));
+        // The base a build merges onto: the pin when pinned (spec 014, FR-008).
+        let upstream = known_base(ctx, list)?.tip;
         let merged = merged_upstream(ctx);
         let mut missing: Vec<String> = Vec::new();
         if upstream.is_none() {
@@ -251,7 +253,7 @@ fn commits(ctx: &Context, fetch: bool) -> Result<Commits> {
         Some(&format!("{remote} {}", list.upstream.branch)),
     );
     ctx.meter("fetch", 0, list.patches.len() + 1);
-    let upstream = fetch_remote(repo, &remote, &list.upstream.branch)?;
+    let upstream = fetch_base(ctx, list, "propose")?.tip;
     let mut events: Vec<Event> = Vec::new();
     let (mut commit, mut skip) = (Vec::new(), Vec::new());
     for (at, p) in list.patches.iter().enumerate() {

@@ -364,7 +364,7 @@ fn summary(run: &RunState, built: &str, block: &[String], names: &Names) -> Vec<
     let n = run.merged.len();
     let mut out = vec![format!(
         "debaser: built {built} on upstream {} with {n} {}",
-        short(Some(&run.upstream.tip)),
+        crate::run::rebase_phase::base_name(run),
         if n == 1 { "patch" } else { "patches" }
     )];
     out.extend(

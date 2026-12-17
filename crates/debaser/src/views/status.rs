@@ -95,6 +95,38 @@ pub struct Row {
     pub acceptance: Option<String>,
     /// Upstream commits since the patch's base.
     pub behind: Option<u64>,
+    /// Under a pin: upstream merged the patch after the pinned commit, so the
+    /// build still needs it (spec 014, FR-008).
+    pub merged_after_pin: bool,
+}
+
+/// The pinned base, as the `status` header names it (spec 014, FR-007).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PinView {
+    /// `<tag> (<short>)`, or the short commit.
+    pub named: String,
+    /// The pinned commit is not in the repository yet.
+    pub missing: bool,
+    /// Commits of the tracked tip the pin does not contain, when both are known.
+    pub newer: Option<u64>,
+    /// Whether the pin is on the tracked branch, when both are known.
+    pub on_branch: Option<bool>,
+}
+
+impl PinView {
+    /// `pinned at v1.2.3 (3f2a1b0), 12 newer upstream commits, off the tracked branch`.
+    pub fn line(&self) -> String {
+        let mut parts = vec![format!("pinned at {}", self.named)];
+        if self.missing {
+            parts.push("not fetched yet".into());
+        } else if let Some(n) = self.newer {
+            parts.push(format!("{n} newer upstream commit{}", if n == 1 { "" } else { "s" }));
+        }
+        if self.on_branch == Some(false) {
+            parts.push("off the tracked branch".into());
+        }
+        parts.join(", ")
+    }
 }
 
 /// A stopped or running run, as `status --json` prints it.
@@ -191,6 +223,8 @@ pub struct View {
     /// The upstream ref's name and its tip; tip `None` when not fetched yet.
     pub upstream_name: String,
     pub upstream_tip: Option<String>,
+    /// The pin, only when the list is pinned (spec 014).
+    pub pin: Option<PinView>,
     pub rows: Vec<Row>,
     /// Upstream commits since the last build: outer `None` when not known at
     /// all (no upstream), inner `None` without a build.
@@ -258,6 +292,9 @@ pub fn file_summary(files: &[String]) -> String {
 }
 
 fn upstream_cell(r: &Row) -> Cell {
+    if r.merged_after_pin {
+        return Cell::toned("merged upstream after the pin", Some(Tone::Dim));
+    }
     match r.clean {
         None => Cell::toned("? not fetched", Some(Tone::Dim)),
         Some(true) => Cell::toned("✓ clean", Some(Tone::Green)),
@@ -329,8 +366,13 @@ pub fn render(v: &View, color: bool) -> Vec<String> {
         None
     };
     let mut head = vec![title(color), paint(&state, tone, color)];
-    if let Some(tip) = &v.upstream_tip {
-        head.push(format!("upstream {} @ {}", v.upstream_name, short(tip)));
+    match &v.pin {
+        Some(pin) => head.push(format!("upstream {} {}", v.upstream_name, pin.line())),
+        None => {
+            if let Some(tip) = &v.upstream_tip {
+                head.push(format!("upstream {} @ {}", v.upstream_name, short(tip)));
+            }
+        }
     }
     lines.push(head.join(" · "));
     if let Some(started) = running.map(|r| &r.started_at).or(v.run.as_ref().map(|r| &r.started_at)) {

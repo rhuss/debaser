@@ -639,7 +639,7 @@ fn report_text(
         handoffs.iter().map(|p| format!("- handoffs/{}", basename(p))).collect(),
         "none",
     );
-    let tip = short(Some(&run.upstream.tip));
+    let tip = crate::run::rebase_phase::base_name(run);
     let kind = if run.command == Command::Rebase {
         RunKind::Rebase
     } else {
@@ -1033,10 +1033,12 @@ fn result(
     }
     doc.insert("outcome".into(), json!(outcome_of(code)));
     doc.insert("exitCode".into(), json!(code.code()));
-    doc.insert(
-        "upstream".into(),
-        json!({ "ref": run.upstream.r#ref, "tip": run.upstream.tip, "newCommits": pulled }),
-    );
+    let mut upstream = json!({ "ref": run.upstream.r#ref, "tip": run.upstream.tip, "newCommits": pulled });
+    // Only when pinned (spec 014, FR-007).
+    if let (Some(pin), Value::Object(up)) = (&run.upstream.pin, &mut upstream) {
+        up.insert("pin".into(), json!(pin));
+    }
+    doc.insert("upstream".into(), upstream);
     doc.insert("patches".into(), Value::Array(patches));
     let steps: Vec<Value> = if build {
         step_results(ctx, run, code)?
