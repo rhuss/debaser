@@ -255,18 +255,22 @@ fn drop_refs(repo: &std::path::Path, prefix: &str, keep: Option<String>) {
 }
 
 /// Where upstream's branches are mirrored while a full commit is checked,
-/// then deleted: the user's remote-tracking refs are never touched.
-const HEADS: &str = "refs/debaser/upstream_heads/";
+/// then deleted: the user's remote-tracking refs are never touched, and two
+/// `pin` commands never share it.
+fn heads() -> String {
+    format!("refs/debaser/upstream_heads_{}/", std::process::id())
+}
 
 /// Whether a full commit the clone already has is on what upstream provides
 /// now: any of its branches or tags (FR-002: off the tracked branch is fine).
 /// Branches and tags deleted upstream vouch for nothing.
 fn on_upstream(repo: &std::path::Path, remote: &str, commit: &str) -> bool {
-    drop_refs(repo, HEADS, None);
-    let _ = fetch(repo, remote, &format!("+refs/heads/*:{HEADS}*"));
+    let heads = heads();
+    drop_refs(repo, &heads, None);
+    let _ = fetch(repo, remote, &format!("+refs/heads/*:{heads}*"));
     let _ = fetch_tags(repo, remote);
-    let found = contained(repo, commit, HEADS);
-    drop_refs(repo, HEADS, None);
+    let found = contained(repo, commit, &heads);
+    drop_refs(repo, &heads, None);
     found
 }
 

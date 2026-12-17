@@ -526,6 +526,24 @@ fn an_existing_into_directory_is_kept_and_a_chosen_dir_travels_with_the_next_com
 }
 
 #[test]
+fn a_chosen_dir_that_holds_a_list_is_refused_before_the_question_and_the_clone() {
+    let (mut w, _, _) = sharing_world();
+    let file = shared_file(&mut w);
+    let receiver = fresh(&w, "receiver");
+    let state = receiver.join("state");
+    fs::create_dir_all(&state).unwrap();
+    let existing = read(dir_of(&w).join("patches.json"));
+    fs::write(state.join("patches.json"), &existing).unwrap();
+    // No `--yes` and no terminal: a refusal after the question would name the commands.
+    let r = run_in(&mut w, &receiver, &["--dir", &text(&state), "import", &text(&file)]);
+    assert_eq!(r.code, 1, "{}", r.all());
+    has(&r.err, "already holds a patch list");
+    assert!(!r.err.contains("brings commands"), "{}", r.err);
+    assert!(!receiver.join("widget").exists());
+    assert_eq!(read(state.join("patches.json")), existing);
+}
+
+#[test]
 fn the_commands_a_file_brings_need_a_yes() {
     let (mut w, _, _) = sharing_world();
     let file = shared_file(&mut w);

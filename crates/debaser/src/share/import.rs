@@ -386,6 +386,8 @@ pub fn import(args: &ImportArgs, asker: &dyn Asker) -> Result<Imported> {
         e
     };
     let dir = debaser_dir(args, &top).map_err(undo)?;
+    // Before the lock, which creates debaser's directory when it is missing.
+    branch_refusals(&top, &branch, &shared).map_err(undo)?;
     // The lock while the list is written: an adopted clone or a `--dir`
     // others may use.
     let _held = lock::acquire(&dir, "import", &now_iso()).map_err(undo)?;

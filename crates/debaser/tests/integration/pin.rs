@@ -142,6 +142,41 @@ fn pin_refuses_branches_prs_unknown_refs_and_commits_upstream_lacks() {
 }
 
 #[test]
+fn an_annotated_tag_id_or_a_commit_only_a_deleted_branch_held_is_refused() {
+    let (mut w, _, _) = tagged_world();
+    let before = read(dir_of(&w).join("patches.json"));
+    git(
+        &w,
+        &w.clone,
+        &["fetch", "-q", "upstream", "+refs/tags/v1.0.0:refs/tags/v1.0.0"],
+    );
+    let tag_object = git(&w, &w.clone, &["rev-parse", "v1.0.0"]);
+    let r = run(&mut w, &["pin", &tag_object]);
+    assert_eq!(r.code, 1, "{}", r.all());
+    has(
+        &r.err,
+        &format!("upstream cannot provide {tag_object}: it names no commit"),
+    );
+    // A release branch the clone fetched, deleted upstream: it vouches for nothing.
+    let first = git(&w, &w.seed, &["rev-list", "--max-parents=0", "main"]);
+    git(&w, &w.seed, &["checkout", "-q", "-b", "gone", &first]);
+    let gone = commit(&w, &w.seed, &[("gone.txt", "gone\n")], "gone line");
+    git(&w, &w.seed, &["checkout", "-q", "main"]);
+    git(&w, &w.seed, &["push", "-q", "origin", "gone"]);
+    git(&w, &w.clone, &["fetch", "-q", "upstream", "gone"]);
+    git(&w, &w.seed, &["push", "-q", "origin", "--delete", "gone"]);
+    let r = run(&mut w, &["pin", &gone]);
+    assert_eq!(r.code, 1, "{}", r.all());
+    has(
+        &r.err,
+        &format!("upstream cannot provide {gone}: not on a branch or tag of upstream"),
+    );
+    assert_eq!(read(dir_of(&w).join("patches.json")), before);
+    let scratch = git(&w, &w.clone, &["for-each-ref", "refs/debaser/upstream_heads/"]);
+    assert!(scratch.is_empty(), "{scratch}");
+}
+
+#[test]
 fn a_full_commit_on_an_untagged_upstream_branch_the_clone_has_is_pinned() {
     let (mut w, _, _) = tagged_world();
     let first = git(&w, &w.seed, &["rev-list", "--max-parents=0", "main"]);
@@ -423,7 +458,8 @@ fn a_build_on_a_newer_base_never_tells_propose_what_the_pin_contains() {
     git(&w, &w.seed, &["merge", "-q", "--no-edit", &pr]);
     git(&w, &w.seed, &["push", "-q", "origin", "main"]);
     stub_gh(&mut w, vec![("acme/widget#1", gh("MERGED", "one"))]);
-    configure(&w, &["#1"], Extra::default());
+    branch(&mut w, "mine", &[("mine.txt", "mine\n")]);
+    configure(&w, &["#1", "mine"], Extra::default());
     // Unpinned, the build skips the PR as merged upstream.
     let built = run(&mut w, &["build"]);
     ok(&built);
@@ -438,6 +474,7 @@ fn a_build_on_a_newer_base_never_tells_propose_what_the_pin_contains() {
         "{}",
         proposed.all()
     );
+    assert!(!proposed.all().contains("nothing to reorder"), "{}", proposed.all());
 }
 
 #[test]
