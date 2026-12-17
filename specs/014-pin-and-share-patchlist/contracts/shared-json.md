@@ -22,11 +22,14 @@ Field rules are in [data-model.md](../data-model.md#sharedlist-new-file-schemass
     },
     {
       "source": { "kind": "fork-branch", "repo": "other/widget", "branch": "voice/dictation" },
+      "description": "Voice dictation",
+      "added": "2026-11-20",
       "pin": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
     },
     {
       "source": { "kind": "fork-branch", "repo": "me/widget", "branch": "fix-jump-to-blocked" },
-      "description": "own branch, shared from the fork"
+      "description": "own branch, shared from the fork",
+      "added": "2026-12-01"
     }
   ],
   "recipe": {

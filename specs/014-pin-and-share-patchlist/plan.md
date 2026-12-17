@@ -8,7 +8,7 @@
 
 Two features, delivered in order:
 
-1. **Upstream pin** (Stories 1, P1): `upstream.pin {commit, tag?}` in `patches.json` (optional, skipped when absent, R1). A new `run/base.rs::fetch_base` decides the base: the tracked tip as today, or the pinned commit fetched into `refs/debaser/pin` with moved-tag and offline handling (R2). It feeds `run.upstream.tip`, so every reader of the base follows the pin. Own branches replay only their own commits with `rebase --onto <pin> <tracked>` (R3); PRs that drag in post-pin upstream commits warn (R4). New verb `debaser pin [<ref>|--clear]` (R5). Status, propose, report, manifest, ending and publish message name the pin; JSON gains optional keys only (R6).
+1. **Upstream pin** (Stories 1, P1): `upstream.pin {commit, tag?}` in `patches.json` (optional, skipped when absent, R1). A new `run/base.rs::fetch_base` decides the base: the tracked tip as today, or the pinned commit fetched into `refs/debaser/upstream_pin` with moved-tag and offline handling (R2). It feeds `run.upstream.tip`, so every reader of the base follows the pin. Own branches replay only their own commits with `rebase --onto <pin> <cut>` (cut = the branch's own base) (R3); PRs that drag in post-pin upstream commits warn (R4). New verb `debaser pin [<ref>|--clear]` (R5). Status, propose, report, manifest, ending and publish message name the pin; JSON gains optional keys only (R6).
 2. **Export/import** (Stories 2 and 3, P2/P3): a new `share/` module and `schemas/shared-1.json` (R7). `debaser export [--output]` writes upstream as a GitHub HTTPS URL, own branches as public fork branches, and the local recipe with its prompt files inlined, after push-state checks (R8, R9). `debaser import <file> [--into] [--branch] [--yes]` runs without a repository, validates, confirms commands, clones or adopts, refuses existing lists and branches, writes an ordinary patch list and prints the next commands (R10).
 
 ## Technical Context
@@ -17,7 +17,7 @@ Two features, delivered in order:
 
 **Primary Dependencies**: existing crates only (serde, serde_json, schemars behind the `schema` feature). git 2.38+ at run time; new git uses: `fetch <remote> +<sha>:<ref>`, `ls-remote --tags`, `ls-remote --get-url`, `clone`, `rebase --onto` (already used).
 
-**Storage**: `patches.json` v2 gains optional `upstream.pin`; `run.json` v2 gains optional `upstream.tracked` and `upstream.pin`; manifest/report JSON gain optional `upstream.pin`; private refs `refs/debaser/pin` and `refs/debaser/tags/<tag>`; new file format `shared-1.json` (outside debaser's directory, user-chosen location).
+**Storage**: `patches.json` v2 gains optional `upstream.pin`; `run.json` v2 gains optional `upstream.tracked` and `upstream.pin`; manifest/report JSON gain optional `upstream.pin`; private refs `refs/debaser/upstream_pin` and `refs/debaser/upstream_tags/<tag>`; new file format `shared-1.json` (outside debaser's directory, user-chosen location).
 
 **Testing**: fast tier after each task: `CARGO_TARGET_DIR=<scratchpad>/tgt-014 nice -n 15 rtk proxy cargo test`. Slow tier per touched module: `--features slow-tests --test integration pin::` / `share::` / `build::` / `status::` / `rebase::`, and `--test parity`, same target dir, niced. `cargo test-all` niced only at checkpoints. Also `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`, `cargo xtask lint`, `cargo xtask schema --check`, `cargo xtask schema check-guide`, `cargo xtask inventory check`.
 
@@ -81,12 +81,16 @@ specs/014-pin-and-share-patchlist/
 crates/debaser/src/
 ├── core/patchlist.rs        # UpstreamPin, Upstream.pin, validate()
 ├── core/runstate.rs         # UpstreamTip.tracked, .pin
-├── run/base.rs              # NEW: fetch_base (pin fetch, moved tag, offline)
+├── run/base.rs              # NEW: fetch_base (pin fetch, moved tag, offline), known_base (no fetch)
+├── git/refs.rs              # refs/debaser/upstream_pin, upstream_tags/<tag>
 ├── run/fetch.rs             # use fetch_base; FR-004a count
 ├── run/rebase_phase.rs      # use fetch_base; Env.exclude
 ├── run/build.rs, finish.rs  # ref name, ending line
 ├── run/propose.rs           # pinned base for merged lookup
-├── rebase/rebase.rs, select.rs   # --onto <pin> <tracked>; up-to-date rule
+├── rebase/cut.rs            # NEW: cut_point (the branch's own base under a pin)
+├── rebase/rebase.rs, select.rs   # --onto <pin> <cut> at every rebase call; SelectEnv.tracked; up-to-date rule
+├── cli/commands/{push,trust,recipe}.rs, recipes/load.rs  # read the base through known_base/fetch_base
+├── plugins/sources/branch.rs     # pushed_copy, factored out of copy_of
 ├── cli/args.rs              # verbs pin/export/import; Opt::Clear/Output/Into
 ├── cli/main.rs              # import runs without a repository
 ├── cli/commands/{pin,export,import}.rs   # NEW

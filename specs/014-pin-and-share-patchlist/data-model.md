@@ -32,21 +32,23 @@ following head ──pin --clear──▶ following head   (prints "not pinned",
 
 | Ref | Holds | Written by |
 |-----|-------|------------|
-| `refs/debaser/pin` | the pinned commit, kept from garbage collection | `pin <ref>`, each pinned fetch; deleted by `pin --clear` |
-| `refs/debaser/tags/<tag>` | the remote's current tag target, for moved-tag detection | `pin <tag>`, each pinned fetch |
+| `refs/debaser/upstream_pin` | the pinned commit, kept from garbage collection | `pin <ref>`, each pinned fetch; deleted by `pin --clear` |
+| `refs/debaser/upstream_tags/<tag>` | the remote's current tag target, for moved-tag detection | `pin <tag>`, each pinned fetch |
 
 ## RunState.upstream (`run.json` v2, optional additions)
 
 | Field | Type | Meaning |
 |-------|------|---------|
 | `tip` | string | the base the run builds on: the pin when pinned (unchanged meaning for unpinned runs) |
-| `ref` | string | `refs/debaser/pin` when pinned, `refs/remotes/<remote>/<branch>` otherwise |
+| `ref` | string | `refs/debaser/upstream_pin` when pinned, `refs/remotes/<remote>/<branch>` otherwise |
 | `tracked` | string, optional | the fetched branch tip, only when pinned |
 | `pin` | UpstreamPin, optional | only when pinned |
 
 ## Base (in memory, `run/base.rs`)
 
-`{ tip, tracked: Option, pin: Option<UpstreamPin>, warnings: Vec<String> }`; returned by `fetch_base`, consumed by build, rebase, propose and status.
+`{ tip, tracked: Option, pin: Option<UpstreamPin>, warnings: Vec<String> }`; returned by `fetch_base`, consumed by build, rebase, propose, trust and `status --fetch`.
+
+`KnownBase { tip: Option<String>, tracked: Option<String>, pin: Option<UpstreamPin> }` (`run/base.rs::known_base`, no fetch): read by `status`, `push`, `recipe`, `load_recipe`.
 
 ## Manifest and report additions
 
@@ -74,18 +76,18 @@ Unknown fields anywhere are refused.
 
 | Field | Type | Rules |
 |-------|------|-------|
-| `source` | Source (`pr` or `fork-branch`) | `branch` (own) never appears; own branches are written as `fork-branch` |
-| `description` | string, optional | as in the list |
-| `added` | string, optional | `YYYY-MM-DD` |
+| `source` | SharedSource (`pr` or `fork-branch`) | own type, unknown fields and `kind: branch` refused; own branches are written as `fork-branch` |
+| `description` | string | required, as in the list |
+| `added` | string | required, `YYYY-MM-DD` |
 | `pin` | string, optional | 40 hex; present only when the list pins the patch |
-| `acceptance` | AcceptanceCheck, optional | as in the list (`run`, `match`) |
+| `acceptance` | SharedAcceptance, optional | own type with the list's fields (`run`, `match`), unknown fields refused |
 
 ### SharedRecipe
 
 | Field | Type | Rules |
 |-------|------|-------|
 | `text` | string | the verbatim `recipe.toml` |
-| `prompts` | map path → text, optional | each `prompts.<name>.file` the recipe references; keys are relative paths without `..` |
+| `prompts` | map path → text, optional | keys equal exactly the `prompts.<name>.file` paths the recipe references; relative, without `..`; `text` must parse as a local recipe |
 
 ## Own branch → shared source
 
