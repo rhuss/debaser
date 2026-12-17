@@ -1,6 +1,6 @@
 # Brainstorm Overview
 
-Last updated: 2026-12-13
+Last updated: 2026-12-17
 
 ## Sessions
 
@@ -18,6 +18,7 @@ Last updated: 2026-12-13
 | 10 | 2026-12-12 | older-copy-worktrees | spec-created | 011 | - |
 | 11 | 2026-12-13 | attribute-stage | active | - | - |
 | 12 | 2026-12-13 | clear-build-ending | spec-created | 013 | - |
+| 13 | 2026-12-17 | pin-and-share-patchlist | active | - | [#20](https://github.com/rhuss/debaser/issues/20) |
 
 ## Open Threads
 - Which host runs the remote suite, and may the script install Bun there? (from #03)
@@ -56,5 +57,10 @@ Last updated: 2026-12-13
 - Per-patch time for the estimate when the run had no plain-upstream rerun? (from #11)
 - How does the "last" bar compare runs with and without an `attribute` stage? (from #11)
 - Which parity scenarios and expected live-view recordings change? (from #11)
+- What refs does `debaser pin` accept, and what happens when a tag moved since the export: build the recorded SHA and warn, or stop? (from #13)
+- How does `status` report upstream drift under a pin, where new commits are expected, and does `move --propose`'s merged-upstream lookup change? (from #13)
+- Export format: its own schema or an extension of `patches-2.json`, file naming, stdout versus a file argument, and which list settings travel? (from #13)
+- Import edges: a target repository with an existing list, `--into` naming, integration branch name conflicts, own branches whose fork is unreachable? (from #13)
+- Does the receiver need anything beyond a clone and the file, for example `debaser trust` for the committed project recipe? (from #13)
 
 ## Parked Ideas
