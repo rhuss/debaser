@@ -126,7 +126,7 @@ A receiver has the exported file and nothing else: no `gh` login, no write acces
 - **FR-012**: Own branches MUST be written as branches of the fork's repository URL, so the receiver fetches them like any fork branch.
 - **FR-013**: The upstream MUST be written as `https://github.com/<owner>/<repo>.git`, built from the patch list's `upstream.repo` and never from the remote's URL. Fork URLs MUST be credential-free and fetchable read-only: GitHub SSH URLs become their HTTPS equivalent, HTTPS URLs on other hosts are kept with credentials removed, and an SSH URL on another host or a local path MUST stop the export, naming the affected branches.
 - **FR-014**: The file MUST NOT contain source code, credentials, the agent harness configuration, the build directory, the publish target, the rebase mode or retired patches.
-- **FR-015**: The export MUST stop, naming the branches and the command to push them, when an own branch has no pushed copy on the fork, and MUST warn when an own branch's local commits are ahead of or have diverged from its pushed copy. A patch pin on a commit that exists only locally MUST stop the export.
+- **FR-015**: The export MUST stop, naming the branches and the command to push them, when an own branch has no pushed copy on the fork, and MUST warn when an own branch's local commits are ahead of or have diverged from its pushed copy. An own branch's patch pin on a commit that its pushed copy does not contain MUST stop the export; PR and fork-branch pins came from their remote and are exported as they are.
 
 **Import**
 
