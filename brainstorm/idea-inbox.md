@@ -406,3 +406,75 @@ Ideas captured from code reviews for future brainstorming.
 - **Summary**: A held branch whose copy on origin moved shows as a divergence, and spec 011's "keep" command pushes the local copy, agent fixes included.
 
 > The own-branch block could name the branch's unaccepted fixes next to that command.
+
+### pinned-tracked-accessor
+
+- **Source**: deep-review
+- **Date**: 2026-12-17
+- **Reference**: 014-pin-and-share-patchlist
+- **Summary**: "Tracked only matters when pinned" is re-checked by hand at six sites.
+
+> One accessor, or a `Pinned { pin, tracked }` type, would keep a new consumer from treating an unpinned run as pinned.
+
+### merged-after-pin-one-rule
+
+- **Source**: deep-review
+- **Date**: 2026-12-17
+- **Reference**: 014-pin-and-share-patchlist
+- **Summary**: `status` and `build` decide "merged upstream after the pin" with two different expressions.
+
+> One function in `run::merged_state` would keep the two from drifting apart.
+
+### pinned-status-batched-checks
+
+- **Source**: deep-review
+- **Date**: 2026-12-17
+- **Reference**: 014-pin-and-share-patchlist
+- **Summary**: A pinned `status` adds up to four ancestry processes per patch row.
+
+> The snapshot's batched merge checks against the tracked tip could answer them in one call.
+
+### fr015-pins-of-other-patches
+
+- **Source**: deep-review
+- **Date**: 2026-12-17
+- **Reference**: 014-pin-and-share-patchlist
+- **Summary**: FR-015's local-only patch pin rule is checked for own branches only.
+
+> Either narrow the spec to own branches, or check PR and fork-branch pins against the fetched patch refs.
+
+### pinned-offline-tracked-tip
+
+- **Source**: deep-review
+- **Date**: 2026-12-17
+- **Reference**: 014-pin-and-share-patchlist
+- **Summary**: Pinned with no known tracked tip (offline, no remote-tracking ref), own branches fall back to the unpinned rule.
+
+> The pin could stand in for the tracked tip so own branches are still cut at their own base.
+
+### export-absolute-recipe-paths
+
+- **Source**: deep-review
+- **Date**: 2026-12-17
+- **Reference**: 014-pin-and-share-patchlist
+- **Summary**: A local recipe's `install_to` and `after_install` often hold absolute home paths that travel verbatim in an export.
+
+> Export could warn about or refuse absolute paths, as SC-006 asks for no local paths.
+
+### share-end-to-end-coverage
+
+- **Source**: deep-review
+- **Date**: 2026-12-17
+- **Reference**: 014-pin-and-share-patchlist
+- **Summary**: No test carries `base_recipe` or a PR patch pin through export and import, nor the "cannot reach the fork" fallback.
+
+> These spec-listed behaviors could change without a failing test.
+
+### criss-cross-cut-point
+
+- **Source**: deep-review
+- **Date**: 2026-12-17
+- **Reference**: 014-pin-and-share-patchlist
+- **Summary**: With two incomparable merge bases, the cut point from one merge base can replay a post-pin upstream commit.
+
+> Computing the replay set against the whole tracked history would close the gap.
