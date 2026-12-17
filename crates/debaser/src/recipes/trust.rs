@@ -126,7 +126,7 @@ fn prompt_files(recipe: &RecipeFile) -> Vec<&str> {
 }
 
 /// What a recipe would run or write, for the trust question.
-pub fn commands_of(recipe: &RecipeFile) -> Vec<String> {
+pub fn commands_of(recipe: &RecipeFile, prefix: &str) -> Vec<String> {
     let mut all: Vec<String> = recipe
         .steps
         .iter()
@@ -144,7 +144,7 @@ pub fn commands_of(recipe: &RecipeFile) -> Vec<String> {
     all.extend(
         prompt_files(recipe)
             .iter()
-            .map(|p| format!("agent prompt from: .debaser/{p}")),
+            .map(|p| format!("agent prompt from: {prefix}{p}")),
     );
     all.iter().map(|c| visible(c)).collect()
 }
@@ -173,7 +173,7 @@ pub fn trust_question(repo: &str, tip: &str, found: &RepoRecipe, changed: bool) 
     let mut lines = vec![format!(
         "The project's recipe {REPO_RECIPE_PATH} at {sha7} is {what}. It runs:"
     )];
-    lines.extend(commands_of(&found.recipe).iter().map(|c| format!("  {c}")));
+    lines.extend(commands_of(&found.recipe, ".debaser/").iter().map(|c| format!("  {c}")));
     lines.push("Trust it? [y/N] ".into());
     Question::TrustRecipe {
         repo: repo.to_string(),
@@ -350,13 +350,18 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            commands_of(&recipe),
+            commands_of(&recipe, ".debaser/"),
             [
                 "t: echo a\\u202eb",
                 "after_install: reload \\u001b[2J",
                 "installs the build at: bin/x",
                 "agent prompt from: .debaser/./handoff.md",
             ]
+        );
+        // Spec 014: an imported local recipe names its prompt files as they are written.
+        assert_eq!(
+            commands_of(&recipe, "").last().map(String::as_str),
+            Some("agent prompt from: ./handoff.md")
         );
     }
 

@@ -173,8 +173,9 @@ pub fn mask_git_versions(input: &[u8]) -> Vec<u8> {
 /// The usage lines the Rust port adds (allowed difference `usage`): the
 /// `recipe schema` line, the publish lines of spec 009 (SC-006), the agent
 /// help option, and the lines of spec 013 (`--accept-fixes`, `status
-/// --verbose`, the end of the live view, `push`).
-pub const ADDED_USAGE_LINES: [&[u8]; 23] = [
+/// --verbose`, the end of the live view, `push`), and `pin`, `export` and
+/// `import` (spec 014).
+pub const ADDED_USAGE_LINES: [&[u8]; 26] = [
     b"  recipe schema         print the JSON Schema of recipe files\n",
     b"  build --publish [--adopt]\n",
     b"                        also publish the build to the patch list's publish\n",
@@ -198,6 +199,9 @@ pub const ADDED_USAGE_LINES: [&[u8]; 23] = [
     b"  pin --clear           follow the upstream branch head again\n",
     b"  export [--output <file>]\n",
     b"                        write the patch list as one file others can import\n",
+    b"  import <file> [--into <dir>] [--branch <name>] [--yes] [--json]\n",
+    b"                        create a patch list from an exported file, cloning\n",
+    b"                        upstream outside a clone; prints what to run next\n",
 ];
 
 /// The added line `input` starts with, without its line end, if any.

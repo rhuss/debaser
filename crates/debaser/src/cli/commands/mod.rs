@@ -8,6 +8,7 @@ pub mod add;
 pub mod build;
 pub mod continue_cmd;
 pub mod export;
+pub mod import;
 pub mod list;
 pub mod move_cmd;
 pub mod pin;

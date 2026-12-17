@@ -66,6 +66,9 @@ commands:
   pin --clear           follow the upstream branch head again
   export [--output <file>]
                         write the patch list as one file others can import
+  import <file> [--into <dir>] [--branch <name>] [--yes] [--json]
+                        create a patch list from an exported file, cloning
+                        upstream outside a clone; prints what to run next
 
 options:
   --dir <path>          debaser's directory (default: <git-common-dir>/debaser,

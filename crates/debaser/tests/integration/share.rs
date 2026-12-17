@@ -2,7 +2,7 @@
 //! and `debaser import`.
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
@@ -47,14 +47,14 @@ fn sharing_world() -> (World, String, String) {
         &w,
         &["mine", "#1", "other/widget:topic"],
         Extra::list(json!({
-            "harness": { "command": ["claude", "-p"] },
+            "harness": { "command": ["true"] },
             "publish": { "branch": "published" },
             "retired": [{ "source": { "kind": "branch", "name": "old" }, "description": "Old",
                           "added": "2026-10-01", "retired": "2026-11-01", "reason": "merged" }]
         }))
         .patch(
             "#1",
-            json!({ "acceptance": { "run": ["{output}", "--version"], "match": "widget" } }),
+            json!({ "acceptance": { "run": ["echo", "widget"], "match": "widget" } }),
         ),
     );
     let text = recipe_with_prompt(&w, "prompts/conflict.md");
@@ -117,7 +117,7 @@ fn export_describes_every_patch_kind_the_pin_and_the_recipe() {
               "description": "about mine", "added": "2026-11-04" },
             { "source": { "kind": "pr", "repo": "acme/widget", "number": 1 },
               "description": "about #1", "added": "2026-11-04",
-              "acceptance": { "run": ["{output}", "--version"], "match": "widget" } },
+              "acceptance": { "run": ["echo", "widget"], "match": "widget" } },
             { "source": { "kind": "fork-branch", "repo": "other/widget", "branch": "topic" },
               "description": "about other/widget:topic", "added": "2026-11-04" }
         ])
@@ -246,4 +246,323 @@ fn a_fork_that_is_not_public_stops_the_export() {
         &r.err,
         "cannot export: the fork URL git@git.example.org:me/widget.git is not public; own branches mine need an https or GitHub fork",
     );
+}
+
+// T032: import.
+
+/// The sharing world's export, written to `<root>/shared.json`: its path.
+fn shared_file(w: &mut World) -> PathBuf {
+    let file = w.root.join("shared.json");
+    ok(&run(w, &["export", "--output", &text(&file)]));
+    file
+}
+
+/// `debaser <args>` started in `cwd`.
+fn run_in(w: &mut World, cwd: &Path, args: &[&str]) -> Run {
+    run_with(w, With::cwd(w, cwd), args)
+}
+
+/// The patch list of the clone at `top`.
+fn list_at(top: &Path) -> Value {
+    serde_json::from_str(&read(top.join(".git/debaser/patches.json"))).unwrap()
+}
+
+/// A shared file with `change` applied, written next to the world's root.
+fn changed_file(w: &World, file: &Path, name: &str, change: impl FnOnce(&mut Value)) -> PathBuf {
+    let mut doc: Value = serde_json::from_str(&read(file)).unwrap();
+    change(&mut doc);
+    let out = w.root.join(name);
+    fs::write(&out, serde_json::to_string_pretty(&doc).unwrap()).unwrap();
+    out
+}
+
+/// A clone of upstream (remote `upstream`) at `<root>/<name>`.
+fn clone_of(w: &World, repo: &str, name: &str) -> PathBuf {
+    let dir = w.root.join(name);
+    let url = text(&w.github.join(format!("{repo}.git")));
+    git(w, &w.root, &["clone", "-q", "-o", "upstream", &url, &text(&dir)]);
+    dir
+}
+
+#[test]
+fn import_clones_upstream_writes_the_list_and_prints_the_next_commands() {
+    let (mut w, tagged, recipe) = sharing_world();
+    let file = shared_file(&mut w);
+    let receiver = fresh(&w, "receiver");
+    let r = run_in(&mut w, &receiver, &["import", &text(&file), "--yes"]);
+    ok(&r);
+    assert_eq!(
+        r.out,
+        format!(
+            "imported 3 patches for acme/widget, pinned at v1.0.0 ({})\nnext:\n  cd widget\n  debaser list\n  debaser build\n",
+            &tagged[..7]
+        )
+    );
+    let top = receiver.join("widget");
+    let list = list_at(&top);
+    assert_eq!(
+        list["upstream"],
+        json!({ "repo": "acme/widget", "remote": "origin", "branch": "main",
+                "pin": { "commit": tagged, "tag": "v1.0.0" } })
+    );
+    assert_eq!(list["branch"], json!("debaser"));
+    assert_eq!(
+        list["patches"][0]["source"],
+        json!({ "kind": "fork-branch", "repo": "me/widget", "branch": "mine" })
+    );
+    assert_eq!(list["patches"][1]["acceptance"]["match"], json!("widget"));
+    for key in ["harness", "publish", "tree", "rebase"] {
+        assert!(list.get(key).is_none(), "{key}: {list}");
+    }
+    assert_eq!(list["retired"], json!([]));
+    assert_eq!(read(top.join(".git/debaser/recipe.toml")), recipe);
+    assert_eq!(read(top.join(".git/debaser/prompts/conflict.md")), PROMPT);
+    // An ordinary patch list: list reads it.
+    let listed = run_in(&mut w, &top, &["list"]);
+    ok(&listed);
+    has(&listed.out, "me/widget:mine");
+    // --into, and --json.
+    let r = run_in(
+        &mut w,
+        &receiver,
+        &["import", &text(&file), "--yes", "--into", "elsewhere", "--json"],
+    );
+    ok(&r);
+    let doc: Value = serde_json::from_str(&r.out).unwrap();
+    assert_eq!(
+        doc,
+        json!({ "directory": text(&receiver.join("elsewhere")), "cloned": true, "patches": 3,
+                "pin": { "commit": tagged, "tag": "v1.0.0" },
+                "next": ["cd elsewhere", "debaser list", "debaser build"] })
+    );
+    // A non-empty target is refused.
+    let r = run_in(
+        &mut w,
+        &receiver,
+        &["import", &text(&file), "--yes", "--into", "elsewhere"],
+    );
+    assert_eq!(r.code, 1, "{}", r.all());
+    has(&r.err, "cannot import: elsewhere exists and is not empty");
+}
+
+#[test]
+fn import_adopts_a_clone_of_the_same_upstream_and_refuses_another() {
+    let (mut w, _, _) = sharing_world();
+    let file = shared_file(&mut w);
+    let adopted = clone_of(&w, "acme/widget", "adopted");
+    let into = run_in(&mut w, &adopted, &["import", &text(&file), "--yes", "--into", "x"]);
+    assert_eq!(into.code, 1, "{}", into.all());
+    has(&into.err, "cannot import: --into only applies outside a clone");
+    let r = run_in(
+        &mut w,
+        &adopted,
+        &["import", &text(&file), "--yes", "--branch", "built"],
+    );
+    ok(&r);
+    has(&r.out, "next:\n  debaser list\n  debaser build\n");
+    let list = list_at(&adopted);
+    assert_eq!(list["upstream"]["remote"], json!("upstream"));
+    assert_eq!(list["branch"], json!("built"));
+    assert!(!adopted.join("widget").exists());
+    // Through an insteadOf rewrite.
+    let rewritten = clone_of(&w, "acme/widget", "rewritten");
+    let base = format!("{}/", text(&w.github));
+    git(&w, &rewritten, &["remote", "set-url", "upstream", "gh:acme/widget.git"]);
+    git(&w, &rewritten, &["config", &format!("url.{base}.insteadOf"), "gh:"]);
+    ok(&run_in(&mut w, &rewritten, &["import", &text(&file), "--yes"]));
+    assert_eq!(list_at(&rewritten)["upstream"]["remote"], json!("upstream"));
+    // A clone of another repository.
+    let other = clone_of(&w, "other/widget", "other");
+    let r = run_in(&mut w, &other, &["import", &text(&file), "--yes"]);
+    assert_eq!(r.code, 1, "{}", r.all());
+    has(
+        &r.err,
+        "cannot import: this clone is of other/widget, the file is for acme/widget",
+    );
+    assert!(!other.join(".git/debaser").exists());
+}
+
+#[test]
+fn import_refuses_an_existing_list_or_branch_and_changes_nothing() {
+    let (mut w, _, _) = sharing_world();
+    let file = shared_file(&mut w);
+    let (list, recipe) = (
+        read(dir_of(&w).join("patches.json")),
+        read(dir_of(&w).join("recipe.toml")),
+    );
+    let clone = w.clone.clone();
+    let r = run_in(&mut w, &clone, &["import", &text(&file), "--yes"]);
+    assert_eq!(r.code, 1, "{}", r.all());
+    has(&r.err, "already holds a patch list");
+    assert_eq!(read(dir_of(&w).join("patches.json")), list);
+    assert_eq!(read(dir_of(&w).join("recipe.toml")), recipe);
+    let adopted = clone_of(&w, "acme/widget", "adopted");
+    git(&w, &adopted, &["branch", "debaser"]);
+    let r = run_in(&mut w, &adopted, &["import", &text(&file), "--yes"]);
+    assert_eq!(r.code, 1, "{}", r.all());
+    has(
+        &r.err,
+        "cannot import: branch debaser already exists; pass --branch <other>",
+    );
+    let r = run_in(&mut w, &adopted, &["import", &text(&file), "--yes", "--branch", "main"]);
+    assert_eq!(r.code, 1, "{}", r.all());
+    has(
+        &r.err,
+        "cannot import: branch main already exists; pass --branch <other>",
+    );
+    assert!(!adopted.join(".git/debaser/patches.json").exists());
+}
+
+#[test]
+fn the_commands_a_file_brings_need_a_yes() {
+    let (mut w, _, _) = sharing_world();
+    let file = shared_file(&mut w);
+    let receiver = fresh(&w, "receiver");
+    let headless = run_in(&mut w, &receiver, &["import", &text(&file)]);
+    assert_eq!(headless.code, 1, "{}", headless.all());
+    has(&headless.err, "cannot import: the file brings commands\n");
+    has(&headless.err, "  acceptance check of acme/widget#1: echo widget\n");
+    has(&headless.err, "  agent prompt from: prompts/conflict.md\n");
+    has(&headless.err, "  read them above and pass --yes to import");
+    assert!(!receiver.join("widget").exists());
+    let rel = receiver.strip_prefix(&w.root).unwrap().display().to_string();
+    let terminal = |answer: &str| With {
+        answers: Some(vec![answer.to_string()]),
+        cwd: Some(rel.clone()),
+        ..Default::default()
+    };
+    let no = run_with(&mut w, terminal("n"), &["import", &text(&file)]);
+    assert_eq!(no.code, 1, "{}", no.out);
+    has(&no.out, "Import these commands into your local recipe? [y/N]");
+    has(&no.out, "the commands were not imported; nothing was changed");
+    assert!(!receiver.join("widget").exists());
+    let yes = run_with(&mut w, terminal("y"), &["import", &text(&file)]);
+    assert_eq!(yes.code, 0, "{}", yes.out);
+    assert!(receiver.join("widget/.git/debaser/patches.json").exists());
+    // A file that brings no commands imports without a question.
+    let plain = changed_file(&w, &file, "plain.json", |d| {
+        d.as_object_mut().unwrap().remove("recipe");
+        d["patches"][1].as_object_mut().unwrap().remove("acceptance");
+    });
+    let quiet = run_in(&mut w, &receiver, &["import", &text(&plain), "--into", "plain"]);
+    ok(&quiet);
+}
+
+#[test]
+fn malformed_files_are_refused_and_nothing_is_written() {
+    let (mut w, _, _) = sharing_world();
+    let file = shared_file(&mut w);
+    let receiver = fresh(&w, "receiver");
+    let cases: Vec<(&str, Box<dyn FnOnce(&mut Value)>, String)> = vec![
+        (
+            "v2",
+            Box::new(|d| d["version"] = json!(2)),
+            "has version 2; this debaser reads version 1".into(),
+        ),
+        (
+            "top",
+            Box::new(|d| d["harness"] = json!({})),
+            "unknown field `harness`".into(),
+        ),
+        (
+            "source",
+            Box::new(|d| d["patches"][1]["source"]["name"] = json!("x")),
+            "unknown field `name`".into(),
+        ),
+        (
+            "branch",
+            Box::new(|d| d["patches"][0]["source"] = json!({ "kind": "branch", "name": "mine" })),
+            "unknown variant `branch`".into(),
+        ),
+        (
+            "host",
+            Box::new(|d| d["upstream"]["url"] = json!("https://gitlab.com/acme/widget.git")),
+            "upstream.url: https://gitlab.com/acme/widget.git is not a GitHub repository".into(),
+        ),
+        (
+            "recipe",
+            Box::new(|d| d["recipe"]["text"] = json!("version = 2\nsteps = 3\n")),
+            ": recipe.text: ".into(),
+        ),
+        (
+            "prompts",
+            Box::new(|d| d["recipe"]["prompts"] = json!({})),
+            "recipe.prompts: must hold exactly the prompt files the recipe references (prompts/conflict.md)".into(),
+        ),
+        (
+            "escape",
+            Box::new(|d| {
+                d["recipe"]["text"] = json!("version = 2\n\n[prompts.conflict]\nfile = \"../../hooks/x\"\n");
+                d["recipe"]["prompts"] = json!({ "../../hooks/x": "x" });
+            }),
+            "recipe.prompts: ../../hooks/x is outside debaser's directory".into(),
+        ),
+    ];
+    for (name, change, want) in cases {
+        let bad = changed_file(&w, &file, &format!("{name}.json"), change);
+        let r = run_in(&mut w, &receiver, &["import", &text(&bad), "--yes"]);
+        assert_eq!(r.code, 1, "{name}: {}", r.all());
+        has(&r.err, "debaser: cannot import: ");
+        has(&r.err, &want);
+        assert!(!receiver.join("widget").exists(), "{name}");
+    }
+}
+
+#[test]
+fn an_untrusted_project_recipe_adds_trust_to_the_next_commands() {
+    let (mut w, _, _) = sharing_world();
+    upstream_moves(&mut w, &[(".debaser/recipe.toml", &recipe_text(&stub_recipe(), ""))]);
+    ok(&run(&mut w, &["pin", "--clear"]));
+    let file = shared_file(&mut w);
+    let receiver = fresh(&w, "receiver");
+    let r = run_in(&mut w, &receiver, &["import", &text(&file), "--yes"]);
+    ok(&r);
+    has(
+        &r.out,
+        "next:\n  cd widget\n  debaser list\n  debaser trust\n  debaser build\n",
+    );
+}
+
+// T033: the whole loop.
+
+#[test]
+fn a_receiver_rebuilds_the_same_patches_on_the_same_base_and_evolves_the_list() {
+    let (mut w, tagged, _) = sharing_world();
+    let built = run(&mut w, &["build"]);
+    ok(&built);
+    ok(&run(&mut w, &["push"]));
+    let sharer: Vec<String> = stamped(&w).iter().map(|s| s.commit.clone()).collect();
+    let file = shared_file(&mut w);
+    let receiver = fresh(&w, "receiver");
+    ok(&run_in(&mut w, &receiver, &["import", &text(&file), "--yes"]));
+    let top = receiver.join("widget");
+    no_gh(&mut w);
+    let rebuilt = run_in(&mut w, &top, &["build"]);
+    ok(&rebuilt);
+    let base = git(
+        &w,
+        &top,
+        &["rev-list", "--first-parent", "--no-merges", "-n1", "debaser"],
+    );
+    assert_eq!(base, tagged);
+    let artifact = receiver.join("widget-debaser/dist/widget-custom");
+    let receiver_commits: Vec<String> = stamped_at(&artifact).iter().map(|s| s.commit.clone()).collect();
+    assert_eq!(receiver_commits, sharer);
+    // An ordinary list: every command works on it.
+    let newer = git(&w, &w.seed, &["rev-parse", "main"]);
+    tag(&w, "v1.1.0", &newer);
+    ok(&run_in(&mut w, &top, &["pin", "--clear"]));
+    ok(&run_in(&mut w, &top, &["pin", "v1.1.0"]));
+    assert_eq!(list_at(&top)["upstream"]["pin"]["tag"], json!("v1.1.0"));
+    fork_branch(&mut w, "other/widget", "extra", &[("extra.txt", "extra\n")]);
+    ok(&run_in(&mut w, &top, &["add", "other/widget:extra", "Extra"]));
+    ok(&run_in(&mut w, &top, &["move", "4", "--before", "1"]));
+    ok(&run_in(
+        &mut w,
+        &top,
+        &["remove", "--index", "1", "--reason", "not needed"],
+    ));
+    let list = list_at(&top);
+    assert_eq!(list["patches"].as_array().unwrap().len(), 3);
+    assert_eq!(list["retired"][0]["reason"], json!("not needed"));
 }
