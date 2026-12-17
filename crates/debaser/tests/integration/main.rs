@@ -31,6 +31,7 @@ mod push;
 mod rebase;
 mod recipes;
 mod rename;
+mod share;
 mod status;
 mod stop_layout;
 mod stops;

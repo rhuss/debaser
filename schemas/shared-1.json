@@ -1,0 +1,412 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/rhuss/debaser/main/schemas/shared-1.json",
+  "title": "SharedList",
+  "description": "A shared, portable description of a build: what to rebuild it from.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "description": "The schema of this file.",
+      "type": "string",
+      "examples": [
+        "https://raw.githubusercontent.com/rhuss/debaser/main/schemas/shared-1.json"
+      ],
+      "default": "https://raw.githubusercontent.com/rhuss/debaser/main/schemas/shared-1.json"
+    },
+    "version": {
+      "description": "The format version, always 1.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 1,
+      "examples": [
+        1
+      ],
+      "maximum": 1
+    },
+    "upstream": {
+      "description": "The upstream repository the patches go on top of.",
+      "$ref": "#/$defs/SharedUpstream",
+      "examples": [
+        {
+          "url": "https://github.com/acme/widget.git",
+          "branch": "main",
+          "pin": {
+            "commit": "3f2a1b0c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a",
+            "tag": "v1.2.3"
+          }
+        }
+      ]
+    },
+    "branch": {
+      "description": "The integration branch; it must differ from `upstream.branch`.",
+      "type": "string",
+      "examples": [
+        "debaser"
+      ]
+    },
+    "base_recipe": {
+      "description": "The built-in base recipe the list chose, when it chose one.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "examples": [
+        "bun-ts"
+      ]
+    },
+    "patches": {
+      "description": "The live patches, in merge order.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SharedPatch"
+      },
+      "examples": [
+        [
+          {
+            "source": {
+              "kind": "pr",
+              "repo": "acme/widget",
+              "number": 109
+            },
+            "description": "Faster startup",
+            "added": "2026-11-02"
+          }
+        ]
+      ]
+    },
+    "recipe": {
+      "description": "The local recipe override, inlined; absent without one.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SharedRecipe"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "examples": [
+        {
+          "text": "version = 2\n\n[prompts.conflict]\nfile = \"prompts/conflict.md\"\n",
+          "prompts": {
+            "prompts/conflict.md": "Resolve conflicts by keeping upstream's API.\n"
+          }
+        }
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "upstream",
+    "branch",
+    "patches"
+  ],
+  "$defs": {
+    "SharedUpstream": {
+      "description": "The upstream repository, by its public URL.",
+      "type": "object",
+      "properties": {
+        "url": {
+          "description": "`https://github.com/<owner>/<repo>.git`.",
+          "type": "string",
+          "examples": [
+            "https://github.com/acme/widget.git"
+          ],
+          "pattern": "^https://github\\.com/[\\w.-]+/[\\w.-]+\\.git$"
+        },
+        "branch": {
+          "description": "The upstream branch builds follow.",
+          "type": "string",
+          "examples": [
+            "main"
+          ]
+        },
+        "pin": {
+          "description": "The commit builds start from; absent: the build follows the branch head.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UpstreamPin"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "examples": [
+            {
+              "commit": "3f2a1b0c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a",
+              "tag": "v1.2.3"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "url",
+        "branch"
+      ]
+    },
+    "UpstreamPin": {
+      "description": "A pinned upstream commit (spec 014): what builds, and the tag it came from.",
+      "type": "object",
+      "properties": {
+        "commit": {
+          "description": "The full commit SHA builds start from.",
+          "type": "string",
+          "examples": [
+            "3f2a1b0c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a"
+          ],
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "tag": {
+          "description": "The tag the pin came from; absent for a commit pin.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "examples": [
+            "v1.2.3"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "commit"
+      ]
+    },
+    "SharedPatch": {
+      "description": "One patch in merge order.",
+      "type": "object",
+      "properties": {
+        "source": {
+          "description": "Where the patch comes from.",
+          "$ref": "#/$defs/SharedSource",
+          "examples": [
+            {
+              "kind": "pr",
+              "repo": "acme/widget",
+              "number": 109
+            }
+          ]
+        },
+        "description": {
+          "description": "One line that says what the patch does.",
+          "type": "string",
+          "examples": [
+            "Faster startup"
+          ]
+        },
+        "added": {
+          "description": "The day the patch was added, `YYYY-MM-DD`.",
+          "type": "string",
+          "examples": [
+            "2026-11-02"
+          ]
+        },
+        "pin": {
+          "description": "A full commit SHA the patch is held at; absent: it follows its source.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "examples": [
+            "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+          ],
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "acceptance": {
+          "description": "A check of the built artifact for this patch.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SharedAcceptance"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "examples": [
+            {
+              "run": [
+                "{output}",
+                "--version"
+              ],
+              "match": "widget \\d+"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "description",
+        "added"
+      ]
+    },
+    "SharedSource": {
+      "description": "Where a shared patch comes from: a pull request or a branch of a repository.",
+      "oneOf": [
+        {
+          "description": "A pull request on GitHub.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "pr"
+            },
+            "repo": {
+              "description": "The repository the pull request is opened on, `owner/repo`.",
+              "type": "string",
+              "examples": [
+                "acme/widget"
+              ]
+            },
+            "number": {
+              "description": "The pull request number.",
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 1,
+              "examples": [
+                109
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "repo",
+            "number"
+          ]
+        },
+        {
+          "description": "A branch of another repository (own branches are shared as branches of\nthe fork), by `owner/repo` on GitHub or by an HTTPS URL; exactly one of them.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "fork-branch"
+            },
+            "repo": {
+              "description": "The GitHub repository, `owner/repo`.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "examples": [
+                "other/widget"
+              ]
+            },
+            "url": {
+              "description": "An HTTPS URL without credentials.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "examples": [
+                "https://git.example.org/x/widget.git"
+              ]
+            },
+            "branch": {
+              "description": "The branch in that repository.",
+              "type": "string",
+              "examples": [
+                "voice/dictation"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "branch"
+          ]
+        }
+      ]
+    },
+    "SharedAcceptance": {
+      "description": "A check of the built artifact, as the patch list has it.",
+      "type": "object",
+      "properties": {
+        "run": {
+          "description": "The command as an argument array; `{output}` stands for the artifact.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "examples": [
+            [
+              "{output}",
+              "--version"
+            ]
+          ],
+          "minItems": 1
+        },
+        "exit": {
+          "description": "The exit code the check expects (default 0).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "examples": [
+            0
+          ]
+        },
+        "match": {
+          "description": "A regular expression the output must match.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "examples": [
+            "widget \\d+"
+          ]
+        },
+        "timeout": {
+          "description": "Seconds after which the check fails.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "examples": [
+            60
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "run"
+      ]
+    },
+    "SharedRecipe": {
+      "description": "The local recipe override (`recipe.toml` beside the patch list), inlined.",
+      "type": "object",
+      "properties": {
+        "text": {
+          "description": "The recipe file's text, verbatim.",
+          "type": "string",
+          "examples": [
+            "version = 2\n"
+          ]
+        },
+        "prompts": {
+          "description": "The prompt files the recipe references (`prompts.<name>.file`), by that\nrelative path, with their text.",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": {
+            "type": "string"
+          },
+          "examples": [
+            {
+              "prompts/conflict.md": "Resolve conflicts by keeping upstream's API.\n"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "text"
+      ]
+    }
+  }
+}

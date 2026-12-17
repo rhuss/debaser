@@ -266,6 +266,7 @@ pub struct Upstream {
 /// A pinned upstream commit (spec 014): what builds, and the tag it came from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
 pub struct UpstreamPin {
     /// The full commit SHA builds start from.
     #[cfg_attr(

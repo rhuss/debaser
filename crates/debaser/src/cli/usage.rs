@@ -64,6 +64,8 @@ commands:
                         build on an upstream tag or commit instead of the
                         branch head; without one, show the pin
   pin --clear           follow the upstream branch head again
+  export [--output <file>]
+                        write the patch list as one file others can import
 
 options:
   --dir <path>          debaser's directory (default: <git-common-dir>/debaser,

@@ -78,6 +78,12 @@ pub struct Options {
     pub accept_fixes: bool,
     /// `pin --clear`: follow the upstream branch head again (spec 014).
     pub clear: bool,
+    /// `export --output <file>` (spec 014).
+    pub output: Option<String>,
+    /// `import --into <dir>`: where to clone (spec 014).
+    pub into: Option<String>,
+    /// `import --branch <name>`: the integration branch (spec 014).
+    pub branch: Option<String>,
     pub index: Option<String>,
     pub reason: Option<String>,
     pub description: Option<String>,
@@ -113,6 +119,9 @@ pub enum Opt {
     Adopt,
     AcceptFixes,
     Clear,
+    Output,
+    Into,
+    Branch,
 }
 
 /// A command and what it accepts.
@@ -135,8 +144,8 @@ impl Verb {
 use Opt::*;
 
 /// Every command, as `src/cli/commands/index.ts:110-122` lists them, plus
-/// `push` (spec 013) and `pin` (spec 014).
-pub const VERBS: [Verb; 14] = [
+/// `push` (spec 013), and `pin`, `export` and `import` (spec 014).
+pub const VERBS: [Verb; 16] = [
     Verb {
         name: "add",
         accepts: &[Pin, Upstream, Description, After, Before],
@@ -241,6 +250,20 @@ pub const VERBS: [Verb; 14] = [
         positionals: 1,
         locks: true,
     },
+    // Read only: no lock, no fetch.
+    Verb {
+        name: "export",
+        accepts: &[Output],
+        positionals: 0,
+        locks: false,
+    },
+    // Runs without a repository; takes the lock itself when it adopts a clone.
+    Verb {
+        name: "import",
+        accepts: &[Into, Branch, Yes, Json],
+        positionals: 1,
+        locks: false,
+    },
 ];
 
 /// The command named `name`.
@@ -277,6 +300,9 @@ pub fn read(verb: &Verb, args: &mut Vec<String>) -> Result<Options> {
         adopt: flag_if(args, Adopt, "adopt"),
         accept_fixes: flag_if(args, AcceptFixes, "accept-fixes"),
         clear: flag_if(args, Clear, "clear"),
+        output: option_if(args, Output, "output")?,
+        into: option_if(args, Into, "into")?,
+        branch: option_if(args, Branch, "branch")?,
         ..Options::default()
     };
     if let Some(mode) = option_if(args, Rebase, "rebase")? {
