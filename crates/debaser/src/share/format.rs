@@ -473,7 +473,8 @@ mod tests {
 
     #[test]
     fn values_serde_cannot_check_are_refused_with_their_field() {
-        let cases: Vec<(fn(&mut Value), &str)> = vec![
+        type Change = fn(&mut Value);
+        let cases: Vec<(Change, &str)> = vec![
             (
                 |v| v["branch"] = json!("main"),
                 "branch: must name a branch other than upstream.branch",

@@ -453,7 +453,8 @@ fn malformed_files_are_refused_and_nothing_is_written() {
     let (mut w, _, _) = sharing_world();
     let file = shared_file(&mut w);
     let receiver = fresh(&w, "receiver");
-    let cases: Vec<(&str, Box<dyn FnOnce(&mut Value)>, String)> = vec![
+    type Change = Box<dyn FnOnce(&mut Value)>;
+    let cases: Vec<(&str, Change, String)> = vec![
         (
             "v2",
             Box::new(|d| d["version"] = json!(2)),

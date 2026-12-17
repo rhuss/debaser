@@ -134,7 +134,7 @@ Test commands (machine is shared, see plan.md Testing): after each task `CARGO_T
 - [X] T035 [US3] Make the command listing reusable: a public `commands_of` with a prompt-path prefix parameter (trust keeps `.debaser/`), plus acceptance check `run` arrays, in crates/debaser/src/recipes/trust.rs, unit-tested
 - [X] T036 [US3] Tests first (prompt path safety, prompt map equals the recipe's references, target decision, refusal order), then implement `import(args: ImportArgs, asker) -> Result<Imported>` per research.md R10 in new crates/debaser/src/share/import.rs: validate (data-model.md `SharedList.version`, `SharedList.upstream.url` mapped back to `owner/repo`, `SharedRecipe.text` parsed as a local recipe, `SharedRecipe.prompts`), decide adopt vs clone, confirm before any change, `git clone <github_base>/<repo>.git <dir>`, take the lock when adopting, refuse an existing list or branch (removing a clone made by this run), write the list via `patchlist::create`/`save` (data-model.md "Import: imported patch list"), `recipe.toml` and prompt files atomically, and return the next commands (the `debaser trust` hint checks `.debaser/recipe.toml` at the pinned commit when the clone has it, else at HEAD)
 - [X] T037 [US3] Add the `import` verb (`<file>` positional, `--into` as `Opt::Into`, `--branch`, `--yes`, `--json`) in crates/debaser/src/cli/args.rs; the no-repository bypass beside `recipe schema` in crates/debaser/src/cli/main.rs, building `TerminalAsker` or `NoTerminalAsker` from `io.terminal` as `cli/main.rs:166-170` does; new crates/debaser/src/cli/commands/import.rs; usage in crates/debaser/src/cli/usage.rs; `ADDED_USAGE_LINES` in crates/debaser/tests/support/mask.rs
-- [ ] T038 [US3] Checkpoint: run `share::` and `pin::` integration modules, `--test parity`, then `cargo test-all` niced; fix regressions
+- [X] T038 [US3] Checkpoint: run `share::` and `pin::` integration modules, `--test parity`, then `cargo test-all` niced; fix regressions
 
 **Checkpoint**: all three stories work independently and together.
 
@@ -142,9 +142,9 @@ Test commands (machine is shared, see plan.md Testing): after each task `CARGO_T
 
 ## Phase 6: Polish & Cross-Cutting Concerns
 
-- [ ] T039 [P] Document `pin`, `export`, `import` in docs/guide/content/modules/ROOT/pages/reference/commands.adoc, `upstream.pin` in docs/guide/content/modules/ROOT/pages/reference/patches-json.adoc and docs/guide/content/modules/ROOT/pages/reference/manifest-json.adoc, the pinned header in docs/guide/content/modules/ROOT/pages/user/status.adoc, and a section "Pin a release and share the list" in docs/guide/content/modules/ROOT/pages/user/patch-list.adoc; run `cargo xtask schema check-guide`
-- [ ] T040 [P] Update README.md (Quick start, Patch list) and crates/debaser/src/cli/agent-help.md for the three commands
-- [ ] T041 [P] Add docs/release-notes/0.2.2.md (new commands `pin`, `export`, `import`; optional `upstream.pin`; `schemas/shared-1.json`)
+- [X] T039 [P] Document `pin`, `export`, `import` in docs/guide/content/modules/ROOT/pages/reference/commands.adoc, `upstream.pin` in docs/guide/content/modules/ROOT/pages/reference/patches-json.adoc and docs/guide/content/modules/ROOT/pages/reference/manifest-json.adoc, the pinned header in docs/guide/content/modules/ROOT/pages/user/status.adoc, and a section "Pin a release and share the list" in docs/guide/content/modules/ROOT/pages/user/patch-list.adoc; run `cargo xtask schema check-guide`
+- [X] T040 [P] Update README.md (Quick start, Patch list) and crates/debaser/src/cli/agent-help.md for the three commands
+- [X] T041 [P] Add docs/release-notes/0.2.2.md (new commands `pin`, `export`, `import`; optional `upstream.pin`; `schemas/shared-1.json`)
 - [ ] T042 Final gates: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo xtask lint`, `cargo xtask schema --check`, `cargo xtask inventory check`, niced `cargo test-all`; walk quickstart.md scenarios 1 to 6 against the test world
 
 ---
