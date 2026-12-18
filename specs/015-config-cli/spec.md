@@ -22,6 +22,10 @@ This feature makes the agent a single named choice, gives every setting a built-
 - Q: Unfolded options or a kind that knows the calling syntax? → A: `kind` becomes the profile: `{"kind": "claude"}` runs the built-in Claude Code call, and `command` overrides it while keeping the same output adapter.
 - Q: How do the command-line keys relate to the file? → A: One rule: every command-line key is the key path in `patches.json`, character for character. No shorthand.
 - Q: `timeout_seconds` or `timeout`? → A: `timeout`, taking a duration.
+- Q: How is `harness.command` typed on the command line? → A: One argument, split like a shell command line with single and double quotes honored; no JSON array syntax.
+- Q: Does the display show the agent each task would use? → A: Yes; `debaser config harness` lists every task that names its own kind or command, with its effective call.
+- Q: Switching `harness.kind` while a custom command is set: clear the command or keep it? → A: Keep it, because an explicit command wins, and warn that a custom command is still set.
+- Q: Clearing `harness.kind` while a command remains: no agent, or a plain one? → A: A command without a kind means `plain`, as everywhere else; without a command there is no agent.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -127,17 +131,17 @@ A script asks for the effective configuration as JSON and gets values with their
 
 - **FR-001**: `debaser config` MUST list every setting with its effective value and mark whether the value is a built-in default or set in the patch list. The patch entries themselves are not settings and are shown by `debaser list`, not here.
 - **FR-002**: `debaser config <key path>` MUST show only that subtree.
-- **FR-003**: The config command MUST show every effective setting of the harness, including the command that will run, expanded from the chosen agent.
+- **FR-003**: The config command MUST show every effective setting of the harness, including the command that will run, expanded from the chosen agent, and MUST list every task that names its own kind or command with the call that task would use.
 - **FR-004**: Every command-line key MUST be the key path in the patch list, character for character; there are no aliases or shorthands.
-- **FR-005**: `debaser config set <key> <value>` MUST validate the value before writing, MUST leave the patch list unchanged when the value is invalid, and MUST print the old and new value when it writes.
-- **FR-006**: `debaser config unset <key>` MUST remove the value from the patch list so the built-in default applies again; clearing a value that was never set MUST report it as already a default and succeed.
+- **FR-005**: `debaser config set <key> <value>` MUST take the command value as one argument split like a shell command line (single and double quotes honored), MUST validate the value before writing, MUST leave the patch list unchanged when the value is invalid, and MUST print the old and new value when it writes.
+- **FR-006**: `debaser config unset <key>` MUST remove the value from the patch list so the built-in default applies again; clearing a value that was never set MUST report it as already a default and succeed. Clearing the kind leaves a command without a kind, which means `plain`; with no command left either, there is no agent.
 - **FR-007**: The tool MUST refuse to set an unknown key, naming the known keys, and MUST refuse a key that another command owns (`upstream.*`, the schema and version fields, `patches`, `retired`), naming that command. `branch` is editable and warns that it changes the integration branch.
 - **FR-008**: `config set` and `config unset` MUST take the same run lock as other commands that change the checkout, and MUST refuse while another command holds it.
 - **FR-009**: The harness `kind` MUST name an agent: `claude`, `codex`, `pi`, `opencode` or `plain`.
 - **FR-010**: With a known kind and no command, the built-in call for that agent MUST run.
 - **FR-011**: With a command, that command MUST run and the kind's output adapter MUST still apply.
 - **FR-012**: The `plain` kind without a command MUST be refused; a command without a kind MUST keep meaning `plain`.
-- **FR-013**: An unknown kind MUST be refused, listing the known ones.
+- **FR-013**: An unknown kind MUST be refused, listing the known ones. Changing the kind while a custom command is set MUST keep that command, because an explicit command wins, and MUST warn that it is still set.
 - **FR-014**: The built-in calls MUST place the prompt from the prompt file and MUST grant exactly this base tool set where the agent takes one: read, edit, write, glob and grep. Project-specific commands (test runners, type checkers, package managers) MUST NOT be part of a built-in call; a project adds them through `command`.
 - **FR-015**: A per-task entry (`conflict`, `check`, `acceptance`, `rebase`) MAY name its own kind and command, and its rules are the same as the top-level ones.
 - **FR-016**: The harness timeout key MUST be `timeout`, taking a duration. A bare number MUST mean seconds; `s`, `m` and `h` MUST be accepted as integer units, also combined (`1h30m`); days, decimals and other units MUST be refused. The default MUST stay 15 minutes.
