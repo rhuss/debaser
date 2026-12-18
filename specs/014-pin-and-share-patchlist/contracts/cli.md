@@ -74,7 +74,7 @@ next:
   - `cannot import: <dir> already holds a patch list`
   - `cannot import: branch <name> already exists; pass --branch <other>`
   - `cannot import: <dir> exists and is not empty`
-  - `cannot import: this clone is of <x/y>, the file is for <owner/repo>`
+  - `cannot import: the file is for <owner/repo>; this clone's remotes are <remote> (<x/y>) and <remote> (<x/y>)`: every remote compared, each with the GitHub repository it points at (or its URL without credentials off GitHub); `this clone's remote is <remote> (<x/y>)` for one, `this clone has no remote` for none.
   - `cannot import: <file> has version N; this debaser reads version 1`
   - `cannot import: <file>: <field>: <reason>` (malformed, unknown field, non-GitHub upstream, unsafe prompt path)
 - `--json`: `{"directory": "<abs path>", "cloned": true, "patches": 4, "pin": {...} | null, "next": ["cd widget", "debaser list", "debaser build"]}`.

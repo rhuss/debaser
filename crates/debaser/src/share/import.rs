@@ -200,10 +200,7 @@ fn target(args: &ImportArgs, repo: &str) -> Result<Target> {
         let top = PathBuf::from(top.stdout_text().trim());
         return match remote_for(&top, repo, &github_base(&args.env)) {
             Ok(remote) => Ok(Target::Adopt { top, remote }),
-            Err(others) => Err(refuse(format!(
-                "this clone is of {}, the file is for {repo}",
-                others.first().map_or("no GitHub repository", String::as_str)
-            ))),
+            Err(others) => Err(refuse(format!("the file is for {repo}; {}", clone_remotes(&others)))),
         };
     }
     let name = args
@@ -215,6 +212,20 @@ fn target(args: &ImportArgs, repo: &str) -> Result<Target> {
         return Err(refuse(format!("{name} exists and is not empty")));
     }
     Ok(Target::Clone(dir))
+}
+
+/// The remotes a clone's refusal compared, each with what it points at:
+/// `this clone's remotes are origin (me/widget) and upstream (other/widget)`.
+fn clone_remotes(others: &[(String, String)]) -> String {
+    let named: Vec<String> = others
+        .iter()
+        .map(|(remote, repo)| format!("{remote} ({repo})"))
+        .collect();
+    match named.as_slice() {
+        [] => "this clone has no remote".to_string(),
+        [one] => format!("this clone's remote is {one}"),
+        [rest @ .., last] => format!("this clone's remotes are {} and {last}", rest.join(", ")),
+    }
 }
 
 /// debaser's directory when `--dir` or `DEBASER_DIR` chooses one, whatever
@@ -531,6 +542,24 @@ mod tests {
             v["recipe"] = recipe;
         }
         parse(&v.to_string()).unwrap()
+    }
+
+    #[test]
+    fn a_refused_clone_names_every_remote_it_compared() {
+        let pair = |remote: &str, repo: &str| (remote.to_string(), repo.to_string());
+        assert_eq!(clone_remotes(&[]), "this clone has no remote");
+        assert_eq!(
+            clone_remotes(&[pair("origin", "me/widget")]),
+            "this clone's remote is origin (me/widget)"
+        );
+        assert_eq!(
+            clone_remotes(&[
+                pair("mirror", "https://git.example.org/widget.git"),
+                pair("origin", "me/widget"),
+                pair("upstream", "other/widget"),
+            ]),
+            "this clone's remotes are mirror (https://git.example.org/widget.git), origin (me/widget) and upstream (other/widget)"
+        );
     }
 
     #[test]

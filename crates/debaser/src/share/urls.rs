@@ -81,16 +81,17 @@ pub fn fork_url(fork: &ForkRef, github_base: &str) -> String {
 /// The remote of the clone at `repo` that points at the GitHub repository
 /// `owner_repo` (FR-018): compared as `owner/repo`, case-insensitively, after
 /// git applied `insteadOf` rewrites (`ls-remote --get-url`). Without one,
-/// the repositories the clone's remotes point at, for the refusal.
-pub fn remote_for(repo: &Path, owner_repo: &str, github_base: &str) -> Result<String, Vec<String>> {
+/// every remote compared with what it points at (`owner/repo`, or the URL
+/// without credentials off GitHub), for the refusal.
+pub fn remote_for(repo: &Path, owner_repo: &str, github_base: &str) -> Result<String, Vec<(String, String)>> {
     let mut others = Vec::new();
     for remote in lines(&git(repo, &["remote"]).stdout_text()) {
         let url = git(repo, &["ls-remote", "--get-url", &remote]).stdout_text();
         let url = url.trim();
         match github_repo_of(url, github_base) {
             Some(found) if found.eq_ignore_ascii_case(owner_repo) => return Ok(remote),
-            Some(found) => others.push(found),
-            None => others.push(url.to_string()),
+            Some(found) => others.push((remote, found)),
+            None => others.push((remote, without_credentials(url))),
         }
     }
     Err(others)
@@ -183,7 +184,21 @@ mod tests {
         r.run(&["config", "url.https://github.com/.insteadOf", "gh:"]);
         assert_eq!(remote_for(&r.dir, "acme/widget", GH), Ok("upstream".into()));
         assert_eq!(remote_for(&r.dir, "me/widget", GH), Ok("origin".into()));
+        r.run(&[
+            "remote",
+            "add",
+            "mirror",
+            "https://me:secret@git.example.org/widget.git",
+        ]);
         let other = remote_for(&r.dir, "x/y", GH).unwrap_err();
-        assert_eq!(other, vec!["me/widget".to_string(), "Acme/Widget".to_string()]);
+        let pair = |remote: &str, repo: &str| (remote.to_string(), repo.to_string());
+        assert_eq!(
+            other,
+            vec![
+                pair("mirror", "https://git.example.org/widget.git"),
+                pair("origin", "me/widget"),
+                pair("upstream", "Acme/Widget"),
+            ]
+        );
     }
 }

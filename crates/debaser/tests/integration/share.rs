@@ -468,7 +468,17 @@ fn import_adopts_a_clone_of_the_same_upstream_and_refuses_another() {
     assert_eq!(r.code, 1, "{}", r.all());
     has(
         &r.err,
-        "cannot import: this clone is of other/widget, the file is for acme/widget",
+        "cannot import: the file is for acme/widget; this clone's remote is upstream (other/widget)",
+    );
+    assert!(!other.join(".git/debaser").exists());
+    // Two remotes, neither for the file's upstream: each is named.
+    let fork = text(&w.github.join("me/thing.git"));
+    git(&w, &other, &["remote", "add", "origin", &fork]);
+    let r = run_in(&mut w, &other, &["import", &text(&file), "--yes"]);
+    assert_eq!(r.code, 1, "{}", r.all());
+    has(
+        &r.err,
+        "cannot import: the file is for acme/widget; this clone's remotes are origin (me/thing) and upstream (other/widget)",
     );
     assert!(!other.join(".git/debaser").exists());
 }
