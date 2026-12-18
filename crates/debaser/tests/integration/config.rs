@@ -387,6 +387,13 @@ fn config_set_and_unset_change_one_setting_and_leave_the_rest_alone() {
     assert!(list_json(&w)["harness"].get("attempts").is_none());
     // The branch unset returns to the built-in default.
     assert_eq!(list_json(&w)["branch"], json!("debaser"));
+    // Setting and clearing the branch both warn that it changes.
+    run(&mut w, &["config", "set", "branch", "integration"]);
+    let cleared = run(&mut w, &["config", "unset", "branch"]);
+    assert!(cleared.out.contains("the integration branch changes"), "{}", cleared.out);
+    // The command leaf alone answers even without an agent.
+    let leaf = run(&mut w, &["config", "harness.command"]);
+    assert!(leaf.out.starts_with("  command     none"), "{}", leaf.out);
     // Only the requested setting changed: the patch list still loads and the
     // bootstrap keys stay.
     assert_eq!(run(&mut w, &["config"]).code, 0);
@@ -452,6 +459,14 @@ fn config_refuses_bad_keys_values_and_a_held_lock_without_touching_the_file() {
         (
             vec!["config", "set", "harness.attempts", "0"],
             "harness.attempts must be a whole number, at least 1",
+        ),
+        (
+            vec!["config", "set", "harness.attempts", "+3"],
+            "harness.attempts must be a whole number, at least 1",
+        ),
+        (
+            vec!["config", "set", "harness.timeout", "+5"],
+            "harness.timeout must be a duration",
         ),
         (
             vec!["config", "set", "rebase", "sometimes"],

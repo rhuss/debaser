@@ -217,6 +217,12 @@ fn unset(ctx: &mut Context, o: &Options) -> Result<Outcome> {
     let new = shown_in(ctx, setting, &list);
     patchlist::save(&ctx.dir, &list)?;
     let mut lines = vec![format!("{key}  {old} → {new} (default)")];
+    if key == "branch" {
+        lines.push(warning_line(
+            ctx,
+            "warning: the integration branch changes; builds, worktrees and pushes follow the new name",
+        ));
+    }
     if key.ends_with(".kind") && kind_without_command(&list, key) {
         lines.push(warning_line(ctx, "warning: a command without a kind means plain"));
     }
@@ -308,17 +314,26 @@ fn parse_value(key: &str, kind: Kind, text: &str) -> Result<Value> {
             let argv = shellwords::split(text).map_err(|reason| Error::msg(format!("{key}: {reason}")))?;
             Ok(serde_json::json!(argv))
         }
-        Kind::Count => match text.parse::<u64>() {
-            Ok(n) if n >= 1 => Ok(serde_json::json!(n)),
+        Kind::Count => match bare_number(text) {
+            Some(n) if n >= 1 => Ok(serde_json::json!(n)),
             _ => Err(Error::msg(format!("{key} must be a whole number, at least 1"))),
         },
         // A bare number of seconds is stored as a number, as FR-016 says.
-        Kind::Duration => match text.parse::<u64>() {
-            Ok(n) => Ok(serde_json::json!(n)),
-            Err(_) => Ok(Value::String(text.to_string())),
+        Kind::Duration => match bare_number(text) {
+            Some(n) => Ok(serde_json::json!(n)),
+            None => Ok(Value::String(text.to_string())),
         },
         _ => Ok(Value::String(text.to_string())),
     }
+}
+
+/// `text` as a whole number when it is digits only. `str::parse` alone would
+/// also take a leading `+`, which the patch list's own check refuses.
+fn bare_number(text: &str) -> Option<u64> {
+    if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    text.parse().ok()
 }
 
 /// `shown`, with the effective defaults a change line must name: `auto` for

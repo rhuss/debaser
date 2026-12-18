@@ -137,6 +137,15 @@ pub fn lines(v: &SettingsView) -> Vec<String> {
             None => {
                 if header {
                     out.push("harness  no agent".to_string());
+                } else if show("harness.command") {
+                    // The command leaf alone still answers: there is none.
+                    out.extend(row(
+                        "  command",
+                        "none",
+                        Some(marker(v.list, "harness.command")),
+                        v.color,
+                        wide,
+                    ));
                 }
             }
             Some(_) => {
