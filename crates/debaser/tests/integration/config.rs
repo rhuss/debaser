@@ -830,8 +830,20 @@ fn config_warns_about_an_agent_that_is_not_on_path_and_lists_availability() {
     configure_tree(&w, &[], Extra::default());
     let bin = w.root.join("bin");
     fs::create_dir_all(&bin).unwrap();
+    // Only git besides the fixtures: no host directory that might hold an agent.
+    let tools = w.root.join("tools");
+    fs::create_dir_all(&tools).unwrap();
+    let git = String::from_utf8(
+        std::process::Command::new("sh")
+            .args(["-c", "command -v git"])
+            .output()
+            .unwrap()
+            .stdout,
+    )
+    .unwrap();
+    std::os::unix::fs::symlink(git.trim(), tools.join("git")).unwrap();
     let narrow = |bin: &std::path::Path| With {
-        env: vec![("PATH".into(), format!("{}:/usr/bin:/bin", bin.display()))],
+        env: vec![("PATH".into(), format!("{}:{}", bin.display(), tools.display()))],
         ..With::default()
     };
     let missing = run_with(&mut w, narrow(&bin), &["config", "set", "harness.kind", "codex"]);
