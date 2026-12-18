@@ -137,7 +137,7 @@ Failure modes the spec implies but does not list, each pinned by a test in the o
 - [x] T026 Re-pin the parity scenarios the rename or the profile change touches on purpose (`cargo xtask parity record --v2 --filter <ids>`); every other scenario keeps its output byte for byte (SC-005).
 - [x] T027 Walk `quickstart.md` end to end in a test world and fix what the walk exposes.
 - [x] T028 Update `docs/test-inventory.md` where a carried test's name or coverage changed.
-- [ ] T029 Full gate: `cargo test-all`, `cargo clippy --workspace --all-targets --locked --features debaser/slow-tests,xtask/slow-tests -- -D warnings`, `cargo fmt --check`, `cargo xtask lint`, `cargo xtask inventory check`, `cargo xtask schema --check`, `cargo xtask schema check-guide`.
+- [x] T029 Full gate: `cargo test-all`, `cargo clippy --workspace --all-targets --locked --features debaser/slow-tests,xtask/slow-tests -- -D warnings`, `cargo fmt --check`, `cargo xtask lint`, `cargo xtask inventory check`, `cargo xtask schema --check`, `cargo xtask schema check-guide`.
 
 ## Dependencies & Execution Order
 
