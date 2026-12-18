@@ -91,8 +91,14 @@ pub fn fetch_all(ctx: &mut Context, run: &mut RunState, jobs: usize) -> Result<(
     load_run_recipe(ctx, run, &tip)?;
     // The tracked tip the rebase phase reads too: `None` unpinned, and pinned
     // while upstream is unreachable and no remote-tracking ref is known.
-    let tracked = run.upstream.tracked.clone();
-    let plan = fetch_patches(ctx, &list.patches, &tip, tracked.as_deref(), jobs, &mut run.events)?;
+    let plan = fetch_patches(
+        ctx,
+        &list.patches,
+        &tip,
+        run.upstream.tracked.as_deref(),
+        jobs,
+        &mut run.events,
+    )?;
     run.plan.extend(plan);
     end_item(run, "fetch", 0);
     Ok(())

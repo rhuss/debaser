@@ -20,10 +20,7 @@ pub fn run(ctx: &mut Context) -> Result<Outcome> {
     // falls back to what the repository already has.
     let tip = match fetch_base(ctx, &list, "trust") {
         Ok(base) => {
-            // A moved tag or an unreachable upstream, as a build warns about it.
-            for w in &base.warnings {
-                ctx.progress(&format!("warning: {w}"));
-            }
+            base.warn(ctx);
             Some(base.tip)
         }
         Err(e) => match known_base(ctx, &list)?.tip {

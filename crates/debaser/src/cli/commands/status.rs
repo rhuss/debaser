@@ -374,7 +374,8 @@ pub fn run(ctx: &Context, o: &Options) -> Result<Outcome> {
             config: list,
             env: &ctx.env,
             upstream,
-            tracked: known.tracked.as_deref(),
+            // The snapshot's tracked tip, only under a pin (spec 014).
+            tracked: known.pin.as_ref().and(tracked.as_deref()),
             upstream_remote: &remote,
         };
         let mode = list.rebase.unwrap_or(RebaseMode::All);

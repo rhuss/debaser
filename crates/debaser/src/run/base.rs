@@ -33,6 +33,14 @@ pub struct Base {
 }
 
 impl Base {
+    /// Shows the base's warnings (a moved tag, an unreachable upstream) as a
+    /// build warns about them.
+    pub fn warn(&self, ctx: &Context) {
+        for w in &self.warnings {
+            ctx.progress(&format!("warning: {w}"));
+        }
+    }
+
     /// The ref the run records as its upstream ref.
     pub fn r#ref(&self, remote: &str, branch: &str) -> String {
         match self.pin {

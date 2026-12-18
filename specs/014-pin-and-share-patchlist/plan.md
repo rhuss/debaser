@@ -97,7 +97,7 @@ crates/debaser/src/
 ├── cli/commands/status.rs, views/status.rs  # pinned header, JSON pin
 ├── report/{report,manifest}.rs, publish/{message,record}.rs  # pin naming
 ├── ask/{mod,live}.rs        # Question::ImportCommands
-├── recipes/trust.rs         # commands_of made reusable with a prefix
+├── recipes/trust.rs         # commands_of unchanged; import lists commands through runs_of
 ├── share/{mod,format,urls,export,import}.rs  # NEW
 ├── schemas.rs               # shared() schema
 └── cli/usage.rs, cli/agent-help.md

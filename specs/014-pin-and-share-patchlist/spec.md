@@ -99,7 +99,7 @@ A receiver has the exported file and nothing else: no `gh` login, no write acces
 - **Integration branch already exists in the target clone**: import refuses unless `--branch` names a free branch, so no existing branch is overwritten.
 - **File from a newer debaser**: an exported file with a schema version this debaser does not know is refused with the version it found and the versions it reads.
 - **File with unknown fields or a broken structure**: refused with the field and the reason; nothing is written.
-- **Upstream repository in the file differs from the clone `import` runs in**: refused, naming both repositories.
+- **Upstream repository in the file differs from the clone `import` runs in**: refused, naming the file's repository and each remote of the clone with its repository.
 - **Prompt file path that escapes or overwrites**: a recipe's prompt file that is a symbolic link, an absolute path, a path with `..`, or one of debaser's own files (`patches.json`, `recipe.toml`, `trust.json`...) stops `export` and makes `import` refuse the file, so an import never writes outside debaser's directory or replaces the list, the recipe or the trust record.
 - **Credential or local path in the inlined recipe**: a credential in `recipe.toml` or a prompt file stops the export, naming the file and line; an absolute path of the exporting machine (an `install_to` of `/opt/widget`, for example) only warns, because the receiver may need to change it.
 - **Project recipe committed in upstream** (`.debaser/recipe.toml`): not carried by the file; when the cloned upstream holds one that is not trusted yet, import's closing lines include `debaser trust` among the next commands.

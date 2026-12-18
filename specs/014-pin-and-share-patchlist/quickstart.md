@@ -60,6 +60,6 @@ Expected: the receiver's build merges the same patch commits onto the same base 
 
 - In a clone that already has a patch list: refused; `patches.json` and `recipe.toml` unchanged.
 - `--branch main` (equal to the upstream branch) or an existing local branch: refused.
-- In a clone of another repository: refused, naming both.
+- In a clone of another repository: refused, naming the file's repository and each remote the clone has.
 - Without a terminal and without `--yes`, a file with recipe commands: refused, the commands listed.
 - A file with `"version": 2`, an unknown field, a non-GitHub upstream URL or a prompt path with `..`: refused, nothing written.
