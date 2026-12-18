@@ -36,6 +36,8 @@ pub type ProgressHook = Box<dyn Fn(&str) + Send + Sync>;
 pub type EchoHook = Box<dyn Fn(&[u8]) + Send + Sync>;
 /// Receives `rollback`'s tasks as they start and end.
 pub type TaskHook = Box<dyn Fn(&str, TaskState, Option<&str>) + Send + Sync>;
+/// Receives how far a running task is: `done` of `total` steps.
+pub type MeterHook = Box<dyn Fn(&str, usize, usize) + Send + Sync>;
 
 /// What every command runs with: the checkout, debaser's directory, the patch
 /// list, and the ways it talks to the user.
@@ -63,6 +65,7 @@ pub struct Context {
     pub on_echo: EchoHook,
     /// Set by the rollback checklist on a terminal.
     pub on_task: Option<TaskHook>,
+    pub on_meter: Option<MeterHook>,
     /// Receives the run events.
     pub sink: Option<Sink>,
     pub color: bool,
@@ -101,6 +104,7 @@ impl Context {
             on_progress: Box::new(move |line| progress.progress(line)),
             on_echo: Box::new(move |bytes| echo.echo(bytes)),
             on_task: None,
+            on_meter: None,
             sink: None,
             color: false,
             columns: None,
@@ -135,6 +139,13 @@ impl Context {
     pub fn task(&self, id: &str, state: TaskState, detail: Option<&str>) {
         if let Some(task) = &self.on_task {
             task(id, state, detail)
+        }
+    }
+
+    /// Tells the checklist how far the running task `id` is, when there is one.
+    pub fn meter(&self, id: &str, done: usize, total: usize) {
+        if let Some(meter) = &self.on_meter {
+            meter(id, done, total)
         }
     }
 

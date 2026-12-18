@@ -7,14 +7,18 @@ use crate::ask::{Answer, Question};
 use crate::cli::args::Options;
 use crate::cli::commands::list::ordered;
 use crate::cli::outcome::Outcome;
-use crate::core::context::Context;
+use std::sync::{Arc, Mutex};
+
+use crate::core::context::{Context, ProgressHook};
 use crate::core::errors::{Error, Exit, Result};
 use crate::core::order::{At, Proposal, move_to, place, resolve_ref, same_order};
 use crate::core::patchlist::{self, Patch};
+use crate::live::task_view::TaskView;
+use crate::live::term::{Tone, paint};
 use crate::plugins::sources::parse::source_key;
 use crate::run::propose::compute_proposal;
 use crate::run::r#where::refuse_while_running;
-use crate::views::propose::render;
+use crate::views::propose::{Verdict, hint, render, verdict};
 
 /// The option combinations `move` takes (FR-006).
 fn check_options(o: &Options) -> Result<()> {
@@ -125,6 +129,57 @@ fn interactive(ctx: &mut Context) -> Result<Outcome> {
     Ok(Outcome::new(Exit::Ok, vec!["saved the new order".into()]))
 }
 
+/// The checklist `move --propose` shows on a terminal while it tests merges.
+/// Progress lines (notes, warnings) wait until the list is closed, then print
+/// on stderr below it.
+struct Checklist {
+    view: TaskView,
+    held: Arc<Mutex<Vec<String>>>,
+    progress: ProgressHook,
+}
+
+impl Checklist {
+    /// On a terminal that takes colors, unless something else listens already.
+    fn start(ctx: &mut Context) -> Option<Checklist> {
+        if !ctx.color || ctx.sink.is_some() || ctx.on_task.is_some() {
+            return None;
+        }
+        let branch = ctx.list.as_ref().map(|l| l.branch.clone());
+        let view = TaskView::start("move --propose", branch, true);
+        let (tasks, meters) = (view.clone(), view.clone());
+        ctx.on_task = Some(Box::new(move |id, state, detail| {
+            tasks.task(id, state, detail.unwrap_or(""))
+        }));
+        ctx.on_meter = Some(Box::new(move |id, done, total| meters.meter(id, done, total)));
+        let held = Arc::new(Mutex::new(Vec::new()));
+        let h = held.clone();
+        let progress = std::mem::replace(
+            &mut ctx.on_progress,
+            Box::new(move |line| h.lock().unwrap_or_else(|e| e.into_inner()).push(line.to_string())),
+        );
+        Some(Checklist { view, held, progress })
+    }
+
+    /// Leaves the list in the scrollback (a running task failed with
+    /// `failed`), puts the hooks back, and prints the held lines: warnings in
+    /// amber, the rest dimmed.
+    fn close(self, ctx: &mut Context, failed: bool) {
+        self.view.close(failed);
+        ctx.on_task = None;
+        ctx.on_meter = None;
+        ctx.on_progress = self.progress;
+        for line in self.held.lock().unwrap_or_else(|e| e.into_inner()).iter() {
+            let tone = if line.starts_with("warning:") {
+                Tone::Yellow
+            } else {
+                Tone::Dim
+            };
+            ctx.output
+                .err(format!("{}\n", paint(&format!("debaser: {line}"), Some(tone), true)).as_bytes());
+        }
+    }
+}
+
 /// `move --propose` (FR-013 to FR-021): shows a conflict-reducing order and
 /// applies it on yes, or with `--yes`; it never starts a build (FR-018).
 /// `compute` is the proposal's git work, replaceable in tests. The notes lead
@@ -135,8 +190,14 @@ pub fn proposed(
     yes: bool,
     compute: impl Fn(&Context, bool) -> Result<(Proposal, Vec<String>, Vec<String>)>,
 ) -> Result<Outcome> {
-    let (p, names, notes) = compute(ctx, fetch)?;
-    let mut shown = notes;
+    let checklist = Checklist::start(ctx);
+    let computed = compute(ctx, fetch);
+    if let Some(c) = checklist {
+        c.close(ctx, computed.is_err());
+    }
+    let (p, names, notes) = computed?;
+    let color = ctx.color;
+    let mut shown: Vec<String> = notes.into_iter().map(|n| paint(&n, Some(Tone::Dim), color)).collect();
     shown.extend(render(&p, &names, ctx.color));
     let moved: Vec<usize> = p
         .proposed
@@ -151,29 +212,47 @@ pub fn proposed(
         Outcome::new(Exit::Ok, lines)
     };
     if p.kept {
-        return Ok(with(
+        return Ok(with(&verdict(
             "the proposed order merges with more conflicts than the current one; the current order stays",
-        ));
+            Verdict::Warn,
+            color,
+        )));
     }
     if moved.is_empty() {
-        return Ok(with("the current order is already the best order found"));
+        return Ok(with(&verdict(
+            "the current order is already the best order found",
+            if p.counts.proposed == 0 {
+                Verdict::Good
+            } else {
+                Verdict::Warn
+            },
+            color,
+        )));
     }
     let mut lines = shown.clone();
     lines.push(String::new());
     if !yes {
         if !ctx.asker.terminal() {
-            return Ok(with("run debaser move --propose --yes to apply it"));
+            return Ok(with(&hint(
+                "run ",
+                "debaser move --propose --yes",
+                " to apply it",
+                color,
+            )));
         }
         show(ctx, &lines);
         lines.clear();
         if ctx.asker.ask(&Question::ApplyProposal)? != Answer::Yes {
-            return Ok(Outcome::new(Exit::Ok, vec!["the order is unchanged".into()]));
+            return Ok(Outcome::new(
+                Exit::Ok,
+                vec![verdict("the order is unchanged", Verdict::Quiet, color)],
+            ));
         }
     }
     let current = ctx.list_of()?.patches.clone();
     save(ctx, p.proposed.iter().map(|&i| current[i].clone()).collect())?;
     lines.extend(ordered(ctx, &moved, None)?);
-    lines.extend([String::new(), "next: debaser build".into()]);
+    lines.extend([String::new(), hint("next: ", "debaser build", "", color)]);
     Ok(Outcome::new(Exit::Ok, lines))
 }
 

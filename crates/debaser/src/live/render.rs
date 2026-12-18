@@ -93,9 +93,9 @@ impl Seg {
 }
 
 const VIOLET: &str = "#bb9af7";
-const AMBER: &str = "#e0af68";
-const RED: &str = "#f7768e";
-const GREEN: &str = "#9ece6a";
+pub const AMBER: &str = "#e0af68";
+pub const RED: &str = "#f7768e";
+pub const GREEN: &str = "#9ece6a";
 const GRAY: &str = "#565f89";
 /// The band under an active item: `#292e42`.
 const BAND: &str = "\x1b[48;2;41;46;66m";
@@ -2051,16 +2051,47 @@ pub struct TaskLine {
     pub detail: String,
     pub started_ms: u64,
     pub ms: Option<u64>,
+    /// How far a running task is: `done` of `total` steps.
+    pub meter: Option<(usize, usize)>,
 }
 
 fn task_color(id: &str) -> String {
     match id {
-        "undo" => term::stage_color(Stage::Rebase),
+        "undo" | "upstream" => term::stage_color(Stage::Rebase),
         "artifact" => term::stage_color(Stage::AfterBuild),
-        "install" => term::stage_color(Stage::Verify),
+        "install" | "verify" => term::stage_color(Stage::Verify),
+        "github" | "fetch" => term::stage_color(Stage::Fetch),
+        "pairs" => term::stage_color(Stage::Merge),
         _ => VIOLET,
     }
     .to_string()
+}
+
+/// Cells in a running task's meter.
+const METER_CELLS: usize = 16;
+
+/// A running task's meter: a bar in the task's color, filled in eighths, then `done/total`.
+fn meter_segs(done: usize, total: usize, hex: &str) -> Vec<Seg> {
+    let fill = if total == 0 {
+        0.0
+    } else {
+        (done.min(total) as f64 / total as f64) * METER_CELLS as f64
+    };
+    let mut segs: Vec<Seg> = (0..METER_CELLS)
+        .map(|c| {
+            let part = js_round((fill - c as f64).clamp(0.0, 1.0) * 8.0);
+            if part >= 8 {
+                Seg::new("█").hex(hex.to_string())
+            } else if part > 0 {
+                Seg::new(EIGHTHS[(part - 1) as usize]).hex(hex.to_string())
+            } else {
+                Seg::new("░").hex(hex.to_string()).dim()
+            }
+        })
+        .collect();
+    segs.push(Seg::new(format!(" {done}/{total}")));
+    segs.push(Seg::new("  "));
+    segs
 }
 
 /// A short command's checklist: its title, then a line per task with its mark,
@@ -2091,18 +2122,22 @@ pub fn task_frame(
             TaskState::Skipped => Seg::new("↷").dim(),
         };
         let name = Seg::new(pad_end_utf16(&x.id, name_col))
-            .hex(hex)
+            .hex(hex.clone())
             .dim_if(x.state == TaskState::Skipped);
         let took =
             x.ms.map_or((now_ms as f64 - x.started_ms as f64).max(0.0), |ms| ms as f64);
         let right = vec![Seg::new(clock(took)).dim()];
-        let look = match x.state {
+        let mut look = match (x.state, x.meter) {
+            (TaskState::Running, Some((done, total))) => meter_segs(done, total, &hex),
+            _ => Vec::new(),
+        };
+        look.push(match x.state {
             TaskState::Failed => Seg::new(x.detail.clone()).hex(RED),
             TaskState::Running | TaskState::Skipped => Seg::new(x.detail.clone()).dim(),
             TaskState::Done => Seg::new(x.detail.clone()),
-        };
+        });
         let body = wrap_up_to(
-            &[look],
+            &look,
             edge - width_of(&right) as i64 - 2 - body_col as i64,
             width as i64 - body_col as i64,
             WRAP_ROWS,
@@ -3573,6 +3608,7 @@ mod tests {
             detail: detail.into(),
             started_ms,
             ms,
+            meter: None,
         };
         let tasks = [
             task("undo", TaskState::Done, "integration back at 3b35a04", 0, Some(100)),
@@ -4038,6 +4074,7 @@ mod tests {
             detail,
             started_ms,
             ms,
+            meter: None,
         };
         let tasks = [
             task(
