@@ -265,7 +265,12 @@ fn commits(ctx: &Context, fetch: bool) -> Result<Commits> {
         Some(&format!("{remote} {}", list.upstream.branch)),
     );
     ctx.meter("fetch", 0, list.patches.len() + 1);
-    let upstream = fetch_base(ctx, list, "propose")?.tip;
+    let base = fetch_base(ctx, list, "propose")?;
+    // A moved tag or an unreachable upstream, as a build warns about it.
+    for w in &base.warnings {
+        ctx.progress(&format!("warning: {w}"));
+    }
+    let upstream = base.tip;
     let mut events: Vec<Event> = Vec::new();
     let (mut commit, mut skip) = (Vec::new(), Vec::new());
     for (at, p) in list.patches.iter().enumerate() {

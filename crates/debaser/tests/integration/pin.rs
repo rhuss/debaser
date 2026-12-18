@@ -593,6 +593,29 @@ fn trust_under_a_pin_trusts_the_recipe_at_the_pin() {
     assert!(!built.all().contains("not trusted"), "{}", built.all());
 }
 
+// The base's warnings reach `trust` and `move --propose --fetch` too.
+#[test]
+fn trust_and_a_fetching_proposal_warn_when_the_pinned_upstream_is_unreachable() {
+    let (mut w, tagged, _) = tagged_world();
+    branch(&mut w, "mine", &[("mine.txt", "mine\n")]);
+    branch(&mut w, "two", &[("two.txt", "two\n")]);
+    configure(&w, &["mine", "two"], Extra::default());
+    ok(&run(&mut w, &["pin", "v1.0.0"]));
+    ok(&run(&mut w, &["build"]));
+    let gone = w.root.join("gone.git").display().to_string();
+    git(&w, &w.clone, &["remote", "set-url", "upstream", &gone]);
+    let warning = format!(
+        "debaser: warning: upstream unreachable; building the pinned commit {} found locally\n",
+        short(&tagged)
+    );
+    let trusted = run(&mut w, &["trust"]);
+    ok(&trusted);
+    has(&trusted.err, &warning);
+    let proposed = run(&mut w, &["move", "--propose", "--fetch"]);
+    ok(&proposed);
+    has(&proposed.err, &warning);
+}
+
 #[test]
 fn the_manifest_report_ending_and_publish_message_name_the_pin() {
     let (mut w, tagged, newer) = tagged_world();
