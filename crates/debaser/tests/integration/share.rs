@@ -249,6 +249,28 @@ fn a_fork_that_is_not_public_stops_the_export() {
 }
 
 #[test]
+fn a_fork_a_receiver_cannot_read_stops_the_export() {
+    let (mut w, _, _) = sharing_world();
+    // A private fork: origin pushes over SSH, which works for its owner, and
+    // the repository is not there for an anonymous reader.
+    git(
+        &w,
+        &w.clone,
+        &["remote", "set-url", "--push", "origin", "git@github.com:me/hidden.git"],
+    );
+    let r = run(&mut w, &["export", "--output", "shared.json"]);
+    assert_eq!(r.code, 1, "{}", r.all());
+    has(
+        &r.err,
+        &format!(
+            "debaser: cannot export: the fork file://{}/me/hidden.git is not publicly readable; own branches mine need a public fork\n",
+            w.github.display()
+        ),
+    );
+    assert!(!w.clone.join("shared.json").exists());
+}
+
+#[test]
 fn a_credential_in_the_recipe_or_a_prompt_file_stops_the_export() {
     let (mut w, _, _) = sharing_world();
     let mut recipe = recipe_with_prompt(&w, "prompts/conflict.md");

@@ -68,6 +68,16 @@ pub fn public_fork(url: &str, github_base: &str) -> Option<ForkRef> {
         .then(|| ForkRef::Url(without_credentials(url.trim())))
 }
 
+/// The URL a receiver fetches `fork` from: `{github_base}/owner/repo.git` for
+/// a GitHub fork (`https://github.com/...` outside test worlds), the URL as
+/// the shared file names it otherwise.
+pub fn fork_url(fork: &ForkRef, github_base: &str) -> String {
+    match fork {
+        ForkRef::Repo(repo) => format!("{}/{repo}.git", github_base.trim_end_matches('/')),
+        ForkRef::Url(url) => url.clone(),
+    }
+}
+
 /// The remote of the clone at `repo` that points at the GitHub repository
 /// `owner_repo` (FR-018): compared as `owner/repo`, case-insensitively, after
 /// git applied `insteadOf` rewrites (`ls-remote --get-url`). Without one,
@@ -149,6 +159,20 @@ mod tests {
         ] {
             assert_eq!(public_fork(url, GH), None, "{url}");
         }
+    }
+
+    #[test]
+    fn a_receiver_fetches_a_fork_from_its_public_url() {
+        assert_eq!(
+            fork_url(&ForkRef::Repo("me/widget".into()), GH),
+            "https://github.com/me/widget.git"
+        );
+        assert_eq!(
+            fork_url(&ForkRef::Repo("me/widget".into()), "file:///tmp/w/github/"),
+            "file:///tmp/w/github/me/widget.git"
+        );
+        let fork = public_fork("https://me:secret@git.example.org/me/widget.git", GH).unwrap();
+        assert_eq!(fork_url(&fork, GH), "https://git.example.org/me/widget.git");
     }
 
     #[test]

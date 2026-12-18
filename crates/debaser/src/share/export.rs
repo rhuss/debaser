@@ -10,16 +10,15 @@ use crate::core::context::Context;
 use crate::core::errors::{Error, Result};
 use crate::core::patchlist::Source;
 use crate::core::paths::Paths;
-use crate::git::git::{git, is_ancestor};
+use crate::git::git::{GitOpts, git_with, is_ancestor};
 use crate::git::remotes::{push_url, without_credentials};
-use crate::plugins::sources::branch::pushed_copy;
 use crate::plugins::sources::github::github_base;
 use crate::plugins::sources::parse::display;
 use crate::recipes::validate::{LayerKind, parse_recipe};
 use crate::run::base::has_commit;
 use crate::share::credentials::credential_line;
 use crate::share::format::{SCHEMA_URL, SharedList, SharedPatch, SharedRecipe, SharedSource, SharedUpstream, VERSION};
-use crate::share::urls::{ForkRef, public_fork, upstream_url};
+use crate::share::urls::{ForkRef, fork_url, public_fork, upstream_url};
 
 /// A refusal of the export: `cannot export: <why>`, one line per reason.
 fn stop(reasons: Vec<String>) -> Error {
@@ -89,13 +88,30 @@ pub fn without_links(dir: &Path, path: &str) -> bool {
     true
 }
 
-/// The pushed copies of `branches` on the fork at `url`, by one `ls-remote`;
-/// `None` when the fork cannot be read.
+/// The pushed copies of `branches` on the fork at its public `url`, by one
+/// `ls-remote` as a receiver makes it: no credential helper, no prompt and
+/// no SSH (FR-013); `None` when the fork cannot be read that way.
 fn ls_remote(repo: &Path, url: &str, branches: &[&str]) -> Option<BTreeMap<String, String>> {
-    let mut args = vec!["ls-remote".to_string(), "--end-of-options".into(), url.to_string()];
+    let mut args: Vec<String> = [
+        "-c",
+        "credential.helper=",
+        "-c",
+        "protocol.ssh.allow=never",
+        "ls-remote",
+        "--end-of-options",
+        url,
+    ]
+    .map(String::from)
+    .to_vec();
     args.extend(branches.iter().map(|b| format!("refs/heads/{b}")));
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    let out = git(repo, &args);
+    let anonymous = GitOpts {
+        env: [("GIT_TERMINAL_PROMPT", "0"), ("GIT_ASKPASS", "")]
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .to_vec(),
+        ..GitOpts::default()
+    };
+    let out = git_with(repo, &args, &anonymous);
     if !out.success() {
         return None;
     }
@@ -134,23 +150,23 @@ pub fn export(ctx: &Context) -> Result<(SharedList, Vec<String>)> {
                 own.join(", ")
             )]));
         };
-        fork = public_fork(&url, &base);
-        if fork.is_none() {
+        let Some(public) = public_fork(&url, &base) else {
             return Err(stop(vec![format!(
                 "the fork URL {} is not public; own branches {} need an https or GitHub fork",
                 without_credentials(&url),
                 own.join(", ")
             )]));
-        }
-        pushed = match ls_remote(&ctx.repo, &url, &own) {
-            Some(found) => found,
-            None => {
-                warnings.push("cannot reach the fork; checking the copies it had at the last fetch".into());
-                own.iter()
-                    .filter_map(|b| pushed_copy(snap, b).map(|c| (b.to_string(), c)))
-                    .collect()
-            }
         };
+        // Checked at the URL the file names, as a receiver reads it: a
+        // private fork its owner reaches through the push URL is refused.
+        let public_url = fork_url(&public, &base);
+        pushed = ls_remote(&ctx.repo, &public_url, &own).ok_or_else(|| {
+            stop(vec![format!(
+                "the fork {public_url} is not publicly readable; own branches {} need a public fork",
+                own.join(", ")
+            )])
+        })?;
+        fork = Some(public);
         let missing: Vec<String> = own
             .iter()
             .filter(|b| !pushed.contains_key(**b))

@@ -40,11 +40,20 @@ pub fn git(cwd: &Path, args: &[&str]) -> ProcOutput {
     git_with(cwd, args, &GitOpts::default())
 }
 
+/// The git command `args` run, after any leading `-c <name>=<value>`.
+fn subcommand<'a>(args: &[&'a str]) -> Option<&'a str> {
+    let mut rest = args;
+    while let ["-c", _, tail @ ..] = rest {
+        rest = tail;
+    }
+    rest.first().copied()
+}
+
 /// Runs `git <args>` in `cwd` with options. Stops the process when git was
 /// interrupted. A network command that runs past its timeout gives code 1 and
 /// a message on stderr; a git that can't be started gives code 1 and the reason.
 pub fn git_with(cwd: &Path, args: &[&str], o: &GitOpts) -> ProcOutput {
-    let remote = args.first().is_some_and(|a| NETWORK.contains(a));
+    let remote = subcommand(args).is_some_and(|a| NETWORK.contains(&a));
     let mut cmd = Cmd::new("git").cwd(cwd);
     if o.rerere {
         cmd = cmd.args(RERERE_FLAGS);
@@ -77,7 +86,7 @@ pub fn git_with(cwd: &Path, args: &[&str], o: &GitOpts) -> ProcOutput {
     if out.timed_out {
         let message = format!(
             "git {} gave no result in {NETWORK_TIMEOUT_SECONDS}s and was stopped",
-            args.first().unwrap_or(&"")
+            subcommand(args).unwrap_or("")
         );
         return ProcOutput {
             code: Some(1),
@@ -534,6 +543,16 @@ pub fn name_status(cwd: &Path, a: &str, b: &str) -> Vec<(char, String)> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    #[test]
+    fn the_command_is_found_after_leading_config_options() {
+        assert_eq!(subcommand(&["ls-remote", "x"]), Some("ls-remote"));
+        assert_eq!(
+            subcommand(&["-c", "credential.helper=", "-c", "a.b=c", "ls-remote", "x"]),
+            Some("ls-remote")
+        );
+        assert_eq!(subcommand(&["-c", "a.b=c"]), None);
+    }
     use std::path::PathBuf;
 
     /// A fresh repository on `main` with an identity, removed on drop.

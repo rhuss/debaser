@@ -56,17 +56,7 @@ struct Copy {
 /// The pushed copy lives where origin pushes to: when origin fetches from
 /// elsewhere (upstream), it is read from the push URL into debaser's fork ref.
 fn copy_of(name: &str, ctx: &FetchContext) -> Copy {
-    copy_in(name, ctx.snap)
-}
-
-/// The commit of own branch `name`'s pushed copy as last fetched (the ref
-/// [`copy_of`] keeps it in), without a fetch (spec 014, research R9).
-pub(crate) fn pushed_copy(snap: &crate::git::query::RepoSnapshot, name: &str) -> Option<String> {
-    snap.commit(&copy_in(name, snap).r#ref)
-}
-
-/// [`copy_of`] from the repository's snapshot alone.
-fn copy_in(name: &str, snap: &crate::git::query::RepoSnapshot) -> Copy {
+    let snap = ctx.snap;
     let origin = snap.has_remote("origin");
     let push = if origin {
         remotes::push_url(snap, "origin")
