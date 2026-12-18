@@ -4,7 +4,7 @@ Field rules are in [data-model.md](../data-model.md#sharedlist-new-file-schemass
 
 ```json
 {
-  "$schema": "https://raw.githubusercontent.com/rhuss/debaser/main/schemas/shared-1.json",
+  "$schema": "https://ro14nd.de/debaser/schemas/shared-1.json",
   "version": 1,
   "upstream": {
     "url": "https://github.com/acme/widget.git",

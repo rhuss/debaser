@@ -189,10 +189,7 @@ fn the_published_ids_and_draft() {
     for (name, id) in [
         ("recipe-2.json", "https://ro14nd.de/debaser/schemas/recipe-2.json"),
         ("patches-2.json", "https://ro14nd.de/debaser/schemas/patches-2.json"),
-        (
-            "shared-1.json",
-            "https://raw.githubusercontent.com/rhuss/debaser/main/schemas/shared-1.json",
-        ),
+        ("shared-1.json", "https://ro14nd.de/debaser/schemas/shared-1.json"),
     ] {
         let s = schema(name);
         assert_eq!(s["$schema"], "https://json-schema.org/draft/2020-12/schema", "{name}");

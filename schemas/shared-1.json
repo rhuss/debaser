@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/rhuss/debaser/main/schemas/shared-1.json",
+  "$id": "https://ro14nd.de/debaser/schemas/shared-1.json",
   "title": "SharedList",
   "description": "A shared, portable description of a build: what to rebuild it from.",
   "type": "object",
@@ -9,9 +9,9 @@
       "description": "The schema of this file.",
       "type": "string",
       "examples": [
-        "https://raw.githubusercontent.com/rhuss/debaser/main/schemas/shared-1.json"
+        "https://ro14nd.de/debaser/schemas/shared-1.json"
       ],
-      "default": "https://raw.githubusercontent.com/rhuss/debaser/main/schemas/shared-1.json"
+      "default": "https://ro14nd.de/debaser/schemas/shared-1.json"
     },
     "version": {
       "description": "The format version, always 1.",

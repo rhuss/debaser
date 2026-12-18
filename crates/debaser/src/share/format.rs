@@ -14,7 +14,7 @@ use serde_json::Value;
 use crate::core::patchlist::{AcceptanceCheck, Patch, Source, UpstreamPin, is_full_sha, is_repo_name, is_tag_name};
 
 /// The `$schema` URL every exported file carries.
-pub const SCHEMA_URL: &str = "https://raw.githubusercontent.com/rhuss/debaser/main/schemas/shared-1.json";
+pub const SCHEMA_URL: &str = "https://ro14nd.de/debaser/schemas/shared-1.json";
 /// The shared file format this debaser reads and writes.
 pub const VERSION: u64 = 1;
 
