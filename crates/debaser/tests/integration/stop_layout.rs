@@ -142,7 +142,7 @@ fn a_harness_missing_a_command_at_a_failing_step_says_so() {
 
 #[test]
 fn a_harness_that_times_out_every_time_points_at_the_time_limit() {
-    let (mut w, h) = conflict_world("exec sleep 5", json!({ "attempts": 2, "timeout_seconds": 1 }));
+    let (mut w, h) = conflict_world("exec sleep 5", json!({ "attempts": 2, "timeout": 1 }));
     let result = run(&mut w, &["build"]);
     assert_eq!(result.code, 5, "{}", result.all());
     let lines = stop_lines(&result.out);
@@ -156,7 +156,7 @@ fn a_harness_that_times_out_every_time_points_at_the_time_limit() {
     let fix = fix_block(&lines);
     let list = dir_of(&w).join("patches.json").display().to_string();
     assert!(
-        fix[0].starts_with(&format!("    harness.timeout_seconds in {list}  ")),
+        fix[0].starts_with(&format!("    harness.timeout in {list}  ")),
         "{fix:?}"
     );
     assert!(fix[0].ends_with("raise the time limit"));

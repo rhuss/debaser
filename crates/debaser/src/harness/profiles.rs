@@ -1,0 +1,150 @@
+//! The built-in call of each agent profile (spec 015, FR-014; research R1).
+//!
+//! A profile is data, not a branch: one row per agent. Debaser appends only
+//! the per-kind streaming flags it appends today; the project-specific tools
+//! (test runners, package managers) stay an explicit `command`.
+
+use crate::plugins::harness::registry;
+
+/// The prompt placeholder the built-in calls carry.
+pub const PROMPT: &str = "Follow the instructions in {prompt_file}";
+
+/// The argv that runs `kind` with no custom command, or `None` for `plain`
+/// and for names debaser does not know.
+pub fn builtin(kind: &str) -> Option<Vec<String>> {
+    let argv: &[&str] = match kind {
+        "claude" => &[
+            "claude",
+            "-p",
+            PROMPT,
+            "--allowedTools",
+            "Read,Edit,Write,Grep,Glob",
+        ],
+        "codex" => &[
+            "codex",
+            "exec",
+            "--sandbox",
+            "workspace-write",
+            "--skip-git-repo-check",
+            PROMPT,
+        ],
+        "pi" => &["pi", "-p", "--tools", "read,edit,bash", "@{prompt_file}"],
+        "opencode" => &["opencode", "run", "--auto", PROMPT],
+        _ => return None,
+    };
+    Some(argv.iter().map(|s| (*s).to_string()).collect())
+}
+
+/// Every profile with a one-line description, in the adapters' order. `plain`
+/// has no built-in call and says so.
+pub fn known() -> &'static [(&'static str, &'static str)] {
+    &[
+        ("claude", "Claude Code: claude -p with read, edit, write, glob and grep"),
+        ("codex", "Codex: codex exec in a workspace-write sandbox"),
+        ("pi", "pi: pi -p with the read, edit and bash tools"),
+        ("opencode", "OpenCode: opencode run --auto"),
+        ("plain", "plain: no built-in call; a command is required"),
+    ]
+}
+
+/// The adapters' names, for messages that list the known kinds.
+pub fn names() -> Vec<&'static str> {
+    registry::names()
+}
+
+/// Whether `name` is a profile debaser ships.
+pub fn is_known(name: &str) -> bool {
+    registry::get(name).is_some()
+}
+
+/// A command line for people to read: arguments with no spaces or quoting
+/// characters stand bare, the rest are double-quoted, as the display shows the
+/// built-in calls.
+pub fn join(argv: &[String]) -> String {
+    argv.iter().map(|arg| quote(arg)).collect::<Vec<_>>().join(" ")
+}
+
+fn quote(arg: &str) -> String {
+    let safe = !arg.is_empty()
+        && arg
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-_./:=,@{}".contains(c));
+    if safe {
+        return arg.to_string();
+    }
+    let mut out = String::from("\"");
+    for c in arg.chars() {
+        if matches!(c, '"' | '\\' | '$' | '`') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out.push('"');
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn v(args: &[&str]) -> Vec<String> {
+        args.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn every_named_agent_has_exactly_the_documented_builtin_call() {
+        assert_eq!(
+            builtin("claude").unwrap(),
+            v(&[
+                "claude",
+                "-p",
+                "Follow the instructions in {prompt_file}",
+                "--allowedTools",
+                "Read,Edit,Write,Grep,Glob"
+            ])
+        );
+        assert_eq!(
+            builtin("codex").unwrap(),
+            v(&[
+                "codex",
+                "exec",
+                "--sandbox",
+                "workspace-write",
+                "--skip-git-repo-check",
+                "Follow the instructions in {prompt_file}"
+            ])
+        );
+        assert_eq!(
+            builtin("pi").unwrap(),
+            v(&["pi", "-p", "--tools", "read,edit,bash", "@{prompt_file}"])
+        );
+        assert_eq!(
+            builtin("opencode").unwrap(),
+            v(&["opencode", "run", "--auto", "Follow the instructions in {prompt_file}"])
+        );
+        assert_eq!(builtin("plain"), None);
+        assert_eq!(builtin("nonsense"), None);
+    }
+
+    #[test]
+    fn the_known_profiles_are_listed_with_the_adapters_and_plain_has_no_call() {
+        let names: Vec<&str> = known().iter().map(|(name, _)| *name).collect();
+        assert_eq!(names, ["claude", "codex", "pi", "opencode", "plain"]);
+        assert!(known().iter().all(|(_, line)| !line.is_empty()));
+        for (name, _) in known() {
+            assert!(is_known(name), "{name}");
+            assert_eq!(builtin(name).is_some(), *name != "plain", "{name}");
+        }
+        assert_eq!(names, self::names());
+    }
+
+    #[test]
+    fn a_command_line_quotes_only_what_needs_it() {
+        assert_eq!(
+            join(&builtin("claude").unwrap()),
+            "claude -p \"Follow the instructions in {prompt_file}\" --allowedTools Read,Edit,Write,Grep,Glob"
+        );
+        assert_eq!(join(&builtin("pi").unwrap()), "pi -p --tools read,edit,bash @{prompt_file}");
+        assert_eq!(join(&v(&["a b", "plain", "say \"hi\""])), "\"a b\" plain \"say \\\"hi\\\"\"");
+    }
+}

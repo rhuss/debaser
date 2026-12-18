@@ -531,7 +531,7 @@ fn drive(
                 on_activity: on_activity.as_deref(),
             },
         )?;
-        let verdict = judge(&call, h.timeout_seconds, || {
+        let verdict = judge(&call, h.timeout, || {
             accept_conflict(tree, &files, &head, &before, &[])
         })?;
         if verdict.broken() {
@@ -1127,7 +1127,7 @@ fn fix_branch(
         },
     )?;
     let leftovers = Leftovers::of(ctx);
-    let verdict = judge(&call, h.timeout_seconds, || {
+    let verdict = judge(&call, h.timeout, || {
         accept_fix(tree, &head, &before, &[], &leftovers)
     })?;
     harness_end(ctx, &live, call.usage, &verdict);

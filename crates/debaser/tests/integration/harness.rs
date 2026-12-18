@@ -221,7 +221,7 @@ fn harness_resolutions_that_time_out_are_rejected_until_attempts_run_out() {
     let marks = w.root.join("starts");
     fs::create_dir_all(&marks).unwrap();
     let body = format!(": > \"{}/$$\"\nexec sleep 60", marks.display());
-    rejected_until_attempts_run_out(&mut w, &body, json!({ "timeout_seconds": 1 }), "timed out after 1s");
+    rejected_until_attempts_run_out(&mut w, &body, json!({ "timeout": 1 }), "timed out after 1s");
     let ended = SystemTime::now();
     let mut starts: Vec<SystemTime> = fs::read_dir(&marks)
         .unwrap()
@@ -690,7 +690,7 @@ fn a_harness_that_times_out_takes_its_children_with_it() {
     configure(
         &w,
         &["left", "right"],
-        harnessed(&h, json!({ "attempts": 1, "timeout_seconds": 1 })),
+        harnessed(&h, json!({ "attempts": 1, "timeout": 1 })),
     );
     let result = run(&mut w, &["build"]);
     let deadline = Instant::now() + Duration::from_secs(5);

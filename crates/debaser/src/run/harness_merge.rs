@@ -103,7 +103,7 @@ pub fn resolve_conflict(ctx: &Context, run: &mut RunState, index: usize, files: 
                 on_activity: on_activity.as_deref(),
             },
         )?;
-        let verdict = judge(&call, h.timeout_seconds, || {
+        let verdict = judge(&call, h.timeout, || {
             accept_conflict(&repo, files, &at, &before, &exclude)
         })?;
         harness_end(ctx, &live, call.usage, &verdict);

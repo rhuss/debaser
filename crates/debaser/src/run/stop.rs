@@ -11,7 +11,7 @@ use crate::core::runstate::{Attribution, AttributionKind, RunState, Stop, StopFa
 use crate::git::git::head;
 use crate::git::snapshot::snapshot;
 use crate::harness::prompts::{Var, fill, template};
-use crate::harness::select::Harness;
+use crate::harness::select::{Harness, configured_command};
 use crate::plugins::parsers::registry::for_step;
 use crate::recipes::format::PromptName;
 use crate::report::report::write_report;
@@ -293,11 +293,15 @@ pub fn fix_prompt(run: &RunState, step: &str) -> PathBuf {
 /// The ready-to-run command for the prompt at `path`: the configured harness
 /// (or claude) on it, in the build directory.
 pub fn run_it(ctx: &Context, path: &Path) -> String {
-    let harness = ctx.list.as_ref().and_then(|l| l.harness.as_ref());
+    let harness = ctx
+        .list
+        .as_ref()
+        .and_then(|l| l.harness.as_ref())
+        .and_then(configured_command);
     format!(
         "cd {} && {}",
         word(&ctx.repo.display().to_string()),
-        command_on(ctx, harness.map(|h| h.command.command.as_slice()), path)
+        command_on(ctx, harness.as_deref(), path)
     )
 }
 
@@ -352,8 +356,12 @@ pub fn conflict_prompt(ctx: &Context, run: &RunState, p: &ConflictPatch, files: 
 /// The command that runs the configured harness (or claude) on the prompt at `path`.
 #[cfg(test)]
 fn agent_command(ctx: &Context, path: &Path) -> String {
-    let harness = ctx.list.as_ref().and_then(|l| l.harness.as_ref());
-    command_on(ctx, harness.map(|h| h.command.command.as_slice()), path)
+    let harness = ctx
+        .list
+        .as_ref()
+        .and_then(|l| l.harness.as_ref())
+        .and_then(configured_command);
+    command_on(ctx, harness.as_deref(), path)
 }
 
 /// The harness `command` (or claude, without one) on the prompt at `path`.
@@ -438,10 +446,10 @@ mod tests {
         });
         list.harness = harness.map(|c| HarnessConfig {
             command: HarnessCommand {
-                command: c.iter().map(|s| s.to_string()).collect(),
+                command: Some(c.iter().map(|s| s.to_string()).collect()),
                 kind: None,
             },
-            timeout_seconds: None,
+            timeout: None,
             attempts: None,
             tasks: None,
         });

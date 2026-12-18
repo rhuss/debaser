@@ -140,7 +140,7 @@ pub fn invoke(h: &Harness, task: HarnessTask, text: &str, o: &Invoke) -> Result<
         }
     };
     let drain = Drain {
-        timeout: Duration::try_from_secs_f64(h.timeout_seconds).ok(),
+        timeout: Duration::try_from_secs_f64(h.timeout).ok(),
         kill_after_exit: true,
         grace: Duration::from_secs(1),
         grace_timed_out: Duration::from_secs(1),
@@ -168,7 +168,7 @@ pub fn invoke(h: &Harness, task: HarnessTask, text: &str, o: &Invoke) -> Result<
     append(
         &mut log_file,
         if end.timed_out {
-            format!("\n(killed after {}s)\n", js_number_string(h.timeout_seconds))
+            format!("\n(killed after {}s)\n", js_number_string(h.timeout))
         } else {
             format!("\n(exit {})\n", end.exited())
         }
@@ -252,7 +252,7 @@ mod tests {
                 "{prompt_file}".into(),
             ],
             kind: kind.into(),
-            timeout_seconds: timeout,
+            timeout,
             attempts: 3,
         }
     }
@@ -399,7 +399,7 @@ mod tests {
         let h = Harness {
             command: vec!["./missing-agent".into(), "-p".into()],
             kind: "plain".into(),
-            timeout_seconds: 60.0,
+            timeout: 60.0,
             attempts: 3,
         };
         let call = invoke(
