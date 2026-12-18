@@ -11,7 +11,7 @@ use crate::core::errors::Result;
 use crate::core::json::{to_compact, write_json_atomic};
 use crate::core::patchlist::Source;
 use crate::core::paths::{Env, Paths};
-use crate::core::runstate::RunState;
+use crate::core::runstate::{RunState, SubstitutedCommit};
 use crate::git::git::head;
 use crate::git::remotes::{push_url, without_credentials};
 use std::path::Path;
@@ -32,6 +32,8 @@ pub struct ManifestPatch {
     pub display: String,
     pub commit: String,
     pub pinned: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub substitution: Option<SubstitutedCommit>,
 }
 
 /// A patch as 0.1.2's manifest listed it, for `DEBASER_PATCHES`.
@@ -83,6 +85,7 @@ pub fn manifest_of(ctx: &Context, run: &RunState, commit: &str) -> Result<Manife
                 display: p.display.clone(),
                 commit: p.commit.clone().unwrap_or_default(),
                 pinned: p.pin.is_some(),
+                substitution: p.substituted_commit(),
             })
             .collect(),
         pins: merged.iter().map(|p| p.pin.clone()).collect(),
@@ -146,6 +149,7 @@ mod tests {
         merge: Option<&str>,
     ) -> PlannedPatch {
         PlannedPatch {
+            substitution: None,
             source,
             display: display.into(),
             description: String::new(),

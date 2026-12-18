@@ -1955,6 +1955,7 @@ mod tests {
         run.plan = ["a", "b", "c", "d"]
             .iter()
             .map(|d| PlannedPatch {
+                substitution: None,
                 source: Source::Branch { name: d.to_string() },
                 display: d.to_string(),
                 description: String::new(),

@@ -331,6 +331,7 @@ fn write_list(w: &World, patches: &[&str], extra: Extra) {
             source: parse(arg, UPSTREAM_REPO).unwrap_or_else(|e| panic!("{arg}: {e:?}")),
             description: format!("about {arg}"),
             added: "2026-11-04".into(),
+            substitution: None,
             pin: None,
             acceptance: None,
         })

@@ -146,6 +146,16 @@ pub fn run(ctx: &mut Context, o: &Options) -> Result<Outcome> {
     if !snap.has_remote("origin") {
         return Err(Error::msg("there is no origin remote to push to"));
     }
+    let substitutes: Vec<_> = list.patches.iter().filter_map(|p| p.substitution.as_ref()).collect();
+    let fork = crate::git::remotes::push_url(snap, "origin").map(|url| crate::git::remotes::without_credentials(&url));
+    for copy in &substitutes {
+        if o.positionals.contains(&copy.branch) && fork.as_deref() != Some(copy.fork.as_str()) {
+            return Err(Error::msg(format!(
+                "{}: origin no longer pushes to the recorded fork",
+                copy.branch
+            )));
+        }
+    }
     let remote = ctx.upstream_remote()?;
     let upstream = snap.commit(&format!("refs/remotes/{remote}/{}", list.upstream.branch));
     // The names a push may be given: every own branch of the list (a pinned
@@ -153,7 +163,7 @@ pub fn run(ctx: &mut Context, o: &Options) -> Result<Outcome> {
     let mut known: BTreeSet<String> = list
         .patches
         .iter()
-        .filter_map(|p| match &p.source {
+        .filter_map(|p| match p.effective_source().as_ref() {
             Source::Branch { name } => Some(name.clone()),
             _ => None,
         })
@@ -284,7 +294,15 @@ pub fn run(ctx: &mut Context, o: &Options) -> Result<Outcome> {
         .map(|r| r.review.as_ref().map(|v| v.fixes.clone()).filter(|f| !f.is_empty()))
         .collect();
     let mut targets: Vec<&mut RebaseResult> = own.iter_mut().collect();
-    let (shown, after) = push_each(&ctx.repo, &ctx.dir, &report_dir, &mut targets, published, &names)?;
+    let (shown, after) = push_each(
+        &ctx.repo,
+        &ctx.dir,
+        &report_dir,
+        &mut targets,
+        published,
+        &names,
+        &substitutes,
+    )?;
     let mut lines: Vec<String> = Vec::new();
     for ((r, shown), with_fixes) in own.iter().zip(shown).zip(&fixes_of) {
         match (r.push, with_fixes) {

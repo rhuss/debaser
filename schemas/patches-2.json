@@ -508,6 +508,25 @@
               "match": "widget \\d+"
             }
           ]
+        },
+        "substitution": {
+          "description": "Use a branch on the recorded fork while retaining the PR as the patch identity.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Substitution"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "examples": [
+            {
+              "branch": "rebase/widget-109",
+              "fork": "https://github.com/me/widget.git",
+              "originalHead": "0123456789abcdef0123456789abcdef01234567",
+              "originalUpstream": "fedcba9876543210fedcba9876543210fedcba9876"
+            }
+          ]
         }
       },
       "required": [
@@ -669,6 +688,48 @@
         "run"
       ]
     },
+    "Substitution": {
+      "description": "A branch in the operator's fork used for an external pull request.",
+      "type": "object",
+      "properties": {
+        "branch": {
+          "description": "The branch that supplies this patch's commits.",
+          "type": "string",
+          "examples": [
+            "rebase/widget-109"
+          ]
+        },
+        "fork": {
+          "description": "The credential-free destination that origin pushes to.",
+          "type": "string",
+          "examples": [
+            "https://github.com/me/widget.git"
+          ]
+        },
+        "originalHead": {
+          "description": "The original PR head when the substitute was created.",
+          "type": "string",
+          "examples": [
+            "0123456789abcdef0123456789abcdef01234567"
+          ],
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "originalUpstream": {
+          "description": "The configured upstream commit fetched when the substitute was created.",
+          "type": "string",
+          "examples": [
+            "fedcba9876543210fedcba9876543210fedcba9876"
+          ],
+          "pattern": "^[0-9a-f]{40}$"
+        }
+      },
+      "required": [
+        "branch",
+        "fork",
+        "originalHead",
+        "originalUpstream"
+      ]
+    },
     "RetiredPatch": {
       "description": "A patch taken out of the merge order, kept for reference.",
       "type": "object",
@@ -726,6 +787,25 @@
                 "--version"
               ],
               "match": "widget \\d+"
+            }
+          ]
+        },
+        "substitution": {
+          "description": "Use a branch on the recorded fork while retaining the PR as the patch identity.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Substitution"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "examples": [
+            {
+              "branch": "rebase/widget-109",
+              "fork": "https://github.com/me/widget.git",
+              "originalHead": "0123456789abcdef0123456789abcdef01234567",
+              "originalUpstream": "fedcba9876543210fedcba9876543210fedcba9876"
             }
           ]
         },

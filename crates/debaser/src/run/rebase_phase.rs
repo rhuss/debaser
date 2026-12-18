@@ -14,7 +14,7 @@ use crate::cli::outcome::Outcome;
 use crate::core::clock::now_iso;
 use crate::core::context::{Context, signal};
 use crate::core::errors::{Error, Exit, Result};
-use crate::core::patchlist::{RebaseMode, Source};
+use crate::core::patchlist::RebaseMode;
 use crate::core::runstate::{
     HarnessTask, Phase, PushOutcome, RebaseOutcome, RebaseResult, RebaseStop, Replaced, RunState, Start, Stop,
     UpstreamTip, clear_run, load_run,
@@ -264,10 +264,7 @@ fn plan_own_branches(run: &mut RunState, rebased: &[RebaseResult]) {
         }
         // A patch with a result of its own (an own PR among them), or a branch patch by its name.
         let by_result = rebased.iter().find(|r| r.patch == p.display).map(|r| r.branch.clone());
-        let by_name = match &p.source {
-            Source::Branch { name } => Some(name.clone()),
-            _ => None,
-        };
+        let by_name = p.own_branch().map(String::from);
         let Some(branch) = by_result.clone().or(by_name) else {
             continue;
         };
@@ -397,7 +394,16 @@ pub fn offer_push(ctx: &Context, run: &mut RunState) -> Result<Pushed> {
     let list = ctx.list_of()?;
     let published = published_own_branch(&ctx.repo, list);
     let names = run_names(ctx, run_name_mode(ctx));
-    let pushed_lines = push(&ctx.repo, &ctx.dir, &report_dir, &mut targets, published, &names)?;
+    let substitutes: Vec<_> = run.plan.iter().filter_map(|p| p.substitution.as_ref()).collect();
+    let pushed_lines = push(
+        &ctx.repo,
+        &ctx.dir,
+        &report_dir,
+        &mut targets,
+        published,
+        &names,
+        &substitutes,
+    )?;
     let pushed = targets.iter().filter(|r| r.push == Some(PushOutcome::Pushed)).count();
     let refused = targets.iter().any(|r| r.push == Some(PushOutcome::Refused));
     end_item(run, "push", 0);
@@ -490,6 +496,16 @@ pub fn rebase_command(
     ctx.progress(&format!("fetching {remote} {}", list.upstream.branch));
     run.upstream.tip = fetch_remote(&repo, &remote, &list.upstream.branch)?;
     let tip = run.upstream.tip.clone();
+    for patch in list.patches.iter().filter(|p| p.substitution.is_some()) {
+        let planned = super::fetch::fetch_patch(ctx, patch, &tip, &mut run.events)?;
+        run.plan.push(planned);
+    }
+    let skip = run
+        .plan
+        .iter()
+        .filter(|p| p.skip.is_some())
+        .map(|p| p.display.clone())
+        .collect();
     load_run_recipe(ctx, &mut run, &tip)?;
     run.report_dir = new_report_dir(ctx, "")?;
     let e = env_of(ctx, &run)?;
@@ -506,7 +522,7 @@ pub fn rebase_command(
         },
         mode.or(list.rebase).unwrap_or(RebaseMode::All),
         &SelectOpts {
-            skip: BTreeSet::new(),
+            skip,
             fetch: true,
             in_worktree,
         },
@@ -549,6 +565,7 @@ fn rebase_loop(ctx: &Context, mut run: RunState) -> Result<Outcome> {
         }
     }
     let rebased = run.rebased.clone().unwrap_or_default();
+    plan_own_branches(&mut run, &rebased);
     stage(ctx, Stage::Rebase, StageState::Done, Some(&rebase_summary(&rebased)));
     let pushed = offer_push(ctx, &mut run)?;
     let code = if pushed.refused { Exit::Usage } else { Exit::Ok };

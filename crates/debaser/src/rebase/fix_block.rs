@@ -350,6 +350,7 @@ mod tests {
             Phase::Report,
         );
         let planned = |name: &str| PlannedPatch {
+            substitution: None,
             source: Source::Branch { name: name.into() },
             display: name.into(),
             description: String::new(),

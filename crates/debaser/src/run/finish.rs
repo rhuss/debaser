@@ -492,6 +492,7 @@ mod tests {
         );
         run.report_dir = "/r".into();
         run.plan.push(PlannedPatch {
+            substitution: None,
             source: Source::Branch { name: "b".into() },
             display: "b".into(),
             description: String::new(),

@@ -16,6 +16,7 @@ pub mod recipe;
 pub mod remove;
 pub mod rollback;
 pub mod status;
+pub mod substitute;
 pub mod trust;
 
 use std::sync::{Arc, Mutex};
@@ -54,6 +55,7 @@ pub fn run(verb: &Verb, ctx: &mut Context, o: &Options) -> Result<Outcome> {
     match verb.name {
         "add" => add::run(ctx, o),
         "remove" => remove::run(ctx, o),
+        "substitute" => substitute::run(ctx, o),
         "move" => move_cmd::run(ctx, o),
         "list" => list::run(ctx, o),
         "build" => build::run(ctx, o),

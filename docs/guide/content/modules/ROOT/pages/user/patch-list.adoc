@@ -225,6 +225,32 @@ debaser add <source> --pin <sha>
 `debaser list` and `debaser status` both show the pin with its short SHA.
 To change or drop the pin of a patch already in the list, edit its `pin` entry in `patches.json` (see <<edit-by-hand>>).
 
+[#substitute]
+== Rebase an external pull request in your fork
+
+When a PR conflicts with upstream and its branch belongs to someone else, use a branch in your fork to carry the resolved version. The original PR keeps its position, GitHub link, and acceptance check. Add the PR to the patch list first, then choose a new branch name on the fork that `origin` pushes to.
+
+[source,bash]
+----
+debaser substitute 'tals/corgi#74' rebase/corgi-74
+debaser build
+debaser push rebase/corgi-74
+debaser substitute 'tals/corgi#74' --handoff
+----
+
+The first command starts the branch at the PR head. The build uses the usual xref:user/own-branches.adoc[own-branch rebase and review workflow] for the substitute. Read the build report and resolve any remaining conflicts. If the branch was already up to date and Debaser reports no pending push, publish the branch to your fork with Git. The handoff prints Markdown with the exact published commit, its range-diff, and any checks recorded for that commit. Share it on the existing PR so the maintainer can review the resolved commits and update the original branch if the PR head still matches.
+
+`debaser status --fetch` checks whether the original PR head has moved. When it changes, a new build or rebase stops before rewriting branches. Run `debaser substitute` with a fresh branch name to prepare the new head, or run `debaser substitute 'tals/corgi#74' --clear` to build directly from the PR again. Both commands keep the previous branch for review. If the PR lands on the configured upstream branch, a build skips it.
+
+A dependent branch may still carry the old versions of the parent's commits. For example, `tals/corgi#198` targets the branch from `#74`. Before rebasing the dependent branch, identify the last parent commit that is actually in its history. Inspect the merge base with the saved original PR head and check that the range after it contains just the dependent commits. With the dependent branch available locally, replay that range on the substitute.
+
+[source,bash]
+----
+git rebase --onto rebase/corgi-74 <old-stack-base> <dependent-branch>
+----
+
+Build the complete patch list to check both changes together. If the maintainer lands a different commit series, check the dependent branch again when switching back.
+
 == Order
 
 debaser merges the patches in the order of the list, the first patch first.
