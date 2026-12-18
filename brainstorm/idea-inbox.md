@@ -478,3 +478,12 @@ Ideas captured from code reviews for future brainstorming.
 - **Summary**: With two incomparable merge bases, the cut point from one merge base can replay a post-pin upstream commit.
 
 > Computing the replay set against the whole tracked history would close the gap.
+
+### criss-cross-cut-point-replay-set
+
+- **Source**: review decision
+- **Date**: 2026-12-18
+- **Reference**: 014-pin-and-share-patchlist
+- **Summary**: Under a pin, replay an own branch's commits as `git rev-list --no-merges <branch> --not <tracked> <pin>` instead of `rebase --onto <pin> <cut>` from one merge base, so criss-cross history can never bring an upstream commit newer than the pin.
+
+> Today `cut_point` takes git's first merge base and the run only warns when `merge-base --all` finds several (`<branch> has several merge bases with upstream; ...`). A proper fix computes the replay set against every merge base: the commits reachable from the branch but from neither the tracked tip nor the pin, replayed with `cherry-pick` or a generated rebase todo onto the pin, keeping rerere, the harness and the fix review as they are. Up to date then means that set is empty and the branch descends from the pin. Needs a criss-cross fixture in the integration world (a side line merged both into main and into the branch) and a check that the warning goes away.

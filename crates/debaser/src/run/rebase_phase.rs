@@ -28,6 +28,7 @@ use crate::live::events::{BeginCommand, ItemState, RunEvent, Stage, StageState};
 use crate::live::state::{rebase_item, rebase_summary};
 use crate::proc::interrupt::on_interrupt;
 use crate::publish::target::published_own_branch;
+use crate::rebase::cut::{several_bases, several_bases_warning};
 use crate::rebase::fix_block;
 use crate::rebase::origin_copy::{take_planned, take_selected, unmoved_note};
 use crate::rebase::own_block::{self, RunKind};
@@ -130,6 +131,7 @@ pub fn before_build(ctx: &Context, run: &mut RunState, mode: RebaseMode, in_work
     if let Some(note) = &chosen.note {
         event(&mut run.events, "rebase-note", None, None, Some(note.clone()));
     }
+    warn_several_bases(&ctx.repo, run, &chosen.targets);
     crate::rebase::fixes::attach(&ctx.repo, &record, &snap, &mut chosen.results);
     live::branch_marks(ctx, &own_branches(&chosen))?;
     run.rebased = Some(chosen.results.clone());
@@ -202,6 +204,28 @@ fn warn_newer_own(ctx: &Context, run: &mut RunState) {
     }
     for (patch, warning) in warnings {
         event(&mut run.events, "base-warning", Some(&patch), None, Some(warning));
+    }
+}
+
+/// Under a pin, an own branch to rebase whose history has several merge
+/// bases with upstream (criss-cross) is cut at one of them, which can bring
+/// an upstream commit newer than the pin: rebased all the same, with a
+/// warning (spec 014, research R3).
+fn warn_several_bases(repo: &Path, run: &mut RunState, targets: &[crate::core::runstate::RebaseTarget]) {
+    let (Some(_), Some(tracked)) = (&run.upstream.pin, run.upstream.tracked.clone()) else {
+        return;
+    };
+    let pin = run.upstream.tip.clone();
+    for t in targets {
+        if several_bases(repo, &t.from, &pin, &tracked) {
+            event(
+                &mut run.events,
+                "base-warning",
+                Some(&t.patch),
+                None,
+                Some(several_bases_warning(&t.branch)),
+            );
+        }
     }
 }
 
@@ -563,6 +587,7 @@ pub fn rebase_command(
     if let Some(note) = &chosen.note {
         event(&mut run.events, "rebase-note", None, None, Some(note.clone()));
     }
+    warn_several_bases(&repo, &mut run, &chosen.targets);
     crate::rebase::fixes::attach(&repo, &record, &snap, &mut chosen.results);
     live::branch_marks(ctx, &own_branches(&chosen))?;
     run.rebased = Some(chosen.results.clone());
