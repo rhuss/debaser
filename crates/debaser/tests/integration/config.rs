@@ -567,6 +567,70 @@ fn config_stores_and_shows_timeout_durations_and_refuses_the_old_key() {
     assert!(!read(dir_of(&w).join("patches.json")).contains("timeout:"));
 }
 
+/// Spec 015, US5: `--json` is one document, whether or not the output is a
+/// terminal, with every setting's value and source in display order.
+#[test]
+fn config_json_prints_every_setting_with_its_value_and_source() {
+    let mut w = world();
+    configure_tree(&w, &[], Extra::default());
+    let r = run(&mut w, &["config", "--json"]);
+    assert_eq!(r.code, 0, "{}", r.all());
+    let doc = json_of(&r.out);
+    let keys: Vec<&str> = doc.as_object().unwrap().keys().map(String::as_str).collect();
+    assert_eq!(keys.first(), Some(&"branch"));
+    assert_eq!(keys.last(), Some(&"harness.tasks"));
+    assert_eq!(doc["branch"], json!({ "value": "debaser", "source": "set" }));
+    assert_eq!(doc["harness.kind"], json!({ "value": null, "source": "default" }));
+    assert_eq!(doc["harness.command"], json!({ "value": null, "source": "default" }));
+    assert_eq!(doc["harness.timeout"], json!({ "value": "15m", "source": "default" }));
+    assert_eq!(doc["harness.attempts"], json!({ "value": 3, "source": "default" }));
+    assert_eq!(doc["harness.tasks"], json!({ "value": {}, "source": "default" }));
+    assert_eq!(doc["tree"], json!({ "value": null, "source": "default" }));
+
+    // With a profile, the command is the expanded argv with source default.
+    edit_list(&w, |list| {
+        list.insert(
+            "harness".into(),
+            json!({ "kind": "claude", "timeout": "1h30m", "tasks": { "check": { "kind": "pi" } } }),
+        );
+    });
+    let doc = json_of(&run(&mut w, &["config", "--json"]).out);
+    assert_eq!(doc["harness.kind"], json!({ "value": "claude", "source": "set" }));
+    assert_eq!(doc["harness.command"]["source"], json!("default"));
+    assert_eq!(
+        doc["harness.command"]["value"],
+        json!([
+            "claude",
+            "-p",
+            "Follow the instructions in {prompt_file}",
+            "--allowedTools",
+            "Read,Edit,Write,Grep,Glob"
+        ])
+    );
+    assert_eq!(doc["harness.timeout"], json!({ "value": "1h30m", "source": "set" }));
+    assert_eq!(
+        doc["harness.tasks"]["value"]["check"]["command"],
+        json!({
+            "value": ["pi", "-p", "--tools", "read,edit,bash", "@{prompt_file}"],
+            "source": "default"
+        })
+    );
+
+    // A prefix prints the same shape for the matching keys only, in either order.
+    for args in [&["config", "--json", "harness"][..], &["config", "harness", "--json"]] {
+        let r = run(&mut w, args);
+        assert_eq!(r.code, 0, "{args:?}: {}", r.all());
+        let doc = json_of(&r.out);
+        assert!(doc.get("branch").is_none(), "{args:?}: {}", r.out);
+        assert!(doc.get("harness.kind").is_some(), "{args:?}: {}", r.out);
+        assert!(doc.get("harness.timeout").is_some(), "{args:?}: {}", r.out);
+    }
+    // The JSON is the same on a terminal as piped.
+    let tty = run_with(&mut w, With::live(), &["config", "--json"]);
+    assert_eq!(tty.code, 0, "{}", tty.all());
+    assert_eq!(json_of(&unpainted(&tty.out))["harness.kind"]["value"], json!("claude"));
+}
+
 #[test]
 fn recipe_names_each_layer_s_source_built_in_the_committed_file_at_its_upstream_commit_and_the_local_override() {
     let mut w = world();

@@ -8,7 +8,7 @@
 
 use std::path::Path;
 
-use serde_json::Value;
+use serde_json::{Map, Value, json};
 
 use crate::cli::args::{Options, no_more};
 use crate::cli::outcome::Outcome;
@@ -49,6 +49,12 @@ fn show(ctx: &Context, o: &Options) -> Result<Outcome> {
             settings::known_keys().join(", ")
         )));
     }
+    if o.json {
+        return Ok(Outcome {
+            json: Some(settings_json(list, prefix)),
+            ..Outcome::default()
+        });
+    }
     let tree = default_tree(ctx);
     let patch_list = Paths::new(&ctx.dir).patch_list();
     let view = SettingsView {
@@ -60,6 +66,69 @@ fn show(ctx: &Context, o: &Options) -> Result<Outcome> {
         columns: ctx.columns,
     };
     Ok(Outcome::new(Exit::Ok, settings_lines(&view)))
+}
+
+/// The `--json` document (contracts/json.md): every shown setting mapped to
+/// its effective value and its source, in display order.
+fn settings_json(list: &PatchList, prefix: Option<&str>) -> Value {
+    let show = |key: &str| prefix.is_none_or(|p| settings::matches_prefix(key, p));
+    let mut doc = Map::new();
+    for key in [
+        "branch",
+        "base_recipe",
+        "rebase",
+        "tree",
+        "publish.remote",
+        "publish.branch",
+        "harness.kind",
+        "harness.command",
+        "harness.timeout",
+        "harness.attempts",
+    ] {
+        if show(key)
+            && let Some(setting) = settings::find(key)
+        {
+            doc.insert(key.to_string(), json_entry(setting, list));
+        }
+    }
+    let tasks_shown =
+        prefix.is_none_or(|p| settings::matches_prefix("harness.tasks", p) || p.starts_with("harness.tasks."));
+    if tasks_shown {
+        let mut tasks = Map::new();
+        for task in settings::tasks_with_entries(list) {
+            let mut entry = Map::new();
+            // Include the leaves the prefix asks for.
+            for leaf in ["kind", "command"] {
+                let key = format!("harness.tasks.{task}.{leaf}");
+                if leaf_shown(key.as_str(), prefix)
+                    && let Some(setting) = settings::find(&key)
+                {
+                    entry.insert(leaf.to_string(), json_entry(setting, list));
+                }
+            }
+            if !entry.is_empty() {
+                tasks.insert(task.to_string(), Value::Object(entry));
+            }
+        }
+        let source = if tasks.is_empty() { "default" } else { "set" };
+        doc.insert(
+            "harness.tasks".to_string(),
+            json!({ "value": Value::Object(tasks), "source": source }),
+        );
+    }
+    Value::Object(doc)
+}
+
+/// Whether a task leaf is inside the prefix.
+fn leaf_shown(key: &str, prefix: Option<&str>) -> bool {
+    prefix.is_none_or(|p| settings::matches_prefix(key, p))
+}
+
+/// One setting's `{value, source}` object.
+fn json_entry(setting: &settings::Setting, list: &PatchList) -> Value {
+    let value = setting.value(list).unwrap_or(Value::Null);
+    let source = if setting.is_set(list) { "set" } else { "default" };
+    json!({ "value": value, "source": source })
 }
 
 /// `debaser config set <key> <value>`, or the profiles for a kind with no value.
@@ -291,4 +360,121 @@ fn default_tree(ctx: &Context) -> String {
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     format!("../{name}-debaser")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::duration::Timeout;
+    use crate::core::patchlist::{HarnessCommand, HarnessConfig, HarnessTasks, Upstream, create};
+
+    fn list() -> PatchList {
+        create(Upstream {
+            repo: "acme/widget".into(),
+            remote: "upstream".into(),
+            branch: "main".into(),
+        })
+    }
+
+    #[test]
+    fn the_json_document_maps_every_setting_to_its_value_and_source_in_order() {
+        let l = list();
+        let doc = settings_json(&l, None);
+        let keys: Vec<&str> = doc.as_object().unwrap().keys().map(String::as_str).collect();
+        assert_eq!(
+            keys,
+            [
+                "branch",
+                "base_recipe",
+                "rebase",
+                "tree",
+                "publish.remote",
+                "publish.branch",
+                "harness.kind",
+                "harness.command",
+                "harness.timeout",
+                "harness.attempts",
+                "harness.tasks",
+            ]
+        );
+        assert_eq!(doc["branch"], json!({ "value": "debaser", "source": "set" }));
+        assert_eq!(doc["base_recipe"], json!({ "value": null, "source": "default" }));
+        assert_eq!(doc["rebase"], json!({ "value": "all", "source": "set" }));
+        assert_eq!(doc["tree"], json!({ "value": null, "source": "default" }));
+        assert_eq!(doc["publish.remote"], json!({ "value": null, "source": "default" }));
+        assert_eq!(doc["harness.kind"], json!({ "value": null, "source": "default" }));
+        assert_eq!(doc["harness.command"], json!({ "value": null, "source": "default" }));
+        assert_eq!(doc["harness.timeout"], json!({ "value": "15m", "source": "default" }));
+        assert_eq!(doc["harness.attempts"], json!({ "value": 3, "source": "default" }));
+        assert_eq!(doc["harness.tasks"], json!({ "value": {}, "source": "default" }));
+    }
+
+    #[test]
+    fn a_profile_expands_to_its_argv_and_a_task_keeps_both_leaves() {
+        let mut l = list();
+        l.harness = Some(HarnessConfig {
+            command: HarnessCommand {
+                command: None,
+                kind: Some("claude".into()),
+            },
+            timeout: Some(Timeout::Text("1h30m".into())),
+            attempts: None,
+            tasks: Some(HarnessTasks {
+                check: Some(HarnessCommand {
+                    command: None,
+                    kind: Some("pi".into()),
+                }),
+                ..Default::default()
+            }),
+        });
+        let doc = settings_json(&l, None);
+        assert_eq!(doc["harness.kind"], json!({ "value": "claude", "source": "set" }));
+        assert_eq!(
+            doc["harness.command"],
+            json!({ "value": crate::harness::profiles::builtin("claude").unwrap(), "source": "default" })
+        );
+        assert_eq!(doc["harness.timeout"], json!({ "value": "1h30m", "source": "set" }));
+        assert_eq!(
+            doc["harness.tasks"]["value"]["check"]["kind"],
+            json!({ "value": "pi", "source": "set" })
+        );
+        assert_eq!(
+            doc["harness.tasks"]["value"]["check"]["command"],
+            json!({ "value": crate::harness::profiles::builtin("pi").unwrap(), "source": "default" })
+        );
+        assert_eq!(doc["harness.tasks"]["source"], json!("set"));
+        // A bare number of seconds stays a number in the document.
+        l.harness.as_mut().unwrap().timeout = Some(Timeout::Seconds(90.0));
+        assert_eq!(settings_json(&l, None)["harness.timeout"]["value"], json!(90));
+    }
+
+    #[test]
+    fn a_prefix_filters_the_document_to_the_matching_keys() {
+        let mut l = list();
+        l.harness = Some(HarnessConfig {
+            command: HarnessCommand {
+                command: None,
+                kind: Some("claude".into()),
+            },
+            timeout: None,
+            attempts: None,
+            tasks: Some(HarnessTasks {
+                check: Some(HarnessCommand {
+                    command: Some(vec!["./fix".into()]),
+                    kind: None,
+                }),
+                ..Default::default()
+            }),
+        });
+        let branch = settings_json(&l, Some("branch"));
+        assert_eq!(branch.as_object().unwrap().len(), 1);
+        assert!(branch.get("branch").is_some());
+        let harness = settings_json(&l, Some("harness"));
+        assert!(harness.get("harness.kind").is_some());
+        assert!(harness.get("branch").is_none());
+        let leaf = settings_json(&l, Some("harness.tasks.check.kind"));
+        assert_eq!(leaf["harness.tasks"]["value"]["check"].as_object().unwrap().len(), 1);
+        assert!(leaf["harness.tasks"]["value"]["check"].get("kind").is_some());
+        assert!(leaf["harness.tasks"]["value"]["check"].get("command").is_none());
+    }
 }

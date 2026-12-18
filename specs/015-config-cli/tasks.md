@@ -126,13 +126,13 @@ Failure modes the spec implies but does not list, each pinned by a test in the o
 
 **Independent Test**: `debaser config --json` matches `contracts/json.md` for a list with defaults, with a harness, and with a prefix.
 
-- [ ] T021 [US5] Implement `--json` over the same registry: ordered keys, `{value, source}`, expanded argv arrays, the stored timeout (the duration string or whole number as written; the rendered `15m` only for the absent default, per FR-021), task map, prefix filtering (FR-021, `contracts/json.md`); unit tests beside `crates/debaser/src/cli/commands/config.rs`.
-- [ ] T022 [US5] Extend `crates/debaser/tests/integration/config.rs` with the JSON scenarios, including piped output and the prefix form.
+- [x] T021 [US5] Implement `--json` over the same registry: ordered keys, `{value, source}`, expanded argv arrays, the stored timeout (the duration string or whole number as written; the rendered `15m` only for the absent default, per FR-021), task map, prefix filtering (FR-021, `contracts/json.md`); unit tests beside `crates/debaser/src/cli/commands/config.rs`.
+- [x] T022 [US5] Extend `crates/debaser/tests/integration/config.rs` with the JSON scenarios, including piped output and the prefix form.
 
 ## Phase 8: Polish & Cross-Cutting Concerns
 
-- [ ] T023 [P] Regenerate `schemas/patches-2.json` with `cargo xtask schema` and check `cargo xtask schema --check`.
-- [ ] T024 [P] Update `docs/harness.md`, the guide's `docs/guide/content/modules/ROOT/pages/recipe-author/harness.adoc` and `docs/guide/content/modules/ROOT/pages/reference/patches-json.adoc` to the profile form, the optional command and `timeout`; check `cargo xtask schema check-guide`.
+- [x] T023 [P] Regenerate `schemas/patches-2.json` with `cargo xtask schema` and check `cargo xtask schema --check`.
+- [x] T024 [P] Update `docs/harness.md`, the guide's `docs/guide/content/modules/ROOT/pages/recipe-author/harness.adoc` and `docs/guide/content/modules/ROOT/pages/reference/patches-json.adoc` to the profile form, the optional command and `timeout`; check `cargo xtask schema check-guide`.
 - [ ] T025 [P] Update `docs/guide/content/modules/ROOT/pages/reference/commands.adoc` (`config` and its forms), `reference/files-and-codes.adoc` (the new keys and the rename) and `docs/behavior-contract.md` (rows for the command); check `cargo xtask inventory check`.
 - [ ] T026 Re-pin the parity scenarios the rename or the profile change touches on purpose (`cargo xtask parity record --v2 --filter <ids>`); every other scenario keeps its output byte for byte (SC-005).
 - [ ] T027 Walk `quickstart.md` end to end in a test world and fix what the walk exposes.
