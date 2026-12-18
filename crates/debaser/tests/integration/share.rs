@@ -249,6 +249,39 @@ fn a_fork_that_is_not_public_stops_the_export() {
 }
 
 #[test]
+fn a_credential_in_the_recipe_or_a_prompt_file_stops_the_export() {
+    let (mut w, _, _) = sharing_world();
+    let mut recipe = recipe_with_prompt(&w, "prompts/conflict.md");
+    let line = recipe.lines().count() + 1;
+    recipe.push_str("# tools: https://me:secret@git.example.org/tools.git\n");
+    fs::write(dir_of(&w).join("recipe.toml"), &recipe).unwrap();
+    let r = run(&mut w, &["export", "--output", "shared.json"]);
+    assert_eq!(r.code, 1, "{}", r.all());
+    has(
+        &r.err,
+        &format!(
+            "debaser: cannot export: recipe.toml line {line} looks like it holds a credential; remove it from the recipe first\n"
+        ),
+    );
+    assert!(!r.all().contains("secret"), "{}", r.all());
+    assert!(!w.clone.join("shared.json").exists());
+    // The same for a prompt file the recipe inlines.
+    recipe_with_prompt(&w, "prompts/conflict.md");
+    fs::write(
+        dir_of(&w).join("prompts/conflict.md"),
+        "Keep upstream's API.\nCall it with ghp_abc123.\n",
+    )
+    .unwrap();
+    let r = run(&mut w, &["export"]);
+    assert_eq!(r.code, 1, "{}", r.all());
+    has(
+        &r.err,
+        "cannot export: prompts/conflict.md line 2 looks like it holds a credential; remove it from the recipe first",
+    );
+    assert!(r.out.is_empty(), "{}", r.out);
+}
+
+#[test]
 fn a_fork_branch_fetched_from_a_local_path_stops_the_export() {
     let (mut w, _, _) = sharing_world();
     edit_list(&w, |l| {

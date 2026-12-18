@@ -3,6 +3,7 @@
 //! holds, and the two commands' work. Every function here returns data; the
 //! commands in `cli/commands/` print.
 
+pub mod credentials;
 pub mod export;
 pub mod format;
 pub mod import;

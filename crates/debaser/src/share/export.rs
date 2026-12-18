@@ -17,6 +17,7 @@ use crate::plugins::sources::github::github_base;
 use crate::plugins::sources::parse::display;
 use crate::recipes::validate::{LayerKind, parse_recipe};
 use crate::run::base::has_commit;
+use crate::share::credentials::credential_line;
 use crate::share::format::{SCHEMA_URL, SharedList, SharedPatch, SharedRecipe, SharedSource, SharedUpstream, VERSION};
 use crate::share::urls::{ForkRef, public_fork, upstream_url};
 
@@ -264,6 +265,17 @@ pub fn export(ctx: &Context) -> Result<(SharedList, Vec<String>)> {
     Ok((shared, warnings))
 }
 
+/// Stops the export when the inlined `text` of `file` holds a credential
+/// (FR-014), naming the line, never the credential.
+fn no_credential(file: &str, text: &str) -> Result<()> {
+    match credential_line(text) {
+        Some(line) => Err(stop(vec![format!(
+            "{file} line {line} looks like it holds a credential; remove it from the recipe first"
+        )])),
+        None => Ok(()),
+    }
+}
+
 /// The local recipe override and the prompt files it references, inlined;
 /// `None` without one. A prompt path outside debaser's directory stops the
 /// export (SC-006).
@@ -274,6 +286,7 @@ fn local_recipe(dir: &Path) -> Result<Option<SharedRecipe>> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(Error::msg(format!("{}: {e}", path.display()))),
     };
+    no_credential("recipe.toml", &text)?;
     let recipe = parse_recipe(&text, &path.display().to_string(), LayerKind::Local)?;
     let mut prompts = BTreeMap::new();
     for (_, over) in recipe.prompts.iter().flat_map(|p| p.iter()) {
@@ -290,6 +303,7 @@ fn local_recipe(dir: &Path) -> Result<Option<SharedRecipe>> {
         }
         let full = dir.join(file);
         let body = std::fs::read_to_string(&full).map_err(|e| Error::msg(format!("{}: {e}", full.display())))?;
+        no_credential(file, &body)?;
         prompts.insert(file.to_string(), body);
     }
     Ok(Some(SharedRecipe {
