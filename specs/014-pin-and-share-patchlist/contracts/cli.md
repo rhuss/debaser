@@ -42,7 +42,9 @@ Options: `--output <file>`, `--dir`. Does not lock (read-only); does not fetch.
   - `cannot export: <b> has no pushed copy on the fork; push it first: debaser push <b>` (one line per branch).
   - `cannot export: <b>'s pin <short> is not on its pushed copy`.
   - `cannot export: the fork URL <url> is not public; own branches <b…> need an https or GitHub fork`.
+  - `cannot export: the fork <url> is not publicly readable; own branches <b…> need a public fork`: the own branches are checked with an anonymous `git ls-remote` of the URL the file names (`https://github.com/<owner>/<repo>.git` for a GitHub fork, the credential-free HTTPS URL otherwise), with no credential helper, no prompt and no SSH, so a private fork stops the export.
   - `cannot export: the recipe's prompt file <path> is outside debaser's directory`.
+  - `cannot export: <file> line <n> looks like it holds a credential; remove it from the recipe first`: `recipe.toml` or an inlined prompt file holds a URL with a user and password or a token (`user:password@`, `https://token@`) or a token starting with `ghp_`, `gho_`, `ghs_`, `github_pat_` or `glpat-`. The credential itself is never printed.
   - no patch list: the existing `there is no patch list yet` refusal.
 
 ## `debaser import`

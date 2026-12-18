@@ -321,6 +321,8 @@ JSON: always
 |Terminal questions: none.
 Writes the patch list as one shared file (`schemas/shared-1.json`) on standard output, or to `--output <file>`.
 Fetches nothing; stops when an own branch has no pushed copy on a public fork.
+Checks the fork the way a receiver reads it, without credentials, and stops for a fork that is not publicly readable.
+Stops when the local recipe or a prompt file it inlines holds a URL with credentials or a GitHub or GitLab token, naming the file and line.
 See xref:user/patch-list.adoc#share-the-list[Share the list].
 
 |`import <file>`
