@@ -89,12 +89,15 @@ mod tests {
     fn whitespace_separates_and_quotes_keep_their_text_together() {
         assert_eq!(
             split("claude-private -p {prompt_file} --allowedTools Read,Edit"),
-            Ok(v(&["claude-private", "-p", "{prompt_file}", "--allowedTools", "Read,Edit"]))
+            Ok(v(&[
+                "claude-private",
+                "-p",
+                "{prompt_file}",
+                "--allowedTools",
+                "Read,Edit"
+            ]))
         );
-        assert_eq!(
-            split("sh -c \"echo hi there\""),
-            Ok(v(&["sh", "-c", "echo hi there"]))
-        );
+        assert_eq!(split("sh -c \"echo hi there\""), Ok(v(&["sh", "-c", "echo hi there"])));
         assert_eq!(split("say 'a b' c"), Ok(v(&["say", "a b", "c"])));
         assert_eq!(split("a\\ b"), Ok(v(&["a b"])));
         assert_eq!(split("  a   b  "), Ok(v(&["a", "b"])));

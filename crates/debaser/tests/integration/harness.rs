@@ -7,6 +7,7 @@
 //! how often the harness was called.
 
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant, SystemTime};
@@ -707,6 +708,44 @@ fn a_harness_that_times_out_takes_its_children_with_it() {
     let _ = reader.wait();
     assert_eq!(result.code, 5, "{}", result.all());
     assert!(gone, "the harness's child still holds the FIFO");
+}
+
+/// Spec 015, US2: a profile kind with no command runs its built-in call.
+#[test]
+fn a_profile_kind_runs_its_builtin_call_without_a_command() {
+    let mut w = world();
+    conflicting(&mut w);
+    let log = w.root.join("claude-argv");
+    let stub = stub_harness(
+        &w,
+        &format!("printf '%s\\n' \"$@\" > \"{}\"\n{}", log.display(), take_theirs()),
+    );
+    // The profile's executable is the one `which_in` finds on PATH.
+    let bin = w.root.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    let claude = bin.join("claude");
+    fs::copy(&stub.path, &claude).unwrap();
+    fs::set_permissions(&claude, fs::Permissions::from_mode(0o755)).unwrap();
+    configure(
+        &w,
+        &["left", "right"],
+        Extra::list(json!({ "harness": { "kind": "claude", "attempts": 1 } })),
+    );
+    let result = run(&mut w, &["build"]);
+    assert_eq!(result.code, 0, "{}", result.all());
+    let argv: Vec<String> = read(&log).lines().map(str::to_string).collect();
+    // The documented call: claude -p "Follow the instructions in {prompt_file}"
+    // --allowedTools Read,Edit,Write,Grep,Glob, with the prompt file resolved
+    // and the streaming flags debaser appends.
+    assert_eq!(argv.first().map(String::as_str), Some("-p"), "{argv:?}");
+    assert!(
+        argv.get(1)
+            .is_some_and(|a| a.starts_with("Follow the instructions in ") && a.contains("conflict")),
+        "{argv:?}"
+    );
+    assert!(argv.iter().any(|a| a == "--allowedTools"), "{argv:?}");
+    assert!(argv.iter().any(|a| a == "Read,Edit,Write,Grep,Glob"), "{argv:?}");
+    assert!(argv.iter().any(|a| a == "--output-format"), "{argv:?}");
 }
 
 /// That a bun build's leftover is a leftover is

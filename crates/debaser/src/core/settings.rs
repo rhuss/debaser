@@ -12,8 +12,8 @@ use serde_json::{Value, json};
 use crate::core::duration::{self, Timeout};
 use crate::core::errors::{Error, Result};
 use crate::core::patchlist::{
-    DEFAULT_BRANCH, HARNESS_TASKS, HarnessCommand, HarnessConfig, HarnessTasks, PatchList, PublishTarget, RebaseMode,
-    is_branch_name, is_remote_name,
+    DEFAULT_BRANCH, HARNESS_TASKS, HarnessCommand, HarnessConfig, HarnessTasks, PatchList, RebaseMode, is_branch_name,
+    is_remote_name,
 };
 use crate::harness::profiles;
 use crate::recipes::builtin;
@@ -175,7 +175,11 @@ impl Setting {
     pub fn get(&self, list: &PatchList) -> Option<Value> {
         let (task, leaf) = task_leaf(self.key);
         if let Some(task) = task {
-            let entry = list.harness.as_ref().and_then(|h| h.tasks.as_ref()).and_then(|t| t.get(task))?;
+            let entry = list
+                .harness
+                .as_ref()
+                .and_then(|h| h.tasks.as_ref())
+                .and_then(|t| t.get(task))?;
             return match leaf {
                 Leaf::Kind => entry.kind.clone().map(Value::String),
                 Leaf::Command => entry.command.clone().map(|c| json!(c)),
@@ -213,7 +217,11 @@ impl Setting {
     pub fn value(&self, list: &PatchList) -> Option<Value> {
         let (task, leaf) = task_leaf(self.key);
         if let Some(task) = task {
-            let entry = list.harness.as_ref().and_then(|h| h.tasks.as_ref()).and_then(|t| t.get(task))?;
+            let entry = list
+                .harness
+                .as_ref()
+                .and_then(|h| h.tasks.as_ref())
+                .and_then(|t| t.get(task))?;
             return match leaf {
                 Leaf::Kind => Some(match &entry.kind {
                     Some(kind) => json!(kind),
@@ -227,10 +235,10 @@ impl Setting {
         }
         match self.key {
             "rebase" => Some(json!(list.rebase.map(RebaseMode::as_str).unwrap_or("all"))),
-            "publish.remote" => match list.publish.as_ref() {
-                None => None,
-                Some(p) => Some(json!(p.remote.as_deref().unwrap_or("origin"))),
-            },
+            "publish.remote" => list
+                .publish
+                .as_ref()
+                .map(|p| json!(p.remote.as_deref().unwrap_or("origin"))),
             "harness.kind" => match list.harness.as_ref() {
                 None => None,
                 Some(h) => match &h.command.kind {
@@ -621,25 +629,28 @@ mod tests {
         set(&mut l, "publish.remote", json!("downstream")).unwrap();
         assert_eq!(l.publish.as_ref().and_then(|p| p.remote.as_deref()), Some("downstream"));
         set(&mut l, "harness.kind", json!("claude")).unwrap();
-        assert_eq!(
-            l.harness.as_ref().unwrap().command.kind.as_deref(),
-            Some("claude")
-        );
+        assert_eq!(l.harness.as_ref().unwrap().command.kind.as_deref(), Some("claude"));
         set(&mut l, "harness.command", json!(["my-agent", "-p"])).unwrap();
         assert_eq!(
             l.harness.as_ref().unwrap().command.command,
             Some(vec!["my-agent".into(), "-p".into()])
         );
         set(&mut l, "harness.timeout", json!("1h30m")).unwrap();
-        assert_eq!(
-            l.harness.as_ref().unwrap().timeout,
-            Some(Timeout::Text("1h30m".into()))
-        );
+        assert_eq!(l.harness.as_ref().unwrap().timeout, Some(Timeout::Text("1h30m".into())));
         set(&mut l, "harness.attempts", json!(2)).unwrap();
         assert_eq!(l.harness.as_ref().unwrap().attempts, Some(2));
         set(&mut l, "harness.tasks.check.kind", json!("pi")).unwrap();
         set(&mut l, "harness.tasks.check.command", json!(["./fix"])).unwrap();
-        let check = l.harness.as_ref().unwrap().tasks.as_ref().unwrap().check.clone().unwrap();
+        let check = l
+            .harness
+            .as_ref()
+            .unwrap()
+            .tasks
+            .as_ref()
+            .unwrap()
+            .check
+            .clone()
+            .unwrap();
         assert_eq!(check.kind.as_deref(), Some("pi"));
         assert_eq!(check.command, Some(vec!["./fix".into()]));
 
@@ -746,13 +757,21 @@ mod tests {
         let mut l = list();
         // A kind of plain with no command would not load.
         let err = set(&mut l, "harness.kind", json!("plain")).unwrap_err();
-        assert!(err.to_string().contains("harness.command is required when kind is plain"), "{err}");
+        assert!(
+            err.to_string()
+                .contains("harness.command is required when kind is plain"),
+            "{err}"
+        );
         assert!(l.harness.is_none());
         // Clearing the command while the kind is plain leaves no call either.
         set(&mut l, "harness.command", json!(["./fix"])).unwrap();
         set(&mut l, "harness.kind", json!("plain")).unwrap();
         let err = find("harness.command").unwrap().unset(&mut l).unwrap_err();
-        assert!(err.to_string().contains("harness.command is required when kind is plain"), "{err}");
+        assert!(
+            err.to_string()
+                .contains("harness.command is required when kind is plain"),
+            "{err}"
+        );
         assert!(find("harness.command").unwrap().is_set(&l));
         // A task entry whose last leaf goes is dropped, not left empty.
         set(&mut l, "harness.tasks.check.kind", json!("pi")).unwrap();

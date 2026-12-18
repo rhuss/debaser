@@ -26,9 +26,7 @@ impl Serialize for Timeout {
         match self {
             Timeout::Text(text) => s.serialize_str(text),
             // A whole number stays a whole number in the file (`900`, not `900.0`).
-            Timeout::Seconds(seconds) if seconds.fract() == 0.0 && *seconds >= 0.0 => {
-                s.serialize_u64(*seconds as u64)
-            }
+            Timeout::Seconds(seconds) if seconds.fract() == 0.0 && *seconds >= 0.0 => s.serialize_u64(*seconds as u64),
             Timeout::Seconds(seconds) => s.serialize_f64(*seconds),
         }
     }
@@ -94,15 +92,11 @@ pub fn render(seconds: f64) -> String {
         return format!("{}s", crate::core::json::js_number_string(seconds));
     }
     let s = seconds as u64;
-    if s % 3600 == 0 {
+    if s.is_multiple_of(3600) {
         format!("{}h", s / 3600)
-    } else if s % 60 == 0 {
+    } else if s.is_multiple_of(60) {
         let (h, m) = (s / 3600, (s % 3600) / 60);
-        if h > 0 {
-            format!("{h}h{m}m")
-        } else {
-            format!("{m}m")
-        }
+        if h > 0 { format!("{h}h{m}m") } else { format!("{m}m") }
     } else {
         format!("{s}s")
     }
@@ -156,7 +150,10 @@ mod tests {
 
     #[test]
     fn a_timeout_is_written_back_as_it_was_read() {
-        assert_eq!(serde_json::to_string(&Timeout::Text("1h30m".into())).unwrap(), "\"1h30m\"");
+        assert_eq!(
+            serde_json::to_string(&Timeout::Text("1h30m".into())).unwrap(),
+            "\"1h30m\""
+        );
         assert_eq!(serde_json::to_string(&Timeout::Seconds(900.0)).unwrap(), "900");
         assert_eq!(
             serde_json::from_str::<Timeout>("\"10m\"").unwrap(),

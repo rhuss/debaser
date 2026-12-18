@@ -96,10 +96,10 @@ Failure modes the spec implies but does not list, each pinned by a test in the o
 
 **Independent Test**: setting each kind in turn shows a complete call; a custom command is shown and used unchanged.
 
-- [ ] T012 [US2] In `crates/debaser/src/cli/commands/config.rs`, make `config set harness.kind` and `config set harness.tasks.<task>.kind` with no value list the five profiles with a one-line description and whether the executable is found (reuse `proc::which_in` and `profiles::known`), per FR-019.
-- [ ] T013 [US2] Implement `config set harness.kind <name>`: refuse unknown names listing the known ones, refuse `plain` with no command, keep an existing custom command with a warning, warn when the executable is not on `PATH` while still saving (FR-013, FR-020).
-- [ ] T014 [US2] Make the run-time path use the expansion: `crates/debaser/src/harness/select.rs` `harness_for` checks the expanded first element, and the stop text and logs name the call the display shows; integration test in `crates/debaser/tests/integration/harness.rs` that a profile (an `exec`-based stand-in, as the existing worlds do) is the call that runs.
-- [ ] T015 [US2] Extend `crates/debaser/tests/integration/config.rs` with the agent scenarios of `quickstart.md` 2 (each kind, custom command, plain refused, unknown refused, kind change keeping the command).
+- [x] T012 [US2] In `crates/debaser/src/cli/commands/config.rs`, make `config set harness.kind` and `config set harness.tasks.<task>.kind` with no value list the five profiles with a one-line description and whether the executable is found (reuse `proc::which_in` and `profiles::known`), per FR-019.
+- [x] T013 [US2] Implement `config set harness.kind <name>`: refuse unknown names listing the known ones, refuse `plain` with no command, keep an existing custom command with a warning, warn when the executable is not on `PATH` while still saving (FR-013, FR-020).
+- [x] T014 [US2] Make the run-time path use the expansion: `crates/debaser/src/harness/select.rs` `harness_for` checks the expanded first element, and the stop text and logs name the call the display shows; integration test in `crates/debaser/tests/integration/harness.rs` that a profile (an `exec`-based stand-in, as the existing worlds do) is the call that runs.
+- [x] T015 [US2] Extend `crates/debaser/tests/integration/config.rs` with the agent scenarios of `quickstart.md` 2 (each kind, custom command, plain refused, unknown refused, kind change keeping the command).
 
 ## Phase 5: User Story 3 - Change any setting without knowing the schema (Priority: P2)
 

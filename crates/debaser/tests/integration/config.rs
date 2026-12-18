@@ -186,10 +186,19 @@ fn config_shows_every_setting_with_its_value_and_whether_it_is_a_default() {
         assert!(line.trim_end().ends_with("default"), "{line}");
     }
     // The branch and rebase the bootstrap writes read as set.
-    assert!(r.out.lines().any(|l| l.starts_with("branch        ") && l.ends_with("set")));
-    assert!(r.out.lines().any(|l| l.starts_with("publish       none") && l.ends_with("default")));
     assert!(
-        r.out.contains(&format!("patch list    {}/patches.json", dir_of(&w).display())),
+        r.out
+            .lines()
+            .any(|l| l.starts_with("branch        ") && l.ends_with("set"))
+    );
+    assert!(
+        r.out
+            .lines()
+            .any(|l| l.starts_with("publish       none") && l.ends_with("default"))
+    );
+    assert!(
+        r.out
+            .contains(&format!("patch list    {}/patches.json", dir_of(&w).display())),
         "{}",
         r.out
     );
@@ -209,8 +218,16 @@ fn config_shows_every_setting_with_its_value_and_whether_it_is_a_default() {
         "{}",
         set.out
     );
-    assert!(set.out.contains("Follow the instructions in {prompt_file}"), "{}", set.out);
-    assert!(set.out.contains("--allowedTools Read,Edit,Write,Grep,Glob"), "{}", set.out);
+    assert!(
+        set.out.contains("Follow the instructions in {prompt_file}"),
+        "{}",
+        set.out
+    );
+    assert!(
+        set.out.contains("--allowedTools Read,Edit,Write,Grep,Glob"),
+        "{}",
+        set.out
+    );
 }
 
 /// Spec 015, FR-002: a key-path prefix shows one subtree, an unknown one is refused.
@@ -231,12 +248,93 @@ fn config_shows_one_subtree_and_refuses_a_prefix_that_names_no_setting() {
     let unknown = run(&mut w, &["config", "harness.timout"]);
     assert_eq!(unknown.code, 1, "{}", unknown.all());
     assert!(
-        unknown.err.contains(
-            "no setting starts with \"harness.timout\"; known prefixes: harness, harness.tasks, publish"
-        ),
+        unknown
+            .err
+            .contains("no setting starts with \"harness.timout\"; known prefixes: harness, harness.tasks, publish"),
         "{}",
         unknown.all()
     );
+}
+
+/// Spec 015, US2: naming a known agent gives its built-in call; a custom
+/// command wins and keeps the adapter; bad names and a bare plain are refused.
+#[test]
+fn config_set_chooses_an_agent_and_keeps_a_custom_command() {
+    let mut w = world();
+    configure_tree(&w, &[], Extra::default());
+    let path = dir_of(&w).join("patches.json");
+    let before = read(&path);
+
+    // A plain agent has no built-in call: refused, the file unchanged.
+    let plain = run(&mut w, &["config", "set", "harness.kind", "plain"]);
+    assert_eq!(plain.code, 1, "{}", plain.all());
+    assert!(
+        plain
+            .err
+            .contains("harness.command is required when kind is plain"),
+        "{}",
+        plain.all()
+    );
+    assert_eq!(read(&path), before);
+    // An unknown name is refused with the known ones.
+    let unknown = run(&mut w, &["config", "set", "harness.kind", "nonsense"]);
+    assert_eq!(unknown.code, 1, "{}", unknown.all());
+    assert!(
+        unknown.err.contains("claude, codex, pi, opencode, plain"),
+        "{}",
+        unknown.all()
+    );
+    assert_eq!(read(&path), before);
+
+    // Every known agent shows its complete built-in call.
+    for (kind, call) in [
+        ("claude", "claude -p \"Follow the instructions in {prompt_file}\""),
+        ("codex", "codex exec --sandbox workspace-write --skip-git-repo-check"),
+        ("pi", "pi -p --tools read,edit,bash @{prompt_file}"),
+        ("opencode", "opencode run --auto"),
+    ] {
+        let r = run(&mut w, &["config", "set", "harness.kind", kind]);
+        assert_eq!(r.code, 0, "{}", r.all());
+        assert!(r.out.contains(call), "{kind}: {}", r.out);
+        assert_eq!(list_json(&w)["harness"]["kind"], json!(kind));
+    }
+
+    // A custom command is stored as the argv the shell line splits to.
+    let custom = run(
+        &mut w,
+        &[
+            "config",
+            "set",
+            "harness.command",
+            "claude-private -p {prompt_file} --allowedTools Read,Edit",
+        ],
+    );
+    assert_eq!(custom.code, 0, "{}", custom.all());
+    assert_eq!(
+        list_json(&w)["harness"]["command"],
+        json!(["claude-private", "-p", "{prompt_file}", "--allowedTools", "Read,Edit"])
+    );
+
+    // Changing the kind keeps the command (it wins) and says so.
+    let changed = run(&mut w, &["config", "set", "harness.kind", "codex"]);
+    assert_eq!(changed.code, 0, "{}", changed.all());
+    assert!(changed.out.contains("custom command is still set"), "{}", changed.out);
+    assert_eq!(list_json(&w)["harness"]["kind"], json!("codex"));
+    assert_eq!(
+        list_json(&w)["harness"]["command"],
+        json!(["claude-private", "-p", "{prompt_file}", "--allowedTools", "Read,Edit"])
+    );
+    // The display shows the custom call, not the profile's.
+    let shown = run(&mut w, &["config"]);
+    assert!(shown.out.contains("claude-private"), "{}", shown.out);
+
+    // With no value, the kind rows list the profiles.
+    let listed = run(&mut w, &["config", "set", "harness.kind"]);
+    assert_eq!(listed.code, 0, "{}", listed.all());
+    for line in ["claude", "codex", "pi", "opencode", "plain"] {
+        assert!(listed.out.lines().any(|l| l.starts_with(line)), "{}", listed.out);
+    }
+    assert!(listed.out.contains("no built-in call"), "{}", listed.out);
 }
 
 #[test]

@@ -13,13 +13,7 @@ pub const PROMPT: &str = "Follow the instructions in {prompt_file}";
 /// and for names debaser does not know.
 pub fn builtin(kind: &str) -> Option<Vec<String>> {
     let argv: &[&str] = match kind {
-        "claude" => &[
-            "claude",
-            "-p",
-            PROMPT,
-            "--allowedTools",
-            "Read,Edit,Write,Grep,Glob",
-        ],
+        "claude" => &["claude", "-p", PROMPT, "--allowedTools", "Read,Edit,Write,Grep,Glob"],
         "codex" => &[
             "codex",
             "exec",
@@ -144,7 +138,13 @@ mod tests {
             join(&builtin("claude").unwrap()),
             "claude -p \"Follow the instructions in {prompt_file}\" --allowedTools Read,Edit,Write,Grep,Glob"
         );
-        assert_eq!(join(&builtin("pi").unwrap()), "pi -p --tools read,edit,bash @{prompt_file}");
-        assert_eq!(join(&v(&["a b", "plain", "say \"hi\""])), "\"a b\" plain \"say \\\"hi\\\"\"");
+        assert_eq!(
+            join(&builtin("pi").unwrap()),
+            "pi -p --tools read,edit,bash @{prompt_file}"
+        );
+        assert_eq!(
+            join(&v(&["a b", "plain", "say \"hi\""])),
+            "\"a b\" plain \"say \\\"hi\\\"\""
+        );
     }
 }

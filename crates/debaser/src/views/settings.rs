@@ -164,10 +164,7 @@ pub fn lines(v: &SettingsView) -> Vec<String> {
 }
 
 fn argv(value: &[Value]) -> Vec<String> {
-    value
-        .iter()
-        .filter_map(|v| v.as_str().map(String::from))
-        .collect()
+    value.iter().filter_map(|v| v.as_str().map(String::from)).collect()
 }
 
 fn plain(value: &Value) -> String {
@@ -222,7 +219,9 @@ fn row(key: &str, value: &str, marker: Option<Marker>, color: bool, wide: usize)
         Marker::Default => term::paint("default", Some(Tone::Dim), color),
         Marker::Set => "set".to_string(),
     });
-    let room = wide.saturating_sub(KEY_COL).saturating_sub(marker_text.map_or(0, str::len) + 1);
+    let room = wide
+        .saturating_sub(KEY_COL)
+        .saturating_sub(marker_text.map_or(0, str::len) + 1);
     let room = room.max(MIN_ROOM);
     let mut lines = wrap(value, room);
     let first = lines.remove(0);
@@ -314,11 +313,23 @@ mod tests {
             assert!(out.contains(expected), "missing {expected:?} in\n{out}");
         }
         // Branch and rebase are written by the bootstrap: they are set.
-        assert!(out.lines().any(|l| l.starts_with("branch        debaser") && l.ends_with("set")));
+        assert!(
+            out.lines()
+                .any(|l| l.starts_with("branch        debaser") && l.ends_with("set"))
+        );
         // The timeout and attempts defaults are marked default.
-        assert!(out.lines().any(|l| l.contains("harness.timeout 15m") && l.ends_with("default")));
-        assert!(out.lines().any(|l| l.contains("harness.attempts 3") && l.ends_with("default")));
-        assert!(out.lines().any(|l| l.contains("harness.tasks (none)") && l.ends_with("default")));
+        assert!(
+            out.lines()
+                .any(|l| l.contains("harness.timeout 15m") && l.ends_with("default"))
+        );
+        assert!(
+            out.lines()
+                .any(|l| l.contains("harness.attempts 3") && l.ends_with("default"))
+        );
+        assert!(
+            out.lines()
+                .any(|l| l.contains("harness.tasks (none)") && l.ends_with("default"))
+        );
     }
 
     #[test]
@@ -334,19 +345,25 @@ mod tests {
             tasks: None,
         });
         let out = lines(&view(&l, Path::new("../build"))).join("\n");
-        assert!(
-            out.contains("harness.kind  claude"),
-            "{out}"
-        );
+        assert!(out.contains("harness.kind  claude"), "{out}");
         assert!(
             out.contains("claude -p \"Follow the instructions in {prompt_file}\""),
             "{out}"
         );
         assert!(out.contains("--allowedTools Read,Edit,Write,Grep,Glob"), "{out}");
-        assert!(out.lines().any(|l| l.starts_with("harness.kind  claude") && l.ends_with("set")));
-        assert!(out.lines().any(|l| l.contains("harness.timeout 1h30m") && l.ends_with("set")));
+        assert!(
+            out.lines()
+                .any(|l| l.starts_with("harness.kind  claude") && l.ends_with("set"))
+        );
+        assert!(
+            out.lines()
+                .any(|l| l.contains("harness.timeout 1h30m") && l.ends_with("set"))
+        );
         // The built-in call is a default, not a written command.
-        assert!(out.lines().any(|l| l.contains("--allowedTools Read,Edit,Write,Grep,Glob")));
+        assert!(
+            out.lines()
+                .any(|l| l.contains("--allowedTools Read,Edit,Write,Grep,Glob"))
+        );
         assert!(out.lines().any(|l| l.trim_end().ends_with("default")));
         // A task that names its own agent is listed with its call.
         l.harness.as_mut().unwrap().tasks = Some(crate::core::patchlist::HarnessTasks {

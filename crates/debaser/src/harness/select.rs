@@ -202,7 +202,10 @@ mod tests {
                 kind: Some(kind.into()),
             };
             let got = configured(Some(&h), Task::Check).unwrap();
-            assert_eq!((got.kind.as_str(), got.command), (kind, profiles::builtin(kind).unwrap()));
+            assert_eq!(
+                (got.kind.as_str(), got.command),
+                (kind, profiles::builtin(kind).unwrap())
+            );
         }
         // A custom command keeps the kind's adapter.
         let mut h = config(None, None);

@@ -134,7 +134,7 @@ pub struct RetiredPatch {
 }
 
 /// A harness command, and the adapter that reads its output.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct HarnessCommand {
     /// The command as an argument array, replacing the kind's built-in call;
@@ -172,15 +172,6 @@ pub struct HarnessTasks {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(example = examples::rebase_task()))]
     pub rebase: Option<HarnessCommand>,
-}
-
-impl Default for HarnessCommand {
-    fn default() -> HarnessCommand {
-        HarnessCommand {
-            command: None,
-            kind: None,
-        }
-    }
 }
 
 impl HarnessTasks {
@@ -572,9 +563,7 @@ fn harness(v: &Value, path: &str) -> Result<HarnessConfig> {
     let h = object_or_empty(Some(v), &empty);
     // The old key is refused by name, so the rename is never silent (FR-017).
     if h.contains_key("timeout_seconds") {
-        return Err(fail(format!(
-            "{path}: harness.timeout_seconds is now harness.timeout"
-        )));
+        return Err(fail(format!("{path}: harness.timeout_seconds is now harness.timeout")));
     }
     let positive = |name: &str| -> Result<Option<f64>> {
         match h.get(name) {
@@ -631,9 +620,7 @@ fn harness(v: &Value, path: &str) -> Result<HarnessConfig> {
             // Limits are top level only; a task names a kind or a command.
             for key in task.keys() {
                 if key != "kind" && key != "command" {
-                    return Err(fail(format!(
-                        "{place}.{key} is not a task setting (kind, command)"
-                    )));
+                    return Err(fail(format!("{place}.{key} is not a task setting (kind, command)")));
                 }
             }
             tasks.set(&name, harness_command(task, &place, false)?);
@@ -1049,7 +1036,9 @@ mod tests {
     fn a_task_entry_must_name_a_kind_or_a_command_and_limits_stay_top_level() {
         let s = Scratch::new("tasks");
         let with = |task: Value| {
-            s.write(&json!({ "version": 2, "upstream": up(), "harness": { "kind": "claude", "tasks": { "check": task } } }))
+            s.write(
+                &json!({ "version": 2, "upstream": up(), "harness": { "kind": "claude", "tasks": { "check": task } } }),
+            )
         };
         with(json!({}));
         assert!(err(&s.0).ends_with("harness.tasks.check must name a kind or a command"));
