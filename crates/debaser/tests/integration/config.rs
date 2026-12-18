@@ -390,7 +390,11 @@ fn config_set_and_unset_change_one_setting_and_leave_the_rest_alone() {
     // Setting and clearing the branch both warn that it changes.
     run(&mut w, &["config", "set", "branch", "integration"]);
     let cleared = run(&mut w, &["config", "unset", "branch"]);
-    assert!(cleared.out.contains("the integration branch changes"), "{}", cleared.out);
+    assert!(
+        cleared.out.contains("the integration branch changes"),
+        "{}",
+        cleared.out
+    );
     // The command leaf alone answers even without an agent.
     let leaf = run(&mut w, &["config", "harness.command"]);
     assert!(leaf.out.starts_with("  command     none"), "{}", leaf.out);
