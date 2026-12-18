@@ -130,11 +130,19 @@ pub fn lines(v: &SettingsView) -> Vec<String> {
         if !out.is_empty() {
             out.push(String::new());
         }
+        // The header names the section; a leaf prefix shows only its row.
+        let header = v.prefix.is_none() || v.prefix == Some("harness") || v.prefix == Some("harness.kind");
         let kind = find("harness.kind").and_then(|s| s.value(v.list));
         match kind {
-            None => out.push("harness  no agent".to_string()),
+            None => {
+                if header {
+                    out.push("harness  no agent".to_string());
+                }
+            }
             Some(_) => {
-                out.push("harness".to_string());
+                if header {
+                    out.push("harness".to_string());
+                }
                 if show("harness.kind") {
                     out.extend(setting_row(v, "harness.kind", "  kind", wide));
                 }

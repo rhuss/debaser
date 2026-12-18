@@ -631,6 +631,63 @@ fn config_json_prints_every_setting_with_its_value_and_source() {
     assert_eq!(json_of(&unpainted(&tty.out))["harness.kind"]["value"], json!("claude"));
 }
 
+/// Spec 015, FR-002, FR-006, FR-013, FR-015, FR-020: task-level kind rules
+/// match the top level, a plain agent gets no availability warning, and a
+/// leaf prefix shows only its row.
+#[test]
+fn config_warns_at_task_level_and_shows_the_effective_defaults() {
+    let mut w = world();
+    configure_tree(&w, &[], Extra::default());
+
+    // A leaf prefix shows only that leaf, not the section header.
+    let timeout = run(&mut w, &["config", "harness.timeout"]);
+    assert_eq!(timeout.code, 0, "{}", timeout.all());
+    assert!(timeout.out.contains("  timeout     15m"), "{}", timeout.out);
+    assert!(!timeout.out.contains("no agent"), "{}", timeout.out);
+    assert!(!timeout.out.contains("harness"), "{}", timeout.out);
+
+    // A task kind change keeps its command and says so; unsetting the kind
+    // leaves a command that means plain, also at task level.
+    assert_eq!(
+        run(&mut w, &["config", "set", "harness.tasks.check.command", "./fix"]).code,
+        0
+    );
+    let kind = run(&mut w, &["config", "set", "harness.tasks.check.kind", "pi"]);
+    assert_eq!(kind.code, 0, "{}", kind.all());
+    assert!(kind.out.contains("custom command is still set"), "{}", kind.out);
+    let unset = run(&mut w, &["config", "unset", "harness.tasks.check.kind"]);
+    assert_eq!(unset.code, 0, "{}", unset.all());
+    assert!(
+        unset.out.contains("command without a kind means plain"),
+        "{}",
+        unset.out
+    );
+    assert_eq!(
+        list_json(&w)["harness"]["tasks"]["check"],
+        json!({ "command": ["./fix"] })
+    );
+
+    // `plain` with a command is legal and has no executable to find.
+    assert_eq!(run(&mut w, &["config", "set", "harness.command", "./fix"]).code, 0);
+    let plain = run(&mut w, &["config", "set", "harness.kind", "plain"]);
+    assert_eq!(plain.code, 0, "{}", plain.all());
+    assert!(!plain.out.contains("plain is not on PATH"), "{}", plain.out);
+
+    // Unsetting tree names the effective default, not `(none)`.
+    assert_eq!(run(&mut w, &["config", "set", "tree", "../elsewhere"]).code, 0);
+    let tree = run(&mut w, &["config", "unset", "tree"]);
+    assert_eq!(tree.code, 0, "{}", tree.all());
+    assert!(tree.out.contains("../clone-debaser"), "{}", tree.out);
+    assert!(tree.out.contains("(default)"), "{}", tree.out);
+
+    // The branch unset returns to the default once; a second one says so.
+    assert_eq!(run(&mut w, &["config", "set", "branch", "integration"]).code, 0);
+    assert_eq!(run(&mut w, &["config", "unset", "branch"]).code, 0);
+    let again = run(&mut w, &["config", "unset", "branch"]);
+    assert_eq!(again.code, 0, "{}", again.all());
+    assert!(again.out.contains("already the default"), "{}", again.out);
+}
+
 #[test]
 fn recipe_names_each_layer_s_source_built_in_the_committed_file_at_its_upstream_commit_and_the_local_override() {
     let mut w = world();

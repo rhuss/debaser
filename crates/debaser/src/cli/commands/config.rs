@@ -157,21 +157,20 @@ fn set(ctx: &mut Context, o: &Options) -> Result<Outcome> {
 
     let _lock = lock::acquire(&ctx.dir, "config set", &clock::now_iso())?;
     let mut list = loaded(ctx)?;
-    let old = shown(setting, &list);
+    let old = shown_in(ctx, setting, &list);
     let mut warnings = Vec::new();
-    if key == "harness.kind"
-        && let Some(command) = list.harness.as_ref().and_then(|h| h.command.command.as_ref())
-        && !command.is_empty()
-    {
+    // A kind change keeps an existing command, at the top level and in a task.
+    if key.ends_with(".kind") && command_for_kind_key(&list, key).is_some() {
         warnings.push("warning: a custom command is still set; it wins over the profile".to_string());
     }
     setting.set(&mut list, value)?;
-    let new = shown(setting, &list);
+    let new = shown_in(ctx, setting, &list);
     if let Some(kind) = setting
         .value(&list)
         .as_ref()
         .and_then(|v| v.as_str())
         .filter(|_| profile_key)
+        && profiles::builtin(kind).is_some()
         && !on_path(ctx, kind)
     {
         warnings.push(format!("warning: {kind} is not on PATH; the value is saved"));
@@ -186,7 +185,7 @@ fn set(ctx: &mut Context, o: &Options) -> Result<Outcome> {
     if profile_key && let Some(call) = expanded_call(&list, key) {
         lines.push(format!("  command  {call}"));
     }
-    lines.extend(warnings.iter().map(|w| format!("  {w}")));
+    lines.extend(warnings.iter().map(|w| warning_line(ctx, w)));
     Ok(Outcome::new(Exit::Ok, lines))
 }
 
@@ -203,25 +202,63 @@ fn unset(ctx: &mut Context, o: &Options) -> Result<Outcome> {
     let setting = known_setting(key)?;
     let _lock = lock::acquire(&ctx.dir, "config unset", &clock::now_iso())?;
     let mut list = loaded(ctx)?;
-    if !setting.is_set(&list) {
-        let value = shown(setting, &list);
+    // `branch` always stays in the file: at the default it is already unset.
+    let at_default =
+        !setting.is_set(&list) || (key == "branch" && list.branch == crate::core::patchlist::DEFAULT_BRANCH);
+    if at_default {
+        let value = shown_in(ctx, setting, &list);
         return Ok(Outcome::new(
             Exit::Ok,
             vec![format!("{key}  {value} (already the default)")],
         ));
     }
-    let old = shown(setting, &list);
+    let old = shown_in(ctx, setting, &list);
     setting.unset(&mut list)?;
-    let new = shown(setting, &list);
+    let new = shown_in(ctx, setting, &list);
     patchlist::save(&ctx.dir, &list)?;
     let mut lines = vec![format!("{key}  {old} → {new} (default)")];
-    if matches!(setting.kind, Kind::Profile | Kind::TaskProfile)
-        && list.harness.as_ref().and_then(|h| h.command.command.as_ref()).is_some()
-        && list.harness.as_ref().is_some_and(|h| h.command.kind.is_none())
-    {
-        lines.push("  warning: a command without a kind means plain".to_string());
+    if key.ends_with(".kind") && kind_without_command(&list, key) {
+        lines.push(warning_line(ctx, "warning: a command without a kind means plain"));
     }
     Ok(Outcome::new(Exit::Ok, lines))
+}
+
+/// The command a kind key's entry still holds, at the top level or in a task.
+fn command_for_kind_key<'a>(list: &'a PatchList, key: &str) -> Option<&'a Vec<String>> {
+    if key == "harness.kind" {
+        return list.harness.as_ref()?.command.command.as_ref();
+    }
+    let task = key.strip_prefix("harness.tasks.")?.strip_suffix(".kind")?;
+    list.harness.as_ref()?.tasks.as_ref()?.get(task)?.command.as_ref()
+}
+
+/// Whether a kind key's entry now has a command but no kind (`plain`).
+fn kind_without_command(list: &PatchList, key: &str) -> bool {
+    if key == "harness.kind" {
+        let Some(h) = list.harness.as_ref() else {
+            return false;
+        };
+        return h.command.kind.is_none() && h.command.command.is_some();
+    }
+    let Some(task) = key
+        .strip_prefix("harness.tasks.")
+        .and_then(|rest| rest.strip_suffix(".kind"))
+    else {
+        return false;
+    };
+    list.harness
+        .as_ref()
+        .and_then(|h| h.tasks.as_ref())
+        .and_then(|t| t.get(task))
+        .is_some_and(|entry| entry.kind.is_none() && entry.command.is_some())
+}
+
+/// A warning line, colored on a terminal (FR-023).
+fn warning_line(ctx: &Context, text: &str) -> String {
+    format!(
+        "  {}",
+        crate::live::term::paint(text, Some(crate::live::term::Tone::Yellow), ctx.color)
+    )
 }
 
 /// The profiles FR-019 lists for a kind with no value: one line each, with
@@ -282,6 +319,19 @@ fn parse_value(key: &str, kind: Kind, text: &str) -> Result<Value> {
         },
         _ => Ok(Value::String(text.to_string())),
     }
+}
+
+/// `shown`, with the effective defaults a change line must name: `auto` for
+/// the base recipe and the build directory beside the main worktree.
+fn shown_in(ctx: &Context, setting: &settings::Setting, list: &PatchList) -> String {
+    if !setting.is_set(list) {
+        match setting.key {
+            "base_recipe" => return "auto".to_string(),
+            "tree" => return default_tree(ctx),
+            _ => {}
+        }
+    }
+    shown(setting, list)
 }
 
 /// How a value reads in the change line: commands as a line, durations in
