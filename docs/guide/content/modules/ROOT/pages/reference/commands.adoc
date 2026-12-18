@@ -323,6 +323,7 @@ Writes the patch list as one shared file (`schemas/shared-1.json`) on standard o
 Fetches nothing; stops when an own branch has no pushed copy on a public fork.
 Checks the fork the way a receiver reads it, without credentials, and stops for a fork that is not publicly readable.
 Stops when the local recipe or a prompt file it inlines holds a URL with credentials or a GitHub or GitLab token, naming the file and line.
+Warns, naming the file and line, when one of them names an absolute path of this machine (starting with `/`, `~/` or a drive such as `C:\`), which the receiver may need to change.
 See xref:user/patch-list.adoc#share-the-list[Share the list].
 
 |`import <file>`

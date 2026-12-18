@@ -18,6 +18,7 @@ use crate::recipes::validate::{LayerKind, parse_recipe};
 use crate::run::base::has_commit;
 use crate::share::credentials::credential_line;
 use crate::share::format::{SCHEMA_URL, SharedList, SharedPatch, SharedRecipe, SharedSource, SharedUpstream, VERSION};
+use crate::share::local_paths::local_path_line;
 use crate::share::urls::{ForkRef, fork_url, public_fork, upstream_url};
 
 /// A refusal of the export: `cannot export: <why>`, one line per reason.
@@ -258,7 +259,7 @@ pub fn export(ctx: &Context) -> Result<(SharedList, Vec<String>)> {
     if !stops.is_empty() {
         return Err(stop(stops));
     }
-    let recipe = local_recipe(&ctx.dir)?;
+    let recipe = local_recipe(&ctx.dir, &mut warnings)?;
     let shared = SharedList {
         schema: SCHEMA_URL.to_string(),
         version: VERSION,
@@ -292,10 +293,20 @@ fn no_credential(file: &str, text: &str) -> Result<()> {
     }
 }
 
+/// Warns when the inlined `text` of `file` names an absolute path on this
+/// machine (FR-011): it travels as it is, which the receiver may need to change.
+fn local_path_warning(file: &str, text: &str, warnings: &mut Vec<String>) {
+    if let Some(line) = local_path_line(text) {
+        warnings.push(format!(
+            "{file} line {line} names a path on this machine; the receiver may need to change it"
+        ));
+    }
+}
+
 /// The local recipe override and the prompt files it references, inlined;
 /// `None` without one. A prompt path outside debaser's directory stops the
-/// export (SC-006).
-fn local_recipe(dir: &Path) -> Result<Option<SharedRecipe>> {
+/// export (SC-006); a local path in the recipe or a prompt adds a warning.
+fn local_recipe(dir: &Path, warnings: &mut Vec<String>) -> Result<Option<SharedRecipe>> {
     let path = Paths::new(dir).local_recipe();
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => text,
@@ -303,6 +314,7 @@ fn local_recipe(dir: &Path) -> Result<Option<SharedRecipe>> {
         Err(e) => return Err(Error::msg(format!("{}: {e}", path.display()))),
     };
     no_credential("recipe.toml", &text)?;
+    local_path_warning("recipe.toml", &text, warnings);
     let recipe = parse_recipe(&text, &path.display().to_string(), LayerKind::Local)?;
     let mut prompts = BTreeMap::new();
     for (_, over) in recipe.prompts.iter().flat_map(|p| p.iter()) {
@@ -320,6 +332,7 @@ fn local_recipe(dir: &Path) -> Result<Option<SharedRecipe>> {
         let full = dir.join(file);
         let body = std::fs::read_to_string(&full).map_err(|e| Error::msg(format!("{}: {e}", full.display())))?;
         no_credential(file, &body)?;
+        local_path_warning(file, &body, warnings);
         prompts.insert(file.to_string(), body);
     }
     Ok(Some(SharedRecipe {

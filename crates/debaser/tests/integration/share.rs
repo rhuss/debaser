@@ -304,6 +304,44 @@ fn a_credential_in_the_recipe_or_a_prompt_file_stops_the_export() {
 }
 
 #[test]
+fn a_path_on_this_machine_in_the_recipe_or_a_prompt_file_warns_but_exports() {
+    let (mut w, _, _) = sharing_world();
+    let recipe = recipe_with_prompt(&w, "prompts/conflict.md");
+    assert!(recipe.contains("install_to = \"dist/widget-custom\""), "{recipe}");
+    let plain = run(&mut w, &["export"]);
+    ok(&plain);
+    assert!(!plain.err.contains("path on this machine"), "{}", plain.err);
+    let local = recipe.replace("\"dist/widget-custom\"", "\"/opt/widget/bin/widget\"");
+    let line = local.lines().position(|l| l.contains("/opt/widget")).unwrap() + 1;
+    fs::write(dir_of(&w).join("recipe.toml"), &local).unwrap();
+    fs::write(
+        dir_of(&w).join("prompts/conflict.md"),
+        "Keep upstream's API.\nRead ~/notes/widget.md first.\n",
+    )
+    .unwrap();
+    let r = run(&mut w, &["export", "--output", "shared.json"]);
+    ok(&r);
+    has(
+        &r.err,
+        &format!(
+            "debaser: warning: recipe.toml line {line} names a path on this machine; the receiver may need to change it\n"
+        ),
+    );
+    has(
+        &r.err,
+        "debaser: warning: prompts/conflict.md line 2 names a path on this machine; the receiver may need to change it\n",
+    );
+    let written: Value = serde_json::from_str(&fs::read_to_string(w.clone.join("shared.json")).unwrap()).unwrap();
+    assert!(
+        written["recipe"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("/opt/widget/bin/widget"),
+        "{written}"
+    );
+}
+
+#[test]
 fn a_fork_branch_fetched_from_a_local_path_stops_the_export() {
     let (mut w, _, _) = sharing_world();
     edit_list(&w, |l| {

@@ -38,6 +38,7 @@ Options: `--output <file>`, `--dir`. Does not lock (read-only); does not fetch.
 
 - Success without `--output`: the shared file (pretty JSON, trailing newline) on stdout; warnings on stderr. With `--output`: written atomically, stdout prints `exported N patches to <file>`.
 - Warnings (stderr, exit 0): `warning: the receiver gets the pushed state of <b> (local is ahead of / has diverged from its pushed copy)`.
+- Warning (stderr, exit 0): `warning: <file> line <n> names a path on this machine; the receiver may need to change it`: `recipe.toml` or an inlined prompt file holds an absolute local path (a word or string value starting with `/`, `~/` or a Windows drive such as `C:\`), for example `artifact.install_to`. The first such line of each file is named; the file is exported unchanged.
 - Stops (exit 1, nothing written):
   - `cannot export: <b> has no pushed copy on the fork; push it first: debaser push <b>` (one line per branch).
   - `cannot export: <b>'s pin <short> is not on its pushed copy`.

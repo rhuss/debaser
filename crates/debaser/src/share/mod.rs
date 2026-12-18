@@ -7,4 +7,5 @@ pub mod credentials;
 pub mod export;
 pub mod format;
 pub mod import;
+pub mod local_paths;
 pub mod urls;

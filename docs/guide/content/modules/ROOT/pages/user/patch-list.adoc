@@ -380,6 +380,7 @@ Your own branches appear as branches of your fork, so push them first; the expor
 The fork has to be readable without an account: the export checks it the way a receiver would and stops for a private fork.
 The file holds no source code, credentials, harness setup, build directory, publish target, rebase mode, retired patches or paths of your machine.
 A URL with a password or token, or a GitHub or GitLab token, in your local recipe or its prompt files stops the export with the file and line, so remove it first.
+An absolute path of your machine in them, such as an `install_to` of `/opt/widget`, travels as it is; the export warns with the file and line, because the receiver may need to change it.
 
 [source,bash]
 ----
