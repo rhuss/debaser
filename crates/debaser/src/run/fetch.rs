@@ -89,8 +89,10 @@ pub fn fetch_all(ctx: &mut Context, run: &mut RunState, jobs: usize) -> Result<(
     set_base(run, &base, &remote, &list.upstream.branch);
     let tip = run.upstream.tip.clone();
     load_run_recipe(ctx, run, &tip)?;
-    let pinned = base.pin.as_ref().map(|_| base.tracked_tip().to_string());
-    let plan = fetch_patches(ctx, &list.patches, &tip, pinned.as_deref(), jobs, &mut run.events)?;
+    // The tracked tip the rebase phase reads too: `None` unpinned, and pinned
+    // while upstream is unreachable and no remote-tracking ref is known.
+    let tracked = run.upstream.tracked.clone();
+    let plan = fetch_patches(ctx, &list.patches, &tip, tracked.as_deref(), jobs, &mut run.events)?;
     run.plan.extend(plan);
     end_item(run, "fetch", 0);
     Ok(())
@@ -102,7 +104,7 @@ pub fn fetch_all(ctx: &mut Context, run: &mut RunState, jobs: usize) -> Result<(
 pub fn set_base(run: &mut RunState, base: &Base, remote: &str, branch: &str) {
     run.upstream.tip = base.tip.clone();
     run.upstream.r#ref = base.r#ref(remote, branch);
-    run.upstream.tracked = base.tracked.clone().filter(|_| base.pin.is_some());
+    run.upstream.tracked = base.tracked.clone();
     run.upstream.pin = base.pin.clone();
     for warning in &base.warnings {
         event(&mut run.events, "base-warning", None, Some(warning.clone()));
@@ -711,6 +713,46 @@ mod tests {
             buf.lock().unwrap().stderr_text(),
             "debaser: fetching upstream main\ndebaser: fetching mine\ndebaser: fetching old\n"
         );
+    }
+
+    /// Spec 014: under a pin with upstream unreachable, the fetch phase and
+    /// the rebase phase read one tracked tip, `run.upstream.tracked`: the
+    /// remote-tracking ref when there is one, else none (never the pin).
+    #[test]
+    fn an_unreachable_pinned_upstream_records_the_tracked_tip_the_patches_were_fetched_against() {
+        let (up, repo, mut ctx, _buf) = world("fetch-pin-offline", &["mine"]);
+        let pinned = up.run(&["rev-parse", "HEAD"]);
+        ctx.list.as_mut().unwrap().upstream.pin = Some(crate::core::patchlist::UpstreamPin {
+            commit: pinned.clone(),
+            tag: None,
+        });
+        repo.run(&["remote", "set-url", "upstream", "/nonexistent/upstream.git"]);
+        let warnings = |r: &RunState| -> Vec<String> {
+            r.events
+                .iter()
+                .filter(|e| e.kind == "base-warning")
+                .filter_map(|e| e.detail.clone())
+                .collect()
+        };
+        let offline = format!(
+            "upstream unreachable; building the pinned commit {} found locally",
+            &pinned[..7]
+        );
+        // The remote-tracking ref is the tracked tip while upstream is unreachable.
+        let mut r = run();
+        fetch_all(&mut ctx, &mut r, 1).unwrap();
+        assert_eq!(r.upstream.tip, pinned);
+        assert_eq!(r.upstream.tracked.as_deref(), Some(pinned.as_str()));
+        assert_eq!(warnings(&r), std::slice::from_ref(&offline));
+        // Without one, no tracked tip: the run builds on the pin alone.
+        repo.run(&["update-ref", "-d", "refs/remotes/upstream/main"]);
+        let mut r = run();
+        fetch_all(&mut ctx, &mut r, 1).unwrap();
+        assert_eq!(r.upstream.tip, pinned);
+        assert_eq!(r.upstream.tracked, None);
+        assert_eq!(warnings(&r), [offline]);
+        let planned: Vec<_> = r.plan.iter().map(|p| (p.display.as_str(), p.skip)).collect();
+        assert_eq!(planned, vec![("mine", None)]);
     }
 
     /// Spec 011, T008: a diverged own branch is planned at its local copy

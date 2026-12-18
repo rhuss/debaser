@@ -387,6 +387,32 @@ fn a_pin_upstream_cannot_provide_stops_before_merging_unless_it_is_local() {
     );
 }
 
+// Upstream unreachable and no remote-tracking ref: the fetch and the rebase
+// read the same tracked tip (none), so the build goes onto the pin alone and
+// nothing can count commits newer than the pin.
+#[test]
+fn a_pinned_build_without_upstream_or_its_tracking_ref_builds_on_the_pin() {
+    let (mut w, tagged, _) = tagged_world();
+    git(&w, &w.clone, &["fetch", "-q", "upstream"]);
+    branch(&mut w, "mine", &[("mine.txt", "mine\n")]);
+    configure_own(&w, &["mine"], Extra::default());
+    ok(&run(&mut w, &["pin", "v1.0.0"]));
+    let gone = w.root.join("gone.git").display().to_string();
+    git(&w, &w.clone, &["remote", "set-url", "upstream", &gone]);
+    git(&w, &w.clone, &["update-ref", "-d", "refs/remotes/upstream/main"]);
+    let built = run(&mut w, &["build"]);
+    ok(&built);
+    assert_eq!(built_base(&w), tagged);
+    has(
+        &built.all(),
+        &format!(
+            "upstream unreachable; building the pinned commit {} found locally",
+            short(&tagged)
+        ),
+    );
+    assert!(!built.all().contains("newer than the pin"), "{}", built.all());
+}
+
 // T008: what names the pin.
 
 #[test]

@@ -21,7 +21,11 @@ use crate::git::refs::{self, UPSTREAM_PIN};
 pub struct Base {
     /// What builds: the pinned commit when pinned, else the branch tip.
     pub tip: String,
-    /// The fetched branch tip, only when pinned (and known).
+    /// The tracked branch tip, only when pinned: the fetched tip, or the
+    /// remote-tracking ref's commit while upstream is unreachable. `None`
+    /// when neither is known: then nothing counts commits newer than the pin
+    /// and a rebase goes onto the pin alone. Every phase of a run reads this
+    /// one value (through `run.upstream.tracked`), never the pin in its place.
     pub tracked: Option<String>,
     pub pin: Option<UpstreamPin>,
     /// Warnings for the run: a moved tag, an unreachable upstream.
@@ -29,11 +33,6 @@ pub struct Base {
 }
 
 impl Base {
-    /// The branch tip: `tracked` when pinned, else the base itself.
-    pub fn tracked_tip(&self) -> &str {
-        self.tracked.as_deref().unwrap_or(&self.tip)
-    }
-
     /// The ref the run records as its upstream ref.
     pub fn r#ref(&self, remote: &str, branch: &str) -> String {
         match self.pin {
@@ -52,16 +51,6 @@ pub struct KnownBase {
     /// The remote-tracking branch tip, only when pinned.
     pub tracked: Option<String>,
     pub pin: Option<UpstreamPin>,
-}
-
-impl KnownBase {
-    /// The branch tip: `tracked` when pinned, else the base itself.
-    pub fn tracked_tip(&self) -> Option<&str> {
-        match self.pin {
-            Some(_) => self.tracked.as_deref(),
-            None => self.tip.as_deref(),
-        }
-    }
 }
 
 /// Whether `commit` is a commit object in `repo`.
@@ -330,7 +319,7 @@ mod tests {
         assert_eq!(rev_parse(&clone.dir, UPSTREAM_PIN).as_deref(), Some(tagged.as_str()));
         let known = known_base_in(&clone.dir, "upstream", &l);
         assert_eq!(known.tip.as_deref(), Some(tagged.as_str()));
-        assert_eq!(known.tracked_tip(), Some(newer.as_str()));
+        assert_eq!(known.tracked.as_deref(), Some(newer.as_str()));
         retag(&up, &newer);
         let moved = fetch_base_in(&clone.dir, "upstream", &l, "build").unwrap();
         assert_eq!(moved.tip, tagged);
