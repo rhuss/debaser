@@ -64,7 +64,7 @@ fn env_of<'a>(ctx: &'a Context, run: &RunState) -> Result<Env<'a>> {
         repo: ctx.repo.clone(),
         work_dir: work(ctx),
         upstream: run.upstream.tip.clone(),
-        tracked: run.upstream.pin.as_ref().and(run.upstream.tracked.clone()),
+        tracked: run.upstream.tracked.clone(),
         report_dir: run.report_dir.clone(),
         harness: harness_for(ctx, Task::Rebase)?,
     })
@@ -116,7 +116,7 @@ pub fn before_build(ctx: &Context, run: &mut RunState, mode: RebaseMode, in_work
             config: ctx.list_of()?,
             env: &ctx.env,
             upstream: &run.upstream.tip,
-            tracked: run.upstream.pin.as_ref().and(run.upstream.tracked.as_deref()),
+            tracked: run.upstream.tracked.as_deref(),
             upstream_remote: &remote,
         },
         mode,
@@ -188,7 +188,7 @@ pub fn base_name(run: &RunState) -> String {
 /// mode `off`, a rebase that failed) brings the upstream commits it was
 /// based on: merged all the same, with a warning (FR-004a, research R4).
 fn warn_newer_own(ctx: &Context, run: &mut RunState) {
-    let (Some(_), Some(tracked)) = (&run.upstream.pin, run.upstream.tracked.clone()) else {
+    let Some(tracked) = run.upstream.tracked.clone() else {
         return;
     };
     let pin = run.upstream.tip.clone();
@@ -212,7 +212,7 @@ fn warn_newer_own(ctx: &Context, run: &mut RunState) {
 /// an upstream commit newer than the pin: rebased all the same, with a
 /// warning (spec 014, research R3).
 fn warn_several_bases(repo: &Path, run: &mut RunState, targets: &[crate::core::runstate::RebaseTarget]) {
-    let (Some(_), Some(tracked)) = (&run.upstream.pin, run.upstream.tracked.clone()) else {
+    let Some(tracked) = run.upstream.tracked.clone() else {
         return;
     };
     let pin = run.upstream.tip.clone();
@@ -568,7 +568,7 @@ pub fn rebase_command(
             config: &list,
             env: &ctx.env,
             upstream: &tip,
-            tracked: run.upstream.pin.as_ref().and(run.upstream.tracked.as_deref()),
+            tracked: run.upstream.tracked.as_deref(),
             upstream_remote: &remote,
         },
         mode.or(list.rebase).unwrap_or(RebaseMode::All),

@@ -173,7 +173,7 @@ pub fn run(ctx: &mut Context, o: &Options) -> Result<Outcome> {
                     config: &list,
                     env: &ctx.env,
                     upstream,
-                    tracked: base.pin.as_ref().and(base.tracked.as_deref()),
+                    tracked: base.tracked.as_deref(),
                     upstream_remote: &remote,
                 },
                 RebaseMode::All,
