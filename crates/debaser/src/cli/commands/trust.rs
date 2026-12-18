@@ -54,7 +54,7 @@ pub fn run(ctx: &mut Context) -> Result<Outcome> {
         ));
     }
     let mut text = vec![format!("{REPO_RECIPE_PATH} at {sha7} runs:")];
-    text.extend(commands_of(&found.recipe, ".debaser/").iter().map(|c| format!("  {c}")));
+    text.extend(commands_of(&found.recipe).iter().map(|c| format!("  {c}")));
     text.push("Trust it? [y/N] ".into());
     let question = Question::TrustRecipe {
         repo: list.upstream.repo.clone(),
