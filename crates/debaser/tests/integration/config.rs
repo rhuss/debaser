@@ -152,6 +152,93 @@ fn status_in_place_says_so() {
     assert_eq!(header(&r.out)[2], format!("build   {}  (in place)", w.clone.display()));
 }
 
+/// Spec 015, US1: one command shows every setting, its value and its source.
+#[test]
+fn config_shows_every_setting_with_its_value_and_whether_it_is_a_default() {
+    let mut w = world();
+    // No patch list yet: the command names the one that creates it.
+    let missing = run(&mut w, &["config"]);
+    assert_eq!(missing.code, 1, "{}", missing.all());
+    assert!(
+        missing
+            .err
+            .contains("no patch list yet; create one with debaser add <source>"),
+        "{}",
+        missing.all()
+    );
+    assert!(missing.out.is_empty(), "{}", missing.all());
+
+    configure_tree(&w, &[], Extra::default());
+    let r = run(&mut w, &["config"]);
+    assert_eq!(r.code, 0, "{}", r.all());
+    // No harness: the display says so and names the timeout and attempts defaults.
+    assert!(r.out.contains("harness  no agent"), "{}", r.out);
+    for (key, value) in [
+        ("harness.timeout", "15m"),
+        ("harness.attempts", "3"),
+        ("harness.tasks", "(none)"),
+    ] {
+        let line = r
+            .out
+            .lines()
+            .find(|l| l.contains(&format!("{key} {value}")))
+            .unwrap_or_else(|| panic!("no {key} {value} in\n{}", r.out));
+        assert!(line.trim_end().ends_with("default"), "{line}");
+    }
+    // The branch and rebase the bootstrap writes read as set.
+    assert!(r.out.lines().any(|l| l.starts_with("branch        ") && l.ends_with("set")));
+    assert!(r.out.lines().any(|l| l.starts_with("publish       none") && l.ends_with("default")));
+    assert!(
+        r.out.contains(&format!("patch list    {}/patches.json", dir_of(&w).display())),
+        "{}",
+        r.out
+    );
+    // Off a terminal the output carries no escape code.
+    assert!(!r.out.contains('\u{1b}'), "{}", r.out);
+
+    // A harness the file holds is marked set and shows the expanded call.
+    edit_list(&w, |list| {
+        list.insert("harness".into(), json!({ "kind": "claude" }));
+    });
+    let set = run(&mut w, &["config"]);
+    assert_eq!(set.code, 0, "{}", set.all());
+    assert!(
+        set.out
+            .lines()
+            .any(|l| l.starts_with("harness.kind  claude") && l.ends_with("set")),
+        "{}",
+        set.out
+    );
+    assert!(set.out.contains("Follow the instructions in {prompt_file}"), "{}", set.out);
+    assert!(set.out.contains("--allowedTools Read,Edit,Write,Grep,Glob"), "{}", set.out);
+}
+
+/// Spec 015, FR-002: a key-path prefix shows one subtree, an unknown one is refused.
+#[test]
+fn config_shows_one_subtree_and_refuses_a_prefix_that_names_no_setting() {
+    let mut w = world();
+    configure_tree(&w, &[], Extra::default());
+    let harness = run(&mut w, &["config", "harness"]);
+    assert_eq!(harness.code, 0, "{}", harness.all());
+    assert!(harness.out.starts_with("harness  no agent"), "{}", harness.out);
+    assert!(!harness.out.contains("branch"), "{}", harness.out);
+    assert!(!harness.out.contains("patch list"), "{}", harness.out);
+
+    let branch = run(&mut w, &["config", "branch"]);
+    assert_eq!(branch.out.lines().count(), 1, "{}", branch.out);
+    assert!(branch.out.starts_with("branch        debaser"), "{}", branch.out);
+
+    let unknown = run(&mut w, &["config", "harness.timout"]);
+    assert_eq!(unknown.code, 1, "{}", unknown.all());
+    assert!(
+        unknown.err.contains(
+            "no setting starts with \"harness.timout\"; known prefixes: harness, harness.tasks, publish"
+        ),
+        "{}",
+        unknown.all()
+    );
+}
+
 #[test]
 fn recipe_names_each_layer_s_source_built_in_the_committed_file_at_its_upstream_commit_and_the_local_override() {
     let mut w = world();

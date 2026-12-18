@@ -133,7 +133,7 @@ use Opt::*;
 
 /// Every command, as `src/cli/commands/index.ts:110-122` lists them, plus
 /// `push` (spec 013).
-pub const VERBS: [Verb; 13] = [
+pub const VERBS: [Verb; 14] = [
     Verb {
         name: "add",
         accepts: &[Pin, Upstream, Description, After, Before],
@@ -231,6 +231,14 @@ pub const VERBS: [Verb; 13] = [
         accepts: &[],
         positionals: 0,
         locks: true,
+    },
+    // `config [<key path>]`, `config set <key> <value>`, `config unset <key>`.
+    // Reading takes no lock; `set`/`unset` take it themselves (spec 015, R5).
+    Verb {
+        name: "config",
+        accepts: &[Json],
+        positionals: 3,
+        locks: false,
     },
 ];
 

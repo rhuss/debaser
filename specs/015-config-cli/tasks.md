@@ -85,10 +85,10 @@ Failure modes the spec implies but does not list, each pinned by a test in the o
 
 **Independent Test**: on a list without a harness, `debaser config` shows the defaults marked as such; with a harness set, the value is marked set.
 
-- [ ] T008 [US1] Write `crates/debaser/src/views/settings.rs`: sections in the `views/config.rs` style, the `default`/`set` markers (dimmed/plain), the expanded harness call with `no agent` when there is none, the tasks that name their own agent, wrapping to the terminal width, no escape codes off a terminal (`contracts/cli.md` "Display"); unit tests for colored and plain output.
-- [ ] T009 [US1] Add the `config` verb to `crates/debaser/src/cli/args.rs` and `crates/debaser/src/cli/usage.rs` (`config [<key path>] [--json]`, no patch, no `--json` elsewhere), and dispatch it in `crates/debaser/src/cli/commands/mod.rs`.
-- [ ] T010 [US1] Write `crates/debaser/src/cli/commands/config.rs`'s show path: no list refuses with `no patch list yet; create one with debaser add <source>`, a prefix filters, an unknown prefix is refused with the known prefixes; no lock is taken.
-- [ ] T011 [US1] Extend the existing `crates/debaser/tests/integration/config.rs` (already registered as `mod config;` in `crates/debaser/tests/integration/main.rs`) with the show scenarios of `quickstart.md` 1 and 4 (defaults marked, subtree, unknown prefix, no list).
+- [x] T008 [US1] Write `crates/debaser/src/views/settings.rs`: sections in the `views/config.rs` style, the `default`/`set` markers (dimmed/plain), the expanded harness call with `no agent` when there is none, the tasks that name their own agent, wrapping to the terminal width, no escape codes off a terminal (`contracts/cli.md` "Display"); unit tests for colored and plain output.
+- [x] T009 [US1] Add the `config` verb to `crates/debaser/src/cli/args.rs` and `crates/debaser/src/cli/usage.rs` (`config [<key path>] [--json]`, no patch, no `--json` elsewhere), and dispatch it in `crates/debaser/src/cli/commands/mod.rs`.
+- [x] T010 [US1] Write `crates/debaser/src/cli/commands/config.rs`'s show path: no list refuses with `no patch list yet; create one with debaser add <source>`, a prefix filters, an unknown prefix is refused with the known prefixes; no lock is taken.
+- [x] T011 [US1] Extend the existing `crates/debaser/tests/integration/config.rs` (already registered as `mod config;` in `crates/debaser/tests/integration/main.rs`) with the show scenarios of `quickstart.md` 1 and 4 (defaults marked, subtree, unknown prefix, no list).
 
 ## Phase 4: User Story 2 - Choose an agent with one command (Priority: P1)
 
