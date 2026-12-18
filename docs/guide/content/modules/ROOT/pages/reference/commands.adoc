@@ -300,6 +300,30 @@ JSON: no
 |Asks to confirm the trust when the project recipe is new or changed; without a terminal, the command then refuses.
 Fetches the upstream branch, shows the commands of the project recipe, and records the trust after a yes.
 See xref:recipe-author/recipes.adoc#trust[Trust the project's recipe].
+
+|`config [<key path>]`
+|`--json`
+|Lock: no +
+JSON: yes
+|Shows every setting with its effective value and whether it is a built-in default or set; a key path shows one subtree.
+Only reads, so it answers while a run is going.
+The keys are the key paths in xref:reference/patches-json.adoc[`patches.json`], character for character.
+
+|`config set <key> <value>`
+|none
+|Lock: yes +
+JSON: no
+|Validates the value, writes it, and prints the old and the new value.
+A command value is one argument split like a shell command line, with single and double quotes honored.
+A value that would leave the patch list unable to load is refused and nothing is written.
+`config set <kind key>` with no value lists the agents and whether each is on `PATH`.
+
+|`config unset <key>`
+|none
+|Lock: yes +
+JSON: no
+|Removes the value so the built-in default applies again, and prints the change.
+A value that was never set reports that and succeeds.
 |===
 
 [#options]

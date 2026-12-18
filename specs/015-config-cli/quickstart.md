@@ -48,7 +48,15 @@ Expected: the kind changes, the custom command stays, and a warning says a custo
 debaser config set harness.kind plain
 ```
 
-Expected: refused, because `plain` has no built-in call.
+Expected: accepted, because the custom command is still set and wins; a
+`plain` agent runs that command. The built-in call has no part in it.
+
+```bash
+debaser config unset harness.command
+```
+
+Expected: refused, because `plain` without a command has no call; the file is
+unchanged. Clearing the kind first, or keeping a command, resolves it.
 
 ```bash
 debaser config set harness.kind nonsense

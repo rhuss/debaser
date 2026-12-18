@@ -688,6 +688,62 @@ fn config_warns_at_task_level_and_shows_the_effective_defaults() {
     assert!(again.out.contains("already the default"), "{}", again.out);
 }
 
+/// Spec 015, quickstart: the documented sequence holds end to end, including
+/// a plain agent that runs the custom command it still has.
+#[test]
+fn the_quickstart_sequence_holds_end_to_end() {
+    let mut w = world();
+    configure_tree(&w, &[], Extra::default());
+    assert!(run(&mut w, &["config"]).out.contains("harness  no agent"));
+    assert_eq!(run(&mut w, &["config", "set", "harness.kind", "claude"]).code, 0);
+    assert!(
+        run(&mut w, &["config"])
+            .out
+            .contains("--allowedTools Read,Edit,Write,Grep,Glob")
+    );
+    assert_eq!(
+        run(
+            &mut w,
+            &[
+                "config",
+                "set",
+                "harness.command",
+                "claude-private -p {prompt_file} --allowedTools Read,Edit",
+            ],
+        )
+        .code,
+        0
+    );
+    let codex = run(&mut w, &["config", "set", "harness.kind", "codex"]);
+    assert_eq!(codex.code, 0, "{}", codex.all());
+    assert!(codex.out.contains("custom command is still set"));
+    let plain = run(&mut w, &["config", "set", "harness.kind", "plain"]);
+    assert_eq!(plain.code, 0, "{}", plain.all());
+    let path = dir_of(&w).join("patches.json");
+    let before = read(&path);
+    let refused = run(&mut w, &["config", "unset", "harness.command"]);
+    assert_eq!(refused.code, 1, "{}", refused.all());
+    assert!(
+        refused.err.contains("harness.command is required when kind is plain"),
+        "{}",
+        refused.all()
+    );
+    assert_eq!(read(&path), before);
+    assert_eq!(run(&mut w, &["config", "set", "harness.timeout", "10m"]).code, 0);
+    assert_eq!(run(&mut w, &["config", "set", "harness.timeout", "1h30m"]).code, 0);
+    let json = json_of(&run(&mut w, &["config", "--json"]).out);
+    assert_eq!(json["harness.timeout"]["value"], json!("1h30m"));
+    assert_eq!(run(&mut w, &["config", "set", "harness.timeout", "ten"]).code, 1);
+    // The plain agent still runs the custom command; clearing the kind leaves
+    // the command, and clearing the command is then legal.
+    assert_eq!(run(&mut w, &["config", "unset", "harness.kind"]).code, 0);
+    assert!(run(&mut w, &["config", "harness"]).out.contains("  kind        plain"));
+    let no_agent = run(&mut w, &["config", "unset", "harness.command"]);
+    assert_eq!(no_agent.code, 0, "{}", no_agent.all());
+    assert!(run(&mut w, &["config"]).out.contains("harness  no agent"));
+    assert_eq!(run(&mut w, &["config"]).code, 0, "the file still loads");
+}
+
 #[test]
 fn recipe_names_each_layer_s_source_built_in_the_committed_file_at_its_upstream_commit_and_the_local_override() {
     let mut w = world();

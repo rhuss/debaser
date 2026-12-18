@@ -174,7 +174,7 @@ pub fn mask_git_versions(input: &[u8]) -> Vec<u8> {
 /// `recipe schema` line, the publish lines of spec 009 (SC-006), the agent
 /// help option, and the lines of spec 013 (`--accept-fixes`, `status
 /// --verbose`, the end of the live view, `push`).
-pub const ADDED_USAGE_LINES: [&[u8]; 22] = [
+pub const ADDED_USAGE_LINES: [&[u8]; 24] = [
     b"  recipe schema         print the JSON Schema of recipe files\n",
     b"  build --publish [--adopt]\n",
     b"                        also publish the build to the patch list's publish\n",
@@ -196,6 +196,8 @@ pub const ADDED_USAGE_LINES: [&[u8]; 22] = [
     b"                        show every setting, its value and whether it is a\n",
     b"                        built-in default or set\n",
     b"  config set <key> <value>\n",
+    b"                        change one setting; a command is split like a shell\n",
+    b"                        command line\n",
     b"  config unset <key>    return one setting to its built-in default\n",
 ];
 

@@ -133,10 +133,10 @@ Failure modes the spec implies but does not list, each pinned by a test in the o
 
 - [x] T023 [P] Regenerate `schemas/patches-2.json` with `cargo xtask schema` and check `cargo xtask schema --check`.
 - [x] T024 [P] Update `docs/harness.md`, the guide's `docs/guide/content/modules/ROOT/pages/recipe-author/harness.adoc` and `docs/guide/content/modules/ROOT/pages/reference/patches-json.adoc` to the profile form, the optional command and `timeout`; check `cargo xtask schema check-guide`.
-- [ ] T025 [P] Update `docs/guide/content/modules/ROOT/pages/reference/commands.adoc` (`config` and its forms), `reference/files-and-codes.adoc` (the new keys and the rename) and `docs/behavior-contract.md` (rows for the command); check `cargo xtask inventory check`.
-- [ ] T026 Re-pin the parity scenarios the rename or the profile change touches on purpose (`cargo xtask parity record --v2 --filter <ids>`); every other scenario keeps its output byte for byte (SC-005).
-- [ ] T027 Walk `quickstart.md` end to end in a test world and fix what the walk exposes.
-- [ ] T028 Update `docs/test-inventory.md` where a carried test's name or coverage changed.
+- [x] T025 [P] Update `docs/guide/content/modules/ROOT/pages/reference/commands.adoc` (`config` and its forms), `reference/files-and-codes.adoc` (the new keys and the rename) and `docs/behavior-contract.md` (rows for the command); check `cargo xtask inventory check`.
+- [x] T026 Re-pin the parity scenarios the rename or the profile change touches on purpose (`cargo xtask parity record --v2 --filter <ids>`); every other scenario keeps its output byte for byte (SC-005).
+- [x] T027 Walk `quickstart.md` end to end in a test world and fix what the walk exposes.
+- [x] T028 Update `docs/test-inventory.md` where a carried test's name or coverage changed.
 - [ ] T029 Full gate: `cargo test-all`, `cargo clippy --workspace --all-targets --locked --features debaser/slow-tests,xtask/slow-tests -- -D warnings`, `cargo fmt --check`, `cargo xtask lint`, `cargo xtask inventory check`, `cargo xtask schema --check`, `cargo xtask schema check-guide`.
 
 ## Dependencies & Execution Order
