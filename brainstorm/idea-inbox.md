@@ -406,3 +406,57 @@ Ideas captured from code reviews for future brainstorming.
 - **Summary**: A held branch whose copy on origin moved shows as a divergence, and spec 011's "keep" command pushes the local copy, agent fixes included.
 
 > The own-branch block could name the branch's unaccepted fixes next to that command.
+
+### settings-keys-as-enum
+
+- **Source**: deep-review
+- **Date**: 2026-12-18
+- **Reference**: 015-config-cli
+- **Summary**: The settings registry dispatches on key strings in four `match` blocks, each with a catch-all arm.
+
+> Keys as an enum matched exhaustively would turn a forgotten arm for a new setting into a compile error instead of a key that silently reads as absent.
+
+### typed-patch-list-validator
+
+- **Source**: deep-review
+- **Date**: 2026-12-18
+- **Reference**: 015-config-cli
+- **Summary**: `config set` validates by serializing the list, rerunning the JSON loader and trimming its path prefix from the message.
+
+> A validator over the typed `PatchList`, shared by the loader and the settings registry, would not depend on the loader's message format.
+
+### builtin-agent-project-config
+
+- **Source**: deep-review
+- **Date**: 2026-12-18
+- **Reference**: 015-config-cli
+- **Summary**: The built-in claude and opencode calls still read project-level agent configuration (hooks, permissions, MCP) from the build directory, which holds merged third-party branches; pi is granted bash.
+
+> FR-014 calls the allowed set deliberately small; flags such as claude's `--setting-sources user` would make that hold, but the argv is pinned by the spec.
+
+### timeout-hints-name-config-command
+
+- **Source**: deep-review
+- **Date**: 2026-12-18
+- **Reference**: 015-config-cli
+- **Summary**: The old-key refusal and the timed-out stop still tell the user to edit `patches.json`.
+
+> Both could name `debaser config set harness.timeout <duration>` now that the command exists.
+
+### config-save-keeps-document
+
+- **Source**: deep-review
+- **Date**: 2026-12-18
+- **Reference**: 015-config-cli
+- **Summary**: Saving the typed patch list rewrites a custom `$schema` and fills omitted upstream fields, for `config set` as for every command.
+
+> Editing only the changed key in the stored document would keep hand-written parts as they were.
+
+### publish-target-on-another-remote
+
+- **Source**: deep-review
+- **Date**: 2026-12-18
+- **Reference**: 015-config-cli
+- **Summary**: A publish target on another remote whose branch matches the integration or upstream branch needs a placeholder branch first, because a new target starts on origin.
+
+> Letting `config set publish.remote` come before the branch would remove the detour.
