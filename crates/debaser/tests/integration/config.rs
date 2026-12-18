@@ -269,9 +269,7 @@ fn config_set_chooses_an_agent_and_keeps_a_custom_command() {
     let plain = run(&mut w, &["config", "set", "harness.kind", "plain"]);
     assert_eq!(plain.code, 1, "{}", plain.all());
     assert!(
-        plain
-            .err
-            .contains("harness.command is required when kind is plain"),
+        plain.err.contains("harness.command is required when kind is plain"),
         "{}",
         plain.all()
     );
@@ -335,6 +333,221 @@ fn config_set_chooses_an_agent_and_keeps_a_custom_command() {
         assert!(listed.out.lines().any(|l| l.starts_with(line)), "{}", listed.out);
     }
     assert!(listed.out.contains("no built-in call"), "{}", listed.out);
+}
+
+/// Spec 015, US3: every editable setting sets and unsets, with old and new
+/// shown and the default applying again.
+#[test]
+fn config_set_and_unset_change_one_setting_and_leave_the_rest_alone() {
+    let mut w = world();
+    configure_tree(&w, &[], Extra::default());
+
+    let set = run(&mut w, &["config", "set", "base_recipe", "rust-cargo"]);
+    assert_eq!(set.code, 0, "{}", set.all());
+    assert!(set.out.contains("base_recipe") && set.out.contains("→"), "{}", set.out);
+    assert_eq!(list_json(&w)["base_recipe"], json!("rust-cargo"));
+    let unset = run(&mut w, &["config", "unset", "base_recipe"]);
+    assert_eq!(unset.code, 0, "{}", unset.all());
+    assert!(unset.out.contains("(default)"), "{}", unset.out);
+    assert!(list_json(&w).get("base_recipe").is_none());
+    // Clearing a value that was never set succeeds and says so.
+    let again = run(&mut w, &["config", "unset", "base_recipe"]);
+    assert_eq!(again.code, 0, "{}", again.all());
+    assert!(again.out.contains("already the default"), "{}", again.out);
+
+    for (key, value, expected) in [
+        ("rebase", "conflicting", json!("conflicting")),
+        ("tree", "../elsewhere", json!("../elsewhere")),
+        ("branch", "integration", json!("integration")),
+        ("harness.attempts", "5", json!(5)),
+        ("harness.timeout", "10m", json!("10m")),
+    ] {
+        let r = run(&mut w, &["config", "set", key, value]);
+        assert_eq!(r.code, 0, "{key}: {}", r.all());
+        let stored = if key.starts_with("harness.") {
+            list_json(&w)["harness"][key.trim_start_matches("harness.")].clone()
+        } else {
+            list_json(&w)[key].clone()
+        };
+        assert_eq!(stored, expected, "{key}");
+        let u = run(&mut w, &["config", "unset", key]);
+        assert_eq!(u.code, 0, "{key}: {}", u.all());
+        assert!(u.out.contains("(default)"), "{key}: {}", u.out);
+    }
+    assert!(list_json(&w)["harness"].get("attempts").is_none());
+    // The branch unset returns to the built-in default.
+    assert_eq!(list_json(&w)["branch"], json!("debaser"));
+    // Only the requested setting changed: the patch list still loads and the
+    // bootstrap keys stay.
+    assert_eq!(run(&mut w, &["config"]).code, 0);
+
+    // A publish target starts with its branch; remote needs one.
+    let refused = run(&mut w, &["config", "set", "publish.remote", "downstream"]);
+    assert_eq!(refused.code, 1, "{}", refused.all());
+    assert!(refused.err.contains("publish.branch"), "{}", refused.all());
+    let created = run(&mut w, &["config", "set", "publish.branch", "release"]);
+    assert_eq!(created.code, 0, "{}", created.all());
+    let shown = run(&mut w, &["config"]);
+    assert!(shown.out.contains("publish       origin/release"), "{}", shown.out);
+    let remote = run(&mut w, &["config", "set", "publish.remote", "downstream"]);
+    assert_eq!(remote.code, 0, "{}", remote.all());
+    assert!(run(&mut w, &["config"]).out.contains("downstream/release"));
+    // Unsetting the branch removes the whole group.
+    let removed = run(&mut w, &["config", "unset", "publish.branch"]);
+    assert_eq!(removed.code, 0, "{}", removed.all());
+    assert!(list_json(&w).get("publish").is_none());
+
+    // Write safety: a command without a kind means plain; dropping it leaves
+    // no agent and the file still loads.
+    let command = run(&mut w, &["config", "set", "harness.command", "./fix"]);
+    assert_eq!(command.code, 0, "{}", command.all());
+    let profile = run(&mut w, &["config", "set", "harness.kind", "claude"]);
+    assert_eq!(profile.code, 0, "{}", profile.all());
+    let kind = run(&mut w, &["config", "unset", "harness.kind"]);
+    assert_eq!(kind.code, 0, "{}", kind.all());
+    assert!(kind.out.contains("command without a kind means plain"), "{}", kind.out);
+    let shown = run(&mut w, &["config", "harness"]);
+    assert!(shown.out.contains("harness.kind  plain"), "{}", shown.out);
+    let no_agent = run(&mut w, &["config", "unset", "harness.command"]);
+    assert_eq!(no_agent.code, 0, "{}", no_agent.all());
+    assert!(run(&mut w, &["config"]).out.contains("harness  no agent"));
+}
+
+/// Spec 015, FR-005 to FR-008, FR-025: bad keys and values are refused with a
+/// teaching message, the file is untouched, and a held lock refuses a write.
+#[test]
+fn config_refuses_bad_keys_values_and_a_held_lock_without_touching_the_file() {
+    let mut w = world();
+    configure_tree(&w, &[], Extra::default());
+    let path = dir_of(&w).join("patches.json");
+    let before = read(&path);
+    for (args, expected) in [
+        (
+            vec!["config", "set", "upstream.repo", "acme/widget"],
+            "belongs to debaser add",
+        ),
+        (vec!["config", "set", "version", "3"], "belongs to"),
+        (vec!["config", "set", "harness.timout", "10m"], "unknown setting"),
+        (
+            vec!["config", "set", "harness.tasks.check.timeout", "10m"],
+            "unknown setting",
+        ),
+        (
+            vec!["config", "set", "harness.attempts", "0"],
+            "harness.attempts must be a whole number, at least 1",
+        ),
+        (
+            vec!["config", "set", "rebase", "sometimes"],
+            "rebase must be one of all, conflicting, off",
+        ),
+        (
+            vec!["config", "set", "harness.kind", "nonsense"],
+            "claude, codex, pi, opencode, plain",
+        ),
+        (
+            vec!["config", "set", "harness.command", "echo 'unterminated"],
+            "single quote",
+        ),
+        (vec!["config", "set", "harness.command", "   "], "the command is empty"),
+    ] {
+        let r = run(&mut w, &args);
+        assert_eq!(r.code, 1, "{args:?}: {}", r.all());
+        assert!(r.err.contains(expected), "{args:?}: {}", r.all());
+        assert_eq!(read(&path), before, "{args:?} changed the file");
+    }
+    // A task's kind of plain with no command would not load: refused.
+    let plain = run(&mut w, &["config", "set", "harness.tasks.check.kind", "plain"]);
+    assert_eq!(plain.code, 1, "{}", plain.all());
+    assert!(
+        plain.err.contains("harness.tasks.check.command is required"),
+        "{}",
+        plain.all()
+    );
+    assert_eq!(read(&path), before);
+
+    // The run lock refuses a write while another command holds it.
+    let lock = dir_of(&w).join("lock");
+    fs::write(
+        &lock,
+        format!(
+            "{{\"pid\":{},\"command\":\"build\",\"startedAt\":\"2026-12-01T10:00:00.000Z\"}}\n",
+            std::process::id()
+        ),
+    )
+    .unwrap();
+    let held = run(&mut w, &["config", "set", "harness.attempts", "5"]);
+    assert_eq!(held.code, 1, "{}", held.all());
+    assert!(
+        held.err.contains("another debaser command is running"),
+        "{}",
+        held.all()
+    );
+    assert_eq!(read(&path), before);
+    fs::remove_file(&lock).unwrap();
+    // Reading still answers while a write would be refused.
+    fs::write(
+        &lock,
+        format!(
+            "{{\"pid\":{},\"command\":\"build\",\"startedAt\":\"2026-12-01T10:00:00.000Z\"}}\n",
+            std::process::id()
+        ),
+    )
+    .unwrap();
+    assert_eq!(run(&mut w, &["config"]).code, 0);
+    fs::remove_file(&lock).unwrap();
+}
+
+/// Spec 015, US4: the timeout takes durations, stores a bare number as
+/// seconds, and refuses the old key by name.
+#[test]
+fn config_stores_and_shows_timeout_durations_and_refuses_the_old_key() {
+    let mut w = world();
+    configure_tree(&w, &[], Extra::default());
+    let set = run(&mut w, &["config", "set", "harness.timeout", "10m"]);
+    assert_eq!(set.code, 0, "{}", set.all());
+    assert!(set.out.contains("15m → 10m"), "{}", set.out);
+    assert_eq!(list_json(&w)["harness"]["timeout"], json!("10m"));
+    let combined = run(&mut w, &["config", "set", "harness.timeout", "1h30m"]);
+    assert_eq!(combined.code, 0, "{}", combined.all());
+    assert!(combined.out.contains("→ 1h30m"), "{}", combined.out);
+    assert_eq!(list_json(&w)["harness"]["timeout"], json!("1h30m"));
+    let shown = run(&mut w, &["config"]);
+    assert!(
+        shown
+            .out
+            .lines()
+            .any(|l| l.contains("harness.timeout 1h30m") && l.ends_with("set")),
+        "{}",
+        shown.out
+    );
+    // A bare number means whole seconds and is stored as a number.
+    let bare = run(&mut w, &["config", "set", "harness.timeout", "90"]);
+    assert_eq!(bare.code, 0, "{}", bare.all());
+    assert_eq!(list_json(&w)["harness"]["timeout"], json!(90));
+    let shown = run(&mut w, &["config"]);
+    assert!(shown.out.contains("harness.timeout 90s"), "{}", shown.out);
+    // Unsetting returns to the 15m default.
+    let unset = run(&mut w, &["config", "unset", "harness.timeout"]);
+    assert_eq!(unset.code, 0, "{}", unset.all());
+    assert!(unset.out.contains("90s → 15m (default)"), "{}", unset.out);
+    // Text that is not a duration is refused.
+    let bad = run(&mut w, &["config", "set", "harness.timeout", "ten"]);
+    assert_eq!(bad.code, 1, "{}", bad.all());
+    assert!(bad.err.contains("must be a duration"), "{}", bad.all());
+
+    // A list that still has the old key fails to load, naming the new one.
+    edit_list(&w, |list| {
+        list.insert("harness".into(), json!({ "command": ["h"], "timeout_seconds": 900 }));
+    });
+    let old = run(&mut w, &["config"]);
+    assert_eq!(old.code, 1, "{}", old.all());
+    assert!(
+        old.err.contains("harness.timeout_seconds is now harness.timeout"),
+        "{}",
+        old.all()
+    );
+    // Nothing wrote the old spelling.
+    assert!(!read(dir_of(&w).join("patches.json")).contains("timeout:"));
 }
 
 #[test]

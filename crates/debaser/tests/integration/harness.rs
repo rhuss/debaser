@@ -710,6 +710,17 @@ fn a_harness_that_times_out_takes_its_children_with_it() {
     assert!(gone, "the harness's child still holds the FIFO");
 }
 
+/// Spec 015, US4: a duration string sets the timeout in seconds.
+#[test]
+fn a_duration_string_sets_the_harness_timeout() {
+    rejected_until_attempts_run_out(
+        &mut world(),
+        "exec sleep 30",
+        json!({ "timeout": "1s" }),
+        "timed out after 1s",
+    );
+}
+
 /// Spec 015, US2: a profile kind with no command runs its built-in call.
 #[test]
 fn a_profile_kind_runs_its_builtin_call_without_a_command() {

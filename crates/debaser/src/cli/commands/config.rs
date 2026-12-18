@@ -198,6 +198,11 @@ fn parse_value(key: &str, kind: Kind, text: &str) -> Result<Value> {
             Ok(n) if n >= 1 => Ok(serde_json::json!(n)),
             _ => Err(Error::msg(format!("{key} must be a whole number, at least 1"))),
         },
+        // A bare number of seconds is stored as a number, as FR-016 says.
+        Kind::Duration => match text.parse::<u64>() {
+            Ok(n) => Ok(serde_json::json!(n)),
+            Err(_) => Ok(Value::String(text.to_string())),
+        },
         _ => Ok(Value::String(text.to_string())),
     }
 }

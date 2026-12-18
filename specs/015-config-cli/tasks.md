@@ -107,9 +107,9 @@ Failure modes the spec implies but does not list, each pinned by a test in the o
 
 **Independent Test**: every key sets and unsets; every invalid value is refused and the file is unchanged.
 
-- [ ] T016 [US3] Implement `config set` and `config unset` over the registry: acquire the run lock (research R5), re-read the list under it, validate, write, print `old → new` and the resulting harness; `unset` of a value never set succeeds as "already the default" (FR-005, FR-006, FR-008).
-- [ ] T017 [US3] Implement the refusals: unknown key with the known key paths (including a top-level-only key placed in a task entry, such as `harness.tasks.check.timeout` or `harness.tasks.check.attempts`), command-owned key with the owning command, `branch` with a warning, invalid value with the expected shape, empty argv, and the load check from T007 (FR-007, FR-018, FR-025).
-- [ ] T018 [US3] Extend `crates/debaser/tests/integration/config.rs` with the set/unset scenarios of `quickstart.md` 4 and 5, including the lock refusal while another command runs and the file unchanged after every refusal.
+- [x] T016 [US3] Implement `config set` and `config unset` over the registry: acquire the run lock (research R5), re-read the list under it, validate, write, print `old → new` and the resulting harness; `unset` of a value never set succeeds as "already the default" (FR-005, FR-006, FR-008).
+- [x] T017 [US3] Implement the refusals: unknown key with the known key paths (including a top-level-only key placed in a task entry, such as `harness.tasks.check.timeout` or `harness.tasks.check.attempts`), command-owned key with the owning command, `branch` with a warning, invalid value with the expected shape, empty argv, and the load check from T007 (FR-007, FR-018, FR-025).
+- [x] T018 [US3] Extend `crates/debaser/tests/integration/config.rs` with the set/unset scenarios of `quickstart.md` 4 and 5, including the lock refusal while another command runs and the file unchanged after every refusal.
 
 ## Phase 6: User Story 4 - Durations instead of seconds (Priority: P3)
 
@@ -117,8 +117,8 @@ Failure modes the spec implies but does not list, each pinned by a test in the o
 
 **Independent Test**: a bare number, `90s`, `10m` and `1h30m` are accepted and displayed; `timeout_seconds` is refused at load.
 
-- [ ] T019 [US4] Wire `harness.timeout` through the registry and the display (`data-model.md` "Timeout"): setting accepts the duration forms, the display renders the normalized value, and clearing returns to `15m` (FR-016).
-- [ ] T020 [US4] Extend `crates/debaser/tests/integration/config.rs` and `harness.rs` with `quickstart.md` 3 and the load refusal of a list carrying `timeout_seconds`, asserting the message names `harness.timeout`; move every remaining integration test world's harness JSON from `timeout_seconds` to `timeout` (`rg timeout_seconds crates/debaser/tests`), including `stop_layout.rs`.
+- [x] T019 [US4] Wire `harness.timeout` through the registry and the display (`data-model.md` "Timeout"): setting accepts the duration forms, the display renders the normalized value, and clearing returns to `15m` (FR-016).
+- [x] T020 [US4] Extend `crates/debaser/tests/integration/config.rs` and `harness.rs` with `quickstart.md` 3 and the load refusal of a list carrying `timeout_seconds`, asserting the message names `harness.timeout`; move every remaining integration test world's harness JSON from `timeout_seconds` to `timeout` (`rg timeout_seconds crates/debaser/tests`), including `stop_layout.rs`.
 
 ## Phase 7: User Story 5 - Read the config from a script (Priority: P3)
 
