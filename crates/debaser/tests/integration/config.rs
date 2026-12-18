@@ -384,7 +384,10 @@ fn config_set_and_unset_change_one_setting_and_leave_the_rest_alone() {
         assert_eq!(u.code, 0, "{key}: {}", u.all());
         assert!(u.out.contains("(default)"), "{key}: {}", u.out);
     }
-    assert!(list_json(&w)["harness"].get("attempts").is_none());
+    assert!(
+        list_json(&w).get("harness").is_none(),
+        "the emptied harness group is removed"
+    );
     // The branch unset returns to the built-in default.
     assert_eq!(list_json(&w)["branch"], json!("debaser"));
     // Setting and clearing the branch both warn that it changes.
@@ -420,7 +423,16 @@ fn config_set_and_unset_change_one_setting_and_leave_the_rest_alone() {
     let remote = run(&mut w, &["config", "set", "publish.remote", "downstream"]);
     assert_eq!(remote.code, 0, "{}", remote.all());
     assert!(run(&mut w, &["config"]).out.contains("downstream/release"));
-    // Unsetting the branch removes the whole group.
+    // The branch is the target's anchor: it cannot go while an explicit
+    // remote would silently go with it (FR-024, FR-025).
+    let path = dir_of(&w).join("patches.json");
+    let before = read(&path);
+    let kept = run(&mut w, &["config", "unset", "publish.branch"]);
+    assert_eq!(kept.code, 1, "{}", kept.all());
+    assert!(kept.err.contains("unset publish.remote first"), "{}", kept.all());
+    assert_eq!(read(&path), before);
+    // With the remote cleared first, the last value removes the whole group.
+    assert_eq!(run(&mut w, &["config", "unset", "publish.remote"]).code, 0);
     let removed = run(&mut w, &["config", "unset", "publish.branch"]);
     assert_eq!(removed.code, 0, "{}", removed.all());
     assert!(list_json(&w).get("publish").is_none());
@@ -582,8 +594,6 @@ fn config_stores_and_shows_timeout_durations_and_refuses_the_old_key() {
         "{}",
         old.all()
     );
-    // Nothing wrote the old spelling.
-    assert!(!read(dir_of(&w).join("patches.json")).contains("timeout:"));
 }
 
 /// Spec 015, US5: `--json` is one document, whether or not the output is a
@@ -809,4 +819,175 @@ fn recipe_names_each_layer_s_source_built_in_the_committed_file_at_its_upstream_
     );
     assert_eq!(doc["untrustedRepoRecipe"], Value::Null);
     assert_eq!(doc["config"], json_of(&run(&mut w, &["list", "--json"]).out)["config"]);
+}
+
+/// Spec 015, US3.7, FR-019, FR-020: a missing agent is saved with a warning,
+/// a found one without, and the profile list says which is which. PATH is
+/// narrowed so the host's own agents do not decide the outcome.
+#[test]
+fn config_warns_about_an_agent_that_is_not_on_path_and_lists_availability() {
+    let mut w = world();
+    configure_tree(&w, &[], Extra::default());
+    let bin = w.root.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    let narrow = |bin: &std::path::Path| With {
+        env: vec![("PATH".into(), format!("{}:/usr/bin:/bin", bin.display()))],
+        ..With::default()
+    };
+    let missing = run_with(&mut w, narrow(&bin), &["config", "set", "harness.kind", "codex"]);
+    assert_eq!(missing.code, 0, "{}", missing.all());
+    assert!(
+        missing
+            .out
+            .contains("warning: codex is not on PATH; the value is saved"),
+        "{}",
+        missing.out
+    );
+    assert_eq!(list_json(&w)["harness"]["kind"], json!("codex"));
+
+    let claude = bin.join("claude");
+    fs::write(&claude, "#!/bin/sh\nexit 0\n").unwrap();
+    fs::set_permissions(
+        &claude,
+        <fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o755),
+    )
+    .unwrap();
+    let found = run_with(&mut w, narrow(&bin), &["config", "set", "harness.kind", "claude"]);
+    assert_eq!(found.code, 0, "{}", found.all());
+    assert!(!found.out.contains("not on PATH"), "{}", found.out);
+
+    let listed = run_with(&mut w, narrow(&bin), &["config", "set", "harness.kind"]);
+    let line = |name: &str| {
+        listed
+            .out
+            .lines()
+            .find(|l| l.starts_with(name))
+            .unwrap_or_else(|| panic!("{name}: {}", listed.out))
+            .trim_end()
+            .to_string()
+    };
+    assert!(line("claude").ends_with("available"), "{}", listed.out);
+    assert!(line("codex").ends_with("not on PATH"), "{}", listed.out);
+    assert!(line("plain").ends_with("no built-in call"), "{}", listed.out);
+
+    // A custom command replaces the executable: no warning for the kind.
+    assert_eq!(
+        run(&mut w, &["config", "set", "harness.command", "my-agent -p"]).code,
+        0
+    );
+    let custom = run_with(&mut w, narrow(&bin), &["config", "set", "harness.kind", "codex"]);
+    assert_eq!(custom.code, 0, "{}", custom.all());
+    assert!(!custom.out.contains("not on PATH"), "{}", custom.out);
+    assert!(custom.out.contains("a custom command is still set"), "{}", custom.out);
+}
+
+/// Spec 015, US1.2, FR-002, FR-024: a custom command reads as set and the
+/// expanded call as a default; a task leaf answers with its own value and
+/// source; a write leaves every other key of the file alone.
+#[test]
+fn config_marks_sources_shows_task_leaves_and_changes_nothing_else() {
+    let mut w = world();
+    configure_tree(&w, &[], Extra::default());
+    let command_row = |out: &str| {
+        out.lines()
+            .skip_while(|l| !l.starts_with("  command"))
+            .take_while(|l| l.starts_with("  command") || l.starts_with("      "))
+            .last()
+            .unwrap_or_else(|| panic!("{out}"))
+            .trim_end()
+            .to_string()
+    };
+    run(&mut w, &["config", "set", "harness.kind", "claude"]);
+    let builtin = run(&mut w, &["config", "harness"]);
+    assert!(builtin.out.contains("--allowedTools"), "{}", builtin.out);
+    assert!(command_row(&builtin.out).ends_with("default"), "{}", builtin.out);
+    run(&mut w, &["config", "set", "harness.command", "my-agent -p"]);
+    let custom = run(&mut w, &["config", "harness"]);
+    assert!(custom.out.contains("  command     my-agent -p"), "{}", custom.out);
+    assert!(command_row(&custom.out).ends_with("set"), "{}", custom.out);
+    assert_eq!(
+        json_of(&run(&mut w, &["config", "--json"]).out)["harness.command"]["source"],
+        json!("set")
+    );
+
+    // A task leaf shows that leaf, with the profile's call as a default.
+    run(&mut w, &["config", "set", "harness.tasks.check.kind", "pi"]);
+    let kind = run(&mut w, &["config", "harness.tasks.check.kind"]);
+    assert!(kind.out.starts_with("  check.kind"), "{}", kind.out);
+    assert!(kind.out.contains(" pi "), "{}", kind.out);
+    assert!(kind.out.trim_end().ends_with("set"), "{}", kind.out);
+    let call = run(&mut w, &["config", "harness.tasks.check.command"]);
+    assert!(
+        call.out.contains("pi -p --tools read,edit,bash @{prompt_file}"),
+        "{}",
+        call.out
+    );
+    assert!(call.out.trim_end().ends_with("default"), "{}", call.out);
+    // A task without an entry answers, rather than printing nothing.
+    let none = run(&mut w, &["config", "harness.tasks.conflict"]);
+    assert_eq!(none.code, 0, "{}", none.all());
+    assert!(none.out.contains("(none)"), "{}", none.out);
+
+    // FR-024: a write changes its own key and nothing else in the file.
+    run(&mut w, &["config", "set", "publish.branch", "release"]);
+    let before = list_json(&w);
+    assert_eq!(run(&mut w, &["config", "set", "harness.attempts", "5"]).code, 0);
+    let mut after = list_json(&w);
+    assert_eq!(after["harness"]["attempts"], json!(5));
+    after["harness"].as_object_mut().unwrap().remove("attempts");
+    assert_eq!(after, before);
+
+    // The old timeout key is refused by its new name on the command line too.
+    let old = run(&mut w, &["config", "set", "harness.timeout_seconds", "900"]);
+    assert_eq!(old.code, 1, "{}", old.all());
+    assert!(old.err.contains("is now harness.timeout"), "{}", old.all());
+    // An unknown key is refused as unknown even without a value.
+    let unknown = run(&mut w, &["config", "set", "harness.timout"]);
+    assert!(unknown.err.contains("unknown setting"), "{}", unknown.all());
+}
+
+/// Spec 015, FR-007, FR-025: a publish target is checked by where it goes,
+/// as the publish preflight checks it, and the integration branch does not
+/// change under a stopped run.
+#[test]
+fn config_refuses_publish_collisions_and_a_branch_change_while_a_run_is_stopped() {
+    let mut w = world();
+    conflicting(&mut w);
+    configure_tree(&w, &["left", "right"], Extra::default());
+    let path = dir_of(&w).join("patches.json");
+
+    // origin/debaser is the integration branch `--push` force-pushes.
+    let before = read(&path);
+    let refused = run(&mut w, &["config", "set", "publish.branch", "debaser"]);
+    assert_eq!(refused.code, 1, "{}", refused.all());
+    assert!(refused.err.contains("is the integration branch"), "{}", refused.all());
+    assert_eq!(read(&path), before);
+    // Moving the integration branch onto an existing publish branch is refused too.
+    assert_eq!(run(&mut w, &["config", "set", "publish.branch", "release"]).code, 0);
+    let before = read(&path);
+    let onto = run(&mut w, &["config", "set", "branch", "release"]);
+    assert_eq!(onto.code, 1, "{}", onto.all());
+    assert!(onto.err.contains("is the integration branch"), "{}", onto.all());
+    assert_eq!(read(&path), before);
+    assert_eq!(run(&mut w, &["config", "unset", "publish.branch"]).code, 0);
+
+    // A build that stops keeps its integration branch until it is finished.
+    let stopped = run(&mut w, &["build"]);
+    assert_ne!(stopped.code, 0, "{}", stopped.all());
+    let before = read(&path);
+    for args in [
+        vec!["config", "set", "branch", "integration"],
+        vec!["config", "unset", "branch"],
+    ] {
+        let r = run(&mut w, &args);
+        assert_eq!(r.code, 1, "{args:?}: {}", r.all());
+        assert!(
+            r.err.contains("a run is stopped or in progress"),
+            "{args:?}: {}",
+            r.all()
+        );
+        assert_eq!(read(&path), before, "{args:?}");
+    }
+    // Other settings still change while the run is stopped.
+    assert_eq!(run(&mut w, &["config", "set", "harness.attempts", "2"]).code, 0);
 }

@@ -352,7 +352,7 @@ Give every task entry the `kind` of its agent, or rely on the kind's built-in ca
 
 A task entry names a `command`, a `kind`, or both.
 An entry with only a `kind` runs that kind's built-in call, like the top level.
-debaser reads only `command` and `kind` from a task entry.
+A task entry holds only `command` and `kind`; any other key there is refused when the patch list loads.
 `timeout` and `attempts` always come from the top level of the `harness` section, for every task.
 
 == When debaser cannot run the agent

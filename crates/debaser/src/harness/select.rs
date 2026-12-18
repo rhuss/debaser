@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use crate::core::context::Context;
 use crate::core::duration;
 use crate::core::errors::Result;
-use crate::core::patchlist::HarnessConfig;
+use crate::core::patchlist::{DEFAULT_ATTEMPTS, HarnessConfig};
 use crate::core::paths::{Env, resolve};
 use crate::harness::profiles;
 use crate::proc::which_in;
@@ -71,8 +71,9 @@ pub fn configured(h: Option<&HarnessConfig>, task: Task) -> Option<Harness> {
     Some(Harness {
         command,
         kind,
-        timeout: h.timeout.as_ref().map(duration::seconds).unwrap_or(900.0),
-        attempts: h.attempts.unwrap_or(3) as u32,
+        timeout: h.timeout.as_ref().map_or(duration::DEFAULT_SECONDS, duration::seconds) as f64,
+        // The loader caps attempts at `u32::MAX`; never wrap to zero.
+        attempts: u32::try_from(h.attempts.unwrap_or(DEFAULT_ATTEMPTS)).unwrap_or(u32::MAX),
     })
 }
 

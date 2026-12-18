@@ -6,8 +6,6 @@
 //! no lock, so `debaser config` answers while a run is going; `set` and
 //! `unset` take the run lock themselves (research R5).
 
-use std::path::Path;
-
 use serde_json::{Map, Value, json};
 
 use crate::cli::args::{Options, no_more};
@@ -18,11 +16,14 @@ use crate::core::duration;
 use crate::core::errors::{Error, Exit, Result};
 use crate::core::lock;
 use crate::core::patchlist::{self, PatchList};
-use crate::core::paths::{Paths, resolve};
+use crate::core::paths::Paths;
 use crate::core::settings::{self, Kind};
 use crate::core::shellwords;
+use crate::core::tree;
 use crate::harness::profiles;
 use crate::proc::which_in;
+use crate::publish::target::destination_problem;
+use crate::run::r#where::refuse_while_running;
 use crate::views::settings::{SettingsView, lines as settings_lines};
 
 pub fn run(ctx: &mut Context, o: &Options) -> Result<Outcome> {
@@ -73,22 +74,13 @@ fn show(ctx: &Context, o: &Options) -> Result<Outcome> {
 fn settings_json(list: &PatchList, prefix: Option<&str>) -> Value {
     let show = |key: &str| prefix.is_none_or(|p| settings::matches_prefix(key, p));
     let mut doc = Map::new();
-    for key in [
-        "branch",
-        "base_recipe",
-        "rebase",
-        "tree",
-        "publish.remote",
-        "publish.branch",
-        "harness.kind",
-        "harness.command",
-        "harness.timeout",
-        "harness.attempts",
-    ] {
-        if show(key)
-            && let Some(setting) = settings::find(key)
-        {
-            doc.insert(key.to_string(), json_entry(setting, list));
+    // The top-level settings in table order; the task leaves nest below.
+    for setting in settings::SETTINGS
+        .iter()
+        .filter(|s| !s.key.starts_with("harness.tasks."))
+    {
+        if show(setting.key) {
+            doc.insert(setting.key.to_string(), json_entry(setting, list));
         }
     }
     let tasks_shown =
@@ -141,10 +133,9 @@ fn set(ctx: &mut Context, o: &Options) -> Result<Outcome> {
         .get(1)
         .map(String::as_str)
         .ok_or_else(|| Error::Usage("config set needs a key".into()))?;
-    let profile_key = matches!(
-        settings::find(key).map(|s| s.kind),
-        Some(Kind::Profile | Kind::TaskProfile)
-    );
+    // An unknown or command-owned key is refused before a missing value is.
+    let setting = known_setting(key)?;
+    let profile_key = matches!(setting.kind, Kind::Profile | Kind::TaskProfile);
     if profile_key && o.positionals.get(2).is_none() {
         return Ok(Outcome::new(Exit::Ok, profile_list(ctx)));
     }
@@ -152,10 +143,10 @@ fn set(ctx: &mut Context, o: &Options) -> Result<Outcome> {
         .positionals
         .get(2)
         .ok_or_else(|| Error::Usage(format!("config set {key} needs a value")))?;
-    let setting = known_setting(key)?;
     let value = parse_value(setting.key, setting.kind, text)?;
 
     let _lock = lock::acquire(&ctx.dir, "config set", &clock::now_iso())?;
+    refuse_branch_change_while_stopped(ctx, key)?;
     let mut list = loaded(ctx)?;
     let old = shown_in(ctx, setting, &list);
     let mut warnings = Vec::new();
@@ -164,13 +155,17 @@ fn set(ctx: &mut Context, o: &Options) -> Result<Outcome> {
         warnings.push("warning: a custom command is still set; it wins over the profile".to_string());
     }
     setting.set(&mut list, value)?;
+    refuse_publish_destination(ctx, key, &list)?;
     let new = shown_in(ctx, setting, &list);
+    // A custom command replaces the kind's executable, so only a kind that
+    // runs its own built-in call needs to be found.
     if let Some(kind) = setting
         .value(&list)
         .as_ref()
         .and_then(|v| v.as_str())
         .filter(|_| profile_key)
         && profiles::builtin(kind).is_some()
+        && command_for_kind_key(&list, key).is_none()
         && !on_path(ctx, kind)
     {
         warnings.push(format!("warning: {kind} is not on PATH; the value is saved"));
@@ -201,6 +196,7 @@ fn unset(ctx: &mut Context, o: &Options) -> Result<Outcome> {
         .ok_or_else(|| Error::Usage("config unset needs a key".into()))?;
     let setting = known_setting(key)?;
     let _lock = lock::acquire(&ctx.dir, "config unset", &clock::now_iso())?;
+    refuse_branch_change_while_stopped(ctx, key)?;
     let mut list = loaded(ctx)?;
     // `branch` always stays in the file: at the default it is already unset.
     let at_default =
@@ -214,6 +210,7 @@ fn unset(ctx: &mut Context, o: &Options) -> Result<Outcome> {
     }
     let old = shown_in(ctx, setting, &list);
     setting.unset(&mut list)?;
+    refuse_publish_destination(ctx, key, &list)?;
     let new = shown_in(ctx, setting, &list);
     patchlist::save(&ctx.dir, &list)?;
     let mut lines = vec![format!("{key}  {old} → {new} (default)")];
@@ -227,6 +224,30 @@ fn unset(ctx: &mut Context, o: &Options) -> Result<Outcome> {
         lines.push(warning_line(ctx, "warning: a command without a kind means plain"));
     }
     Ok(Outcome::new(Exit::Ok, lines))
+}
+
+/// Refuses to change `branch` while a run is stopped: `continue` and
+/// `rollback` work on the integration branch the list names, which must stay
+/// the one the stopped run started on.
+fn refuse_branch_change_while_stopped(ctx: &Context, key: &str) -> Result<()> {
+    if key == "branch" {
+        refuse_while_running(ctx)?;
+    }
+    Ok(())
+}
+
+/// Refuses a change that leaves the publish target on the upstream branch or
+/// on the integration branch `--push` force-pushes, by the same remote-aware
+/// rule the publish preflight applies, so `build` is not left refusing.
+fn refuse_publish_destination(ctx: &Context, key: &str, list: &PatchList) -> Result<()> {
+    if !matches!(key, "branch" | "publish.branch" | "publish.remote") || list.publish.is_none() {
+        return Ok(());
+    }
+    let remote = ctx.upstream_remote().unwrap_or_else(|_| list.upstream.remote.clone());
+    match destination_problem(&ctx.home, list, &remote) {
+        Some(problem) => Err(Error::msg(format!("{problem}; nothing was changed"))),
+        None => Ok(()),
+    }
 }
 
 /// The command a kind key's entry still holds, at the top level or in a task.
@@ -292,6 +313,13 @@ fn known_setting(key: &str) -> Result<&'static settings::Setting> {
     if let Some(setting) = settings::find(key) {
         return Ok(setting);
     }
+    // The rename is never silent, on the command line either (FR-017).
+    if key.ends_with("timeout_seconds") && key.starts_with("harness.") {
+        return Err(Error::msg(format!(
+            "{key} is now harness.timeout (a duration: {})",
+            duration::SHAPES
+        )));
+    }
     let Some(owner) = settings::owner(key) else {
         return Err(Error::msg(format!(
             "unknown setting {key}; known key paths: {}",
@@ -339,14 +367,13 @@ fn bare_number(text: &str) -> Option<u64> {
 /// `shown`, with the effective defaults a change line must name: `auto` for
 /// the base recipe and the build directory beside the main worktree.
 fn shown_in(ctx: &Context, setting: &settings::Setting, list: &PatchList) -> String {
-    if !setting.is_set(list) {
-        match setting.key {
-            "base_recipe" => return "auto".to_string(),
-            "tree" => return default_tree(ctx),
-            _ => {}
-        }
-    }
-    shown(setting, list)
+    let text = match setting.key {
+        "base_recipe" if !setting.is_set(list) => "auto".to_string(),
+        "tree" if !setting.is_set(list) => default_tree(ctx),
+        _ => shown(setting, list),
+    };
+    // Values come from the patch list: text, never escape codes (spec 013).
+    crate::live::term::printable(&text)
 }
 
 /// How a value reads in the change line: commands as a line, durations in
@@ -371,7 +398,7 @@ fn shown(setting: &settings::Setting, list: &PatchList) -> String {
             Value::String(text) => duration::parse(text)
                 .map(duration::render)
                 .unwrap_or_else(|_| text.clone()),
-            Value::Number(n) => duration::render(n.as_f64().unwrap_or_default()),
+            Value::Number(n) => n.as_u64().map(duration::render).unwrap_or_else(|| n.to_string()),
             other => other.to_string(),
         },
         _ => match value {
@@ -417,14 +444,9 @@ fn default_tree(ctx: &Context) -> String {
     let main = ctx
         .snapshot()
         .ok()
-        .map(|snap| resolve(&ctx.cwd, snap.common_dir()))
-        .and_then(|git| git.parent().map(Path::to_path_buf))
+        .and_then(|snap| tree::main_worktree(snap).ok())
         .unwrap_or_else(|| ctx.home.clone());
-    let name = main
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    format!("../{name}-debaser")
+    tree::default_tree(&main)
 }
 
 #[cfg(test)]
@@ -509,7 +531,7 @@ mod tests {
         );
         assert_eq!(doc["harness.tasks"]["source"], json!("set"));
         // A bare number of seconds stays a number in the document.
-        l.harness.as_mut().unwrap().timeout = Some(Timeout::Seconds(90.0));
+        l.harness.as_mut().unwrap().timeout = Some(Timeout::Seconds(90));
         assert_eq!(settings_json(&l, None)["harness.timeout"]["value"], json!(90));
     }
 

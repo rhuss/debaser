@@ -209,6 +209,7 @@ If you name upstream with `debaser add --upstream <owner>/<repo>` and the clone 
 == `harness`
 
 A `harness` section may name an agent, set the limits, or both.
+A `harness` value that is not an object: `harness must be an object`.
 With neither `kind` nor `command` it sets only the limits.
 See xref:recipe-author/harness.adoc[Setting up the harness].
 
@@ -221,7 +222,8 @@ See xref:recipe-author/harness.adoc[Setting up the harness].
 |the `kind`'s built-in call
 |The agent command, one element per argument; it replaces the built-in call.
 `+{prompt_file}+` in an argument becomes the prompt file's path.
-Empty or not strings: `harness.command must be a non-empty array of strings`.
+Empty, not strings, or an empty program name: `harness.command must be a non-empty array of strings`.
+Arguments after the program may be empty strings.
 A `plain` kind without a command: `harness.command is required when kind is plain`.
 
 |`harness.kind`
@@ -236,7 +238,7 @@ Other values: `harness.kind must be one of claude, codex, pi, opencode, plain`.
 |`15m`
 |How long one agent call may run: whole seconds (`900`), or integer `s`, `m` and `h` units, also combined (`90s`, `10m`, `1h30m`).
 The file keeps the value as written.
-Zero, negative, fractions, days and other units: `harness.timeout must be a duration: 900, 90s, 10m or 1h30m`.
+Zero, negative, fractions, days, other units and values above 4294967295 seconds: `harness.timeout must be a duration: 900, 90s, 10m or 1h30m`.
 The old key is refused by name: `harness.timeout_seconds is now harness.timeout`.
 The value applies to every task, including those in `harness.tasks`; a task entry cannot set its own.
 
@@ -246,6 +248,7 @@ The value applies to every task, including those in `harness.tasks`; a task entr
 |The most attempts the agent gets on one problem.
 Must be positive: `harness.attempts must be a positive number`.
 debaser rounds a fraction down, and a value that rounds down below 1 is refused: `harness.attempts must be at least 1`.
+A value above 4294967295: `harness.attempts must be at most 4294967295`.
 The value applies to every task, including those in `harness.tasks`; a task entry cannot set its own.
 
 |`harness.tasks`

@@ -183,11 +183,23 @@ pub fn lines(v: &SettingsView) -> Vec<String> {
                 || show(&format!("harness.tasks.{task}.kind"))
                 || show(&format!("harness.tasks.{task}.command"))
         };
-        if show("harness.tasks") || tasks.iter().any(|t| task_shown(t)) {
-            if tasks.is_empty() {
+        // A single task leaf answers with that leaf's own value and source.
+        let leaf = v
+            .prefix
+            .filter(|p| p.starts_with("harness.tasks.") && find(p).is_some());
+        if let Some(key) = leaf {
+            let value = find(key)
+                .and_then(|s| s.value(v.list))
+                .map(|value| plain(&value))
+                .unwrap_or_else(|| "none".into());
+            let label = format!("  {}", key.trim_start_matches("harness.tasks."));
+            out.extend(row(&label, &value, Some(marker(v.list, key)), v.color, wide));
+        } else if show("harness.tasks") || v.prefix.is_some_and(|p| p.starts_with("harness.tasks.")) {
+            let listed: Vec<&&str> = tasks.iter().filter(|t| task_shown(t)).collect();
+            if listed.is_empty() {
                 out.extend(row("  tasks", "(none)", Some(Marker::Default), v.color, wide));
             } else {
-                for task in tasks.iter().filter(|t| task_shown(t)) {
+                for task in listed {
                     let call = find(&format!("harness.tasks.{task}.command"))
                         .and_then(|s| s.value(v.list))
                         .and_then(|v| v.as_array().map(|a| profiles::join(&argv(a))))
@@ -249,10 +261,13 @@ fn setting_row(v: &SettingsView, key: &str, label: &str, wide: usize) -> Vec<Str
     let value = match setting.value(v.list) {
         None => "none".to_string(),
         Some(value) => match key {
-            "harness.timeout" => match &v.list.harness.as_ref().and_then(|h| h.timeout.as_ref()) {
-                Some(timeout) => duration::render(duration::seconds(timeout)),
-                None => "15m".into(),
-            },
+            "harness.timeout" => duration::render(
+                v.list
+                    .harness
+                    .as_ref()
+                    .and_then(|h| h.timeout.as_ref())
+                    .map_or(duration::DEFAULT_SECONDS, duration::seconds),
+            ),
             _ => plain(&value),
         },
     };
@@ -262,6 +277,9 @@ fn setting_row(v: &SettingsView, key: &str, label: &str, wide: usize) -> Vec<Str
 /// One key/value row, wrapped to `wide`, with the marker right-aligned. A
 /// value line that leaves no room puts the marker on its own line.
 fn row(key: &str, value: &str, marker: Option<Marker>, color: bool, wide: usize) -> Vec<String> {
+    // Values come from the patch list: they reach the terminal as text, never
+    // as escape codes (spec 013).
+    let value = &term::printable(value);
     let marker_text = marker.map(|m| match m {
         Marker::Default => "default",
         Marker::Set => "set",
@@ -413,9 +431,19 @@ mod tests {
         // The built-in call is a default, not a written command.
         assert!(
             out.lines()
-                .any(|l| l.contains("--allowedTools Read,Edit,Write,Grep,Glob"))
+                .any(|l| l.contains("--allowedTools Read,Edit,Write,Grep,Glob") && l.trim_end().ends_with("default")),
+            "{out}"
         );
-        assert!(out.lines().any(|l| l.trim_end().ends_with("default")));
+        // A written command reads as set.
+        let mut custom = l.clone();
+        custom.harness.as_mut().unwrap().command.command = Some(vec!["my-agent".into(), "-p".into()]);
+        let shown = lines(&view(&custom, "../build")).join("\n");
+        assert!(
+            shown
+                .lines()
+                .any(|l| l.starts_with("  command     my-agent -p") && l.trim_end().ends_with("set")),
+            "{shown}"
+        );
         // A task that names its own agent is listed with its call.
         l.harness.as_mut().unwrap().tasks = Some(crate::core::patchlist::HarnessTasks {
             check: Some(crate::core::patchlist::HarnessCommand {

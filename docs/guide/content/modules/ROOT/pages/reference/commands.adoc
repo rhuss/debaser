@@ -317,6 +317,8 @@ JSON: no
 A command value is one argument split like a shell command line, with single and double quotes honored.
 A value that would leave the patch list unable to load is refused and nothing is written.
 `config set <kind key>` with no value lists the agents and whether each is on `PATH`.
+A publish target on the upstream branch, or on the integration branch `--push` force-pushes, is refused by the same rule `build` applies.
+`branch` does not change while a run is stopped.
 
 |`config unset <key>`
 |none
@@ -324,6 +326,7 @@ A value that would leave the patch list unable to load is refused and nothing is
 JSON: no
 |Removes the value so the built-in default applies again, and prints the change.
 A value that was never set reports that and succeeds.
+`publish.branch` stays while `publish.remote` is set; unset the remote first.
 |===
 
 [#options]

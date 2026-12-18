@@ -62,9 +62,18 @@ fn quote(arg: &str) -> String {
     let safe = !arg.is_empty()
         && arg
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || "-_./:=,@{}".contains(c));
+            .all(|c| c.is_ascii_alphanumeric() || "-_./:=,@{}".contains(c))
+        // A shell would brace-expand `{a,b}` or `{1..3}` and expand a leading
+        // `=` (zsh) or `~`.
+        && !(arg.contains('{') && (arg.contains(',') || arg.contains("..")))
+        && !arg.starts_with(['=', '~']);
     if safe {
         return arg.to_string();
+    }
+    // Double quotes do not stop history expansion of `!` in an interactive
+    // shell; single quotes do.
+    if arg.contains('!') {
+        return format!("'{}'", arg.replace('\'', r"'\''"));
     }
     let mut out = String::from("\"");
     for c in arg.chars() {
@@ -146,5 +155,23 @@ mod tests {
             join(&v(&["a b", "plain", "say \"hi\""])),
             "\"a b\" plain \"say \\\"hi\\\"\""
         );
+        // Brace expansion, a leading `=` and history expansion stay literal.
+        assert_eq!(
+            join(&v(&["{a,b}", "x{1..3}", "=x", "a!b", "{prompt_file}"])),
+            "\"{a,b}\" \"x{1..3}\" \"=x\" 'a!b' {prompt_file}"
+        );
+        assert_eq!(join(&v(&["it's!"])), r"'it'\''s!'");
+        // Joining and splitting give back the same argv.
+        for argv in [
+            v(&["sh", "-c", "echo \"$HOME\" `x` \\ done"]),
+            v(&["grep", "-E", r"\d+", "{a,b}"]),
+            v(&["agent", "--label", ""]),
+        ] {
+            assert_eq!(
+                crate::core::shellwords::split(&join(&argv)),
+                Ok(argv.clone()),
+                "{argv:?}"
+            );
+        }
     }
 }

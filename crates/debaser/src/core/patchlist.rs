@@ -11,6 +11,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::core::duration::{self, Timeout};
+
+/// How many harness calls a fix may take when the patch list sets none.
+pub const DEFAULT_ATTEMPTS: u64 = 3;
+/// The most attempts the runner can count.
+pub const MAX_ATTEMPTS: u32 = u32::MAX;
 use crate::core::errors::{Error, Result};
 use crate::core::json::{js_number_string, require_version, write_json_atomic};
 use crate::core::paths::Paths;
@@ -142,7 +147,7 @@ pub struct HarnessCommand {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(
         feature = "schema",
-        schemars(inner(length(min = 1)), example = &EXAMPLE_HARNESS_COMMAND)
+        schemars(length(min = 1), example = &EXAMPLE_HARNESS_COMMAND)
     )]
     pub command: Option<Vec<String>>,
     /// The adapter and profile: `claude`, `codex`, `pi`, `opencode` or `plain`.
@@ -559,8 +564,11 @@ pub(crate) fn is_branch_name(name: &str) -> bool {
 }
 
 fn harness(v: &Value, path: &str) -> Result<HarnessConfig> {
-    let empty = Map::new();
-    let h = object_or_empty(Some(v), &empty);
+    // A present harness must be an object: `null`, `[]` or a bare string is a
+    // mistake, not "no agent".
+    let Some(h) = v.as_object() else {
+        return Err(fail(format!("{path}: harness must be an object")));
+    };
     // The old key is refused by name, so the rename is never silent (FR-017).
     if h.contains_key("timeout_seconds") {
         return Err(fail(format!("{path}: harness.timeout_seconds is now harness.timeout")));
@@ -576,30 +584,18 @@ fn harness(v: &Value, path: &str) -> Result<HarnessConfig> {
     let command = harness_command(h, &format!("{path}: harness"), true)?;
     let timeout = match h.get("timeout") {
         None => None,
-        Some(Value::String(text)) => {
-            duration::parse(text).map_err(|reason| fail(format!("{path}: harness.timeout {reason}")))?;
-            Some(Timeout::Text(text.clone()))
-        }
-        Some(Value::Number(n)) => match n.as_f64().filter(|x| *x > 0.0 && x.fract() == 0.0) {
-            Some(seconds) => Some(Timeout::Seconds(seconds)),
-            None => {
-                return Err(fail(format!(
-                    "{path}: harness.timeout must be a duration: {}",
-                    duration::SHAPES
-                )));
-            }
-        },
-        Some(_) => {
-            return Err(fail(format!(
-                "{path}: harness.timeout must be a duration: {}",
-                duration::SHAPES
-            )));
+        Some(value) => {
+            Some(duration::from_json(value).map_err(|reason| fail(format!("{path}: harness.timeout {reason}")))?)
         }
     };
     let attempts = positive("attempts")?;
     // Stored floored, so a fraction below 1 would become 0 attempts.
     if attempts.is_some_and(|a| a.floor() < 1.0) {
         return Err(fail(format!("{path}: harness.attempts must be at least 1")));
+    }
+    // The runner counts attempts in 32 bits; a larger count would wrap to 0.
+    if attempts.is_some_and(|a| a.floor() > f64::from(MAX_ATTEMPTS)) {
+        return Err(fail(format!("{path}: harness.attempts must be at most {MAX_ATTEMPTS}")));
     }
     let mut config = HarnessConfig {
         command,
@@ -615,6 +611,7 @@ fn harness(v: &Value, path: &str) -> Result<HarnessConfig> {
                     "{path}: harness.tasks.{name} is not a task (conflict, check, acceptance, rebase)"
                 )));
             }
+            let empty = Map::new();
             let task = object_or_empty(Some(value), &empty);
             let place = format!("{path}: harness.tasks.{name}");
             // Limits are top level only; a task names a kind or a command.
@@ -636,7 +633,8 @@ fn harness_command(h: &Map<String, Value>, place: &str, allow_empty: bool) -> Re
     let command = match h.get("command") {
         None => None,
         Some(v) => match strings(v) {
-            Some(c) if !c.is_empty() => Some(c),
+            // The program must be named; later arguments may be empty strings.
+            Some(c) if c.first().is_some_and(|program| !program.is_empty()) => Some(c),
             _ => {
                 return Err(fail(format!("{place}.command must be a non-empty array of strings")));
             }
@@ -988,6 +986,22 @@ mod tests {
         assert!(err(&s.0).ends_with("harness.command is required when kind is plain"));
         s.write(&json!({ "version": 2, "upstream": up(), "harness": { "timeout": "15m" } }));
         assert_eq!(load(&s.0).unwrap().unwrap().harness.unwrap().command.kind, None);
+        // A present harness must be an object, not a stand-in for "no agent".
+        for bad in [json!(null), json!([]), json!("claude")] {
+            s.write(&json!({ "version": 2, "upstream": up(), "harness": bad }));
+            assert!(err(&s.0).ends_with("harness must be an object"), "{bad}");
+        }
+        // The program must be named; a later empty argument is kept.
+        s.write(&json!({ "version": 2, "upstream": up(), "harness": { "command": [""] } }));
+        assert!(err(&s.0).contains("harness.command must be a non-empty array of strings"));
+        s.write(&json!({ "version": 2, "upstream": up(), "harness": { "command": ["h", ""] } }));
+        assert_eq!(
+            load(&s.0).unwrap().unwrap().harness.unwrap().command.command,
+            Some(vec!["h".to_string(), String::new()])
+        );
+        // The runner counts attempts in 32 bits.
+        s.write(&json!({ "version": 2, "upstream": up(), "harness": { "attempts": 4294967296u64 } }));
+        assert!(err(&s.0).ends_with("harness.attempts must be at most 4294967295"));
         s.write(&json!({ "version": 2, "upstream": up(), "rebase": "sometimes" }));
         assert!(err(&s.0).contains("rebase must be one of all, conflicting, off"));
         std::fs::write(s.file(), "{ not json").unwrap();
@@ -1066,7 +1080,7 @@ mod tests {
         assert_eq!(h.timeout, Some(Timeout::Text("1h30m".into())));
         s.write(&json!({ "version": 2, "upstream": up(), "harness": { "command": ["h"], "timeout": 900 } }));
         let h = load(&s.0).unwrap().unwrap().harness.unwrap();
-        assert_eq!(h.timeout, Some(Timeout::Seconds(900.0)));
+        assert_eq!(h.timeout, Some(Timeout::Seconds(900)));
         for bad in [json!("ten"), json!("0s"), json!(0), json!(-1), json!(1.5), json!(true)] {
             s.write(&json!({ "version": 2, "upstream": up(), "harness": { "command": ["h"], "timeout": bad } }));
             assert!(err(&s.0).contains("harness.timeout must be a duration"), "{bad}");

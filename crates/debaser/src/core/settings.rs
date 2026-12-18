@@ -3,17 +3,19 @@
 //! get/set/unset operations over [`PatchList`].
 //!
 //! The display, `config set`, `config unset`, `--json` and the "known keys"
-//! error all read this one table, so a key cannot exist in one place and not
-//! in another. Provenance is presence-based: a key the file holds is `set`,
-//! even when it equals the default; a key it does not hold is `default`.
+//! error all take their key paths from this one table. Each key's read, write
+//! and removal is a `match` arm below, so a new key needs an arm in `get`,
+//! `value`, `write` and `remove` as well as its row. Provenance is
+//! presence-based: a key the file holds is `set`, even when it equals the
+//! default; a key it does not hold is `default`.
 
 use serde_json::{Value, json};
 
 use crate::core::duration::{self, Timeout};
 use crate::core::errors::{Error, Result};
 use crate::core::patchlist::{
-    DEFAULT_BRANCH, HARNESS_TASKS, HarnessCommand, HarnessConfig, HarnessTasks, PatchList, RebaseMode, is_branch_name,
-    is_remote_name,
+    DEFAULT_ATTEMPTS, DEFAULT_BRANCH, HARNESS_TASKS, HarnessCommand, HarnessConfig, HarnessTasks, MAX_ATTEMPTS,
+    PatchList, RebaseMode, is_branch_name, is_remote_name,
 };
 use crate::harness::profiles;
 use crate::recipes::builtin;
@@ -145,7 +147,7 @@ pub fn prefix_exists(prefix: &str) -> bool {
 
 /// The command that owns `key`, when the config command must not touch it.
 pub fn owner(key: &str) -> Option<&'static str> {
-    let below = |root: &str| key == root || key.strip_prefix(root).is_some_and(|r| r.starts_with('.'));
+    let below = |root: &str| matches_prefix(key, root);
     if key == "$schema" || key == "version" || key.is_empty() {
         return Some("the patch list's format");
     }
@@ -253,8 +255,11 @@ impl Setting {
                     None => h.command.kind.as_deref().and_then(profiles::builtin).map(|c| json!(c)),
                 },
             },
-            "harness.timeout" => Some(self.get(list).unwrap_or_else(|| json!("15m"))),
-            "harness.attempts" => Some(self.get(list).unwrap_or_else(|| json!(3))),
+            "harness.timeout" => Some(
+                self.get(list)
+                    .unwrap_or_else(|| json!(duration::render(duration::DEFAULT_SECONDS))),
+            ),
+            "harness.attempts" => Some(self.get(list).unwrap_or_else(|| json!(DEFAULT_ATTEMPTS))),
             _ => self.get(list),
         }
     }
@@ -282,6 +287,13 @@ impl Setting {
     /// Removes the value so the built-in default applies again, pruning a
     /// group that becomes empty. A write that would not load is refused.
     pub fn unset(&self, list: &mut PatchList) -> Result<()> {
+        // The branch names the publish target; dropping it while an explicit
+        // remote is set would silently drop the remote too (FR-024).
+        if self.key == "publish.branch" && list.publish.as_ref().is_some_and(|p| p.remote.is_some()) {
+            return Err(Error::msg(
+                "publish.branch is needed while publish.remote is set; unset publish.remote first",
+            ));
+        }
         let before = list.clone();
         self.remove(list);
         if let Err(e) = check(list) {
@@ -317,7 +329,7 @@ impl Setting {
                 publish.remote = Some(remote);
             }
             "publish.branch" => {
-                let name = publish_branch(list, &value, self.key)?;
+                let name = publish_branch(&value, self.key)?;
                 let remote = list.publish.as_ref().and_then(|p| p.remote.clone());
                 list.publish = Some(crate::core::patchlist::PublishTarget { remote, branch: name });
             }
@@ -518,8 +530,7 @@ fn rebase(value: &Value, key: &str) -> Result<RebaseMode> {
     value
         .as_str()
         .and_then(RebaseMode::parse)
-        .ok_or_else(|| Error::msg("rebase must be one of all, conflicting, off".to_string()))
-        .map_err(|_| shape(key, "one of all, conflicting, off"))
+        .ok_or_else(|| shape(key, "one of all, conflicting, off"))
 }
 
 fn path(value: &Value, key: &str) -> Result<String> {
@@ -534,15 +545,11 @@ fn remote(value: &Value, key: &str) -> Result<String> {
     Ok(name)
 }
 
-fn publish_branch(list: &PatchList, value: &Value, key: &str) -> Result<String> {
-    let name = branch(value, key)?;
-    if name == list.upstream.branch {
-        return Err(shape(key, "a branch different from upstream.branch"));
-    }
-    if name == list.branch {
-        return Err(shape(key, "a branch different from the integration branch"));
-    }
-    Ok(name)
+/// A publish branch is any valid branch name here: whether it collides with
+/// the upstream or integration branch depends on where its remote pushes, which
+/// the command checks with the publish preflight's rule after the write.
+fn publish_branch(value: &Value, key: &str) -> Result<String> {
+    branch(value, key)
 }
 
 fn profile(value: &Value, key: &str) -> Result<String> {
@@ -557,34 +564,29 @@ fn profile(value: &Value, key: &str) -> Result<String> {
     }
 }
 
+/// A command as the loader accepts it: strings, the first naming the program;
+/// a quoted empty argument after it stays (`--label ""`).
 fn command(value: &Value, key: &str) -> Result<Vec<String>> {
     let argv = match value {
-        Value::Array(items) if !items.is_empty() => items
+        Value::Array(items) => items
             .iter()
-            .map(|item| item.as_str().filter(|s| !s.is_empty()).map(String::from))
-            .collect::<Option<Vec<String>>>(),
+            .map(|item| item.as_str().map(String::from))
+            .collect::<Option<Vec<String>>>()
+            .filter(|argv| argv.first().is_some_and(|program| !program.is_empty())),
         _ => None,
     };
-    argv.ok_or_else(|| shape(key, "a command line with at least one non-empty argument"))
+    argv.ok_or_else(|| shape(key, "a command line that names a program"))
 }
 
 fn timeout(value: &Value, key: &str) -> Result<Timeout> {
-    match value {
-        Value::String(text) => {
-            duration::parse(text).map_err(|reason| Error::msg(format!("{key} {reason}")))?;
-            Ok(Timeout::Text(text.clone()))
-        }
-        Value::Number(n) => match n.as_f64().filter(|x| *x > 0.0 && x.fract() == 0.0) {
-            Some(seconds) => Ok(Timeout::Seconds(seconds)),
-            None => Err(shape(key, &format!("a duration: {}", duration::SHAPES))),
-        },
-        _ => Err(shape(key, &format!("a duration: {}", duration::SHAPES))),
-    }
+    duration::from_json(value).map_err(|reason| Error::msg(format!("{key} {reason}")))
 }
 
 fn count(value: &Value, key: &str) -> Result<u64> {
-    match value.as_f64().filter(|x| x.fract() == 0.0 && *x >= 1.0) {
-        Some(n) => Ok(n as u64),
+    match value.as_u64().filter(|n| *n >= 1) {
+        // The runner counts attempts in 32 bits.
+        Some(n) if n > u64::from(MAX_ATTEMPTS) => Err(shape(key, &format!("at most {MAX_ATTEMPTS}"))),
+        Some(n) => Ok(n),
         None => Err(shape(key, "a whole number, at least 1")),
     }
 }
@@ -736,7 +738,7 @@ mod tests {
             ("base_recipe", json!("nope")),
             ("rebase", json!("sometimes")),
             ("tree", json!("")),
-            ("publish.branch", json!("main")),
+            ("publish.branch", json!("-oops")),
             ("harness.kind", json!("nonsense")),
             ("harness.command", json!([])),
             ("harness.timeout", json!("ten")),
@@ -750,6 +752,15 @@ mod tests {
             set(&mut l, "harness.attempts", json!(0)).unwrap_err().to_string(),
             "harness.attempts must be a whole number, at least 1"
         );
+        assert_eq!(
+            set(&mut l, "harness.attempts", json!(4294967296u64))
+                .unwrap_err()
+                .to_string(),
+            "harness.attempts must be at most 4294967295"
+        );
+        // A quoted empty argument after the program is kept; an empty program is not.
+        set(&mut l, "harness.command", json!(["agent", "--label", ""])).unwrap();
+        assert!(set(&mut l, "harness.command", json!(["", "x"])).is_err());
     }
 
     #[test]
@@ -777,9 +788,11 @@ mod tests {
         set(&mut l, "harness.tasks.check.kind", json!("pi")).unwrap();
         find("harness.tasks.check.kind").unwrap().unset(&mut l).unwrap();
         assert!(l.harness.as_ref().unwrap().tasks.is_none());
-        // The old key is never written.
+        // A timeout is written under its new key, never the old one.
+        set(&mut l, "harness.timeout", json!("10m")).unwrap();
         let text = serde_json::to_string(&l).unwrap();
-        assert!(!text.contains("timeout_seconds"));
+        assert!(text.contains("\"timeout\":\"10m\""), "{text}");
+        assert!(!text.contains("timeout_seconds"), "{text}");
     }
 
     #[test]

@@ -44,8 +44,16 @@ pub fn split(command: &str) -> Result<Vec<String>, String> {
                             closed = true;
                             break;
                         }
+                        // As in a shell: inside double quotes a backslash
+                        // escapes only `$`, `` ` ``, `"`, `\` and a newline;
+                        // before anything else it stays.
                         '\\' => match chars.next() {
-                            Some(escaped) => current.push(escaped),
+                            Some('\n') => {}
+                            Some(escaped @ ('$' | '`' | '"' | '\\')) => current.push(escaped),
+                            Some(other) => {
+                                current.push('\\');
+                                current.push(other);
+                            }
                             None => return Err("the command ends inside a double quote".into()),
                         },
                         other => current.push(other),
@@ -104,6 +112,11 @@ mod tests {
         // A quoted empty string is one (empty) argument, as in a shell.
         assert_eq!(split("\"\""), Ok(v(&[""])));
         assert_eq!(split("a\"b c\"d"), Ok(v(&["ab cd"])));
+        // Inside double quotes a backslash stays before an ordinary character.
+        assert_eq!(split(r#"grep -E "\d+" f"#), Ok(v(&["grep", "-E", r"\d+", "f"])));
+        assert_eq!(split(r#"say "a \"b\" \$x \\""#), Ok(v(&["say", r#"a "b" $x \"#])));
+        // A quoted empty argument after the program is kept.
+        assert_eq!(split(r#"agent --label """#), Ok(v(&["agent", "--label", ""])));
     }
 
     #[test]
