@@ -937,6 +937,17 @@ fn config_marks_sources_shows_task_leaves_and_changes_nothing_else() {
     after["harness"].as_object_mut().unwrap().remove("attempts");
     assert_eq!(after, before);
 
+    // Values from the file reach the terminal as text, never as escape codes.
+    edit_list(&w, |doc| {
+        doc.insert("tree".into(), json!("../a\u{1b}[31mb"));
+    });
+    let shown = run(&mut w, &["config", "tree"]);
+    assert!(!shown.out.contains('\u{1b}'), "{:?}", shown.out);
+    assert!(shown.out.contains("../a[31mb"), "{:?}", shown.out);
+    let changed = run(&mut w, &["config", "set", "tree", "../plain"]);
+    assert!(!changed.out.contains('\u{1b}'), "{:?}", changed.out);
+    assert!(changed.out.contains("../a[31mb → ../plain"), "{:?}", changed.out);
+
     // The old timeout key is refused by its new name on the command line too.
     let old = run(&mut w, &["config", "set", "harness.timeout_seconds", "900"]);
     assert_eq!(old.code, 1, "{}", old.all());
@@ -961,6 +972,7 @@ fn config_refuses_publish_collisions_and_a_branch_change_while_a_run_is_stopped(
     let refused = run(&mut w, &["config", "set", "publish.branch", "debaser"]);
     assert_eq!(refused.code, 1, "{}", refused.all());
     assert!(refused.err.contains("is the integration branch"), "{}", refused.all());
+    assert!(refused.err.contains("then publish.remote"), "{}", refused.all());
     assert_eq!(read(&path), before);
     // Moving the integration branch onto an existing publish branch is refused too.
     assert_eq!(run(&mut w, &["config", "set", "publish.branch", "release"]).code, 0);

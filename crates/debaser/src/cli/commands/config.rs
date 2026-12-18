@@ -244,10 +244,16 @@ fn refuse_publish_destination(ctx: &Context, key: &str, list: &PatchList) -> Res
         return Ok(());
     }
     let remote = ctx.upstream_remote().unwrap_or_else(|_| list.upstream.remote.clone());
-    match destination_problem(&ctx.home, list, &remote) {
-        Some(problem) => Err(Error::msg(format!("{problem}; nothing was changed"))),
-        None => Ok(()),
-    }
+    let Some(problem) = destination_problem(&ctx.home, list, &remote) else {
+        return Ok(());
+    };
+    // A new target starts on origin; another remote comes after its branch.
+    let hint = if key == "publish.branch" && list.publish.as_ref().is_some_and(|p| p.remote.is_none()) {
+        "; for another remote, set publish.branch to a placeholder, then publish.remote, then publish.branch"
+    } else {
+        ""
+    };
+    Err(Error::msg(format!("{problem}; nothing was changed{hint}")))
 }
 
 /// The command a kind key's entry still holds, at the top level or in a task.
