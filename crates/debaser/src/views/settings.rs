@@ -25,8 +25,8 @@ const MIN_ROOM: usize = 24;
 pub struct SettingsView<'a> {
     pub list: &'a PatchList,
     pub patch_list: &'a Path,
-    /// The default build directory, beside the main worktree.
-    pub tree: &'a Path,
+    /// The build directory's effective value, as written or as the default.
+    pub tree: &'a str,
     /// Only the settings whose key path starts with this prefix.
     pub prefix: Option<&'a str>,
     pub color: bool,
@@ -51,7 +51,7 @@ pub fn lines(v: &SettingsView) -> Vec<String> {
         ));
     }
     if show("branch") {
-        out.extend(setting_row(v, "branch", wide));
+        out.extend(setting_row(v, "branch", "branch", wide));
     }
     if show("base_recipe") {
         let value = find("base_recipe")
@@ -66,24 +66,57 @@ pub fn lines(v: &SettingsView) -> Vec<String> {
         ));
     }
     if show("rebase") {
-        out.extend(setting_row(v, "rebase", wide));
+        out.extend(setting_row(v, "rebase", "rebase", wide));
     }
     if show("tree") {
         let value = match find("tree").and_then(|s| s.value(v.list)) {
             Some(value) => plain(&value),
-            None => v.tree.display().to_string(),
+            None => v.tree.to_string(),
         };
         out.extend(row("tree", &value, Some(marker(v.list, "tree")), v.color, wide));
     }
-    if show("publish") {
-        let (value, source) = match &v.list.publish {
-            None => ("none".to_string(), Marker::Default),
-            Some(p) => (
-                format!("{}/{}", p.remote.as_deref().unwrap_or("origin"), p.branch),
-                Marker::Set,
-            ),
-        };
-        out.extend(row("publish", &value, Some(source), v.color, wide));
+    if show("publish") || show("publish.remote") || show("publish.branch") {
+        // A key-path prefix for one leaf shows that leaf and its own source.
+        match v.prefix {
+            Some("publish.remote") => {
+                let value = match &v.list.publish {
+                    None => "none".to_string(),
+                    Some(p) => p.remote.clone().unwrap_or_else(|| "origin".into()),
+                };
+                out.extend(row(
+                    "publish.remote",
+                    &value,
+                    Some(marker(v.list, "publish.remote")),
+                    v.color,
+                    wide,
+                ));
+            }
+            Some("publish.branch") => {
+                let value = v
+                    .list
+                    .publish
+                    .as_ref()
+                    .map(|p| p.branch.clone())
+                    .unwrap_or_else(|| "none".into());
+                out.extend(row(
+                    "publish.branch",
+                    &value,
+                    Some(marker(v.list, "publish.branch")),
+                    v.color,
+                    wide,
+                ));
+            }
+            _ => {
+                let (value, source) = match &v.list.publish {
+                    None => ("none".to_string(), Marker::Default),
+                    Some(p) => (
+                        format!("{}/{}", p.remote.as_deref().unwrap_or("origin"), p.branch),
+                        Marker::Set,
+                    ),
+                };
+                out.extend(row("publish", &value, Some(source), v.color, wide));
+            }
+        }
     }
 
     // The harness section, one block of its own.
@@ -103,7 +136,7 @@ pub fn lines(v: &SettingsView) -> Vec<String> {
             Some(_) => {
                 out.push("harness".to_string());
                 if show("harness.kind") {
-                    out.extend(setting_row(v, "harness.kind", wide));
+                    out.extend(setting_row(v, "harness.kind", "  kind", wide));
                 }
                 if show("harness.command") {
                     let value = find("harness.command")
@@ -111,7 +144,7 @@ pub fn lines(v: &SettingsView) -> Vec<String> {
                         .and_then(|v| v.as_array().map(|a| profiles::join(&argv(a))));
                     if let Some(value) = value {
                         out.extend(row(
-                            "harness.command",
+                            "  command",
                             &value,
                             Some(marker(v.list, "harness.command")),
                             v.color,
@@ -122,10 +155,10 @@ pub fn lines(v: &SettingsView) -> Vec<String> {
             }
         }
         if show("harness.timeout") {
-            out.extend(setting_row(v, "harness.timeout", wide));
+            out.extend(setting_row(v, "harness.timeout", "  timeout", wide));
         }
         if show("harness.attempts") {
-            out.extend(setting_row(v, "harness.attempts", wide));
+            out.extend(setting_row(v, "harness.attempts", "  attempts", wide));
         }
         let tasks = settings::tasks_with_entries(v.list);
         let task_shown = |task: &str| {
@@ -135,7 +168,7 @@ pub fn lines(v: &SettingsView) -> Vec<String> {
         };
         if show("harness.tasks") || tasks.iter().any(|t| task_shown(t)) {
             if tasks.is_empty() {
-                out.extend(row("harness.tasks", "(none)", Some(Marker::Default), v.color, wide));
+                out.extend(row("  tasks", "(none)", Some(Marker::Default), v.color, wide));
             } else {
                 for task in tasks.iter().filter(|t| task_shown(t)) {
                     let call = find(&format!("harness.tasks.{task}.command"))
@@ -143,8 +176,8 @@ pub fn lines(v: &SettingsView) -> Vec<String> {
                         .and_then(|v| v.as_array().map(|a| profiles::join(&argv(a))))
                         .unwrap_or_else(|| "(none)".into());
                     out.extend(row(
-                        &format!("harness.tasks {task}"),
-                        &call,
+                        "  tasks",
+                        &format!("{task}  {call}"),
                         Some(Marker::Set),
                         v.color,
                         wide,
@@ -190,8 +223,9 @@ fn marker(list: &PatchList, key: &str) -> Marker {
     }
 }
 
-/// A setting row, with its effective value and marker.
-fn setting_row(v: &SettingsView, key: &str, wide: usize) -> Vec<String> {
+/// A setting row, with its effective value and marker. `label` is the key as
+/// the display shows it (the harness leaves are indented under `harness`).
+fn setting_row(v: &SettingsView, key: &str, label: &str, wide: usize) -> Vec<String> {
     let Some(setting) = find(key) else {
         return Vec::new();
     };
@@ -205,7 +239,7 @@ fn setting_row(v: &SettingsView, key: &str, wide: usize) -> Vec<String> {
             _ => plain(&value),
         },
     };
-    row(key, &value, Some(marker(v.list, key)), v.color, wide)
+    row(label, &value, Some(marker(v.list, key)), v.color, wide)
 }
 
 /// One key/value row, wrapped to `wide`, with the marker right-aligned. A
@@ -283,7 +317,7 @@ mod tests {
         })
     }
 
-    fn view<'a>(list: &'a PatchList, tree: &'a Path) -> SettingsView<'a> {
+    fn view<'a>(list: &'a PatchList, tree: &'a str) -> SettingsView<'a> {
         SettingsView {
             list,
             patch_list: Path::new("/r/.git/debaser/patches.json"),
@@ -297,7 +331,7 @@ mod tests {
     #[test]
     fn a_list_without_a_harness_shows_the_defaults_marked_as_such() {
         let l = list();
-        let out = lines(&view(&l, Path::new("../corgi-debaser"))).join("\n");
+        let out = lines(&view(&l, "../corgi-debaser")).join("\n");
         for expected in [
             "upstream      tals/corgi · remote upstream · branch main",
             "branch        debaser",
@@ -306,8 +340,8 @@ mod tests {
             "tree          ../corgi-debaser",
             "publish       none",
             "harness  no agent",
-            "harness.timeout 15m",
-            "harness.attempts 3",
+            "  timeout     15m",
+            "  attempts    3",
             "patch list    /r/.git/debaser/patches.json",
         ] {
             assert!(out.contains(expected), "missing {expected:?} in\n{out}");
@@ -320,15 +354,15 @@ mod tests {
         // The timeout and attempts defaults are marked default.
         assert!(
             out.lines()
-                .any(|l| l.contains("harness.timeout 15m") && l.ends_with("default"))
+                .any(|l| l.contains("  timeout     15m") && l.ends_with("default"))
         );
         assert!(
             out.lines()
-                .any(|l| l.contains("harness.attempts 3") && l.ends_with("default"))
+                .any(|l| l.contains("  attempts    3") && l.ends_with("default"))
         );
         assert!(
             out.lines()
-                .any(|l| l.contains("harness.tasks (none)") && l.ends_with("default"))
+                .any(|l| l.contains("  tasks       (none)") && l.ends_with("default"))
         );
     }
 
@@ -344,8 +378,8 @@ mod tests {
             attempts: Some(2),
             tasks: None,
         });
-        let out = lines(&view(&l, Path::new("../build"))).join("\n");
-        assert!(out.contains("harness.kind  claude"), "{out}");
+        let out = lines(&view(&l, "../build")).join("\n");
+        assert!(out.contains("  kind        claude"), "{out}");
         assert!(
             out.contains("claude -p \"Follow the instructions in {prompt_file}\""),
             "{out}"
@@ -353,11 +387,11 @@ mod tests {
         assert!(out.contains("--allowedTools Read,Edit,Write,Grep,Glob"), "{out}");
         assert!(
             out.lines()
-                .any(|l| l.starts_with("harness.kind  claude") && l.ends_with("set"))
+                .any(|l| l.starts_with("  kind        claude") && l.ends_with("set"))
         );
         assert!(
             out.lines()
-                .any(|l| l.contains("harness.timeout 1h30m") && l.ends_with("set"))
+                .any(|l| l.contains("  timeout     1h30m") && l.ends_with("set"))
         );
         // The built-in call is a default, not a written command.
         assert!(
@@ -373,15 +407,15 @@ mod tests {
             }),
             ..Default::default()
         });
-        let out = lines(&view(&l, Path::new("../build"))).join("\n");
-        assert!(out.contains("harness.tasks check"), "{out}");
+        let out = lines(&view(&l, "../build")).join("\n");
+        assert!(out.contains("  tasks       check"), "{out}");
         assert!(out.contains("pi -p --tools read,edit,bash @{prompt_file}"), "{out}");
     }
 
     #[test]
     fn a_prefix_shows_only_that_subtree() {
         let l = list();
-        let mut v = view(&l, Path::new("../build"));
+        let mut v = view(&l, "../build");
         v.prefix = Some("harness");
         let out = lines(&v).join("\n");
         assert!(out.starts_with("harness  no agent"), "{out}");
@@ -395,9 +429,9 @@ mod tests {
     #[test]
     fn off_a_terminal_the_markers_stay_and_on_one_defaults_are_dimmed() {
         let l = list();
-        let plain = lines(&view(&l, Path::new("../build"))).join("\n");
+        let plain = lines(&view(&l, "../build")).join("\n");
         assert!(!plain.contains('\u{1b}'), "{plain}");
-        let mut v = view(&l, Path::new("../build"));
+        let mut v = view(&l, "../build");
         v.color = true;
         let colored = lines(&v).join("\n");
         assert!(colored.contains("\u{1b}[2mdefault\u{1b}[0m"), "{colored}");

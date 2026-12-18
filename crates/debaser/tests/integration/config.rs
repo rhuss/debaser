@@ -173,15 +173,11 @@ fn config_shows_every_setting_with_its_value_and_whether_it_is_a_default() {
     assert_eq!(r.code, 0, "{}", r.all());
     // No harness: the display says so and names the timeout and attempts defaults.
     assert!(r.out.contains("harness  no agent"), "{}", r.out);
-    for (key, value) in [
-        ("harness.timeout", "15m"),
-        ("harness.attempts", "3"),
-        ("harness.tasks", "(none)"),
-    ] {
+    for (key, value) in [("  timeout", "15m"), ("  attempts", "3"), ("  tasks", "(none)")] {
         let line = r
             .out
             .lines()
-            .find(|l| l.contains(&format!("{key} {value}")))
+            .find(|l| l.contains(&format!("{key:<14}{value}")))
             .unwrap_or_else(|| panic!("no {key} {value} in\n{}", r.out));
         assert!(line.trim_end().ends_with("default"), "{line}");
     }
@@ -202,6 +198,8 @@ fn config_shows_every_setting_with_its_value_and_whether_it_is_a_default() {
         "{}",
         r.out
     );
+    // The default build directory is shown beside the main worktree, as written.
+    assert!(r.out.contains("tree          ../clone-debaser"), "{}", r.out);
     // Off a terminal the output carries no escape code.
     assert!(!r.out.contains('\u{1b}'), "{}", r.out);
 
@@ -214,7 +212,7 @@ fn config_shows_every_setting_with_its_value_and_whether_it_is_a_default() {
     assert!(
         set.out
             .lines()
-            .any(|l| l.starts_with("harness.kind  claude") && l.ends_with("set")),
+            .any(|l| l.starts_with("  kind        claude") && l.ends_with("set")),
         "{}",
         set.out
     );
@@ -254,6 +252,18 @@ fn config_shows_one_subtree_and_refuses_a_prefix_that_names_no_setting() {
         "{}",
         unknown.all()
     );
+    assert!(unknown.err.contains("known key paths: branch"), "{}", unknown.all());
+
+    // Only one key path belongs to a read; anything else is a usage error.
+    let extra = run(&mut w, &["config", "harness", "junk"]);
+    assert_eq!(extra.code, 1, "{}", extra.all());
+    assert!(extra.err.contains("unexpected junk"), "{}", extra.all());
+    let extra_set = run(&mut w, &["config", "set", "harness.attempts", "2", "junk"]);
+    assert_eq!(extra_set.code, 1, "{}", extra_set.all());
+    assert!(extra_set.err.contains("unexpected junk"), "{}", extra_set.all());
+    let extra_unset = run(&mut w, &["config", "unset", "harness.attempts", "junk"]);
+    assert_eq!(extra_unset.code, 1, "{}", extra_unset.all());
+    assert!(extra_unset.err.contains("unexpected junk"), "{}", extra_unset.all());
 }
 
 /// Spec 015, US2: naming a known agent gives its built-in call; a custom
@@ -389,6 +399,13 @@ fn config_set_and_unset_change_one_setting_and_leave_the_rest_alone() {
     assert_eq!(created.code, 0, "{}", created.all());
     let shown = run(&mut w, &["config"]);
     assert!(shown.out.contains("publish       origin/release"), "{}", shown.out);
+    // A leaf prefix shows that leaf with its own source.
+    let remote_leaf = run(&mut w, &["config", "publish.remote"]);
+    assert!(remote_leaf.out.contains("origin"), "{}", remote_leaf.out);
+    assert!(remote_leaf.out.trim_end().ends_with("default"), "{}", remote_leaf.out);
+    let branch_leaf = run(&mut w, &["config", "publish.branch"]);
+    assert!(branch_leaf.out.contains("release"), "{}", branch_leaf.out);
+    assert!(branch_leaf.out.trim_end().ends_with("set"), "{}", branch_leaf.out);
     let remote = run(&mut w, &["config", "set", "publish.remote", "downstream"]);
     assert_eq!(remote.code, 0, "{}", remote.all());
     assert!(run(&mut w, &["config"]).out.contains("downstream/release"));
@@ -407,7 +424,7 @@ fn config_set_and_unset_change_one_setting_and_leave_the_rest_alone() {
     assert_eq!(kind.code, 0, "{}", kind.all());
     assert!(kind.out.contains("command without a kind means plain"), "{}", kind.out);
     let shown = run(&mut w, &["config", "harness"]);
-    assert!(shown.out.contains("harness.kind  plain"), "{}", shown.out);
+    assert!(shown.out.contains("  kind        plain"), "{}", shown.out);
     let no_agent = run(&mut w, &["config", "unset", "harness.command"]);
     assert_eq!(no_agent.code, 0, "{}", no_agent.all());
     assert!(run(&mut w, &["config"]).out.contains("harness  no agent"));
@@ -516,7 +533,7 @@ fn config_stores_and_shows_timeout_durations_and_refuses_the_old_key() {
         shown
             .out
             .lines()
-            .any(|l| l.contains("harness.timeout 1h30m") && l.ends_with("set")),
+            .any(|l| l.contains("  timeout     1h30m") && l.ends_with("set")),
         "{}",
         shown.out
     );
@@ -525,7 +542,7 @@ fn config_stores_and_shows_timeout_durations_and_refuses_the_old_key() {
     assert_eq!(bare.code, 0, "{}", bare.all());
     assert_eq!(list_json(&w)["harness"]["timeout"], json!(90));
     let shown = run(&mut w, &["config"]);
-    assert!(shown.out.contains("harness.timeout 90s"), "{}", shown.out);
+    assert!(shown.out.contains("  timeout     90s"), "{}", shown.out);
     // Unsetting returns to the 15m default.
     let unset = run(&mut w, &["config", "unset", "harness.timeout"]);
     assert_eq!(unset.code, 0, "{}", unset.all());

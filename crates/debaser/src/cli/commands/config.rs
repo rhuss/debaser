@@ -6,11 +6,11 @@
 //! no lock, so `debaser config` answers while a run is going; `set` and
 //! `unset` take the run lock themselves (research R5).
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde_json::Value;
 
-use crate::cli::args::Options;
+use crate::cli::args::{Options, no_more};
 use crate::cli::outcome::Outcome;
 use crate::core::clock;
 use crate::core::context::Context;
@@ -18,7 +18,7 @@ use crate::core::duration;
 use crate::core::errors::{Error, Exit, Result};
 use crate::core::lock;
 use crate::core::patchlist::{self, PatchList};
-use crate::core::paths::Paths;
+use crate::core::paths::{Paths, resolve};
 use crate::core::settings::{self, Kind};
 use crate::core::shellwords;
 use crate::harness::profiles;
@@ -36,16 +36,20 @@ pub fn run(ctx: &mut Context, o: &Options) -> Result<Outcome> {
 /// `debaser config [<key path>]`: the display.
 fn show(ctx: &Context, o: &Options) -> Result<Outcome> {
     let list = patch_list(ctx)?;
+    if o.positionals.len() > 1 {
+        no_more(&o.positionals[1..])?;
+    }
     let prefix = o.positionals.first().map(String::as_str);
     if let Some(prefix) = prefix
         && !settings::prefix_exists(prefix)
     {
         return Err(Error::msg(format!(
-            "no setting starts with \"{prefix}\"; known prefixes: {}",
-            settings::known_prefixes().join(", ")
+            "no setting starts with \"{prefix}\"; known prefixes: {}; known key paths: {}",
+            settings::known_prefixes().join(", "),
+            settings::known_keys().join(", ")
         )));
     }
-    let tree = default_tree(&ctx.home);
+    let tree = default_tree(ctx);
     let patch_list = Paths::new(&ctx.dir).patch_list();
     let view = SettingsView {
         list,
@@ -60,6 +64,9 @@ fn show(ctx: &Context, o: &Options) -> Result<Outcome> {
 
 /// `debaser config set <key> <value>`, or the profiles for a kind with no value.
 fn set(ctx: &mut Context, o: &Options) -> Result<Outcome> {
+    if o.positionals.len() > 3 {
+        no_more(&o.positionals[3..])?;
+    }
     let key = o
         .positionals
         .get(1)
@@ -107,10 +114,8 @@ fn set(ctx: &mut Context, o: &Options) -> Result<Outcome> {
     }
     patchlist::save(&ctx.dir, &list)?;
     let mut lines = vec![format!("{key}  {old} → {new}")];
-    if profile_key {
-        if let Some(call) = expanded_call(&list, key) {
-            lines.push(format!("  command  {call}"));
-        }
+    if profile_key && let Some(call) = expanded_call(&list, key) {
+        lines.push(format!("  command  {call}"));
     }
     lines.extend(warnings.iter().map(|w| format!("  {w}")));
     Ok(Outcome::new(Exit::Ok, lines))
@@ -118,6 +123,9 @@ fn set(ctx: &mut Context, o: &Options) -> Result<Outcome> {
 
 /// `debaser config unset <key>`: back to the built-in default.
 fn unset(ctx: &mut Context, o: &Options) -> Result<Outcome> {
+    if o.positionals.len() > 2 {
+        no_more(&o.positionals[2..])?;
+    }
     let key = o
         .positionals
         .get(1)
@@ -268,11 +276,19 @@ fn loaded(ctx: &Context) -> Result<PatchList> {
     patchlist::load(&ctx.dir)?.ok_or_else(|| Error::msg("no patch list yet; create one with debaser add <source>"))
 }
 
-/// The build worktree beside the checkout, when `tree` is not set.
-fn default_tree(home: &Path) -> PathBuf {
-    let name = home
+/// The build worktree beside the main worktree, as the display shows it:
+/// `../<checkout>-debaser`. The main worktree is the parent of the shared git
+/// directory, which the command's snapshot already knows (no extra git call).
+fn default_tree(ctx: &Context) -> String {
+    let main = ctx
+        .snapshot()
+        .ok()
+        .map(|snap| resolve(&ctx.cwd, snap.common_dir()))
+        .and_then(|git| git.parent().map(Path::to_path_buf))
+        .unwrap_or_else(|| ctx.home.clone());
+    let name = main
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    home.parent().unwrap_or(home).join(format!("{name}-debaser"))
+    format!("../{name}-debaser")
 }
