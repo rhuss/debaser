@@ -28,7 +28,7 @@ One new command and one changed file shape:
 
 **Project Type**: CLI (`crates/debaser`).
 
-**Performance Goals**: `debaser config` and `debaser config --json` cost no git process and no network; `set` and `unset` cost what any small mutating command costs (one lock, one read, one write).
+**Performance Goals**: `debaser config` and `debaser config --json` cost no git process and no network; the show path reads the patch list and renders it, verified by the view's unit tests running from a `PatchList` alone. `set` and `unset` cost what any small mutating command costs (one lock, one read, one write).
 
 **Constraints**: one source of settings (the patch list); a write that would leave the file unloadable is refused (FR-025); plain output has no escape codes; the existing terminal theme is reused; the lock is taken by `set`/`unset` only, so `config` reads while a run is going.
 
@@ -77,6 +77,10 @@ crates/debaser/src/
 │   ├── select.rs           # configured() expands a profile, Harness.timeout
 │   ├── failure.rs          # message names harness.timeout
 │   └── invoke.rs           # timeout type
+├── run/
+│   ├── {accept,harness_fix,harness_merge,stop,mergeloop,harness_common}.rs
+│   │                       # Harness.timeout field uses and test literals
+│   └── stop_view.rs        # stop text names harness.timeout
 ├── cli/
 │   ├── args.rs             # config verb, set/unset, key, value, --json, usage
 │   └── commands/
@@ -87,13 +91,15 @@ crates/debaser/src/
 └── live/term.rs            # reused paint/table
 
 crates/debaser/tests/
-├── integration/config.rs   # new: show, set, unset, lock, json, refusals
+├── integration/config.rs   # extend: spec 002 header tests stay, config scenarios join them
 ├── integration/harness.rs  # timeout_seconds -> timeout in test worlds
+├── integration/stop_layout.rs  # stop-text assertion follows the rename
+├── support/world.rs        # harness JSON key and struct field become timeout
 └── parity/                 # scenarios whose harness config changes are re-pinned
 
 schemas/patches-2.json      # regenerated
 docs/harness.md             # profile examples
-docs/guide/.../harness.adoc, reference/commands.adoc, reference/files-and-codes.adoc
+docs/guide/.../harness.adoc, reference/patches-json.adoc, reference/commands.adoc, reference/files-and-codes.adoc
 docs/behavior-contract.md   # rows for the new command
 ```
 

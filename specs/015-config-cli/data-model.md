@@ -28,8 +28,8 @@ One configurable key path in `patches.json`.
 | `harness.command` | argv | the profile's built-in call |
 | `harness.timeout` | duration | `15m` |
 | `harness.attempts` | count, at least 1 | `3` |
-| `harness.tasks.<task>.kind` | profile | none (the task runs the top-level command as `plain`) |
-| `harness.tasks.<task>.command` | argv | none |
+| `harness.tasks.<task>.kind` | profile | the top-level harness when the task has no entry; `plain` when the task names a command without a kind |
+| `harness.tasks.<task>.command` | argv | the top-level harness when the task has no entry |
 
 `<task>` is one of `conflict`, `check`, `acceptance`, `rebase`.
 
