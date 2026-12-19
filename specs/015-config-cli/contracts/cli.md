@@ -79,7 +79,7 @@ debaser config: harness.attempts must be a whole number, at least 1
 | another command holds the lock | refused as a concurrent run (same exit as other commands) |
 | no patch list | refused: `no patch list yet; create one with debaser add <source>` |
 | result would not load | refused, names what is missing or invalid |
-| `branch` set or unset onto a name whose own refs hold local commits | refused, names the ref; the file is untouched |
+| `branch` set or unset onto a name whose own refs hold local commits, with the upstream's tracking ref present | refused, names the ref; the file is untouched |
 
 ## Exit codes
 

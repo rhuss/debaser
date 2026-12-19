@@ -298,8 +298,8 @@ fn config_set_chooses_an_agent_and_keeps_a_custom_command() {
     for (kind, call) in [
         ("claude", "claude -p \"Follow the instructions in {prompt_file}\""),
         ("codex", "codex exec --sandbox workspace-write --skip-git-repo-check"),
-        ("pi", "pi -p --tools read,edit,bash @{prompt_file}"),
-        ("opencode", "opencode run --auto"),
+        ("pi", "pi -p --no-approve --tools read,edit,bash @{prompt_file}"),
+        ("opencode", "opencode --standalone run --auto"),
     ] {
         let r = run(&mut w, &["config", "set", "harness.kind", kind]);
         assert_eq!(r.code, 0, "{}", r.all());
@@ -650,7 +650,7 @@ fn config_json_prints_every_setting_with_its_value_and_source() {
     assert_eq!(
         doc["harness.tasks"]["value"]["check"]["command"],
         json!({
-            "value": ["pi", "-p", "--tools", "read,edit,bash", "@{prompt_file}"],
+            "value": ["pi", "-p", "--no-approve", "--tools", "read,edit,bash", "@{prompt_file}"],
             "source": "default"
         })
     );
@@ -940,7 +940,8 @@ fn config_marks_sources_shows_task_leaves_and_changes_nothing_else() {
     assert!(kind.out.trim_end().ends_with("set"), "{}", kind.out);
     let call = run(&mut w, &["config", "harness.tasks.check.command"]);
     assert!(
-        call.out.contains("pi -p --tools read,edit,bash @{prompt_file}"),
+        call.out
+            .contains("pi -p --no-approve --tools read,edit,bash @{prompt_file}"),
         "{}",
         call.out
     );
@@ -1119,4 +1120,23 @@ fn config_refuses_a_branch_change_onto_existing_refs_with_local_commits() {
     // With the ref out of the way, the unset works.
     git(&w, &w.clone, &["branch", "-q", "-D", "debaser-prev"]);
     assert_eq!(run(&mut w, &["config", "unset", "branch"]).code, 0);
+}
+
+/// Without the upstream's remote-tracking ref the takeover guard has nothing
+/// to compare a branch against: setting the integration branch onto existing
+/// local refs works instead of refusing every existing name.
+#[test]
+fn config_sets_the_branch_onto_existing_refs_without_an_upstream_tracking_ref() {
+    let mut w = world();
+    conflicting(&mut w);
+    configure_tree(&w, &["left", "right"], Extra::default());
+    // Both refs of the new name exist and hold local-only commits, and the
+    // upstream's tracking ref never resolved (a clone that has not fetched).
+    branch(&mut w, "release", &[("own.txt", "mine\n")]);
+    branch(&mut w, "release-prev", &[("own.txt", "mine\n")]);
+    git(&w, &w.clone, &["update-ref", "-d", "refs/remotes/upstream/main"]);
+    let set = run(&mut w, &["config", "set", "branch", "release"]);
+    assert_eq!(set.code, 0, "{}", set.all());
+    assert!(set.out.contains("branch  debaser → release"), "{}", set.out);
+    assert_eq!(list_json(&w)["branch"], json!("release"));
 }

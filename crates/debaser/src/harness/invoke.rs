@@ -346,10 +346,15 @@ mod tests {
             },
         )
         .unwrap();
-        assert_eq!(call.code, Some(0), "{}", std::fs::read_to_string(&call.log).unwrap());
-        // A call without its own env keeps the inherited one.
+        assert_eq!(
+            call.code,
+            Some(0),
+            "the built-in opencode call sets OPENCODE_CONFIG_PROJECT_DISABLE=1 in the child"
+        );
+        // A custom command under kind opencode runs without the built-in call's
+        // env: the inherited value reaches the child, not the pin.
         let call = invoke(
-            &harness(r#"test "$OPENCODE_CONFIG_PROJECT_DISABLE" = 1"#, "plain", 60.0),
+            &harness(r#"test "$OPENCODE_CONFIG_PROJECT_DISABLE" = 0"#, "opencode", 60.0),
             HarnessTask::Check,
             "p",
             &Invoke {
@@ -363,7 +368,28 @@ mod tests {
             },
         )
         .unwrap();
-        assert_eq!(call.code, Some(1));
+        assert_eq!(
+            call.code,
+            Some(0),
+            "a custom command under kind opencode keeps the inherited environment"
+        );
+        // A call without its own env keeps the inherited one.
+        let call = invoke(
+            &harness(r#"test "$OPENCODE_CONFIG_PROJECT_DISABLE" = 1"#, "plain", 60.0),
+            HarnessTask::Check,
+            "p",
+            &Invoke {
+                cwd: &s.0,
+                repo: &s.0,
+                report_dir: &report,
+                number: 3,
+                env: &inherited,
+                echo: None,
+                on_activity: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(call.code, Some(1), "a call without its own env keeps the inherited one");
     }
 
     #[test]

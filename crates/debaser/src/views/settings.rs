@@ -451,7 +451,8 @@ mod tests {
                 .any(|l| l.starts_with("  command     my-agent -p") && l.trim_end().ends_with("set")),
             "{shown}"
         );
-        // A task that names its own agent is listed with its call.
+        // A task that names its own agent is listed with its call, wrapped
+        // over as many lines as the call needs.
         l.harness.as_mut().unwrap().tasks = Some(crate::core::patchlist::HarnessTasks {
             check: Some(crate::core::patchlist::HarnessCommand {
                 command: None,
@@ -461,7 +462,19 @@ mod tests {
         });
         let out = lines(&view(&l, "../build")).join("\n");
         assert!(out.contains("  tasks       check"), "{out}");
-        assert!(out.contains("pi -p --tools read,edit,bash @{prompt_file}"), "{out}");
+        let task_row: Vec<&str> = out
+            .lines()
+            .skip_while(|l| !l.starts_with("  tasks"))
+            .take_while(|l| l.starts_with("  tasks") || l.starts_with("              "))
+            .collect();
+        assert!(
+            task_row
+                .iter()
+                .any(|l| l.contains("check  pi -p --no-approve --tools read,edit,bash")),
+            "{out}"
+        );
+        assert!(task_row.iter().any(|l| l.contains("@{prompt_file}")), "{out}");
+        assert!(task_row.last().is_some_and(|l| l.trim_end().ends_with("set")), "{out}");
     }
 
     #[test]

@@ -281,7 +281,9 @@ fn refuse_publish_destination(ctx: &Context, key: &str, list: &PatchList) -> Res
 /// or deletes it, so taking a name whose refs hold commits the upstream does
 /// not have would silently drop the user's work. The refs of the branch
 /// debaser runs now are its own, whatever they hold, and a ref the upstream
-/// already contains loses nothing a fetch does not bring back.
+/// already contains loses nothing a fetch does not bring back. The comparison
+/// goes through the upstream's remote-tracking ref; without one there is
+/// nothing to compare against, so an existing local branch is allowed.
 fn refuse_branch_takeover(ctx: &Context, key: &str, current: &str, list: &PatchList) -> Result<()> {
     if key != "branch" {
         return Ok(());
@@ -292,6 +294,11 @@ fn refuse_branch_takeover(ctx: &Context, key: &str, current: &str, list: &PatchL
     }
     let remote = ctx.upstream_remote().unwrap_or_else(|_| list.upstream.remote.clone());
     let upstream = format!("refs/remotes/{remote}/{}", list.upstream.branch);
+    // A missing tracking ref makes `git merge-base --is-ancestor` fail without
+    // deciding anything: reachability is unknown, not refused.
+    if rev_parse(&ctx.home, &upstream).is_none() {
+        return Ok(());
+    }
     for name in [new, &format!("{new}-prev")] {
         let r#ref = format!("refs/heads/{name}");
         if rev_parse(&ctx.home, &r#ref).is_none() || is_ancestor(&ctx.home, &r#ref, &upstream) {

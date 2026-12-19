@@ -46,13 +46,19 @@ pub struct Harness {
 }
 
 /// The configured harness for a task (FR-023): the task's own, else the
-/// top-level one; `None` without any. Limits always come from the top level.
+/// top-level one; `None` without any. A task entry that sets neither kind nor
+/// command counts as none, so the top-level one applies. Limits always come
+/// from the top level.
 ///
 /// A command wins; otherwise the kind's built-in call applies. `plain` without
 /// a command and a top level with neither kind nor command mean no agent.
 pub fn configured(h: Option<&HarnessConfig>, task: Task) -> Option<Harness> {
     let h = h?;
-    let own = h.tasks.as_ref().and_then(|t| t.get(task.as_str()));
+    let own = h
+        .tasks
+        .as_ref()
+        .and_then(|t| t.get(task.as_str()))
+        .filter(|own| own.kind.is_some() || own.command.is_some());
     // Whether the command is the kind's built-in call: only that call carries
     // the built-in env, so a custom command stays untouched by it.
     let (kind, command, builtin) = match own {
@@ -86,12 +92,15 @@ pub fn configured(h: Option<&HarnessConfig>, task: Task) -> Option<Harness> {
 }
 
 /// The top-level call a harness expands to, without task overrides: the
-/// command when one is set, else the kind's built-in call, else none.
-pub fn configured_command(h: &HarnessConfig) -> Option<Vec<String>> {
-    h.command
-        .command
-        .clone()
-        .or_else(|| profiles::builtin(h.command.kind.as_deref()?))
+/// command when one is set, else the kind's built-in call, else none. The
+/// built-in call carries its env ([`profiles::builtin_env`]); a custom command
+/// carries none, so what a stop renders by hand matches the automatic call.
+pub fn configured_call(h: &HarnessConfig) -> Option<(Vec<String>, Env)> {
+    if let Some(command) = &h.command.command {
+        return Some((command.clone(), Env::new()));
+    }
+    let kind = h.command.kind.as_deref()?;
+    Some((profiles::builtin(kind)?, profiles::builtin_env(kind)))
 }
 
 /// Whether the file at `path` may be executed (`access(X_OK)`).
@@ -260,6 +269,47 @@ mod tests {
             profiles::builtin_env("pi")
         );
         assert_eq!(configured(Some(&tasks), Task::Check).unwrap().kind, "plain");
+    }
+
+    #[test]
+    fn an_empty_task_entry_falls_back_to_the_top_level_harness() {
+        // An entry that sets neither kind nor command is as good as none: the
+        // top-level harness applies (FR-023), with the top-level limits.
+        let mut h = config(
+            Some("claude"),
+            Some(HarnessTasks {
+                check: Some(HarnessCommand {
+                    command: None,
+                    kind: None,
+                }),
+                ..HarnessTasks::default()
+            }),
+        );
+        h.timeout = Some(Timeout::Text("2m".into()));
+        h.attempts = Some(2);
+        assert_eq!(
+            configured(Some(&h), Task::Check),
+            Some(Harness {
+                command: v(&["claude", "-p"]),
+                kind: "claude".into(),
+                env: Env::new(),
+                timeout: 120.0,
+                attempts: 2,
+            })
+        );
+        // An entry that sets anything keeps meaning that task's own: a kind
+        // alone expands to its built-in call, whatever the top level says.
+        h.tasks = Some(HarnessTasks {
+            check: Some(HarnessCommand {
+                command: None,
+                kind: Some("pi".into()),
+            }),
+            ..HarnessTasks::default()
+        });
+        assert_eq!(
+            configured(Some(&h), Task::Check).unwrap().command,
+            profiles::builtin("pi").unwrap()
+        );
     }
 
     #[test]

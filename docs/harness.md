@@ -63,8 +63,8 @@ streaming flags.
 | --- | --- |
 | `claude` | `claude -p "Follow the instructions in {prompt_file}" --allowedTools Read,Edit,Write,Grep,Glob --setting-sources user --strict-mcp-config` |
 | `codex` | `codex exec --sandbox workspace-write --skip-git-repo-check "Follow the instructions in {prompt_file}"` |
-| `pi` | `pi -p --tools read,edit,bash "@{prompt_file}"` |
-| `opencode` | `opencode run --auto "Follow the instructions in {prompt_file}"`, with `OPENCODE_CONFIG_PROJECT_DISABLE=1` in its environment |
+| `pi` | `pi -p --no-approve --tools read,edit,bash "@{prompt_file}"` |
+| `opencode` | `opencode --standalone run --auto "Follow the instructions in {prompt_file}"`, with `OPENCODE_CONFIG_PROJECT_DISABLE=1` in its environment |
 | `plain` | none; a command is required |
 
 The base allowed set is deliberately small: read, edit, write, glob and grep.
@@ -75,14 +75,19 @@ your user-level settings (`--setting-sources user`) and starts no MCP servers
 (`--strict-mcp-config`), so a `.claude/settings.json` or `.mcp.json` inside
 the build tree cannot widen the tool set, run hooks or start servers, and
 codex keeps its sandbox. opencode has no flag that skips a project config, so
-its call sets `OPENCODE_CONFIG_PROJECT_DISABLE=1` instead and ignores the
-build tree's `opencode.json` (commands, MCP servers). pi loads a `.pi`
-directory only after project trust, and a `-p` run without an answer does not
-grant it, so the build tree's `.pi` files stay unloaded unless you already
-trusted that directory or one of its parents, or set pi's
-`defaultProjectTrust` to `always` (verified against pi 1.9.1).
-A custom `command` runs without that added environment and decides itself
-what it loads.
+its call runs a private server (`--standalone`) and sets
+`OPENCODE_CONFIG_PROJECT_DISABLE=1` there, which ignores the build tree's
+`opencode.json` (commands, MCP servers). The flag matters because a plain
+`opencode run` attaches to the shared background service, whose environment
+comes from the service process and not from the call, so the env pin alone
+would be a no-op while a service is running (verified against OpenCode 2.5.1).
+pi's call passes `--no-approve`, which ignores project-local files for the
+run, so the build tree's `.pi` files stay unloaded whatever pi's saved trust
+says; without the flag, pi's trust lookup walks up through parent
+directories, and a build tree inside a repository you trusted would load them
+(verified against pi 1.9.1).
+A custom `command` runs without these flags and that added environment, and
+decides itself what it loads.
 Project-specific commands (test runners, type checkers, package managers) are
 not part of a built-in call. Add them with `command`.
 

@@ -6,12 +6,12 @@ use std::path::{Path, PathBuf};
 use crate::cli::outcome::Outcome;
 use crate::core::context::Context;
 use crate::core::errors::{Exit, Result};
-use crate::core::paths::resolve;
+use crate::core::paths::{Env, resolve};
 use crate::core::runstate::{Attribution, AttributionKind, RunState, Stop, StopFailure};
 use crate::git::git::head;
 use crate::git::snapshot::snapshot;
 use crate::harness::prompts::{Var, fill, template};
-use crate::harness::select::{Harness, configured_command};
+use crate::harness::select::{Harness, configured_call};
 use crate::plugins::parsers::registry::for_step;
 use crate::recipes::format::PromptName;
 use crate::report::report::write_report;
@@ -291,27 +291,29 @@ pub fn fix_prompt(run: &RunState, step: &str) -> PathBuf {
 }
 
 /// The ready-to-run command for the prompt at `path`: the configured harness
-/// (or claude) on it, in the build directory.
+/// (or claude) on it, in the build directory, with the built-in call's env
+/// pinned, so a copied line runs what the automatic call runs.
 pub fn run_it(ctx: &Context, path: &Path) -> String {
     let harness = ctx
         .list
         .as_ref()
         .and_then(|l| l.harness.as_ref())
-        .and_then(configured_command);
+        .and_then(configured_call);
     format!(
         "cd {} && {}",
         word(&ctx.repo.display().to_string()),
-        command_on(ctx, harness.as_deref(), path)
+        command_on(ctx, harness.as_ref().map(|(c, e)| (c, e)), path)
     )
 }
 
 /// The failed harness `h` on the prompt at `path`, in `dir`: what a stop
-/// offers to run by hand to see the harness's whole output (FR-004).
+/// offers to run by hand to see the harness's whole output (FR-004), with the
+/// built-in call's env pinned, so the manual line matches the automatic call.
 pub fn rerun(ctx: &Context, dir: &Path, h: &Harness, path: &Path) -> String {
     format!(
         "cd {} && {}",
         word(&dir.display().to_string()),
-        command_on(ctx, Some(&h.command), path)
+        command_on(ctx, Some((&h.command, &h.env)), path)
     )
 }
 
@@ -360,14 +362,27 @@ fn agent_command(ctx: &Context, path: &Path) -> String {
         .list
         .as_ref()
         .and_then(|l| l.harness.as_ref())
-        .and_then(configured_command);
-    command_on(ctx, harness.as_deref(), path)
+        .and_then(configured_call);
+    command_on(ctx, harness.as_ref().map(|(c, e)| (c, e)), path)
 }
 
-/// The harness `command` (or claude, without one) on the prompt at `path`.
-fn command_on(ctx: &Context, harness: Option<&[String]>, path: &Path) -> String {
+/// The harness `command` (or claude, without one) on the prompt at `path`,
+/// preceded by the call's added env, which only a built-in call carries: the
+/// manual line runs what the automatic call runs.
+fn command_on(ctx: &Context, harness: Option<(&Vec<String>, &Env)>, path: &Path) -> String {
     let path_text = path.display().to_string();
-    let command = harness.unwrap_or(&[]);
+    let command: &[String] = harness.map(|(c, _)| c.as_slice()).unwrap_or_default();
+    let pinned = harness
+        .filter(|(_, env)| !env.is_empty())
+        .map(|(_, env)| {
+            let set = env
+                .iter()
+                .map(|(k, v)| word(&format!("{k}={v}")))
+                .collect::<Vec<_>>()
+                .join(" ");
+            format!("env {set} ")
+        })
+        .unwrap_or_default();
     let exe = match command.first().filter(|e| !e.is_empty()) {
         None => "claude".to_string(),
         Some(e) if e.contains('/') => resolve(&ctx.repo, Path::new(e)).display().to_string(),
@@ -384,9 +399,9 @@ fn command_on(ctx: &Context, harness: Option<&[String]>, path: &Path) -> String 
     let named = full.iter().zip(&args).any(|(f, a)| f != a);
     let words = full.iter().map(|a| word(a)).collect::<Vec<_>>().join(" ");
     if named {
-        words
+        format!("{pinned}{words}")
     } else {
-        format!("{words} < {}", word(&path_text))
+        format!("{pinned}{words} < {}", word(&path_text))
     }
 }
 
@@ -429,7 +444,7 @@ mod tests {
         );
     }
 
-    fn context(harness: Option<Vec<&str>>) -> Context {
+    fn context(command: Option<HarnessCommand>) -> Context {
         let mut ctx = Context::new(
             PathBuf::from("/w/my repo"),
             PathBuf::from("/w/my repo/.git/debaser"),
@@ -444,17 +459,22 @@ mod tests {
             remote: "upstream".into(),
             branch: "main".into(),
         });
-        list.harness = harness.map(|c| HarnessConfig {
-            command: HarnessCommand {
-                command: Some(c.iter().map(|s| s.to_string()).collect()),
-                kind: None,
-            },
+        list.harness = command.map(|command| HarnessConfig {
+            command,
             timeout: None,
             attempts: None,
             tasks: None,
         });
         ctx.list = Some(list);
         ctx
+    }
+
+    /// A custom command, without a kind.
+    fn call(args: &[&str]) -> HarnessCommand {
+        HarnessCommand {
+            command: Some(args.iter().map(|s| s.to_string()).collect()),
+            kind: None,
+        }
     }
 
     #[test]
@@ -465,16 +485,42 @@ mod tests {
             "claude \"$(cat /r/fix-test.md)\""
         );
         assert_eq!(
-            agent_command(&context(Some(vec!["claude", "-p"])), prompt),
+            agent_command(&context(Some(call(&["claude", "-p"]))), prompt),
             "claude -p < /r/fix-test.md"
         );
         assert_eq!(
-            agent_command(&context(Some(vec!["./agent.sh", "--prompt", "{prompt_file}"])), prompt),
+            agent_command(
+                &context(Some(call(&["./agent.sh", "--prompt", "{prompt_file}"]))),
+                prompt
+            ),
             "'/w/my repo/agent.sh' --prompt /r/fix-test.md"
         );
         assert_eq!(
-            agent_command(&context(Some(vec![""])), prompt),
+            agent_command(&context(Some(call(&[""]))), prompt),
             "claude < /r/fix-test.md"
+        );
+        // The built-in call renders its env pin as an env prefix, so the
+        // manual line matches the automatic call exactly.
+        assert_eq!(
+            agent_command(
+                &context(Some(HarnessCommand {
+                    command: None,
+                    kind: Some("opencode".into()),
+                })),
+                prompt
+            ),
+            "env OPENCODE_CONFIG_PROJECT_DISABLE=1 opencode --standalone run --auto 'Follow the instructions in /r/fix-test.md'"
+        );
+        // A custom command under the same kind runs without the pin.
+        assert_eq!(
+            agent_command(
+                &context(Some(HarnessCommand {
+                    command: Some(vec!["my-opencode".into(), "--auto".into()]),
+                    kind: Some("opencode".into()),
+                })),
+                prompt
+            ),
+            "my-opencode --auto < /r/fix-test.md"
         );
     }
 }

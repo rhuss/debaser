@@ -18,11 +18,14 @@ pub const PROMPT: &str = "Follow the instructions in {prompt_file}";
 /// claude loads only the user's own settings (`--setting-sources user`) and
 /// starts no MCP servers (`--strict-mcp-config`), so a `.claude/settings.json`
 /// or `.mcp.json` the tree carries cannot add hooks, permissions or servers;
-/// codex pins its sandbox; opencode ignores the tree's project config
-/// ([`builtin_env`]); pi loads a `.pi` directory only after project trust,
-/// which a `-p` run without an answer does not grant (verified against
-/// pi 1.9.1: print mode skips `.pi/extensions` unless the user trusted the
-/// directory before, or set `defaultProjectTrust` to `always`).
+/// codex pins its sandbox; opencode starts a private server (`--standalone`)
+/// whose environment is this call's, where the tree's project config is
+/// disabled ([`builtin_env`]): a `run` that attaches to the shared background
+/// service instead reads that service's environment, and the pin never
+/// reaches it (verified against OpenCode 2.5.1); pi ignores project-local
+/// files (`--no-approve`), so a `.pi` directory the tree carries stays
+/// unloaded whatever pi's saved trust says, even when a parent directory is
+/// trusted (verified against pi 1.9.1).
 pub fn builtin(kind: &str) -> Option<Vec<String>> {
     let argv: &[&str] = match kind {
         "claude" => &[
@@ -43,8 +46,15 @@ pub fn builtin(kind: &str) -> Option<Vec<String>> {
             "--skip-git-repo-check",
             PROMPT,
         ],
-        "pi" => &["pi", "-p", "--tools", "read,edit,bash", "@{prompt_file}"],
-        "opencode" => &["opencode", "run", "--auto", PROMPT],
+        "pi" => &[
+            "pi",
+            "-p",
+            "--no-approve",
+            "--tools",
+            "read,edit,bash",
+            "@{prompt_file}",
+        ],
+        "opencode" => &["opencode", "--standalone", "run", "--auto", PROMPT],
         _ => return None,
     };
     Some(argv.iter().map(|s| (*s).to_string()).collect())
@@ -54,7 +64,9 @@ pub fn builtin(kind: &str) -> Option<Vec<String>> {
 /// top of the one it inherits. opencode's CLI has no flag that skips a project
 /// config, so its call sets `OPENCODE_CONFIG_PROJECT_DISABLE`, which makes
 /// OpenCode ignore the build tree's `opencode.json` (commands, MCP servers);
-/// `1` and `true` are the values OpenCode 2.5.1 reads as set. A custom
+/// `1` and `true` are the values OpenCode 2.5.1 reads as set. The pin reaches
+/// the server only because the call runs one of its own (`--standalone`); a
+/// shared background service keeps the environment it started with. A custom
 /// `command` runs without these, so it keeps project config.
 pub fn builtin_env(kind: &str) -> Env {
     let mut env = Env::new();
@@ -70,8 +82,8 @@ pub fn known() -> &'static [(&'static str, &'static str)] {
     &[
         ("claude", "Claude Code: claude -p with read, edit, write, glob and grep"),
         ("codex", "Codex: codex exec in a workspace-write sandbox"),
-        ("pi", "pi: pi -p with the read, edit and bash tools"),
-        ("opencode", "OpenCode: opencode run --auto"),
+        ("pi", "pi: pi -p --no-approve with the read, edit and bash tools"),
+        ("opencode", "OpenCode: opencode --standalone run --auto"),
         ("plain", "plain: no built-in call; a command is required"),
     ]
 }
@@ -157,11 +169,24 @@ mod tests {
         );
         assert_eq!(
             builtin("pi").unwrap(),
-            v(&["pi", "-p", "--tools", "read,edit,bash", "@{prompt_file}"])
+            v(&[
+                "pi",
+                "-p",
+                "--no-approve",
+                "--tools",
+                "read,edit,bash",
+                "@{prompt_file}"
+            ])
         );
         assert_eq!(
             builtin("opencode").unwrap(),
-            v(&["opencode", "run", "--auto", "Follow the instructions in {prompt_file}"])
+            v(&[
+                "opencode",
+                "--standalone",
+                "run",
+                "--auto",
+                "Follow the instructions in {prompt_file}"
+            ])
         );
         assert_eq!(builtin("plain"), None);
         assert_eq!(builtin("nonsense"), None);
@@ -199,7 +224,11 @@ mod tests {
         );
         assert_eq!(
             join(&builtin("pi").unwrap()),
-            "pi -p --tools read,edit,bash @{prompt_file}"
+            "pi -p --no-approve --tools read,edit,bash @{prompt_file}"
+        );
+        assert_eq!(
+            join(&builtin("opencode").unwrap()),
+            "opencode --standalone run --auto \"Follow the instructions in {prompt_file}\""
         );
         assert_eq!(
             join(&v(&["a b", "plain", "say \"hi\""])),
