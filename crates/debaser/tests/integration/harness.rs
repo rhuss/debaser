@@ -721,6 +721,57 @@ fn a_duration_string_sets_the_harness_timeout() {
     );
 }
 
+/// The timeout stop's documented recovery: the stop names `harness.timeout`,
+/// and raising it, then `continue`, makes a new attempt that runs under the
+/// new limit (`stop-harness-exhausted-continue` covers that `continue` asks a
+/// stopped harness again; this one covers the raised limit).
+#[test]
+fn continue_after_a_timeout_stop_asks_the_harness_again_under_the_raised_timeout() {
+    let mut w = world();
+    conflicting(&mut w);
+    // While the flag exists the call sleeps past the limit; without it, it
+    // sleeps 3s, longer than the stopped run's 1s limit but well inside the
+    // raised one, and then resolves the conflict.
+    let slow = w.root.join("slow");
+    fs::write(&slow, "").unwrap();
+    let h = stub_harness(
+        &w,
+        &format!(
+            "if [ -f \"{}\" ]; then exec sleep 60; fi\nsleep 3\n{}",
+            slow.display(),
+            take_theirs()
+        ),
+    );
+    configure(
+        &w,
+        &["left", "right"],
+        harnessed(&h, json!({ "attempts": 2, "timeout": 1 })),
+    );
+    let stopped = run(&mut w, &["build"]);
+    assert_eq!(stopped.code, 5, "{}", stopped.all());
+    assert_eq!(h.calls(), 2);
+    assert!(
+        stopped.out.contains("harness.timeout in") && stopped.out.contains("raise the time limit"),
+        "{}",
+        stopped.out
+    );
+    // The documented recovery: raise the limit, then continue.
+    fs::remove_file(&slow).unwrap();
+    let raised = run(&mut w, &["config", "set", "harness.timeout", "10m"]);
+    assert_eq!(raised.code, 0, "{}", raised.all());
+    let resumed = run(&mut w, &["continue"]);
+    assert_eq!(resumed.code, 0, "{}", resumed.all());
+    // The new attempt ran under the raised limit: its 3s sleep outlives the
+    // stopped run's 1s, and the resolution was accepted.
+    assert_eq!(h.calls(), 3);
+    assert_eq!(read(w.clone.join("base.txt")), "one\nRIGHT\nthree\n");
+    assert_eq!(
+        message(&w, "HEAD^{/Merge right}"),
+        "Merge right: about right\n\nResolved-By: harness"
+    );
+    assert!(state(&w).is_none());
+}
+
 /// Spec 015, US2: a profile kind with no command runs its built-in call.
 #[test]
 fn a_profile_kind_runs_its_builtin_call_without_a_command() {
@@ -746,8 +797,10 @@ fn a_profile_kind_runs_its_builtin_call_without_a_command() {
     assert_eq!(result.code, 0, "{}", result.all());
     let argv: Vec<String> = read(&log).lines().map(str::to_string).collect();
     // The documented call: claude -p "Follow the instructions in {prompt_file}"
-    // --allowedTools Read,Edit,Write,Grep,Glob, with the prompt file resolved
-    // and the streaming flags debaser appends.
+    // --allowedTools Read,Edit,Write,Grep,Glob --setting-sources user, with
+    // the prompt file resolved and the streaming flags debaser appends. The
+    // settings pin keeps a .claude/settings.json in the build tree from
+    // widening the call's grants (the tree holds merged third-party patches).
     assert_eq!(argv.first().map(String::as_str), Some("-p"), "{argv:?}");
     assert!(
         argv.get(1)
@@ -756,6 +809,8 @@ fn a_profile_kind_runs_its_builtin_call_without_a_command() {
     );
     assert!(argv.iter().any(|a| a == "--allowedTools"), "{argv:?}");
     assert!(argv.iter().any(|a| a == "Read,Edit,Write,Grep,Glob"), "{argv:?}");
+    assert!(argv.iter().any(|a| a == "--setting-sources"), "{argv:?}");
+    assert!(argv.iter().any(|a| a == "user"), "{argv:?}");
     assert!(argv.iter().any(|a| a == "--output-format"), "{argv:?}");
 }
 

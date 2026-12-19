@@ -605,6 +605,9 @@ fn config_json_prints_every_setting_with_its_value_and_source() {
     let r = run(&mut w, &["config", "--json"]);
     assert_eq!(r.code, 0, "{}", r.all());
     let doc = json_of(&r.out);
+    // The key order is the emitted document's: serde_json keeps a Map's
+    // insertion order because the crate enables `preserve_order`
+    // (crates/debaser/Cargo.toml), which these ordering checks rely on.
     let keys: Vec<&str> = doc.as_object().unwrap().keys().map(String::as_str).collect();
     assert_eq!(keys.first(), Some(&"branch"));
     assert_eq!(keys.last(), Some(&"harness.tasks"));
@@ -637,7 +640,9 @@ fn config_json_prints_every_setting_with_its_value_and_source() {
             "-p",
             "Follow the instructions in {prompt_file}",
             "--allowedTools",
-            "Read,Edit,Write,Grep,Glob"
+            "Read,Edit,Write,Grep,Glob",
+            "--setting-sources",
+            "user"
         ])
     );
     assert_eq!(doc["harness.timeout"], json!({ "value": "1h30m", "source": "set" }));
@@ -973,9 +978,10 @@ fn config_marks_sources_shows_task_leaves_and_changes_nothing_else() {
     assert!(unknown.err.contains("unknown setting"), "{}", unknown.all());
 }
 
-/// Spec 015, FR-007, FR-025: a publish target is checked by where it goes,
-/// as the publish preflight checks it, and the integration branch does not
-/// change under a stopped run.
+/// Spec 015, FR-007, FR-025, and spec 009 FR-006: a publish target is checked
+/// by where it goes, as the publish preflight checks it, the integration
+/// branch does not change under a stopped run, and a target a stopped run
+/// asked to publish stays bound to its saved consent.
 #[test]
 fn config_refuses_publish_collisions_and_a_branch_change_while_a_run_is_stopped() {
     let mut w = world();
@@ -1018,4 +1024,34 @@ fn config_refuses_publish_collisions_and_a_branch_change_while_a_run_is_stopped(
     }
     // Other settings still change while the run is stopped.
     assert_eq!(run(&mut w, &["config", "set", "harness.attempts", "2"]).code, 0);
+    // A publish target the stopped run did not ask to publish still changes:
+    // the publish question at `continue` names the target it would publish to.
+    assert_eq!(run(&mut w, &["config", "set", "publish.branch", "release"]).code, 0);
+    assert_eq!(run(&mut w, &["rollback"]).code, 0);
+
+    // A run stopped with --publish keeps the target its consent named: the
+    // saved consent must not publish to a changed one (spec 009, FR-006).
+    let stopped = run(&mut w, &["build", "--publish"]);
+    assert_eq!(stopped.code, 2, "{}", stopped.all());
+    assert!(
+        state(&w).unwrap().publish.expect("the choice is kept").requested,
+        "{}",
+        stopped.all()
+    );
+    let before = read(&path);
+    for args in [
+        vec!["config", "set", "publish.branch", "preview"],
+        vec!["config", "set", "publish.remote", "origin"],
+        vec!["config", "unset", "publish.branch"],
+        vec!["config", "unset", "publish.remote"],
+    ] {
+        let r = run(&mut w, &args);
+        assert_eq!(r.code, 1, "{args:?}: {}", r.all());
+        assert!(
+            r.err.contains("a run is stopped or in progress"),
+            "{args:?}: {}",
+            r.all()
+        );
+        assert_eq!(read(&path), before, "{args:?}");
+    }
 }

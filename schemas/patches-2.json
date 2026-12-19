@@ -231,10 +231,7 @@
       "properties": {
         "command": {
           "description": "The command as an argument array, replacing the kind's built-in call;\nthe prompt goes to its standard input or wherever `{prompt_file}` stands.",
-          "type": [
-            "array",
-            "null"
-          ],
+          "type": "array",
           "items": {
             "type": "string"
           },
@@ -258,14 +255,7 @@
         },
         "timeout": {
           "description": "How long a harness call may run: a duration such as `15m`, or whole seconds.",
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Timeout"
-            },
-            {
-              "type": "null"
-            }
-          ],
+          "$ref": "#/$defs/Timeout",
           "examples": [
             "15m"
           ]
@@ -414,10 +404,7 @@
       "properties": {
         "command": {
           "description": "The command as an argument array, replacing the kind's built-in call;\nthe prompt goes to its standard input or wherever `{prompt_file}` stands.",
-          "type": [
-            "array",
-            "null"
-          ],
+          "type": "array",
           "items": {
             "type": "string"
           },
@@ -439,7 +426,8 @@
             "claude"
           ]
         }
-      }
+      },
+      "additionalProperties": false
     },
     "PublishTarget": {
       "description": "Where builds are published (spec 009): a branch that only ever moves by\nfast-forward, distinct from the upstream branch and the integration branch.",

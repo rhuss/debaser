@@ -11,9 +11,26 @@ pub const PROMPT: &str = "Follow the instructions in {prompt_file}";
 
 /// The argv that runs `kind` with no custom command, or `None` for `plain`
 /// and for names debaser does not know.
+///
+/// The built-in calls run with the build tree, which holds merged third-party
+/// patches, as their working directory, so they pin what that tree may widen:
+/// claude loads only the user's own settings (`--setting-sources user`), so a
+/// `.claude/settings.json` the tree carries cannot add hooks or permissions;
+/// codex pins its sandbox. opencode reads the tree's `opencode.json` anyway:
+/// its CLI has no flag that skips a project config, so a merged patch's
+/// commands and MCP servers load under `--auto` (a documented limitation, not
+/// a choice).
 pub fn builtin(kind: &str) -> Option<Vec<String>> {
     let argv: &[&str] = match kind {
-        "claude" => &["claude", "-p", PROMPT, "--allowedTools", "Read,Edit,Write,Grep,Glob"],
+        "claude" => &[
+            "claude",
+            "-p",
+            PROMPT,
+            "--allowedTools",
+            "Read,Edit,Write,Grep,Glob",
+            "--setting-sources",
+            "user",
+        ],
         "codex" => &[
             "codex",
             "exec",
@@ -103,7 +120,9 @@ mod tests {
                 "-p",
                 "Follow the instructions in {prompt_file}",
                 "--allowedTools",
-                "Read,Edit,Write,Grep,Glob"
+                "Read,Edit,Write,Grep,Glob",
+                "--setting-sources",
+                "user"
             ])
         );
         assert_eq!(
@@ -145,7 +164,7 @@ mod tests {
     fn a_command_line_quotes_only_what_needs_it() {
         assert_eq!(
             join(&builtin("claude").unwrap()),
-            "claude -p \"Follow the instructions in {prompt_file}\" --allowedTools Read,Edit,Write,Grep,Glob"
+            "claude -p \"Follow the instructions in {prompt_file}\" --allowedTools Read,Edit,Write,Grep,Glob --setting-sources user"
         );
         assert_eq!(
             join(&builtin("pi").unwrap()),

@@ -17,13 +17,14 @@ use crate::core::errors::{Error, Exit, Result};
 use crate::core::lock;
 use crate::core::patchlist::{self, PatchList};
 use crate::core::paths::Paths;
+use crate::core::runstate::load_run;
 use crate::core::settings::{self, Kind};
 use crate::core::shellwords;
 use crate::core::tree;
 use crate::harness::profiles;
 use crate::proc::which_in;
 use crate::publish::target::destination_problem;
-use crate::run::r#where::refuse_while_running;
+use crate::run::r#where::in_progress;
 use crate::views::settings::{SettingsView, lines as settings_lines};
 
 pub fn run(ctx: &mut Context, o: &Options) -> Result<Outcome> {
@@ -151,7 +152,7 @@ fn set(ctx: &mut Context, o: &Options) -> Result<Outcome> {
     let value = parse_value(setting.key, setting.kind, text)?;
 
     let _lock = lock::acquire(&ctx.dir, "config set", &clock::now_iso())?;
-    refuse_branch_change_while_stopped(ctx, key)?;
+    refuse_bound_keys_while_stopped(ctx, key)?;
     let mut list = loaded(ctx)?;
     let old = shown_in(ctx, setting, &list);
     let mut warnings = Vec::new();
@@ -201,7 +202,7 @@ fn unset(ctx: &mut Context, o: &Options) -> Result<Outcome> {
         .ok_or_else(|| Error::Usage("config unset needs a key".into()))?;
     let setting = known_setting(key)?;
     let _lock = lock::acquire(&ctx.dir, "config unset", &clock::now_iso())?;
-    refuse_branch_change_while_stopped(ctx, key)?;
+    refuse_bound_keys_while_stopped(ctx, key)?;
     let mut list = loaded(ctx)?;
     // `branch` always stays in the file; `is_set` counts it at the default as unset.
     if !setting.is_set(&list) {
@@ -229,12 +230,23 @@ fn unset(ctx: &mut Context, o: &Options) -> Result<Outcome> {
     Ok(Outcome::new(Exit::Ok, lines))
 }
 
-/// Refuses to change `branch` while a run is stopped: `continue` and
+/// Refuses to change the keys a stopped run is bound to. `continue` and
 /// `rollback` work on the integration branch the list names, which must stay
-/// the one the stopped run started on.
-fn refuse_branch_change_while_stopped(ctx: &Context, key: &str) -> Result<()> {
-    if key == "branch" {
-        refuse_while_running(ctx)?;
+/// the one the stopped run started on. The publish target is bound the same
+/// way while the run asked to publish: the saved `--publish` consent covers
+/// the target the run started with, so `continue` cannot publish to a changed
+/// one without asking again (spec 009, FR-006). A target the run did not ask
+/// to publish may still change: without `--publish`, the question `continue`
+/// asks names the target it would publish to.
+fn refuse_bound_keys_while_stopped(ctx: &Context, key: &str) -> Result<()> {
+    if !matches!(key, "branch" | "publish.branch" | "publish.remote") {
+        return Ok(());
+    }
+    let Some(run) = load_run(&ctx.dir)? else {
+        return Ok(());
+    };
+    if key == "branch" || run.publish.as_ref().is_some_and(|p| p.requested) {
+        return Err(in_progress(&run));
     }
     Ok(())
 }

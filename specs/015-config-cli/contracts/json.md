@@ -11,7 +11,7 @@ One JSON object on standard output. Each key is a setting's key path; each value
   "publish.remote":{ "value": null,            "source": "default" },
   "publish.branch":{ "value": null,            "source": "default" },
   "harness.kind":  { "value": "claude",        "source": "set" },
-  "harness.command":{ "value": ["claude", "-p", "Follow the instructions in {prompt_file}", "--allowedTools", "Read,Edit,Write,Grep,Glob"], "source": "default" },
+  "harness.command":{ "value": ["claude", "-p", "Follow the instructions in {prompt_file}", "--allowedTools", "Read,Edit,Write,Grep,Glob", "--setting-sources", "user"], "source": "default" },
   "harness.timeout":{ "value": "15m",          "source": "default" },
   "harness.attempts":{ "value": 3,             "source": "default" },
   "harness.tasks": { "value": {},              "source": "default" }

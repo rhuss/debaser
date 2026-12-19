@@ -645,27 +645,42 @@ mod tests {
         assert_eq!(l.harness.as_ref().unwrap().timeout, Some(Timeout::Text("1h30m".into())));
         set(&mut l, "harness.attempts", json!(2)).unwrap();
         assert_eq!(l.harness.as_ref().unwrap().attempts, Some(2));
-        set(&mut l, "harness.tasks.check.kind", json!("pi")).unwrap();
-        set(&mut l, "harness.tasks.check.command", json!(["./fix"])).unwrap();
-        let check = l
-            .harness
-            .as_ref()
-            .unwrap()
-            .tasks
-            .as_ref()
-            .unwrap()
-            .check
-            .clone()
+        // Every task's leaves set, read back from their own entry and from no
+        // other, so a mis-routed task arm fails here.
+        for (task, kind) in HARNESS_TASKS.into_iter().zip(["pi", "codex", "opencode", "claude"]) {
+            set(&mut l, &format!("harness.tasks.{task}.kind"), json!(kind)).unwrap();
+            set(
+                &mut l,
+                &format!("harness.tasks.{task}.command"),
+                json!([format!("./fix-{task}")]),
+            )
             .unwrap();
-        assert_eq!(check.kind.as_deref(), Some("pi"));
-        assert_eq!(check.command, Some(vec!["./fix".into()]));
+            let entry = l
+                .harness
+                .as_ref()
+                .unwrap()
+                .tasks
+                .as_ref()
+                .unwrap()
+                .get(task)
+                .cloned()
+                .unwrap_or_else(|| panic!("{task} has no entry"));
+            assert_eq!(entry.kind.as_deref(), Some(kind), "{task}");
+            assert_eq!(entry.command, Some(vec![format!("./fix-{task}")]), "{task}");
+        }
 
         // Unsetting returns every value to its default and prunes groups.
         for key in [
             "base_recipe",
             "tree",
+            "harness.tasks.conflict.command",
+            "harness.tasks.conflict.kind",
             "harness.tasks.check.command",
             "harness.tasks.check.kind",
+            "harness.tasks.acceptance.command",
+            "harness.tasks.acceptance.kind",
+            "harness.tasks.rebase.command",
+            "harness.tasks.rebase.kind",
             "publish.remote",
             "publish.branch",
             "harness.command",

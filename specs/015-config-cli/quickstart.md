@@ -26,7 +26,7 @@ debaser config set harness.kind claude
 Expected: `harness.kind (none) → claude`, followed by the expanded call
 
 ```
-claude -p "Follow the instructions in {prompt_file}" --allowedTools Read,Edit,Write,Grep,Glob
+claude -p "Follow the instructions in {prompt_file}" --allowedTools Read,Edit,Write,Grep,Glob --setting-sources user
 ```
 
 and a warning when `claude` is not on `PATH`.

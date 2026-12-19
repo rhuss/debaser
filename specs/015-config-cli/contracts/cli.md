@@ -24,7 +24,7 @@ publish       none                                                  default
 
 harness
   kind        claude                                                default
-  command     claude -p "Follow the instructions in {prompt_file}" --allowedTools Read,Edit,Write,Grep,Glob
+  command     claude -p "Follow the instructions in {prompt_file}" --allowedTools Read,Edit,Write,Grep,Glob --setting-sources user
                                                                      default
   timeout     15m                                                   default
   attempts    3                                                     default
@@ -44,7 +44,7 @@ patch list    .git/debaser/patches.json
 ```
 $ debaser config set harness.kind claude
 harness.kind  (none) → claude
-  command  claude -p "Follow the instructions in {prompt_file}" --allowedTools Read,Edit,Write,Grep,Glob
+  command  claude -p "Follow the instructions in {prompt_file}" --allowedTools Read,Edit,Write,Grep,Glob --setting-sources user
   warning: claude is not on PATH; the value is saved
 ```
 

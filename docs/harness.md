@@ -61,7 +61,7 @@ streaming flags.
 
 | Kind | Call |
 | --- | --- |
-| `claude` | `claude -p "Follow the instructions in {prompt_file}" --allowedTools Read,Edit,Write,Grep,Glob` |
+| `claude` | `claude -p "Follow the instructions in {prompt_file}" --allowedTools Read,Edit,Write,Grep,Glob --setting-sources user` |
 | `codex` | `codex exec --sandbox workspace-write --skip-git-repo-check "Follow the instructions in {prompt_file}"` |
 | `pi` | `pi -p --tools read,edit,bash "@{prompt_file}"` |
 | `opencode` | `opencode run --auto "Follow the instructions in {prompt_file}"` |
@@ -69,6 +69,13 @@ streaming flags.
 
 The base allowed set is deliberately small: read, edit, write, glob and grep.
 pi's call grants read, edit and bash; codex and opencode take no allow-list.
+The built-in calls run in the build directory, which holds the merged
+third-party patches, so they pin what that tree may grant: claude loads only
+your user-level settings (`--setting-sources user`), so a
+`.claude/settings.json` inside the build tree cannot widen the tool set or run
+hooks, and codex keeps its sandbox. opencode has no flag that skips a project
+config, so its call does read the build tree's `opencode.json`; a project you
+do not trust should not use the opencode profile without a custom `command`.
 Project-specific commands (test runners, type checkers, package managers) are
 not part of a built-in call. Add them with `command`.
 

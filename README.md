@@ -290,10 +290,12 @@ The default timeout is 300 seconds. A failing check blames only its patch.
 
 ## Agent harnesses
 
-Configure an agent in the patch list's `harness` section. debaser adds only
-the flags that turn on the agent's event stream and never translates tool
-permissions. See [docs/harness.md](docs/harness.md) for a safe example command
-per agent, per-task harnesses, timeouts and attempt limits.
+Configure an agent in the patch list's `harness` section, or set up a
+built-in agent with one command: `debaser config set harness.kind <kind>`
+(`claude`, `codex`, `pi` or `opencode`). debaser adds only the flags that turn
+on the agent's event stream and never translates tool permissions. See
+[docs/harness.md](docs/harness.md) for a safe example command per agent,
+per-task harnesses, timeouts and attempt limits.
 
 ## Own branches
 
@@ -385,6 +387,8 @@ and how many commits that debaser did not publish sit on top of it;
 | `status [--fetch] [--json]` | show each patch and upstream drift, read only |
 | `recipe [--json]` | print the effective recipe with each value's layer |
 | `trust` | trust the project's own recipe |
+| `config [<key path>] [--json]` | show every setting with its effective value and source, read only |
+| `config set <key> <value>` / `config unset <key>` | change one setting, or return it to its built-in default |
 
 Only one command that changes things runs per checkout at a time; `status`,
 `list` and `recipe` never wait. On a terminal, `build`, `rebase` and

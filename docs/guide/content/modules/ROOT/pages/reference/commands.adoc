@@ -319,6 +319,7 @@ A value that would leave the patch list unable to load is refused and nothing is
 `config set <kind key>` with no value lists the agents and whether each is on `PATH`.
 A publish target on the upstream branch, or on the integration branch `--push` force-pushes, is refused by the same rule `build` applies.
 `branch` does not change while a run is stopped.
+Neither does the publish target while the stopped run was started with `--publish`: the saved consent covers the target the run started with.
 
 |`config unset <key>`
 |none

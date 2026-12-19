@@ -428,12 +428,18 @@ mod tests {
             out.lines()
                 .any(|l| l.contains("  timeout     1h30m") && l.ends_with("set"))
         );
-        // The built-in call is a default, not a written command.
+        // The built-in call is a default, not a written command: the command
+        // row, wrapped over several lines, ends with the marker.
+        let command_row: Vec<&str> = out
+            .lines()
+            .skip_while(|l| !l.starts_with("  command"))
+            .take_while(|l| l.starts_with("  command") || l.starts_with("              "))
+            .collect();
         assert!(
-            out.lines()
-                .any(|l| l.contains("--allowedTools Read,Edit,Write,Grep,Glob") && l.trim_end().ends_with("default")),
+            command_row.last().is_some_and(|l| l.trim_end().ends_with("default")),
             "{out}"
         );
+        assert!(command_row.iter().any(|l| l.contains("--setting-sources")), "{out}");
         // A written command reads as set.
         let mut custom = l.clone();
         custom.harness.as_mut().unwrap().command.command = Some(vec!["my-agent".into(), "-p".into()]);
