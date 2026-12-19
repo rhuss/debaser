@@ -4,6 +4,7 @@
 //! the per-kind streaming flags it appends today; the project-specific tools
 //! (test runners, package managers) stay an explicit `command`.
 
+use crate::core::paths::Env;
 use crate::plugins::harness::registry;
 
 /// The prompt placeholder the built-in calls carry.
@@ -14,12 +15,14 @@ pub const PROMPT: &str = "Follow the instructions in {prompt_file}";
 ///
 /// The built-in calls run with the build tree, which holds merged third-party
 /// patches, as their working directory, so they pin what that tree may widen:
-/// claude loads only the user's own settings (`--setting-sources user`), so a
-/// `.claude/settings.json` the tree carries cannot add hooks or permissions;
-/// codex pins its sandbox. opencode reads the tree's `opencode.json` anyway:
-/// its CLI has no flag that skips a project config, so a merged patch's
-/// commands and MCP servers load under `--auto` (a documented limitation, not
-/// a choice).
+/// claude loads only the user's own settings (`--setting-sources user`) and
+/// starts no MCP servers (`--strict-mcp-config`), so a `.claude/settings.json`
+/// or `.mcp.json` the tree carries cannot add hooks, permissions or servers;
+/// codex pins its sandbox; opencode ignores the tree's project config
+/// ([`builtin_env`]); pi loads a `.pi` directory only after project trust,
+/// which a `-p` run without an answer does not grant (verified against
+/// pi 1.9.1: print mode skips `.pi/extensions` unless the user trusted the
+/// directory before, or set `defaultProjectTrust` to `always`).
 pub fn builtin(kind: &str) -> Option<Vec<String>> {
     let argv: &[&str] = match kind {
         "claude" => &[
@@ -30,6 +33,7 @@ pub fn builtin(kind: &str) -> Option<Vec<String>> {
             "Read,Edit,Write,Grep,Glob",
             "--setting-sources",
             "user",
+            "--strict-mcp-config",
         ],
         "codex" => &[
             "codex",
@@ -44,6 +48,20 @@ pub fn builtin(kind: &str) -> Option<Vec<String>> {
         _ => return None,
     };
     Some(argv.iter().map(|s| (*s).to_string()).collect())
+}
+
+/// Env vars the built-in call of `kind` adds to the child's environment, on
+/// top of the one it inherits. opencode's CLI has no flag that skips a project
+/// config, so its call sets `OPENCODE_CONFIG_PROJECT_DISABLE`, which makes
+/// OpenCode ignore the build tree's `opencode.json` (commands, MCP servers);
+/// `1` and `true` are the values OpenCode 2.5.1 reads as set. A custom
+/// `command` runs without these, so it keeps project config.
+pub fn builtin_env(kind: &str) -> Env {
+    let mut env = Env::new();
+    if kind == "opencode" {
+        env.insert("OPENCODE_CONFIG_PROJECT_DISABLE".into(), "1".into());
+    }
+    env
 }
 
 /// Every profile with a one-line description, in the adapters' order. `plain`
@@ -122,7 +140,8 @@ mod tests {
                 "--allowedTools",
                 "Read,Edit,Write,Grep,Glob",
                 "--setting-sources",
-                "user"
+                "user",
+                "--strict-mcp-config"
             ])
         );
         assert_eq!(
@@ -149,6 +168,18 @@ mod tests {
     }
 
     #[test]
+    fn the_builtin_opencode_call_disables_project_config_and_no_other_call_does() {
+        let opencode = builtin_env("opencode");
+        assert_eq!(
+            opencode.get("OPENCODE_CONFIG_PROJECT_DISABLE").map(String::as_str),
+            Some("1")
+        );
+        for kind in ["claude", "codex", "pi", "plain", "nonsense"] {
+            assert!(builtin_env(kind).is_empty(), "{kind}");
+        }
+    }
+
+    #[test]
     fn the_known_profiles_are_listed_with_the_adapters_and_plain_has_no_call() {
         let names: Vec<&str> = known().iter().map(|(name, _)| *name).collect();
         assert_eq!(names, ["claude", "codex", "pi", "opencode", "plain"]);
@@ -164,7 +195,7 @@ mod tests {
     fn a_command_line_quotes_only_what_needs_it() {
         assert_eq!(
             join(&builtin("claude").unwrap()),
-            "claude -p \"Follow the instructions in {prompt_file}\" --allowedTools Read,Edit,Write,Grep,Glob --setting-sources user"
+            "claude -p \"Follow the instructions in {prompt_file}\" --allowedTools Read,Edit,Write,Grep,Glob --setting-sources user --strict-mcp-config"
         );
         assert_eq!(
             join(&builtin("pi").unwrap()),

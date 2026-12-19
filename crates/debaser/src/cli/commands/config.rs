@@ -21,6 +21,7 @@ use crate::core::runstate::load_run;
 use crate::core::settings::{self, Kind};
 use crate::core::shellwords;
 use crate::core::tree;
+use crate::git::git::{is_ancestor, rev_parse};
 use crate::harness::profiles;
 use crate::proc::which_in;
 use crate::publish::target::destination_problem;
@@ -154,6 +155,7 @@ fn set(ctx: &mut Context, o: &Options) -> Result<Outcome> {
     let _lock = lock::acquire(&ctx.dir, "config set", &clock::now_iso())?;
     refuse_bound_keys_while_stopped(ctx, key)?;
     let mut list = loaded(ctx)?;
+    let current_branch = list.branch.clone();
     let old = shown_in(ctx, setting, &list);
     let mut warnings = Vec::new();
     // A kind change keeps an existing command, at the top level and in a task.
@@ -162,6 +164,7 @@ fn set(ctx: &mut Context, o: &Options) -> Result<Outcome> {
     }
     setting.set(&mut list, value)?;
     refuse_publish_destination(ctx, key, &list)?;
+    refuse_branch_takeover(ctx, key, &current_branch, &list)?;
     let new = shown_in(ctx, setting, &list);
     // A custom command replaces the kind's executable, so only a kind that
     // runs its own built-in call needs to be found.
@@ -213,8 +216,10 @@ fn unset(ctx: &mut Context, o: &Options) -> Result<Outcome> {
         ));
     }
     let old = shown_in(ctx, setting, &list);
+    let current_branch = list.branch.clone();
     setting.unset(&mut list)?;
     refuse_publish_destination(ctx, key, &list)?;
+    refuse_branch_takeover(ctx, key, &current_branch, &list)?;
     let new = shown_in(ctx, setting, &list);
     patchlist::save(&ctx.dir, &list)?;
     let mut lines = vec![format!("{key}  {old} → {new} (default)")];
@@ -269,6 +274,35 @@ fn refuse_publish_destination(ctx: &Context, key: &str, list: &PatchList) -> Res
         ""
     };
     Err(Error::msg(format!("{problem}; nothing was changed{hint}")))
+}
+
+/// Refuses a `branch` change onto refs the repository already has: `build`
+/// resets `<branch>` and `finish` replaces `<branch>-prev` with its own backup
+/// or deletes it, so taking a name whose refs hold commits the upstream does
+/// not have would silently drop the user's work. The refs of the branch
+/// debaser runs now are its own, whatever they hold, and a ref the upstream
+/// already contains loses nothing a fetch does not bring back.
+fn refuse_branch_takeover(ctx: &Context, key: &str, current: &str, list: &PatchList) -> Result<()> {
+    if key != "branch" {
+        return Ok(());
+    }
+    let new = list.branch.as_str();
+    if new == current {
+        return Ok(());
+    }
+    let remote = ctx.upstream_remote().unwrap_or_else(|_| list.upstream.remote.clone());
+    let upstream = format!("refs/remotes/{remote}/{}", list.upstream.branch);
+    for name in [new, &format!("{new}-prev")] {
+        let r#ref = format!("refs/heads/{name}");
+        if rev_parse(&ctx.home, &r#ref).is_none() || is_ancestor(&ctx.home, &r#ref, &upstream) {
+            continue;
+        }
+        return Err(Error::msg(format!(
+            "{name} already holds commits the upstream does not have, and a build resets {new} \
+             and replaces {new}-prev; rename the ref or set another branch; nothing was changed"
+        )));
+    }
+    Ok(())
 }
 
 /// The command a kind key's entry still holds, at the top level or in a task.

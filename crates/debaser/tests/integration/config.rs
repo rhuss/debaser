@@ -642,7 +642,8 @@ fn config_json_prints_every_setting_with_its_value_and_source() {
             "--allowedTools",
             "Read,Edit,Write,Grep,Glob",
             "--setting-sources",
-            "user"
+            "user",
+            "--strict-mcp-config"
         ])
     );
     assert_eq!(doc["harness.timeout"], json!({ "value": "1h30m", "source": "set" }));
@@ -1054,4 +1055,68 @@ fn config_refuses_publish_collisions_and_a_branch_change_while_a_run_is_stopped(
         );
         assert_eq!(read(&path), before, "{args:?}");
     }
+}
+
+/// A branch change must not take over refs the repository already has: `build`
+/// resets `<branch>` and `finish` replaces `<branch>-prev`, so a name whose
+/// refs hold commits the upstream does not have is refused without touching
+/// the patch list. The current branch's own refs, and a ref the upstream
+/// already contains, are fine to keep using.
+#[test]
+fn config_refuses_a_branch_change_onto_existing_refs_with_local_commits() {
+    let mut w = world();
+    conflicting(&mut w);
+    configure_tree(&w, &["left", "right"], Extra::default());
+    let path = dir_of(&w).join("patches.json");
+
+    // A local-only commit in the backup slot of the new name is refused.
+    branch(&mut w, "release-prev", &[("own.txt", "mine\n")]);
+    let before = read(&path);
+    let refused = run(&mut w, &["config", "set", "branch", "release"]);
+    assert_eq!(refused.code, 1, "{}", refused.all());
+    assert!(
+        refused
+            .err
+            .contains("release-prev already holds commits the upstream does not have"),
+        "{}",
+        refused.all()
+    );
+    assert_eq!(read(&path), before);
+
+    // The branch itself counts too.
+    branch(&mut w, "preview", &[("own.txt", "mine\n")]);
+    let refused = run(&mut w, &["config", "set", "branch", "preview"]);
+    assert_eq!(refused.code, 1, "{}", refused.all());
+    assert!(
+        refused.err.contains("preview already holds commits"),
+        "{}",
+        refused.all()
+    );
+    assert_eq!(read(&path), before);
+
+    // A ref at a commit the upstream already contains loses nothing: fine.
+    git(&w, &w.clone, &["branch", "fork-main", "upstream/main"]);
+    assert_eq!(run(&mut w, &["config", "set", "branch", "fork-main"]).code, 0);
+
+    // The name debaser runs under now is its own, even with local commits:
+    // setting it again keeps working.
+    branch(&mut w, "fork-main-prev", &[("own.txt", "mine\n")]);
+    assert_eq!(run(&mut w, &["config", "set", "branch", "fork-main"]).code, 0);
+
+    // Unsetting restores the default name, which gets the same check.
+    branch(&mut w, "debaser-prev", &[("own.txt", "mine\n")]);
+    let before = read(&path);
+    let refused = run(&mut w, &["config", "unset", "branch"]);
+    assert_eq!(refused.code, 1, "{}", refused.all());
+    assert!(
+        refused
+            .err
+            .contains("debaser-prev already holds commits the upstream does not have"),
+        "{}",
+        refused.all()
+    );
+    assert_eq!(read(&path), before);
+    // With the ref out of the way, the unset works.
+    git(&w, &w.clone, &["branch", "-q", "-D", "debaser-prev"]);
+    assert_eq!(run(&mut w, &["config", "unset", "branch"]).code, 0);
 }

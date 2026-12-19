@@ -106,7 +106,7 @@ nice -n 15 cargo build --locked -p debaser && ./target/debug/debaser --version
 (D=$PWD/target/debug/debaser && cd "$(cat specs/015-config-cli/.walkthrough/world-dir)" && NO_COLOR=1 "$D" config set harness.kind </dev/null; echo "---"; NO_COLOR=1 "$D" config set harness.kind claude </dev/null; echo "---"; NO_COLOR=1 "$D" config harness </dev/null)
 ```
 
-**What you should see:** first, the five profiles `claude`, `codex`, `pi`, `opencode` and `plain`, each with a one-line description and whether its executable is found. Then `harness.kind` changing from none to `claude`, with the expanded call `claude -p "Follow the instructions in {prompt_file}" --allowedTools Read,Edit,Write,Grep,Glob --setting-sources user`, and a warning if `claude` is not on `PATH` (the value is saved anyway). Last, the harness section with `kind claude` marked `set` and that call marked `default`.
+**What you should see:** first, the five profiles `claude`, `codex`, `pi`, `opencode` and `plain`, each with a one-line description and whether its executable is found. Then `harness.kind` changing from none to `claude`, with the expanded call `claude -p "Follow the instructions in {prompt_file}" --allowedTools Read,Edit,Write,Grep,Glob --setting-sources user --strict-mcp-config`, and a warning if `claude` is not on `PATH` (the value is saved anyway). Last, the harness section with `kind claude` marked `set` and that call marked `default`.
 
 **If you see something else:** an empty command, or the call missing `{prompt_file}`, means the profile did not expand.
 

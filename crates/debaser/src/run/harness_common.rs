@@ -256,6 +256,7 @@ mod tests {
         Harness {
             command: command.iter().map(|s| s.to_string()).collect(),
             kind: kind.into(),
+            env: crate::core::paths::Env::new(),
             timeout: 9.0,
             attempts: 2,
         }

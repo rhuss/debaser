@@ -24,7 +24,7 @@ publish       none                                                  default
 
 harness
   kind        claude                                                default
-  command     claude -p "Follow the instructions in {prompt_file}" --allowedTools Read,Edit,Write,Grep,Glob --setting-sources user
+  command     claude -p "Follow the instructions in {prompt_file}" --allowedTools Read,Edit,Write,Grep,Glob --setting-sources user --strict-mcp-config
                                                                      default
   timeout     15m                                                   default
   attempts    3                                                     default
@@ -44,7 +44,7 @@ patch list    .git/debaser/patches.json
 ```
 $ debaser config set harness.kind claude
 harness.kind  (none) → claude
-  command  claude -p "Follow the instructions in {prompt_file}" --allowedTools Read,Edit,Write,Grep,Glob --setting-sources user
+  command  claude -p "Follow the instructions in {prompt_file}" --allowedTools Read,Edit,Write,Grep,Glob --setting-sources user --strict-mcp-config
   warning: claude is not on PATH; the value is saved
 ```
 
@@ -79,6 +79,7 @@ debaser config: harness.attempts must be a whole number, at least 1
 | another command holds the lock | refused as a concurrent run (same exit as other commands) |
 | no patch list | refused: `no patch list yet; create one with debaser add <source>` |
 | result would not load | refused, names what is missing or invalid |
+| `branch` set or unset onto a name whose own refs hold local commits | refused, names the ref; the file is untouched |
 
 ## Exit codes
 

@@ -440,6 +440,7 @@ mod tests {
             "{out}"
         );
         assert!(command_row.iter().any(|l| l.contains("--setting-sources")), "{out}");
+        assert!(command_row.iter().any(|l| l.contains("--strict-mcp-config")), "{out}");
         // A written command reads as set.
         let mut custom = l.clone();
         custom.harness.as_mut().unwrap().command.command = Some(vec!["my-agent".into(), "-p".into()]);

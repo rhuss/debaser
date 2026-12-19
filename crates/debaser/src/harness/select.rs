@@ -37,6 +37,9 @@ impl Task {
 pub struct Harness {
     pub command: Vec<String>,
     pub kind: String,
+    /// Env vars the call adds to the child's environment: the built-in call's
+    /// ([`profiles::builtin_env`]); a custom command runs with none.
+    pub env: Env,
     /// Seconds, parsed from the patch list's duration.
     pub timeout: f64,
     pub attempts: u32,
@@ -50,26 +53,31 @@ pub struct Harness {
 pub fn configured(h: Option<&HarnessConfig>, task: Task) -> Option<Harness> {
     let h = h?;
     let own = h.tasks.as_ref().and_then(|t| t.get(task.as_str()));
-    let (kind, command) = match own {
+    // Whether the command is the kind's built-in call: only that call carries
+    // the built-in env, so a custom command stays untouched by it.
+    let (kind, command, builtin) = match own {
         Some(own) => {
             let kind = own.kind.clone().unwrap_or_else(|| "plain".into());
-            let command = match &own.command {
-                Some(command) => command.clone(),
-                None => profiles::builtin(&kind)?,
-            };
-            (kind, command)
+            match &own.command {
+                Some(command) => (kind, command.clone(), false),
+                None => (kind.clone(), profiles::builtin(&kind)?, true),
+            }
         }
         None => {
             let kind = h.command.kind.clone().unwrap_or_else(|| "plain".into());
-            let command = match &h.command.command {
-                Some(command) => command.clone(),
-                None => profiles::builtin(h.command.kind.as_deref()?)?,
-            };
-            (kind, command)
+            match &h.command.command {
+                Some(command) => (kind, command.clone(), false),
+                None => (kind.clone(), profiles::builtin(&kind)?, true),
+            }
         }
     };
     Some(Harness {
         command,
+        env: if builtin {
+            profiles::builtin_env(&kind)
+        } else {
+            Env::new()
+        },
         kind,
         timeout: h.timeout.as_ref().map_or(duration::DEFAULT_SECONDS, duration::seconds) as f64,
         // The loader caps attempts at `u32::MAX`; never wrap to zero.
@@ -160,6 +168,7 @@ mod tests {
             Some(Harness {
                 command: v(&["claude", "-p"]),
                 kind: "claude".into(),
+                env: Env::new(),
                 timeout: 900.0,
                 attempts: 3,
             })
@@ -182,6 +191,7 @@ mod tests {
             Some(Harness {
                 command: v(&["./resolve.sh"]),
                 kind: "plain".into(),
+                env: Env::new(),
                 timeout: 60.0,
                 attempts: 1,
             })
@@ -195,7 +205,7 @@ mod tests {
 
     #[test]
     fn a_known_kind_with_no_command_expands_to_its_builtin_call_and_a_command_wins() {
-        // Every named agent's built-in call, in order.
+        // Every named agent's built-in call, in order, with the built-in env.
         for kind in ["claude", "codex", "pi", "opencode"] {
             let mut h = config(None, None);
             h.command = HarnessCommand {
@@ -207,18 +217,21 @@ mod tests {
                 (got.kind.as_str(), got.command),
                 (kind, profiles::builtin(kind).unwrap())
             );
+            assert_eq!(got.env, profiles::builtin_env(kind), "{kind}");
         }
-        // A custom command keeps the kind's adapter.
+        // A custom command keeps the kind's adapter and its own environment:
+        // the built-in env does not follow it.
         let mut h = config(None, None);
         h.command = HarnessCommand {
             command: Some(v(&["my-agent", "--json"])),
-            kind: Some("codex".into()),
+            kind: Some("opencode".into()),
         };
         assert_eq!(
             configured(Some(&h), Task::Check).unwrap(),
             Harness {
                 command: v(&["my-agent", "--json"]),
-                kind: "codex".into(),
+                kind: "opencode".into(),
+                env: Env::new(),
                 timeout: 900.0,
                 attempts: 3,
             }
@@ -241,6 +254,10 @@ mod tests {
         assert_eq!(
             configured(Some(&tasks), Task::Acceptance).unwrap().command,
             profiles::builtin("pi").unwrap()
+        );
+        assert_eq!(
+            configured(Some(&tasks), Task::Acceptance).unwrap().env,
+            profiles::builtin_env("pi")
         );
         assert_eq!(configured(Some(&tasks), Task::Check).unwrap().kind, "plain");
     }

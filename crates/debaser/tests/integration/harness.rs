@@ -797,10 +797,12 @@ fn a_profile_kind_runs_its_builtin_call_without_a_command() {
     assert_eq!(result.code, 0, "{}", result.all());
     let argv: Vec<String> = read(&log).lines().map(str::to_string).collect();
     // The documented call: claude -p "Follow the instructions in {prompt_file}"
-    // --allowedTools Read,Edit,Write,Grep,Glob --setting-sources user, with
-    // the prompt file resolved and the streaming flags debaser appends. The
-    // settings pin keeps a .claude/settings.json in the build tree from
-    // widening the call's grants (the tree holds merged third-party patches).
+    // --allowedTools Read,Edit,Write,Grep,Glob --setting-sources user
+    // --strict-mcp-config, with the prompt file resolved and the streaming
+    // flags debaser appends. The settings pin keeps a .claude/settings.json
+    // in the build tree from widening the call's grants, and the MCP pin
+    // keeps a .mcp.json there from starting servers (the tree holds merged
+    // third-party patches).
     assert_eq!(argv.first().map(String::as_str), Some("-p"), "{argv:?}");
     assert!(
         argv.get(1)
@@ -811,7 +813,34 @@ fn a_profile_kind_runs_its_builtin_call_without_a_command() {
     assert!(argv.iter().any(|a| a == "Read,Edit,Write,Grep,Glob"), "{argv:?}");
     assert!(argv.iter().any(|a| a == "--setting-sources"), "{argv:?}");
     assert!(argv.iter().any(|a| a == "user"), "{argv:?}");
+    assert!(argv.iter().any(|a| a == "--strict-mcp-config"), "{argv:?}");
     assert!(argv.iter().any(|a| a == "--output-format"), "{argv:?}");
+}
+
+/// The built-in opencode call disables the build tree's project config: a
+/// merged third-party patch's `opencode.json` (commands, MCP servers) must not
+/// reach the agent, while the inherited environment still applies.
+#[test]
+fn the_builtin_opencode_call_runs_with_project_config_disabled() {
+    let mut w = world();
+    conflicting(&mut w);
+    let log = w.root.join("opencode-env");
+    // The stub resolves the conflict and dumps its environment.
+    let stub = stub_harness(&w, &format!("env > \"{}\"\n{}", log.display(), take_theirs()));
+    let bin = w.root.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    let opencode = bin.join("opencode");
+    fs::copy(&stub.path, &opencode).unwrap();
+    fs::set_permissions(&opencode, fs::Permissions::from_mode(0o755)).unwrap();
+    configure(
+        &w,
+        &["left", "right"],
+        Extra::list(json!({ "harness": { "kind": "opencode", "attempts": 1 } })),
+    );
+    let result = run(&mut w, &["build"]);
+    assert_eq!(result.code, 0, "{}", result.all());
+    let env = read(&log);
+    assert!(env.lines().any(|l| l == "OPENCODE_CONFIG_PROJECT_DISABLE=1"), "{env}");
 }
 
 /// That a bun build's leftover is a leftover is
