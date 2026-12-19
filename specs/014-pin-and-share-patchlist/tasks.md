@@ -144,7 +144,7 @@ Test commands (machine is shared, see plan.md Testing): after each task `CARGO_T
 
 - [X] T039 [P] Document `pin`, `export`, `import` in docs/guide/content/modules/ROOT/pages/reference/commands.adoc, `upstream.pin` in docs/guide/content/modules/ROOT/pages/reference/patches-json.adoc and docs/guide/content/modules/ROOT/pages/reference/manifest-json.adoc, the pinned header in docs/guide/content/modules/ROOT/pages/user/status.adoc, and a section "Pin a release and share the list" in docs/guide/content/modules/ROOT/pages/user/patch-list.adoc; run `cargo xtask schema check-guide`
 - [X] T040 [P] Update README.md (Quick start, Patch list) and crates/debaser/src/cli/agent-help.md for the three commands
-- [X] T041 [P] Add docs/release-notes/0.2.2.md (new commands `pin`, `export`, `import`; optional `upstream.pin`; `schemas/shared-1.json`)
+- [X] T041 [P] Add docs/release-notes/0.2.3.md (moved from 0.2.2.md when 0.2.2 was released; new commands `pin`, `export`, `import`; optional `upstream.pin`; `schemas/shared-1.json`)
 - [X] T042 Final gates: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo xtask lint`, `cargo xtask schema --check`, `cargo xtask inventory check`, niced `cargo test-all`; walk quickstart.md scenarios 1 to 6 against the test world
 
 ---
