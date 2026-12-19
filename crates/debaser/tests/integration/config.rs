@@ -152,6 +152,631 @@ fn status_in_place_says_so() {
     assert_eq!(header(&r.out)[2], format!("build   {}  (in place)", w.clone.display()));
 }
 
+/// Spec 015, US1: one command shows every setting, its value and its source.
+#[test]
+fn config_shows_every_setting_with_its_value_and_whether_it_is_a_default() {
+    let mut w = world();
+    // No patch list yet: the command names the one that creates it.
+    let missing = run(&mut w, &["config"]);
+    assert_eq!(missing.code, 1, "{}", missing.all());
+    assert!(
+        missing
+            .err
+            .contains("no patch list yet; create one with debaser add <source>"),
+        "{}",
+        missing.all()
+    );
+    assert!(missing.out.is_empty(), "{}", missing.all());
+
+    configure_tree(&w, &[], Extra::default());
+    let r = run(&mut w, &["config"]);
+    assert_eq!(r.code, 0, "{}", r.all());
+    // No harness: the display says so and names the timeout and attempts defaults.
+    assert!(r.out.contains("harness  no agent"), "{}", r.out);
+    for (key, value) in [("  timeout", "15m"), ("  attempts", "3"), ("  tasks", "(none)")] {
+        let line = r
+            .out
+            .lines()
+            .find(|l| l.contains(&format!("{key:<14}{value}")))
+            .unwrap_or_else(|| panic!("no {key} {value} in\n{}", r.out));
+        assert!(line.trim_end().ends_with("default"), "{line}");
+    }
+    // The bootstrap's branch is the default, so it reads as one.
+    assert!(
+        r.out
+            .lines()
+            .any(|l| l.starts_with("branch        ") && l.ends_with("default"))
+    );
+    assert!(
+        r.out
+            .lines()
+            .any(|l| l.starts_with("publish       none") && l.ends_with("default"))
+    );
+    assert!(
+        r.out
+            .contains(&format!("patch list    {}/patches.json", dir_of(&w).display())),
+        "{}",
+        r.out
+    );
+    // The default build directory is shown beside the main worktree, as written.
+    assert!(r.out.contains("tree          ../clone-debaser"), "{}", r.out);
+    // Off a terminal the output carries no escape code.
+    assert!(!r.out.contains('\u{1b}'), "{}", r.out);
+
+    // A harness the file holds is marked set and shows the expanded call.
+    edit_list(&w, |list| {
+        list.insert("harness".into(), json!({ "kind": "claude" }));
+    });
+    let set = run(&mut w, &["config"]);
+    assert_eq!(set.code, 0, "{}", set.all());
+    assert!(
+        set.out
+            .lines()
+            .any(|l| l.starts_with("  kind        claude") && l.ends_with("set")),
+        "{}",
+        set.out
+    );
+    assert!(
+        set.out.contains("Follow the instructions in {prompt_file}"),
+        "{}",
+        set.out
+    );
+    assert!(
+        set.out.contains("--allowedTools Read,Edit,Write,Grep,Glob"),
+        "{}",
+        set.out
+    );
+}
+
+/// Spec 015, FR-002: a key-path prefix shows one subtree, an unknown one is refused.
+#[test]
+fn config_shows_one_subtree_and_refuses_a_prefix_that_names_no_setting() {
+    let mut w = world();
+    configure_tree(&w, &[], Extra::default());
+    let harness = run(&mut w, &["config", "harness"]);
+    assert_eq!(harness.code, 0, "{}", harness.all());
+    assert!(harness.out.starts_with("harness  no agent"), "{}", harness.out);
+    assert!(!harness.out.contains("branch"), "{}", harness.out);
+    assert!(!harness.out.contains("patch list"), "{}", harness.out);
+
+    let branch = run(&mut w, &["config", "branch"]);
+    assert_eq!(branch.out.lines().count(), 1, "{}", branch.out);
+    assert!(branch.out.starts_with("branch        debaser"), "{}", branch.out);
+
+    let unknown = run(&mut w, &["config", "harness.timout"]);
+    assert_eq!(unknown.code, 1, "{}", unknown.all());
+    assert!(
+        unknown
+            .err
+            .contains("no setting starts with \"harness.timout\"; known prefixes: harness, harness.tasks, publish"),
+        "{}",
+        unknown.all()
+    );
+    assert!(unknown.err.contains("known key paths: branch"), "{}", unknown.all());
+
+    // Only one key path belongs to a read; anything else is a usage error.
+    let extra = run(&mut w, &["config", "harness", "junk"]);
+    assert_eq!(extra.code, 1, "{}", extra.all());
+    assert!(extra.err.contains("unexpected junk"), "{}", extra.all());
+    let extra_set = run(&mut w, &["config", "set", "harness.attempts", "2", "junk"]);
+    assert_eq!(extra_set.code, 1, "{}", extra_set.all());
+    assert!(extra_set.err.contains("unexpected junk"), "{}", extra_set.all());
+    let extra_unset = run(&mut w, &["config", "unset", "harness.attempts", "junk"]);
+    assert_eq!(extra_unset.code, 1, "{}", extra_unset.all());
+    assert!(extra_unset.err.contains("unexpected junk"), "{}", extra_unset.all());
+}
+
+/// Spec 015, US2: naming a known agent gives its built-in call; a custom
+/// command wins and keeps the adapter; bad names and a bare plain are refused.
+#[test]
+fn config_set_chooses_an_agent_and_keeps_a_custom_command() {
+    let mut w = world();
+    configure_tree(&w, &[], Extra::default());
+    let path = dir_of(&w).join("patches.json");
+    let before = read(&path);
+
+    // A plain agent has no built-in call: refused, the file unchanged.
+    let plain = run(&mut w, &["config", "set", "harness.kind", "plain"]);
+    assert_eq!(plain.code, 1, "{}", plain.all());
+    assert!(
+        plain.err.contains("harness.command is required when kind is plain"),
+        "{}",
+        plain.all()
+    );
+    assert_eq!(read(&path), before);
+    // An unknown name is refused with the known ones.
+    let unknown = run(&mut w, &["config", "set", "harness.kind", "nonsense"]);
+    assert_eq!(unknown.code, 1, "{}", unknown.all());
+    assert!(
+        unknown.err.contains("claude, codex, pi, opencode, plain"),
+        "{}",
+        unknown.all()
+    );
+    assert_eq!(read(&path), before);
+
+    // Every known agent shows its complete built-in call.
+    for (kind, call) in [
+        ("claude", "claude -p \"Follow the instructions in {prompt_file}\""),
+        ("codex", "codex exec --sandbox workspace-write --skip-git-repo-check"),
+        ("pi", "pi -p --tools read,edit,bash @{prompt_file}"),
+        ("opencode", "opencode run --auto"),
+    ] {
+        let r = run(&mut w, &["config", "set", "harness.kind", kind]);
+        assert_eq!(r.code, 0, "{}", r.all());
+        assert!(r.out.contains(call), "{kind}: {}", r.out);
+        assert_eq!(list_json(&w)["harness"]["kind"], json!(kind));
+    }
+
+    // A custom command is stored as the argv the shell line splits to.
+    let custom = run(
+        &mut w,
+        &[
+            "config",
+            "set",
+            "harness.command",
+            "claude-private -p {prompt_file} --allowedTools Read,Edit",
+        ],
+    );
+    assert_eq!(custom.code, 0, "{}", custom.all());
+    assert_eq!(
+        list_json(&w)["harness"]["command"],
+        json!(["claude-private", "-p", "{prompt_file}", "--allowedTools", "Read,Edit"])
+    );
+
+    // Changing the kind keeps the command (it wins) and says so.
+    let changed = run(&mut w, &["config", "set", "harness.kind", "codex"]);
+    assert_eq!(changed.code, 0, "{}", changed.all());
+    assert!(changed.out.contains("custom command is still set"), "{}", changed.out);
+    assert_eq!(list_json(&w)["harness"]["kind"], json!("codex"));
+    assert_eq!(
+        list_json(&w)["harness"]["command"],
+        json!(["claude-private", "-p", "{prompt_file}", "--allowedTools", "Read,Edit"])
+    );
+    // The display shows the custom call, not the profile's.
+    let shown = run(&mut w, &["config"]);
+    assert!(shown.out.contains("claude-private"), "{}", shown.out);
+
+    // With no value, the kind rows list the profiles.
+    let listed = run(&mut w, &["config", "set", "harness.kind"]);
+    assert_eq!(listed.code, 0, "{}", listed.all());
+    for line in ["claude", "codex", "pi", "opencode", "plain"] {
+        assert!(listed.out.lines().any(|l| l.starts_with(line)), "{}", listed.out);
+    }
+    assert!(listed.out.contains("no built-in call"), "{}", listed.out);
+}
+
+/// Spec 015, US3: every editable setting sets and unsets, with old and new
+/// shown and the default applying again.
+#[test]
+fn config_set_and_unset_change_one_setting_and_leave_the_rest_alone() {
+    let mut w = world();
+    configure_tree(&w, &[], Extra::default());
+
+    let set = run(&mut w, &["config", "set", "base_recipe", "rust-cargo"]);
+    assert_eq!(set.code, 0, "{}", set.all());
+    assert!(set.out.contains("base_recipe") && set.out.contains("→"), "{}", set.out);
+    assert_eq!(list_json(&w)["base_recipe"], json!("rust-cargo"));
+    let unset = run(&mut w, &["config", "unset", "base_recipe"]);
+    assert_eq!(unset.code, 0, "{}", unset.all());
+    assert!(unset.out.contains("(default)"), "{}", unset.out);
+    assert!(list_json(&w).get("base_recipe").is_none());
+    // Clearing a value that was never set succeeds and says so.
+    let again = run(&mut w, &["config", "unset", "base_recipe"]);
+    assert_eq!(again.code, 0, "{}", again.all());
+    assert!(again.out.contains("already the default"), "{}", again.out);
+
+    for (key, value, expected) in [
+        ("rebase", "conflicting", json!("conflicting")),
+        ("tree", "../elsewhere", json!("../elsewhere")),
+        ("branch", "integration", json!("integration")),
+        ("harness.attempts", "5", json!(5)),
+        ("harness.timeout", "10m", json!("10m")),
+    ] {
+        let r = run(&mut w, &["config", "set", key, value]);
+        assert_eq!(r.code, 0, "{key}: {}", r.all());
+        let stored = if key.starts_with("harness.") {
+            list_json(&w)["harness"][key.trim_start_matches("harness.")].clone()
+        } else {
+            list_json(&w)[key].clone()
+        };
+        assert_eq!(stored, expected, "{key}");
+        let u = run(&mut w, &["config", "unset", key]);
+        assert_eq!(u.code, 0, "{key}: {}", u.all());
+        assert!(u.out.contains("(default)"), "{key}: {}", u.out);
+    }
+    assert!(
+        list_json(&w).get("harness").is_none(),
+        "the emptied harness group is removed"
+    );
+    // The branch unset returns to the built-in default.
+    assert_eq!(list_json(&w)["branch"], json!("debaser"));
+    // Setting and clearing the branch both warn that it changes.
+    run(&mut w, &["config", "set", "branch", "integration"]);
+    let cleared = run(&mut w, &["config", "unset", "branch"]);
+    assert!(
+        cleared.out.contains("the integration branch changes"),
+        "{}",
+        cleared.out
+    );
+    // The command leaf alone answers even without an agent.
+    let leaf = run(&mut w, &["config", "harness.command"]);
+    assert!(leaf.out.starts_with("  command     none"), "{}", leaf.out);
+    // Only the requested setting changed: the patch list still loads and the
+    // bootstrap keys stay.
+    assert_eq!(run(&mut w, &["config"]).code, 0);
+
+    // A publish target starts with its branch; remote needs one.
+    let refused = run(&mut w, &["config", "set", "publish.remote", "downstream"]);
+    assert_eq!(refused.code, 1, "{}", refused.all());
+    assert!(refused.err.contains("publish.branch"), "{}", refused.all());
+    let created = run(&mut w, &["config", "set", "publish.branch", "release"]);
+    assert_eq!(created.code, 0, "{}", created.all());
+    let shown = run(&mut w, &["config"]);
+    assert!(shown.out.contains("publish       origin/release"), "{}", shown.out);
+    // A leaf prefix shows that leaf with its own source.
+    let remote_leaf = run(&mut w, &["config", "publish.remote"]);
+    assert!(remote_leaf.out.contains("origin"), "{}", remote_leaf.out);
+    assert!(remote_leaf.out.trim_end().ends_with("default"), "{}", remote_leaf.out);
+    let branch_leaf = run(&mut w, &["config", "publish.branch"]);
+    assert!(branch_leaf.out.contains("release"), "{}", branch_leaf.out);
+    assert!(branch_leaf.out.trim_end().ends_with("set"), "{}", branch_leaf.out);
+    let remote = run(&mut w, &["config", "set", "publish.remote", "downstream"]);
+    assert_eq!(remote.code, 0, "{}", remote.all());
+    assert!(run(&mut w, &["config"]).out.contains("downstream/release"));
+    // The branch is the target's anchor: it cannot go while an explicit
+    // remote would silently go with it (FR-024, FR-025).
+    let path = dir_of(&w).join("patches.json");
+    let before = read(&path);
+    let kept = run(&mut w, &["config", "unset", "publish.branch"]);
+    assert_eq!(kept.code, 1, "{}", kept.all());
+    assert!(kept.err.contains("unset publish.remote first"), "{}", kept.all());
+    assert_eq!(read(&path), before);
+    // With the remote cleared first, the last value removes the whole group.
+    assert_eq!(run(&mut w, &["config", "unset", "publish.remote"]).code, 0);
+    let removed = run(&mut w, &["config", "unset", "publish.branch"]);
+    assert_eq!(removed.code, 0, "{}", removed.all());
+    assert!(list_json(&w).get("publish").is_none());
+
+    // Write safety: a command without a kind means plain; dropping it leaves
+    // no agent and the file still loads.
+    let command = run(&mut w, &["config", "set", "harness.command", "./fix"]);
+    assert_eq!(command.code, 0, "{}", command.all());
+    let profile = run(&mut w, &["config", "set", "harness.kind", "claude"]);
+    assert_eq!(profile.code, 0, "{}", profile.all());
+    let kind = run(&mut w, &["config", "unset", "harness.kind"]);
+    assert_eq!(kind.code, 0, "{}", kind.all());
+    assert!(kind.out.contains("command without a kind means plain"), "{}", kind.out);
+    let shown = run(&mut w, &["config", "harness"]);
+    assert!(shown.out.contains("  kind        plain"), "{}", shown.out);
+    let no_agent = run(&mut w, &["config", "unset", "harness.command"]);
+    assert_eq!(no_agent.code, 0, "{}", no_agent.all());
+    assert!(run(&mut w, &["config"]).out.contains("harness  no agent"));
+}
+
+/// Spec 015, FR-005 to FR-008, FR-025: bad keys and values are refused with a
+/// teaching message, the file is untouched, and a held lock refuses a write.
+#[test]
+fn config_refuses_bad_keys_values_and_a_held_lock_without_touching_the_file() {
+    let mut w = world();
+    configure_tree(&w, &[], Extra::default());
+    let path = dir_of(&w).join("patches.json");
+    let before = read(&path);
+    for (args, expected) in [
+        (
+            vec!["config", "set", "upstream.repo", "acme/widget"],
+            "belongs to debaser add",
+        ),
+        (vec!["config", "set", "version", "3"], "belongs to"),
+        (vec!["config", "set", "harness.timout", "10m"], "unknown setting"),
+        (
+            vec!["config", "set", "harness.tasks.check.timeout", "10m"],
+            "unknown setting",
+        ),
+        (
+            vec!["config", "set", "harness.attempts", "0"],
+            "harness.attempts must be a whole number, at least 1",
+        ),
+        (
+            vec!["config", "set", "harness.attempts", "+3"],
+            "harness.attempts must be a whole number, at least 1",
+        ),
+        (
+            vec!["config", "set", "harness.timeout", "+5"],
+            "harness.timeout must be a duration",
+        ),
+        (
+            vec!["config", "set", "rebase", "sometimes"],
+            "rebase must be one of all, conflicting, off",
+        ),
+        (
+            vec!["config", "set", "harness.kind", "nonsense"],
+            "claude, codex, pi, opencode, plain",
+        ),
+        (
+            vec!["config", "set", "harness.command", "echo 'unterminated"],
+            "single quote",
+        ),
+        (vec!["config", "set", "harness.command", "   "], "the command is empty"),
+    ] {
+        let r = run(&mut w, &args);
+        assert_eq!(r.code, 1, "{args:?}: {}", r.all());
+        assert!(r.err.contains(expected), "{args:?}: {}", r.all());
+        assert_eq!(read(&path), before, "{args:?} changed the file");
+    }
+    // A task's kind of plain with no command would not load: refused.
+    let plain = run(&mut w, &["config", "set", "harness.tasks.check.kind", "plain"]);
+    assert_eq!(plain.code, 1, "{}", plain.all());
+    assert!(
+        plain.err.contains("harness.tasks.check.command is required"),
+        "{}",
+        plain.all()
+    );
+    assert_eq!(read(&path), before);
+
+    // The run lock refuses a write while another command holds it.
+    let lock = dir_of(&w).join("lock");
+    fs::write(
+        &lock,
+        format!(
+            "{{\"pid\":{},\"command\":\"build\",\"startedAt\":\"2026-12-01T10:00:00.000Z\"}}\n",
+            std::process::id()
+        ),
+    )
+    .unwrap();
+    let held = run(&mut w, &["config", "set", "harness.attempts", "5"]);
+    assert_eq!(held.code, 1, "{}", held.all());
+    assert!(
+        held.err.contains("another debaser command is running"),
+        "{}",
+        held.all()
+    );
+    assert_eq!(read(&path), before);
+    fs::remove_file(&lock).unwrap();
+    // Reading still answers while a write would be refused.
+    fs::write(
+        &lock,
+        format!(
+            "{{\"pid\":{},\"command\":\"build\",\"startedAt\":\"2026-12-01T10:00:00.000Z\"}}\n",
+            std::process::id()
+        ),
+    )
+    .unwrap();
+    assert_eq!(run(&mut w, &["config"]).code, 0);
+    fs::remove_file(&lock).unwrap();
+}
+
+/// Spec 015, US4: the timeout takes durations, stores a bare number as
+/// seconds, and refuses the old key by name.
+#[test]
+fn config_stores_and_shows_timeout_durations_and_refuses_the_old_key() {
+    let mut w = world();
+    configure_tree(&w, &[], Extra::default());
+    let set = run(&mut w, &["config", "set", "harness.timeout", "10m"]);
+    assert_eq!(set.code, 0, "{}", set.all());
+    assert!(set.out.contains("15m → 10m"), "{}", set.out);
+    assert_eq!(list_json(&w)["harness"]["timeout"], json!("10m"));
+    let combined = run(&mut w, &["config", "set", "harness.timeout", "1h30m"]);
+    assert_eq!(combined.code, 0, "{}", combined.all());
+    assert!(combined.out.contains("→ 1h30m"), "{}", combined.out);
+    assert_eq!(list_json(&w)["harness"]["timeout"], json!("1h30m"));
+    let shown = run(&mut w, &["config"]);
+    assert!(
+        shown
+            .out
+            .lines()
+            .any(|l| l.contains("  timeout     1h30m") && l.ends_with("set")),
+        "{}",
+        shown.out
+    );
+    // A bare number means whole seconds and is stored as a number.
+    let bare = run(&mut w, &["config", "set", "harness.timeout", "90"]);
+    assert_eq!(bare.code, 0, "{}", bare.all());
+    assert_eq!(list_json(&w)["harness"]["timeout"], json!(90));
+    let shown = run(&mut w, &["config"]);
+    assert!(shown.out.contains("  timeout     90s"), "{}", shown.out);
+    // Unsetting returns to the 15m default.
+    let unset = run(&mut w, &["config", "unset", "harness.timeout"]);
+    assert_eq!(unset.code, 0, "{}", unset.all());
+    assert!(unset.out.contains("90s → 15m (default)"), "{}", unset.out);
+    // Text that is not a duration is refused.
+    let bad = run(&mut w, &["config", "set", "harness.timeout", "ten"]);
+    assert_eq!(bad.code, 1, "{}", bad.all());
+    assert!(bad.err.contains("must be a duration"), "{}", bad.all());
+
+    // A list that still has the old key fails to load, naming the new one.
+    edit_list(&w, |list| {
+        list.insert("harness".into(), json!({ "command": ["h"], "timeout_seconds": 900 }));
+    });
+    let old = run(&mut w, &["config"]);
+    assert_eq!(old.code, 1, "{}", old.all());
+    assert!(
+        old.err.contains("harness.timeout_seconds is now harness.timeout"),
+        "{}",
+        old.all()
+    );
+}
+
+/// Spec 015, US5: `--json` is one document, whether or not the output is a
+/// terminal, with every setting's value and source in display order.
+#[test]
+fn config_json_prints_every_setting_with_its_value_and_source() {
+    let mut w = world();
+    configure_tree(&w, &[], Extra::default());
+    let r = run(&mut w, &["config", "--json"]);
+    assert_eq!(r.code, 0, "{}", r.all());
+    let doc = json_of(&r.out);
+    let keys: Vec<&str> = doc.as_object().unwrap().keys().map(String::as_str).collect();
+    assert_eq!(keys.first(), Some(&"branch"));
+    assert_eq!(keys.last(), Some(&"harness.tasks"));
+    assert_eq!(doc["branch"], json!({ "value": "debaser", "source": "default" }));
+    assert_eq!(doc["base_recipe"], json!({ "value": "auto", "source": "default" }));
+    assert!(
+        doc["tree"]["value"].as_str().is_some_and(|t| t.ends_with("-debaser")),
+        "{doc}"
+    );
+    assert_eq!(doc["harness.kind"], json!({ "value": null, "source": "default" }));
+    assert_eq!(doc["harness.command"], json!({ "value": null, "source": "default" }));
+    assert_eq!(doc["harness.timeout"], json!({ "value": "15m", "source": "default" }));
+    assert_eq!(doc["harness.attempts"], json!({ "value": 3, "source": "default" }));
+    assert_eq!(doc["harness.tasks"], json!({ "value": {}, "source": "default" }));
+
+    // With a profile, the command is the expanded argv with source default.
+    edit_list(&w, |list| {
+        list.insert(
+            "harness".into(),
+            json!({ "kind": "claude", "timeout": "1h30m", "tasks": { "check": { "kind": "pi" } } }),
+        );
+    });
+    let doc = json_of(&run(&mut w, &["config", "--json"]).out);
+    assert_eq!(doc["harness.kind"], json!({ "value": "claude", "source": "set" }));
+    assert_eq!(doc["harness.command"]["source"], json!("default"));
+    assert_eq!(
+        doc["harness.command"]["value"],
+        json!([
+            "claude",
+            "-p",
+            "Follow the instructions in {prompt_file}",
+            "--allowedTools",
+            "Read,Edit,Write,Grep,Glob"
+        ])
+    );
+    assert_eq!(doc["harness.timeout"], json!({ "value": "1h30m", "source": "set" }));
+    assert_eq!(
+        doc["harness.tasks"]["value"]["check"]["command"],
+        json!({
+            "value": ["pi", "-p", "--tools", "read,edit,bash", "@{prompt_file}"],
+            "source": "default"
+        })
+    );
+
+    // A prefix prints the same shape for the matching keys only, in either order.
+    for args in [&["config", "--json", "harness"][..], &["config", "harness", "--json"]] {
+        let r = run(&mut w, args);
+        assert_eq!(r.code, 0, "{args:?}: {}", r.all());
+        let doc = json_of(&r.out);
+        assert!(doc.get("branch").is_none(), "{args:?}: {}", r.out);
+        assert!(doc.get("harness.kind").is_some(), "{args:?}: {}", r.out);
+        assert!(doc.get("harness.timeout").is_some(), "{args:?}: {}", r.out);
+    }
+    // The JSON is the same on a terminal as piped.
+    let tty = run_with(&mut w, With::live(), &["config", "--json"]);
+    assert_eq!(tty.code, 0, "{}", tty.all());
+    assert_eq!(json_of(&unpainted(&tty.out))["harness.kind"]["value"], json!("claude"));
+}
+
+/// Spec 015, FR-002, FR-006, FR-013, FR-015, FR-020: task-level kind rules
+/// match the top level, a plain agent gets no availability warning, and a
+/// leaf prefix shows only its row.
+#[test]
+fn config_warns_at_task_level_and_shows_the_effective_defaults() {
+    let mut w = world();
+    configure_tree(&w, &[], Extra::default());
+
+    // A leaf prefix shows only that leaf, not the section header.
+    let timeout = run(&mut w, &["config", "harness.timeout"]);
+    assert_eq!(timeout.code, 0, "{}", timeout.all());
+    assert!(timeout.out.contains("  timeout     15m"), "{}", timeout.out);
+    assert!(!timeout.out.contains("no agent"), "{}", timeout.out);
+    assert!(!timeout.out.contains("harness"), "{}", timeout.out);
+
+    // A task kind change keeps its command and says so; unsetting the kind
+    // leaves a command that means plain, also at task level.
+    assert_eq!(
+        run(&mut w, &["config", "set", "harness.tasks.check.command", "./fix"]).code,
+        0
+    );
+    let kind = run(&mut w, &["config", "set", "harness.tasks.check.kind", "pi"]);
+    assert_eq!(kind.code, 0, "{}", kind.all());
+    assert!(kind.out.contains("custom command is still set"), "{}", kind.out);
+    let unset = run(&mut w, &["config", "unset", "harness.tasks.check.kind"]);
+    assert_eq!(unset.code, 0, "{}", unset.all());
+    assert!(
+        unset.out.contains("command without a kind means plain"),
+        "{}",
+        unset.out
+    );
+    assert_eq!(
+        list_json(&w)["harness"]["tasks"]["check"],
+        json!({ "command": ["./fix"] })
+    );
+
+    // `plain` with a command is legal and has no executable to find.
+    assert_eq!(run(&mut w, &["config", "set", "harness.command", "./fix"]).code, 0);
+    let plain = run(&mut w, &["config", "set", "harness.kind", "plain"]);
+    assert_eq!(plain.code, 0, "{}", plain.all());
+    assert!(!plain.out.contains("plain is not on PATH"), "{}", plain.out);
+
+    // Unsetting tree names the effective default, not `(none)`.
+    assert_eq!(run(&mut w, &["config", "set", "tree", "../elsewhere"]).code, 0);
+    let tree = run(&mut w, &["config", "unset", "tree"]);
+    assert_eq!(tree.code, 0, "{}", tree.all());
+    assert!(tree.out.contains("../clone-debaser"), "{}", tree.out);
+    assert!(tree.out.contains("(default)"), "{}", tree.out);
+
+    // The branch unset returns to the default once; a second one says so.
+    assert_eq!(run(&mut w, &["config", "set", "branch", "integration"]).code, 0);
+    assert_eq!(run(&mut w, &["config", "unset", "branch"]).code, 0);
+    let again = run(&mut w, &["config", "unset", "branch"]);
+    assert_eq!(again.code, 0, "{}", again.all());
+    assert!(again.out.contains("already the default"), "{}", again.out);
+}
+
+/// Spec 015, quickstart: the documented sequence holds end to end, including
+/// a plain agent that runs the custom command it still has.
+#[test]
+fn the_quickstart_sequence_holds_end_to_end() {
+    let mut w = world();
+    configure_tree(&w, &[], Extra::default());
+    assert!(run(&mut w, &["config"]).out.contains("harness  no agent"));
+    assert_eq!(run(&mut w, &["config", "set", "harness.kind", "claude"]).code, 0);
+    assert!(
+        run(&mut w, &["config"])
+            .out
+            .contains("--allowedTools Read,Edit,Write,Grep,Glob")
+    );
+    assert_eq!(
+        run(
+            &mut w,
+            &[
+                "config",
+                "set",
+                "harness.command",
+                "claude-private -p {prompt_file} --allowedTools Read,Edit",
+            ],
+        )
+        .code,
+        0
+    );
+    let codex = run(&mut w, &["config", "set", "harness.kind", "codex"]);
+    assert_eq!(codex.code, 0, "{}", codex.all());
+    assert!(codex.out.contains("custom command is still set"));
+    let plain = run(&mut w, &["config", "set", "harness.kind", "plain"]);
+    assert_eq!(plain.code, 0, "{}", plain.all());
+    let path = dir_of(&w).join("patches.json");
+    let before = read(&path);
+    let refused = run(&mut w, &["config", "unset", "harness.command"]);
+    assert_eq!(refused.code, 1, "{}", refused.all());
+    assert!(
+        refused.err.contains("harness.command is required when kind is plain"),
+        "{}",
+        refused.all()
+    );
+    assert_eq!(read(&path), before);
+    assert_eq!(run(&mut w, &["config", "set", "harness.timeout", "10m"]).code, 0);
+    assert_eq!(run(&mut w, &["config", "set", "harness.timeout", "1h30m"]).code, 0);
+    let json = json_of(&run(&mut w, &["config", "--json"]).out);
+    assert_eq!(json["harness.timeout"]["value"], json!("1h30m"));
+    assert_eq!(run(&mut w, &["config", "set", "harness.timeout", "ten"]).code, 1);
+    // The plain agent still runs the custom command; clearing the kind leaves
+    // the command, and clearing the command is then legal.
+    assert_eq!(run(&mut w, &["config", "unset", "harness.kind"]).code, 0);
+    assert!(run(&mut w, &["config", "harness"]).out.contains("  kind        plain"));
+    let no_agent = run(&mut w, &["config", "unset", "harness.command"]);
+    assert_eq!(no_agent.code, 0, "{}", no_agent.all());
+    assert!(run(&mut w, &["config"]).out.contains("harness  no agent"));
+    assert_eq!(run(&mut w, &["config"]).code, 0, "the file still loads");
+}
+
 #[test]
 fn recipe_names_each_layer_s_source_built_in_the_committed_file_at_its_upstream_commit_and_the_local_override() {
     let mut w = world();
@@ -198,4 +823,199 @@ fn recipe_names_each_layer_s_source_built_in_the_committed_file_at_its_upstream_
     );
     assert_eq!(doc["untrustedRepoRecipe"], Value::Null);
     assert_eq!(doc["config"], json_of(&run(&mut w, &["list", "--json"]).out)["config"]);
+}
+
+/// Spec 015, US3.7, FR-019, FR-020: a missing agent is saved with a warning,
+/// a found one without, and the profile list says which is which. PATH is
+/// narrowed so the host's own agents do not decide the outcome.
+#[test]
+fn config_warns_about_an_agent_that_is_not_on_path_and_lists_availability() {
+    let mut w = world();
+    configure_tree(&w, &[], Extra::default());
+    let bin = w.root.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    // Only git besides the fixtures: no host directory that might hold an agent.
+    let tools = w.root.join("tools");
+    fs::create_dir_all(&tools).unwrap();
+    let git = String::from_utf8(
+        std::process::Command::new("sh")
+            .args(["-c", "command -v git"])
+            .output()
+            .unwrap()
+            .stdout,
+    )
+    .unwrap();
+    std::os::unix::fs::symlink(git.trim(), tools.join("git")).unwrap();
+    let narrow = |bin: &std::path::Path| With {
+        env: vec![("PATH".into(), format!("{}:{}", bin.display(), tools.display()))],
+        ..With::default()
+    };
+    let missing = run_with(&mut w, narrow(&bin), &["config", "set", "harness.kind", "codex"]);
+    assert_eq!(missing.code, 0, "{}", missing.all());
+    assert!(
+        missing
+            .out
+            .contains("warning: codex is not on PATH; the value is saved"),
+        "{}",
+        missing.out
+    );
+    assert_eq!(list_json(&w)["harness"]["kind"], json!("codex"));
+
+    let claude = bin.join("claude");
+    fs::write(&claude, "#!/bin/sh\nexit 0\n").unwrap();
+    fs::set_permissions(
+        &claude,
+        <fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o755),
+    )
+    .unwrap();
+    let found = run_with(&mut w, narrow(&bin), &["config", "set", "harness.kind", "claude"]);
+    assert_eq!(found.code, 0, "{}", found.all());
+    assert!(!found.out.contains("not on PATH"), "{}", found.out);
+
+    let listed = run_with(&mut w, narrow(&bin), &["config", "set", "harness.kind"]);
+    let line = |name: &str| {
+        listed
+            .out
+            .lines()
+            .find(|l| l.starts_with(name))
+            .unwrap_or_else(|| panic!("{name}: {}", listed.out))
+            .trim_end()
+            .to_string()
+    };
+    assert!(line("claude").ends_with("available"), "{}", listed.out);
+    assert!(line("codex").ends_with("not on PATH"), "{}", listed.out);
+    assert!(line("plain").ends_with("no built-in call"), "{}", listed.out);
+
+    // A custom command replaces the executable: no warning for the kind.
+    assert_eq!(
+        run(&mut w, &["config", "set", "harness.command", "my-agent -p"]).code,
+        0
+    );
+    let custom = run_with(&mut w, narrow(&bin), &["config", "set", "harness.kind", "codex"]);
+    assert_eq!(custom.code, 0, "{}", custom.all());
+    assert!(!custom.out.contains("not on PATH"), "{}", custom.out);
+    assert!(custom.out.contains("a custom command is still set"), "{}", custom.out);
+}
+
+/// Spec 015, US1.2, FR-002, FR-024: a custom command reads as set and the
+/// expanded call as a default; a task leaf answers with its own value and
+/// source; a write leaves every other key of the file alone.
+#[test]
+fn config_marks_sources_shows_task_leaves_and_changes_nothing_else() {
+    let mut w = world();
+    configure_tree(&w, &[], Extra::default());
+    let command_row = |out: &str| {
+        out.lines()
+            .skip_while(|l| !l.starts_with("  command"))
+            .take_while(|l| l.starts_with("  command") || l.starts_with("      "))
+            .last()
+            .unwrap_or_else(|| panic!("{out}"))
+            .trim_end()
+            .to_string()
+    };
+    run(&mut w, &["config", "set", "harness.kind", "claude"]);
+    let builtin = run(&mut w, &["config", "harness"]);
+    assert!(builtin.out.contains("--allowedTools"), "{}", builtin.out);
+    assert!(command_row(&builtin.out).ends_with("default"), "{}", builtin.out);
+    run(&mut w, &["config", "set", "harness.command", "my-agent -p"]);
+    let custom = run(&mut w, &["config", "harness"]);
+    assert!(custom.out.contains("  command     my-agent -p"), "{}", custom.out);
+    assert!(command_row(&custom.out).ends_with("set"), "{}", custom.out);
+    assert_eq!(
+        json_of(&run(&mut w, &["config", "--json"]).out)["harness.command"]["source"],
+        json!("set")
+    );
+
+    // A task leaf shows that leaf, with the profile's call as a default.
+    run(&mut w, &["config", "set", "harness.tasks.check.kind", "pi"]);
+    let kind = run(&mut w, &["config", "harness.tasks.check.kind"]);
+    assert!(kind.out.starts_with("  check.kind"), "{}", kind.out);
+    assert!(kind.out.contains(" pi "), "{}", kind.out);
+    assert!(kind.out.trim_end().ends_with("set"), "{}", kind.out);
+    let call = run(&mut w, &["config", "harness.tasks.check.command"]);
+    assert!(
+        call.out.contains("pi -p --tools read,edit,bash @{prompt_file}"),
+        "{}",
+        call.out
+    );
+    assert!(call.out.trim_end().ends_with("default"), "{}", call.out);
+    // A task without an entry answers, rather than printing nothing.
+    let none = run(&mut w, &["config", "harness.tasks.conflict"]);
+    assert_eq!(none.code, 0, "{}", none.all());
+    assert!(none.out.contains("(none)"), "{}", none.out);
+
+    // FR-024: a write changes its own key and nothing else in the file.
+    run(&mut w, &["config", "set", "publish.branch", "release"]);
+    let before = list_json(&w);
+    assert_eq!(run(&mut w, &["config", "set", "harness.attempts", "5"]).code, 0);
+    let mut after = list_json(&w);
+    assert_eq!(after["harness"]["attempts"], json!(5));
+    after["harness"].as_object_mut().unwrap().remove("attempts");
+    assert_eq!(after, before);
+
+    // Values from the file reach the terminal as text, never as escape codes.
+    edit_list(&w, |doc| {
+        doc.insert("tree".into(), json!("../a\u{1b}[31mb"));
+    });
+    let shown = run(&mut w, &["config", "tree"]);
+    assert!(!shown.out.contains('\u{1b}'), "{:?}", shown.out);
+    assert!(shown.out.contains("../a[31mb"), "{:?}", shown.out);
+    let changed = run(&mut w, &["config", "set", "tree", "../plain"]);
+    assert!(!changed.out.contains('\u{1b}'), "{:?}", changed.out);
+    assert!(changed.out.contains("../a[31mb → ../plain"), "{:?}", changed.out);
+
+    // The old timeout key is refused by its new name on the command line too.
+    let old = run(&mut w, &["config", "set", "harness.timeout_seconds", "900"]);
+    assert_eq!(old.code, 1, "{}", old.all());
+    assert!(old.err.contains("is now harness.timeout"), "{}", old.all());
+    // An unknown key is refused as unknown even without a value.
+    let unknown = run(&mut w, &["config", "set", "harness.timout"]);
+    assert!(unknown.err.contains("unknown setting"), "{}", unknown.all());
+}
+
+/// Spec 015, FR-007, FR-025: a publish target is checked by where it goes,
+/// as the publish preflight checks it, and the integration branch does not
+/// change under a stopped run.
+#[test]
+fn config_refuses_publish_collisions_and_a_branch_change_while_a_run_is_stopped() {
+    let mut w = world();
+    conflicting(&mut w);
+    configure_tree(&w, &["left", "right"], Extra::default());
+    let path = dir_of(&w).join("patches.json");
+
+    // origin/debaser is the integration branch `--push` force-pushes.
+    let before = read(&path);
+    let refused = run(&mut w, &["config", "set", "publish.branch", "debaser"]);
+    assert_eq!(refused.code, 1, "{}", refused.all());
+    assert!(refused.err.contains("is the integration branch"), "{}", refused.all());
+    assert!(refused.err.contains("then publish.remote"), "{}", refused.all());
+    assert_eq!(read(&path), before);
+    // Moving the integration branch onto an existing publish branch is refused too.
+    assert_eq!(run(&mut w, &["config", "set", "publish.branch", "release"]).code, 0);
+    let before = read(&path);
+    let onto = run(&mut w, &["config", "set", "branch", "release"]);
+    assert_eq!(onto.code, 1, "{}", onto.all());
+    assert!(onto.err.contains("is the integration branch"), "{}", onto.all());
+    assert_eq!(read(&path), before);
+    assert_eq!(run(&mut w, &["config", "unset", "publish.branch"]).code, 0);
+
+    // A build that stops keeps its integration branch until it is finished.
+    let stopped = run(&mut w, &["build"]);
+    assert_ne!(stopped.code, 0, "{}", stopped.all());
+    let before = read(&path);
+    for args in [
+        vec!["config", "set", "branch", "integration"],
+        vec!["config", "unset", "branch"],
+    ] {
+        let r = run(&mut w, &args);
+        assert_eq!(r.code, 1, "{args:?}: {}", r.all());
+        assert!(
+            r.err.contains("a run is stopped or in progress"),
+            "{args:?}: {}",
+            r.all()
+        );
+        assert_eq!(read(&path), before, "{args:?}");
+    }
+    // Other settings still change while the run is stopped.
+    assert_eq!(run(&mut w, &["config", "set", "harness.attempts", "2"]).code, 0);
 }

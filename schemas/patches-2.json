@@ -230,8 +230,11 @@
       "type": "object",
       "properties": {
         "command": {
-          "description": "The command as an argument array; the prompt goes to its standard input.",
-          "type": "array",
+          "description": "The command as an argument array, replacing the kind's built-in call;\nthe prompt goes to its standard input or wherever `{prompt_file}` stands.",
+          "type": [
+            "array",
+            "null"
+          ],
           "items": {
             "type": "string"
           },
@@ -244,7 +247,7 @@
           "minItems": 1
         },
         "kind": {
-          "description": "The adapter: `claude`, `codex`, `pi`, `opencode` or `plain`.",
+          "description": "The adapter and profile: `claude`, `codex`, `pi`, `opencode` or `plain`.",
           "type": [
             "string",
             "null"
@@ -253,15 +256,18 @@
             "claude"
           ]
         },
-        "timeout_seconds": {
-          "description": "Seconds after which a harness call is stopped.",
-          "type": [
-            "number",
-            "null"
+        "timeout": {
+          "description": "How long a harness call may run: a duration such as `15m`, or whole seconds.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timeout"
+            },
+            {
+              "type": "null"
+            }
           ],
-          "format": "double",
           "examples": [
-            900
+            "15m"
           ]
         },
         "attempts": {
@@ -298,9 +304,21 @@
             }
           ]
         }
-      },
-      "required": [
-        "command"
+      }
+    },
+    "Timeout": {
+      "description": "A timeout as the patch list stores it: the text the user wrote, or a whole\nnumber of seconds. A value read from the file is written back as read.",
+      "anyOf": [
+        {
+          "description": "A duration string such as `15m` or `1h30m`.",
+          "type": "string"
+        },
+        {
+          "description": "A whole number of seconds, at least 1.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 1
+        }
       ]
     },
     "HarnessTasks": {
@@ -395,8 +413,11 @@
       "type": "object",
       "properties": {
         "command": {
-          "description": "The command as an argument array; the prompt goes to its standard input.",
-          "type": "array",
+          "description": "The command as an argument array, replacing the kind's built-in call;\nthe prompt goes to its standard input or wherever `{prompt_file}` stands.",
+          "type": [
+            "array",
+            "null"
+          ],
           "items": {
             "type": "string"
           },
@@ -409,7 +430,7 @@
           "minItems": 1
         },
         "kind": {
-          "description": "The adapter: `claude`, `codex`, `pi`, `opencode` or `plain`.",
+          "description": "The adapter and profile: `claude`, `codex`, `pi`, `opencode` or `plain`.",
           "type": [
             "string",
             "null"
@@ -418,10 +439,7 @@
             "claude"
           ]
         }
-      },
-      "required": [
-        "command"
-      ]
+      }
     },
     "PublishTarget": {
       "description": "Where builds are published (spec 009): a branch that only ever moves by\nfast-forward, distinct from the upstream branch and the integration branch.",

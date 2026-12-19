@@ -256,7 +256,7 @@ mod tests {
         Harness {
             command: command.iter().map(|s| s.to_string()).collect(),
             kind: kind.into(),
-            timeout_seconds: 9.0,
+            timeout: 9.0,
             attempts: 2,
         }
     }
@@ -272,7 +272,7 @@ mod tests {
             view.cause.as_deref(),
             Some("the harness timed out after 9s in every attempt")
         );
-        assert!(view.fix[0].run.starts_with("harness.timeout_seconds in /"));
+        assert!(view.fix[0].run.starts_with("harness.timeout in /"));
         assert_eq!(view.tried.as_ref().map(|t| t.short.as_str()), Some("timed out"));
         for mixed in [
             ["it changed nothing".to_string(), "it timed out after 9s".to_string()],

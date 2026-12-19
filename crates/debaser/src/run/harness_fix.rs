@@ -315,7 +315,7 @@ fn fix_with_harness(
                 on_activity: on_activity.as_deref(),
             },
         )?;
-        let verdict = judge(&call, h.timeout_seconds, || {
+        let verdict = judge(&call, h.timeout, || {
             accept_fix(&repo, &at, &before, &exclude, &leftovers)
         })?;
         harness_end(ctx, &live, call.usage, &verdict);

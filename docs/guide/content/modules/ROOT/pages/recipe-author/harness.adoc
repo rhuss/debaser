@@ -63,19 +63,24 @@ It has these keys:
 |Key |Type |What it does
 
 |`command`
-|array of strings, required
+|array of strings
 |The command debaser runs for the agent, one array element per argument.
+It replaces the kind's built-in call.
 `+{prompt_file}+` in any argument stands for the prompt file.
+Without a command, a named kind runs its built-in call (see <<built-in-calls>>).
 
 |`kind`
 |string
-|The adapter for the agent's output: `claude`, `codex`, `pi`, `opencode`, or `plain`.
-Without `kind`, the command runs as `plain`; task entries do not inherit it (see <<per-task>>).
+|The agent and adapter: `claude`, `codex`, `pi`, `opencode`, or `plain`.
+A named kind runs its built-in call; a command without a kind runs as `plain`; neither means no agent.
+Task entries do not inherit the top-level kind (see <<per-task>>).
 
-|`timeout_seconds`
-|positive number
-|How long one call of the agent may run, in seconds.
-The default is 900.
+|`timeout`
+|duration
+|How long one call of the agent may run: whole seconds (`900`), or integer `s`, `m` and `h` units, also combined (`90s`, `10m`, `1h30m`).
+The default is `15m`.
+The patch list keeps the value as written, as a duration string or a whole number of seconds.
+The old name `timeout_seconds` is refused with a message naming `timeout`.
 
 |`attempts`
 |positive number
@@ -85,14 +90,14 @@ debaser rounds a fraction down; a value that rounds down below 1 is refused.
 
 |`tasks`
 |object
-|A different command per task: `conflict`, `check`, `acceptance`, or `rebase`.
-Each entry has a `command` and, optionally, a `kind`.
+|A different agent per task: `conflict`, `check`, `acceptance`, or `rebase`.
+Each entry names a `command`, a `kind`, or both.
 See <<per-task>>.
 |===
 
 debaser reads and checks the patch list when a command starts.
 A key with a wrong value stops the command with exit 1.
-The message names the file and the key, for example `harness.kind must be one of claude, codex, pi, opencode, plain` or `harness.timeout_seconds must be a positive number`.
+The message names the file and the key, for example `harness.kind must be one of claude, codex, pi, opencode, plain` or `harness.timeout must be a duration: 900, 90s, 10m or 1h30m`.
 
 [#command-and-prompt-file]
 == The command and the prompt file
@@ -110,6 +115,42 @@ The first element of `command` is the program.
 debaser looks up a bare name such as `claude` on `PATH`.
 A name that contains `/` is a path: debaser uses an absolute path as it is and resolves a relative path against the working tree the run works in.
 For `debaser build` and `debaser continue` that is the build directory, and for `debaser rebase` it is the working tree you start it from.
+
+[#built-in-calls]
+== The built-in calls
+
+A named `kind` with no `command` runs that agent's built-in call, so the whole section can be one line:
+
+[source,json]
+----
+"harness": { "kind": "claude", "timeout": "15m" }
+----
+
+debaser appends only the agent's streaming flags (see <<kinds>>).
+
+[cols="1,3",options="header"]
+|===
+|`kind` |Built-in call
+
+|`claude`
+|`claude -p "Follow the instructions in {prompt_file}" --allowedTools Read,Edit,Write,Grep,Glob`
+
+|`codex`
+|`codex exec --sandbox workspace-write --skip-git-repo-check "Follow the instructions in {prompt_file}"`
+
+|`pi`
+|`pi -p --tools read,edit,bash "@{prompt_file}"`
+
+|`opencode`
+|`opencode run --auto "Follow the instructions in {prompt_file}"`
+
+|`plain`
+|none; a `command` is required
+|===
+
+The base allowed set is deliberately small: read, edit, write, glob and grep.
+pi's call grants read, edit and bash; codex and opencode take no allow-list.
+Project-specific commands (test runners, type checkers, package managers) are not part of a built-in call; add them with `command`.
 
 [#kinds]
 == The kinds and what they add
@@ -167,7 +208,7 @@ debaser's documentation advises granting each agent what it needs and no more.
 These examples come from debaser's own documentation (`docs/harness.md`).
 The examples show only the part of the command you write; debaser adds the flags listed in <<kinds>>.
 Change the granted tools and permissions to what your project needs.
-Each example is the complete `harness` section; add `timeout_seconds`, `attempts`, or `tasks` as you need them.
+Each example is the complete `harness` section; add `timeout`, `attempts`, or `tasks` as you need them.
 
 === Claude Code
 
@@ -238,7 +279,7 @@ An absolute path avoids that.
 [#limits]
 == Time and attempt limits
 
-`timeout_seconds` bounds one call of the agent.
+`timeout` bounds one call of the agent.
 The agent runs in its own process group.
 When the time runs out, debaser kills the whole group, which also ends every process the agent started.
 The attempt counts as rejected with the reason `it timed out after <n>s`.
@@ -294,7 +335,7 @@ This example runs Claude Code for every task except rebasing, which goes to Code
 "harness": {
   "command": ["claude", "-p", "Follow the instructions in {prompt_file}", "--allowedTools", "Read,Edit,Bash(bun test:*)"],
   "kind": "claude",
-  "timeout_seconds": 900,
+  "timeout": "15m",
   "attempts": 3,
   "tasks": {
     "rebase": { "command": ["codex", "exec", "--sandbox", "workspace-write", "Follow the instructions in {prompt_file}"], "kind": "codex" }
@@ -305,13 +346,14 @@ This example runs Claude Code for every task except rebasing, which goes to Code
 [WARNING]
 ====
 A task entry does not inherit the top-level `kind`.
-An entry without its own `"kind"` runs as `plain`, so debaser adds no stream flags, logs the output line by line, and records the tokens as unknown.
-Give every task entry the `kind` of its agent.
+An entry with a `command` but no `"kind"` runs as `plain`, so debaser adds no stream flags, logs the output line by line, and records the tokens as unknown.
+Give every task entry the `kind` of its agent, or rely on the kind's built-in call.
 ====
 
-A task entry needs its own `command`; debaser refuses an entry that has only a `kind`.
-debaser reads only `command` and `kind` from a task entry.
-`timeout_seconds` and `attempts` always come from the top level of the `harness` section, for every task.
+A task entry names a `command`, a `kind`, or both.
+An entry with only a `kind` runs that kind's built-in call, like the top level.
+A task entry holds only `command` and `kind`; any other key there is refused when the patch list loads.
+`timeout` and `attempts` always come from the top level of the `harness` section, for every task.
 
 == When debaser cannot run the agent
 

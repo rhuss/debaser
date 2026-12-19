@@ -10,6 +10,12 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::core::duration::{self, Timeout};
+
+/// How many harness calls a fix may take when the patch list sets none.
+pub const DEFAULT_ATTEMPTS: u64 = 3;
+/// The most attempts the runner can count.
+pub const MAX_ATTEMPTS: u32 = u32::MAX;
 use crate::core::errors::{Error, Result};
 use crate::core::json::{js_number_string, require_version, write_json_atomic};
 use crate::core::paths::Paths;
@@ -133,13 +139,18 @@ pub struct RetiredPatch {
 }
 
 /// A harness command, and the adapter that reads its output.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct HarnessCommand {
-    /// The command as an argument array; the prompt goes to its standard input.
-    #[cfg_attr(feature = "schema", schemars(length(min = 1), example = &EXAMPLE_HARNESS_COMMAND))]
-    pub command: Vec<String>,
-    /// The adapter: `claude`, `codex`, `pi`, `opencode` or `plain`.
+    /// The command as an argument array, replacing the kind's built-in call;
+    /// the prompt goes to its standard input or wherever `{prompt_file}` stands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(length(min = 1), example = &EXAMPLE_HARNESS_COMMAND)
+    )]
+    pub command: Option<Vec<String>>,
+    /// The adapter and profile: `claude`, `codex`, `pi`, `opencode` or `plain`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(example = &"claude"))]
     pub kind: Option<String>,
@@ -169,6 +180,13 @@ pub struct HarnessTasks {
 }
 
 impl HarnessTasks {
+    /// Whether no task names its own agent.
+    pub fn is_empty(&self) -> bool {
+        [&self.conflict, &self.check, &self.acceptance, &self.rebase]
+            .iter()
+            .all(|task| task.is_none())
+    }
+
     /// The command for task `name`, when one is set.
     pub fn get(&self, name: &str) -> Option<&HarnessCommand> {
         match name {
@@ -198,10 +216,10 @@ pub struct HarnessConfig {
     /// The main command and adapter.
     #[serde(flatten)]
     pub command: HarnessCommand,
-    /// Seconds after which a harness call is stopped.
+    /// How long a harness call may run: a duration such as `15m`, or whole seconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "schema", schemars(example = 900))]
-    pub timeout_seconds: Option<f64>,
+    #[cfg_attr(feature = "schema", schemars(example = &"15m"))]
+    pub timeout: Option<Timeout>,
     /// How many harness calls a fix may take (at least 1).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(range(min = 1), example = 2))]
@@ -512,7 +530,7 @@ fn publish(v: &Value, path: &str) -> Result<PublishTarget> {
 /// A remote's name, as git accepts one: `refs/remotes/<name>/<branch>` is a
 /// valid ref (no leading `/`, no `..`, ...), and never read as an option or a
 /// URL (no leading `-`, no whitespace or `:`).
-fn is_remote_name(name: &str) -> bool {
+pub(crate) fn is_remote_name(name: &str) -> bool {
     !name.chars().any(char::is_whitespace) && is_branch_name(&format!("{name}/x"))
 }
 
@@ -524,7 +542,7 @@ fn is_remote_name(name: &str) -> bool {
 /// pure function of the patch list's JSON that every command runs on load, so
 /// it checks the publish target's shape without starting git. It is used for
 /// that shape only.
-fn is_branch_name(name: &str) -> bool {
+pub(crate) fn is_branch_name(name: &str) -> bool {
     if name.is_empty()
         || name.starts_with('-')
         || name == "@"
@@ -546,8 +564,15 @@ fn is_branch_name(name: &str) -> bool {
 }
 
 fn harness(v: &Value, path: &str) -> Result<HarnessConfig> {
-    let empty = Map::new();
-    let h = object_or_empty(Some(v), &empty);
+    // A present harness must be an object: `null`, `[]` or a bare string is a
+    // mistake, not "no agent".
+    let Some(h) = v.as_object() else {
+        return Err(fail(format!("{path}: harness must be an object")));
+    };
+    // The old key is refused by name, so the rename is never silent (FR-017).
+    if h.contains_key("timeout_seconds") {
+        return Err(fail(format!("{path}: harness.timeout_seconds is now harness.timeout")));
+    }
     let positive = |name: &str| -> Result<Option<f64>> {
         match h.get(name) {
             None => Ok(None),
@@ -555,16 +580,26 @@ fn harness(v: &Value, path: &str) -> Result<HarnessConfig> {
             Some(_) => Err(fail(format!("{path}: harness.{name} must be a positive number"))),
         }
     };
-    let command = harness_command(h, &format!("{path}: harness"))?;
-    let timeout_seconds = positive("timeout_seconds")?;
+    // The top level may carry no agent at all: its limits still apply.
+    let command = harness_command(h, &format!("{path}: harness"), true)?;
+    let timeout = match h.get("timeout") {
+        None => None,
+        Some(value) => {
+            Some(duration::from_json(value).map_err(|reason| fail(format!("{path}: harness.timeout {reason}")))?)
+        }
+    };
     let attempts = positive("attempts")?;
     // Stored floored, so a fraction below 1 would become 0 attempts.
     if attempts.is_some_and(|a| a.floor() < 1.0) {
         return Err(fail(format!("{path}: harness.attempts must be at least 1")));
     }
+    // The runner counts attempts in 32 bits; a larger count would wrap to 0.
+    if attempts.is_some_and(|a| a.floor() > f64::from(MAX_ATTEMPTS)) {
+        return Err(fail(format!("{path}: harness.attempts must be at most {MAX_ATTEMPTS}")));
+    }
     let mut config = HarnessConfig {
         command,
-        timeout_seconds,
+        timeout,
         attempts: attempts.map(|a| a.floor() as u64),
         tasks: None,
     };
@@ -576,20 +611,34 @@ fn harness(v: &Value, path: &str) -> Result<HarnessConfig> {
                     "{path}: harness.tasks.{name} is not a task (conflict, check, acceptance, rebase)"
                 )));
             }
+            let empty = Map::new();
             let task = object_or_empty(Some(value), &empty);
-            tasks.set(&name, harness_command(task, &format!("{path}: harness.tasks.{name}"))?);
+            let place = format!("{path}: harness.tasks.{name}");
+            // Limits are top level only; a task names a kind or a command.
+            for key in task.keys() {
+                if key != "kind" && key != "command" {
+                    return Err(fail(format!("{place}.{key} is not a task setting (kind, command)")));
+                }
+            }
+            tasks.set(&name, harness_command(task, &place, false)?);
         }
         config.tasks = Some(tasks);
     }
     Ok(config)
 }
 
-fn harness_command(h: &Map<String, Value>, place: &str) -> Result<HarnessCommand> {
-    let command = match h.get("command").and_then(strings) {
-        Some(c) if !c.is_empty() => c,
-        _ => {
-            return Err(fail(format!("{place}.command must be a non-empty array of strings")));
-        }
+/// A command and adapter. `allow_empty` is true for the top level, which may
+/// have no agent; a task must always name one.
+fn harness_command(h: &Map<String, Value>, place: &str, allow_empty: bool) -> Result<HarnessCommand> {
+    let command = match h.get("command") {
+        None => None,
+        Some(v) => match strings(v) {
+            // The program must be named; later arguments may be empty strings.
+            Some(c) if c.first().is_some_and(|program| !program.is_empty()) => Some(c),
+            _ => {
+                return Err(fail(format!("{place}.command must be a non-empty array of strings")));
+            }
+        },
     };
     let kinds = harness_registry::names();
     let kind = match h.get("kind") {
@@ -597,6 +646,15 @@ fn harness_command(h: &Map<String, Value>, place: &str) -> Result<HarnessCommand
         Some(Value::String(k)) if kinds.contains(&k.as_str()) => Some(k.clone()),
         Some(_) => return Err(fail(format!("{place}.kind must be one of {}", kinds.join(", ")))),
     };
+    match (&kind, &command) {
+        (None, None) if !allow_empty => {
+            return Err(fail(format!("{place} must name a kind or a command")));
+        }
+        (Some(k), None) if k == "plain" => {
+            return Err(fail(format!("{place}.command is required when kind is plain")));
+        }
+        _ => {}
+    }
     Ok(HarnessCommand { command, kind })
 }
 
@@ -895,14 +953,14 @@ mod tests {
         }];
         saved.harness = Some(HarnessConfig {
             command: HarnessCommand {
-                command: vec!["claude".into(), "-p".into()],
+                command: Some(vec!["claude".into(), "-p".into()]),
                 kind: Some("claude".into()),
             },
-            timeout_seconds: None,
+            timeout: Some(Timeout::Text("1h30m".into())),
             attempts: Some(2),
             tasks: Some(HarnessTasks {
                 rebase: Some(HarnessCommand {
-                    command: vec!["pi".into()],
+                    command: None,
                     kind: Some("pi".into()),
                 }),
                 ..HarnessTasks::default()
@@ -924,6 +982,26 @@ mod tests {
         assert!(err(&s.0).ends_with("patches.json: harness.command must be a non-empty array of strings"));
         s.write(&json!({ "version": 2, "upstream": up(), "harness": { "command": "claude" } }));
         assert!(err(&s.0).contains("harness.command"));
+        s.write(&json!({ "version": 2, "upstream": up(), "harness": { "kind": "plain" } }));
+        assert!(err(&s.0).ends_with("harness.command is required when kind is plain"));
+        s.write(&json!({ "version": 2, "upstream": up(), "harness": { "timeout": "15m" } }));
+        assert_eq!(load(&s.0).unwrap().unwrap().harness.unwrap().command.kind, None);
+        // A present harness must be an object, not a stand-in for "no agent".
+        for bad in [json!(null), json!([]), json!("claude")] {
+            s.write(&json!({ "version": 2, "upstream": up(), "harness": bad }));
+            assert!(err(&s.0).ends_with("harness must be an object"), "{bad}");
+        }
+        // The program must be named; a later empty argument is kept.
+        s.write(&json!({ "version": 2, "upstream": up(), "harness": { "command": [""] } }));
+        assert!(err(&s.0).contains("harness.command must be a non-empty array of strings"));
+        s.write(&json!({ "version": 2, "upstream": up(), "harness": { "command": ["h", ""] } }));
+        assert_eq!(
+            load(&s.0).unwrap().unwrap().harness.unwrap().command.command,
+            Some(vec!["h".to_string(), String::new()])
+        );
+        // The runner counts attempts in 32 bits.
+        s.write(&json!({ "version": 2, "upstream": up(), "harness": { "attempts": 4294967296u64 } }));
+        assert!(err(&s.0).ends_with("harness.attempts must be at most 4294967295"));
         s.write(&json!({ "version": 2, "upstream": up(), "rebase": "sometimes" }));
         assert!(err(&s.0).contains("rebase must be one of all, conflicting, off"));
         std::fs::write(s.file(), "{ not json").unwrap();
@@ -959,6 +1037,53 @@ mod tests {
                 load(&s.0).unwrap().unwrap().harness.unwrap().command.kind.as_deref(),
                 Some(kind)
             );
+        }
+        // A known kind alone uses its built-in call; `plain` has none.
+        for kind in ["claude", "codex", "pi", "opencode"] {
+            s.write(&json!({ "version": 2, "upstream": up(), "harness": { "kind": kind } }));
+            let h = load(&s.0).unwrap().unwrap().harness.unwrap();
+            assert_eq!((h.command.kind.as_deref(), h.command.command), (Some(kind), None));
+        }
+    }
+
+    #[test]
+    fn a_task_entry_must_name_a_kind_or_a_command_and_limits_stay_top_level() {
+        let s = Scratch::new("tasks");
+        let with = |task: Value| {
+            s.write(
+                &json!({ "version": 2, "upstream": up(), "harness": { "kind": "claude", "tasks": { "check": task } } }),
+            )
+        };
+        with(json!({}));
+        assert!(err(&s.0).ends_with("harness.tasks.check must name a kind or a command"));
+        with(json!({ "kind": "plain" }));
+        assert!(err(&s.0).ends_with("harness.tasks.check.command is required when kind is plain"));
+        with(json!({ "timeout": "10m" }));
+        assert!(err(&s.0).ends_with("harness.tasks.check.timeout is not a task setting (kind, command)"));
+        with(json!({ "attempts": 2 }));
+        assert!(err(&s.0).ends_with("harness.tasks.check.attempts is not a task setting (kind, command)"));
+        with(json!({ "kind": "claude" }));
+        let h = load(&s.0).unwrap().unwrap().harness.unwrap();
+        assert_eq!(h.tasks.unwrap().check.unwrap().command, None);
+        with(json!({ "command": ["h"] }));
+        let h = load(&s.0).unwrap().unwrap().harness.unwrap();
+        assert_eq!(h.tasks.unwrap().check.unwrap().kind, None);
+    }
+
+    #[test]
+    fn the_old_timeout_key_is_refused_with_the_new_name() {
+        let s = Scratch::new("timeout-old");
+        s.write(&json!({ "version": 2, "upstream": up(), "harness": { "command": ["h"], "timeout_seconds": 900 } }));
+        assert!(err(&s.0).ends_with(": harness.timeout_seconds is now harness.timeout"));
+        s.write(&json!({ "version": 2, "upstream": up(), "harness": { "command": ["h"], "timeout": "1h30m" } }));
+        let h = load(&s.0).unwrap().unwrap().harness.unwrap();
+        assert_eq!(h.timeout, Some(Timeout::Text("1h30m".into())));
+        s.write(&json!({ "version": 2, "upstream": up(), "harness": { "command": ["h"], "timeout": 900 } }));
+        let h = load(&s.0).unwrap().unwrap().harness.unwrap();
+        assert_eq!(h.timeout, Some(Timeout::Seconds(900)));
+        for bad in [json!("ten"), json!("0s"), json!(0), json!(-1), json!(1.5), json!(true)] {
+            s.write(&json!({ "version": 2, "upstream": up(), "harness": { "command": ["h"], "timeout": bad } }));
+            assert!(err(&s.0).contains("harness.timeout must be a duration"), "{bad}");
         }
     }
 
@@ -1137,8 +1262,8 @@ mod tests {
         assert!(err(&s.0).ends_with(": branch must differ from upstream.branch"));
         s.write(&json!({ "version": 2, "upstream": up(), "base_recipe": "" }));
         assert!(err(&s.0).ends_with(": base_recipe must name a base recipe"));
-        s.write(&json!({ "version": 2, "upstream": up(), "harness": { "command": ["h"], "timeout_seconds": 0 } }));
-        assert!(err(&s.0).ends_with(": harness.timeout_seconds must be a positive number"));
+        s.write(&json!({ "version": 2, "upstream": up(), "harness": { "command": ["h"], "timeout": "0s" } }));
+        assert!(err(&s.0).ends_with(": harness.timeout must be a duration: 900, 90s, 10m or 1h30m"));
         s.write(&json!({ "version": 2, "upstream": up(), "harness": { "command": ["h"], "tasks": { "review": {} } } }));
         assert!(err(&s.0).ends_with(": harness.tasks.review is not a task (conflict, check, acceptance, rebase)"));
         s.write(&json!({ "version": 2, "upstream": up(),

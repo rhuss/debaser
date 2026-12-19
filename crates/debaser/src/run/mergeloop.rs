@@ -231,10 +231,10 @@ pub(crate) mod tests {
         });
         list.harness = harness.map(|script| HarnessConfig {
             command: HarnessCommand {
-                command: vec!["sh".into(), "-c".into(), script.into()],
+                command: Some(vec!["sh".into(), "-c".into(), script.into()]),
                 kind: None,
             },
-            timeout_seconds: None,
+            timeout: None,
             attempts: Some(2),
             tasks: None,
         });
