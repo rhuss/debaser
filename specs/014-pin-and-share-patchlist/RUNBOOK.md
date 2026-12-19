@@ -52,7 +52,7 @@ No fixtures: everything runs against local bare git repositories in a temporary 
 CARGO_TARGET_DIR=/private/tmp/claude-501/s/033203559592/scratchpad/tgt-014 nice -n 15 cargo build --release -p debaser && /private/tmp/claude-501/s/033203559592/scratchpad/tgt-014/release/debaser --version && /private/tmp/claude-501/s/033203559592/scratchpad/tgt-014/release/debaser --help 2>&1 | rg '^\s+(pin|export|import)\b'
 ```
 
-**What you should see:** cargo ends with `Finished` for the `release` profile, then `debaser 0.2.2-dev+` and a commit id, then help lines starting with `pin`, `export` and `import`.
+**What you should see:** cargo ends with `Finished` for the `release` profile, then `debaser 0.2.3-dev+` and a commit id, then help lines starting with `pin`, `export` and `import`.
 
 **If you see something else:** a compile error means the branch does not build here; stop. Missing help lines mean the usage text of spec 014 is not in this build.
 
