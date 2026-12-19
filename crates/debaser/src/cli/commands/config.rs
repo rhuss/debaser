@@ -52,7 +52,7 @@ fn show(ctx: &Context, o: &Options) -> Result<Outcome> {
     }
     if o.json {
         return Ok(Outcome {
-            json: Some(settings_json(list, prefix)),
+            json: Some(settings_json(list, prefix, &default_tree(ctx))),
             ..Outcome::default()
         });
     }
@@ -71,7 +71,7 @@ fn show(ctx: &Context, o: &Options) -> Result<Outcome> {
 
 /// The `--json` document (contracts/json.md): every shown setting mapped to
 /// its effective value and its source, in display order.
-fn settings_json(list: &PatchList, prefix: Option<&str>) -> Value {
+fn settings_json(list: &PatchList, prefix: Option<&str>, tree: &str) -> Value {
     let show = |key: &str| prefix.is_none_or(|p| settings::matches_prefix(key, p));
     let mut doc = Map::new();
     // The top-level settings in table order; the task leaves nest below.
@@ -80,7 +80,7 @@ fn settings_json(list: &PatchList, prefix: Option<&str>) -> Value {
         .filter(|s| !s.key.starts_with("harness.tasks."))
     {
         if show(setting.key) {
-            doc.insert(setting.key.to_string(), json_entry(setting, list));
+            doc.insert(setting.key.to_string(), json_entry(setting, list, tree));
         }
     }
     let tasks_shown =
@@ -95,7 +95,7 @@ fn settings_json(list: &PatchList, prefix: Option<&str>) -> Value {
                 if leaf_shown(key.as_str(), prefix)
                     && let Some(setting) = settings::find(&key)
                 {
-                    entry.insert(leaf.to_string(), json_entry(setting, list));
+                    entry.insert(leaf.to_string(), json_entry(setting, list, tree));
                 }
             }
             if !entry.is_empty() {
@@ -116,9 +116,14 @@ fn leaf_shown(key: &str, prefix: Option<&str>) -> bool {
     prefix.is_none_or(|p| settings::matches_prefix(key, p))
 }
 
-/// One setting's `{value, source}` object.
-fn json_entry(setting: &settings::Setting, list: &PatchList) -> Value {
-    let value = setting.value(list).unwrap_or(Value::Null);
+/// One setting's `{value, source}` object. The base recipe and the build
+/// directory show their effective defaults, as the display does.
+fn json_entry(setting: &settings::Setting, list: &PatchList, tree: &str) -> Value {
+    let value = setting.value(list).unwrap_or_else(|| match setting.key {
+        "base_recipe" => json!("auto"),
+        "tree" => json!(tree),
+        _ => Value::Null,
+    });
     let source = if setting.is_set(list) { "set" } else { "default" };
     json!({ "value": value, "source": source })
 }
@@ -198,10 +203,8 @@ fn unset(ctx: &mut Context, o: &Options) -> Result<Outcome> {
     let _lock = lock::acquire(&ctx.dir, "config unset", &clock::now_iso())?;
     refuse_branch_change_while_stopped(ctx, key)?;
     let mut list = loaded(ctx)?;
-    // `branch` always stays in the file: at the default it is already unset.
-    let at_default =
-        !setting.is_set(&list) || (key == "branch" && list.branch == crate::core::patchlist::DEFAULT_BRANCH);
-    if at_default {
+    // `branch` always stays in the file; `is_set` counts it at the default as unset.
+    if !setting.is_set(&list) {
         let value = shown_in(ctx, setting, &list);
         return Ok(Outcome::new(
             Exit::Ok,
@@ -472,7 +475,7 @@ mod tests {
     #[test]
     fn the_json_document_maps_every_setting_to_its_value_and_source_in_order() {
         let l = list();
-        let doc = settings_json(&l, None);
+        let doc = settings_json(&l, None, "../widget-debaser");
         let keys: Vec<&str> = doc.as_object().unwrap().keys().map(String::as_str).collect();
         assert_eq!(
             keys,
@@ -490,10 +493,13 @@ mod tests {
                 "harness.tasks",
             ]
         );
-        assert_eq!(doc["branch"], json!({ "value": "debaser", "source": "set" }));
-        assert_eq!(doc["base_recipe"], json!({ "value": null, "source": "default" }));
+        assert_eq!(doc["branch"], json!({ "value": "debaser", "source": "default" }));
+        assert_eq!(doc["base_recipe"], json!({ "value": "auto", "source": "default" }));
         assert_eq!(doc["rebase"], json!({ "value": "all", "source": "set" }));
-        assert_eq!(doc["tree"], json!({ "value": null, "source": "default" }));
+        assert_eq!(
+            doc["tree"],
+            json!({ "value": "../widget-debaser", "source": "default" })
+        );
         assert_eq!(doc["publish.remote"], json!({ "value": null, "source": "default" }));
         assert_eq!(doc["harness.kind"], json!({ "value": null, "source": "default" }));
         assert_eq!(doc["harness.command"], json!({ "value": null, "source": "default" }));
@@ -520,7 +526,7 @@ mod tests {
                 ..Default::default()
             }),
         });
-        let doc = settings_json(&l, None);
+        let doc = settings_json(&l, None, "../widget-debaser");
         assert_eq!(doc["harness.kind"], json!({ "value": "claude", "source": "set" }));
         assert_eq!(
             doc["harness.command"],
@@ -538,7 +544,10 @@ mod tests {
         assert_eq!(doc["harness.tasks"]["source"], json!("set"));
         // A bare number of seconds stays a number in the document.
         l.harness.as_mut().unwrap().timeout = Some(Timeout::Seconds(90));
-        assert_eq!(settings_json(&l, None)["harness.timeout"]["value"], json!(90));
+        assert_eq!(
+            settings_json(&l, None, "../widget-debaser")["harness.timeout"]["value"],
+            json!(90)
+        );
     }
 
     #[test]
@@ -559,13 +568,13 @@ mod tests {
                 ..Default::default()
             }),
         });
-        let branch = settings_json(&l, Some("branch"));
+        let branch = settings_json(&l, Some("branch"), "../widget-debaser");
         assert_eq!(branch.as_object().unwrap().len(), 1);
         assert!(branch.get("branch").is_some());
-        let harness = settings_json(&l, Some("harness"));
+        let harness = settings_json(&l, Some("harness"), "../widget-debaser");
         assert!(harness.get("harness.kind").is_some());
         assert!(harness.get("branch").is_none());
-        let leaf = settings_json(&l, Some("harness.tasks.check.kind"));
+        let leaf = settings_json(&l, Some("harness.tasks.check.kind"), "../widget-debaser");
         assert_eq!(leaf["harness.tasks"]["value"]["check"].as_object().unwrap().len(), 1);
         assert!(leaf["harness.tasks"]["value"]["check"].get("kind").is_some());
         assert!(leaf["harness.tasks"]["value"]["check"].get("command").is_none());

@@ -264,8 +264,12 @@ impl Setting {
         }
     }
 
-    /// Whether the file holds this key (provenance `set`).
+    /// Whether the file holds this key (provenance `set`). `branch` is always
+    /// in the file, so it counts as set only when it differs from the default.
     pub fn is_set(&self, list: &PatchList) -> bool {
+        if self.key == "branch" {
+            return list.branch != DEFAULT_BRANCH;
+        }
         self.get(list).is_some()
     }
 
@@ -685,8 +689,12 @@ mod tests {
     #[test]
     fn provenance_is_presence_based_not_value_based() {
         let mut l = list();
-        // Branch and rebase are in the bootstrap, so they are set.
+        // Rebase is in the bootstrap, so it is set. Branch is always in the
+        // file and counts as set only when it differs from the default.
+        assert!(!find("branch").unwrap().is_set(&l));
+        l.branch = "integration".into();
         assert!(find("branch").unwrap().is_set(&l));
+        l.branch = DEFAULT_BRANCH.into();
         assert!(find("rebase").unwrap().is_set(&l));
         // Keys the file does not hold are defaults, even when the value equals one.
         assert!(!find("harness.attempts").unwrap().is_set(&l));

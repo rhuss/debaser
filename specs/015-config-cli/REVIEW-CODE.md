@@ -116,3 +116,10 @@ Key fixes applied:
 Remaining (Minor and Notable, details in review-findings.md): formatting helpers and key re-parsing in the command module, the `origin` default and kind resolution still written twice, a few spec-stated behaviors without a dedicated assertion, and six Notables captured to brainstorm/idea-inbox.md (enum-keyed registry, typed validator, built-in agents reading project-level agent configuration, timeout hints naming `config set`, save rewriting `$schema`, publish targets on another remote needing a placeholder).
 
 Post-fix spec coverage: 25/25 FRs still implemented (no requirement code removed).
+
+## Decisions after review (2026-12-19)
+
+- `config --json` shows the effective defaults for `base_recipe` (`"auto"`) and `tree` (the build directory beside the checkout), as the display does, instead of `null`.
+- `branch` reads `default` when it equals `debaser`: the file always holds it, so presence cannot tell. Every other key stays presence-based.
+- Exit codes: refusals exit 1, as every other debaser command does for usage and precondition errors; exit 2 stays reserved for a stop at a merge conflict. The CLI contract was corrected to say so.
+- The built-in agents reading configuration from the build directory is left for a follow-up (idea inbox).

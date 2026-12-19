@@ -12,7 +12,7 @@ One configurable key path in `patches.json`.
 | `set(&mut PatchList, Value)` | validate and write |
 | `unset(&mut PatchList)` | remove; drop a group that becomes empty |
 
-**Provenance**: `None` from `get` is `default` (the built-in default applies); `Some` is `set`. Presence-based, not value-based.
+**Provenance**: `None` from `get` is `default` (the built-in default applies); `Some` is `set`. Presence-based, not value-based, with one exception: `branch` is always in the file, so it is `set` only when it differs from `debaser`.
 
 **Settings table** (key → type → default):
 

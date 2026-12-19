@@ -381,10 +381,10 @@ mod tests {
         ] {
             assert!(out.contains(expected), "missing {expected:?} in\n{out}");
         }
-        // Branch and rebase are written by the bootstrap: they are set.
+        // Branch at its default reads as a default, though the file holds it.
         assert!(
             out.lines()
-                .any(|l| l.starts_with("branch        debaser") && l.ends_with("set"))
+                .any(|l| l.starts_with("branch        debaser") && l.ends_with("default"))
         );
         // The timeout and attempts defaults are marked default.
         assert!(

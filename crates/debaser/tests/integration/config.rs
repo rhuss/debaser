@@ -181,11 +181,11 @@ fn config_shows_every_setting_with_its_value_and_whether_it_is_a_default() {
             .unwrap_or_else(|| panic!("no {key} {value} in\n{}", r.out));
         assert!(line.trim_end().ends_with("default"), "{line}");
     }
-    // The branch and rebase the bootstrap writes read as set.
+    // The bootstrap's branch is the default, so it reads as one.
     assert!(
         r.out
             .lines()
-            .any(|l| l.starts_with("branch        ") && l.ends_with("set"))
+            .any(|l| l.starts_with("branch        ") && l.ends_with("default"))
     );
     assert!(
         r.out
@@ -608,13 +608,17 @@ fn config_json_prints_every_setting_with_its_value_and_source() {
     let keys: Vec<&str> = doc.as_object().unwrap().keys().map(String::as_str).collect();
     assert_eq!(keys.first(), Some(&"branch"));
     assert_eq!(keys.last(), Some(&"harness.tasks"));
-    assert_eq!(doc["branch"], json!({ "value": "debaser", "source": "set" }));
+    assert_eq!(doc["branch"], json!({ "value": "debaser", "source": "default" }));
+    assert_eq!(doc["base_recipe"], json!({ "value": "auto", "source": "default" }));
+    assert!(
+        doc["tree"]["value"].as_str().is_some_and(|t| t.ends_with("-debaser")),
+        "{doc}"
+    );
     assert_eq!(doc["harness.kind"], json!({ "value": null, "source": "default" }));
     assert_eq!(doc["harness.command"], json!({ "value": null, "source": "default" }));
     assert_eq!(doc["harness.timeout"], json!({ "value": "15m", "source": "default" }));
     assert_eq!(doc["harness.attempts"], json!({ "value": 3, "source": "default" }));
     assert_eq!(doc["harness.tasks"], json!({ "value": {}, "source": "default" }));
-    assert_eq!(doc["tree"], json!({ "value": null, "source": "default" }));
 
     // With a profile, the command is the expanded argv with source default.
     edit_list(&w, |list| {

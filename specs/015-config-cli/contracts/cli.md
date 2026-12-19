@@ -82,4 +82,4 @@ debaser config: harness.attempts must be a whole number, at least 1
 
 ## Exit codes
 
-0 on success, including an `unset` of a value that was never set (reported as already the default); 2 for usage errors (unknown key, bad value, missing argument); 1 when the lock or a load refusal stops the command, as other commands do.
+0 on success, including an `unset` of a value that was never set (reported as already the default); 1 for every refusal (unknown key, bad value, missing argument, the lock, a load refusal), as debaser's other commands use 1 for usage and precondition errors. Exit 2 stays reserved for a stop at a merge conflict.
