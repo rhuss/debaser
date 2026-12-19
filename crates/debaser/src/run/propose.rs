@@ -266,8 +266,7 @@ fn commits(ctx: &Context, fetch: bool) -> Result<Commits> {
     );
     ctx.meter("fetch", 0, list.patches.len() + 1);
     let base = fetch_base(ctx, list, "propose")?;
-    base.warn(ctx);
-    let upstream = base.tip;
+    let upstream = base.tip.clone();
     let mut events: Vec<Event> = Vec::new();
     let (mut commit, mut skip) = (Vec::new(), Vec::new());
     for (at, p) in list.patches.iter().enumerate() {
@@ -296,6 +295,9 @@ fn commits(ctx: &Context, fetch: bool) -> Result<Commits> {
             count(list.patches.len(), "patch", "patches")
         )),
     );
+    // A moved tag or an unreachable upstream, after the fetch task as the
+    // patches' warnings below.
+    base.warn(ctx);
     for e in &events {
         let label = if e.kind.ends_with("warning") { "warning" } else { "note" };
         let patch = e.patch.as_ref().map(|p| format!("{p}: ")).unwrap_or_default();
