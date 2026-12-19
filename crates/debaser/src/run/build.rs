@@ -93,6 +93,8 @@ pub fn build(ctx: &mut Context, o: &BuildOptions) -> Result<Outcome> {
         UpstreamTip {
             r#ref: format!("refs/remotes/{remote}/{}", list.upstream.branch),
             tip: String::new(),
+            tracked: None,
+            pin: None,
         },
         Phase::Merge { cursor: 0 },
     );
@@ -133,12 +135,11 @@ pub fn build(ctx: &mut Context, o: &BuildOptions) -> Result<Outcome> {
         end_fetch_stage(ctx, &mut run)?;
     }
     save(ctx, &mut run)?;
-    let remote_branch = format!("{remote}/{}", list.upstream.branch);
-    ctx.progress(&format!(
-        "resetting {} to {remote_branch} ({})",
-        list.branch,
-        short(Some(&run.upstream.tip))
-    ));
+    let remote_branch = match &run.upstream.pin {
+        Some(pin) => format!("upstream {}", pin.named()),
+        None => format!("{remote}/{} ({})", list.upstream.branch, short(Some(&run.upstream.tip))),
+    };
+    ctx.progress(&format!("resetting {} to {remote_branch}", list.branch));
     if let Err(e) = must(&repo, &["checkout", "--quiet", "-B", &list.branch, &run.upstream.tip]) {
         // Nothing was reset: forget the run so the checkout is as it was.
         if let Some(start) = &run.start.artifact {

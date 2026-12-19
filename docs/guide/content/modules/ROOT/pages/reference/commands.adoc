@@ -299,7 +299,44 @@ See xref:reference/recipe-toml.adoc#format[Format version and schema].
 JSON: no
 |Asks to confirm the trust when the project recipe is new or changed; without a terminal, the command then refuses.
 Fetches the upstream branch, shows the commands of the project recipe, and records the trust after a yes.
+Under a pin, it reads the project recipe at the pinned commit, which is the one a pinned build uses.
 See xref:recipe-author/recipes.adoc#trust[Trust the project's recipe].
+
+|`pin [<tag>\|<commit>]`
+|`--clear` +
+`--json`
+|Lock: yes +
+JSON: yes
+|Terminal questions: none.
+Without an argument, prints the pin, or the upstream branch that builds follow.
+With a tag or a full or abbreviated commit, resolves it against the upstream remote and records the full commit and the tag as `upstream.pin`; refuses branch names, pull requests and anything upstream cannot provide.
+`--clear` removes the pin.
+Setting or clearing refuses while a run is stopped or running.
+See xref:user/patch-list.adoc#pin-a-release[Pin a release and share the list].
+
+|`export`
+|`--output <file>`
+|Lock: no +
+JSON: always
+|Terminal questions: none.
+Writes the patch list as one shared file (`schemas/shared-1.json`) on standard output, or to `--output <file>`.
+Fetches nothing; stops when an own branch has no pushed copy on a public fork.
+Checks the fork the way a receiver reads it, without credentials, and stops for a fork that is not publicly readable.
+Stops when the local recipe or a prompt file it inlines holds a URL with credentials or a GitHub or GitLab token, naming the file and line.
+Warns, naming the file and line, when one of them names an absolute path of this machine (starting with `/`, `~/` or a drive such as `C:\`), which the receiver may need to change.
+See xref:user/patch-list.adoc#share-the-list[Share the list].
+
+|`import <file>`
+|`--into <dir>` +
+`--branch <name>` +
+`--yes` +
+`--json`
+|Lock: when it adopts a clone +
+JSON: yes
+|Asks before it imports the commands and agent prompts the file brings, which `--yes` answers; without a terminal and without `--yes`, it refuses and lists them.
+Runs without a repository: outside a clone it clones upstream, inside a clone of the same upstream it adopts that clone.
+Never builds, never fetches patches, and prints the commands to run next.
+See xref:user/patch-list.adoc#import-a-shared-list[Import a shared list].
 |===
 
 [#options]
@@ -429,8 +466,36 @@ See xref:user/publish.adoc#take-over[Take over an existing branch].
 |`--fetch`
 |`status`
 |Fetches the upstream branch first, and the published branch when the patch list has a publish target; a failed fetch prints a warning and the command goes on.
+Under a pin, it fetches the pinned commit too.
 See xref:user/status.adoc#fetch[Check against the latest upstream].
 |no fetch
+
+|`--clear`
+|`pin`
+|Removes the pin, so builds follow the upstream branch head again.
+A usage error together with a tag or a commit.
+|pin kept
+
+|`--output <file>`
+|`export`
+|Writes the shared file there, atomically, and prints how many patches it holds.
+|standard output
+
+|`--into <dir>`
+|`import`
+|Clones upstream into this directory, which must be empty or missing.
+Refused inside a clone.
+|the repository's name
+
+|`--branch <name>`
+|`import`
+|Names the integration branch instead of the file's `branch`.
+|the file's `branch`
+
+|`--yes`
+|`import`
+|Imports the commands and agent prompts the file brings without asking.
+|asked on a terminal, else refused
 |===
 
 == Terminal behavior

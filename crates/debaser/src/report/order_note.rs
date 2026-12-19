@@ -71,6 +71,7 @@ mod tests {
             repo: "acme/widget".into(),
             remote: "upstream".into(),
             branch: "main".into(),
+            pin: None,
         });
         list.patches = names.iter().map(|n| patch(n)).collect();
         ctx.list = Some(list);

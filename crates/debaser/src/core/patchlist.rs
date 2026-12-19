@@ -257,6 +257,42 @@ pub struct Upstream {
     /// The upstream branch (default `main`).
     #[cfg_attr(feature = "schema", schemars(example = &"main"))]
     pub branch: String,
+    /// The commit builds start from instead of the branch tip; absent: follow the branch head.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(example = examples::pin()))]
+    pub pin: Option<UpstreamPin>,
+}
+
+/// A pinned upstream commit (spec 014): what builds, and the tag it came from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct UpstreamPin {
+    /// The full commit SHA builds start from.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(regex(pattern = r"^[0-9a-f]{40}$"), example = &"3f2a1b0c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a")
+    )]
+    pub commit: String,
+    /// The tag the pin came from; absent for a commit pin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(example = &"v1.2.3"))]
+    pub tag: Option<String>,
+}
+
+impl UpstreamPin {
+    /// The first seven characters of the commit.
+    pub fn short(&self) -> &str {
+        &self.commit[..self.commit.len().min(7)]
+    }
+
+    /// How messages name the pin: `<tag> (<short>)`, or the short commit alone.
+    pub fn named(&self) -> String {
+        match &self.tag {
+            Some(tag) => format!("{tag} ({})", self.short()),
+            None => self.short().to_string(),
+        }
+    }
 }
 
 /// Where builds are published (spec 009): a branch that only ever moves by
@@ -341,6 +377,9 @@ mod examples {
     pub fn upstream() -> Value {
         json!({ "repo": "acme/widget", "remote": "upstream", "branch": "main" })
     }
+    pub fn pin() -> Value {
+        json!({ "commit": "3f2a1b0c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a", "tag": "v1.2.3" })
+    }
     pub fn harness() -> Value {
         json!({ "command": ["claude", "-p"], "kind": "claude", "attempts": 2, "tasks": tasks() })
     }
@@ -419,10 +458,15 @@ pub fn validate(raw: &Value, path: &str) -> Result<PatchList> {
         Some(repo) if is_repo_name(repo) => repo.to_string(),
         _ => return Err(fail(format!("{path}: upstream.repo must be owner/repo"))),
     };
+    let pin = match up.get("pin") {
+        None => None,
+        Some(v) => Some(upstream_pin(v, path)?),
+    };
     let upstream = Upstream {
         repo,
         remote: up.get("remote").and_then(text).unwrap_or("upstream").to_string(),
         branch: up.get("branch").and_then(text).unwrap_or("main").to_string(),
+        pin,
     };
     let branch = r.get("branch").and_then(text).unwrap_or(DEFAULT_BRANCH).to_string();
     let mut patches = Vec::new();
@@ -486,6 +530,30 @@ pub fn validate(raw: &Value, path: &str) -> Result<PatchList> {
         list.publish = Some(publish(v, path)?);
     }
     Ok(list)
+}
+
+/// `upstream.pin`: a full commit and an optional tag without whitespace.
+fn upstream_pin(v: &Value, path: &str) -> Result<UpstreamPin> {
+    let Some(p) = v.as_object() else {
+        return Err(fail(format!(
+            "{path}: upstream.pin must be an object with a commit and an optional tag"
+        )));
+    };
+    let commit = match p.get("commit").and_then(Value::as_str) {
+        Some(c) if is_full_sha(c) => c.to_string(),
+        _ => return Err(fail(format!("{path}: upstream.pin.commit must be a full commit SHA"))),
+    };
+    let tag = match p.get("tag") {
+        None => None,
+        Some(Value::String(t)) if is_tag_name(t) => Some(t.clone()),
+        Some(_) => return Err(fail(format!("{path}: upstream.pin.tag must be a tag name"))),
+    };
+    Ok(UpstreamPin { commit, tag })
+}
+
+/// A non-empty tag name without whitespace or control characters.
+pub fn is_tag_name(name: &str) -> bool {
+    !name.is_empty() && !name.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 
 /// The publish target's shape only: whether it names upstream or the
@@ -845,6 +913,7 @@ mod tests {
             repo: "acme/widget".into(),
             remote: "upstream".into(),
             branch: "main".into(),
+            pin: None,
         }
     }
 
@@ -1117,6 +1186,67 @@ mod tests {
         ] {
             assert!(!is_branch_name(bad), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn an_upstream_pin_reads_back_as_written() {
+        let s = Scratch::new("pin");
+        let mut list = create(widget());
+        for tag in [Some("v1.2.3".to_string()), None] {
+            list.upstream.pin = Some(UpstreamPin {
+                commit: "3f2a1b0c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a".into(),
+                tag: tag.clone(),
+            });
+            save(&s.0, &list).unwrap();
+            let raw: Value = serde_json::from_str(&std::fs::read_to_string(s.file()).unwrap()).unwrap();
+            assert_eq!(raw["upstream"]["pin"].get("tag").is_some(), tag.is_some());
+            assert_eq!(load(&s.0).unwrap().unwrap(), list);
+        }
+        let pin = list.upstream.pin.clone().unwrap();
+        assert_eq!(pin.named(), "3f2a1b0");
+        let tagged = UpstreamPin {
+            tag: Some("v1.2.3".into()),
+            ..pin
+        };
+        assert_eq!(tagged.named(), "v1.2.3 (3f2a1b0)");
+    }
+
+    #[test]
+    fn an_unpinned_list_keeps_its_bytes() {
+        let s = Scratch::new("unpinned");
+        let text = serde_json::to_string_pretty(&json!({
+            "$schema": SCHEMA_URL, "version": 2,
+            "upstream": { "repo": "acme/widget", "remote": "upstream", "branch": "main" },
+            "branch": "debaser", "rebase": "all", "patches": [], "retired": []
+        }))
+        .unwrap()
+            + "\n";
+        std::fs::write(s.file(), &text).unwrap();
+        let list = load(&s.0).unwrap().unwrap();
+        assert_eq!(list.upstream.pin, None);
+        save(&s.0, &list).unwrap();
+        assert_eq!(std::fs::read_to_string(s.file()).unwrap(), text);
+    }
+
+    #[test]
+    fn a_bad_upstream_pin_is_refused() {
+        let s = Scratch::new("bad-pin");
+        let with = |pin: Value| {
+            s.write(&json!({ "version": 2,
+                "upstream": { "repo": "acme/widget", "branch": "main", "pin": pin } }))
+        };
+        with(json!({ "commit": "3f2a1b0" }));
+        assert!(err(&s.0).ends_with(": upstream.pin.commit must be a full commit SHA"));
+        with(json!({ "commit": "3F2A1B0C0D9E8F7A6B5C4D3E2F1A0B9C8D7E6F5A" }));
+        assert!(err(&s.0).ends_with(": upstream.pin.commit must be a full commit SHA"));
+        with(json!({ "tag": "v1" }));
+        assert!(err(&s.0).ends_with(": upstream.pin.commit must be a full commit SHA"));
+        for tag in [json!(""), json!("v 1"), json!(3)] {
+            with(json!({ "commit": "a".repeat(40), "tag": tag }));
+            assert!(err(&s.0).ends_with(": upstream.pin.tag must be a tag name"), "{tag}");
+        }
+        with(json!("v1.2.3"));
+        assert!(err(&s.0).ends_with(": upstream.pin must be an object with a commit and an optional tag"));
     }
 
     #[test]

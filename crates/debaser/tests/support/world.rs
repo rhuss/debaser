@@ -1085,6 +1085,23 @@ impl World {
         Ok(self.named(change, sha))
     }
 
+    /// An annotated tag `name` on `commit` in upstream (`github/acme/widget.git`),
+    /// made in the seed and pushed (spec 014).
+    pub fn tag(&self, name: &str, commit: &str) -> Res<()> {
+        let seed = self.seed.clone();
+        self.git(&seed, &["tag", "-a", "-m", name, name, commit])?;
+        self.git(&seed, &["push", "-q", "origin", &format!("refs/tags/{name}")])?;
+        Ok(())
+    }
+
+    /// Moves upstream's tag `name` to `commit` (a forced, annotated retag).
+    pub fn move_tag(&self, name: &str, commit: &str) -> Res<()> {
+        let seed = self.seed.clone();
+        self.git(&seed, &["tag", "-f", "-a", "-m", name, name, commit])?;
+        self.git(&seed, &["push", "-q", "-f", "origin", &format!("refs/tags/{name}")])?;
+        Ok(())
+    }
+
     /// Writes `<dir>/recipe.toml`, the user's local recipe.
     pub fn write_local_recipe(&self, text: &str) -> Res<()> {
         let dir = self.dir();

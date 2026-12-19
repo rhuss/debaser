@@ -364,7 +364,7 @@ fn summary(run: &RunState, built: &str, block: &[String], names: &Names) -> Vec<
     let n = run.merged.len();
     let mut out = vec![format!(
         "debaser: built {built} on upstream {} with {n} {}",
-        short(Some(&run.upstream.tip)),
+        crate::run::rebase_phase::base_name(run),
         if n == 1 { "patch" } else { "patches" }
     )];
     out.extend(
@@ -414,6 +414,7 @@ fn summary(run: &RunState, built: &str, block: &[String], names: &Names) -> Vec<
         )
     }));
     out.extend(of(run, "closed-warning").map(|(p, d)| format!("  warning: {p} {d}")));
+    out.extend(of(run, "base-warning").map(|(_, d)| format!("  warning: {d}")));
     out.extend(of(run, "warning").flat_map(|(p, d)| spread(&format!("  warning: {p}: "), d)));
     out.extend(of(run, "note").flat_map(|(p, d)| spread(&format!("  note: {p}: "), d)));
     out.extend(block.iter().cloned());

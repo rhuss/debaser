@@ -251,6 +251,7 @@ mod tests {
             repo: "acme/widget".into(),
             remote: "upstream".into(),
             branch: "main".into(),
+            pin: None,
         }));
         assert_eq!(ctx.list_of().unwrap().branch, "debaser");
         // Neither remote exists outside a repository: the patch list's name stays.

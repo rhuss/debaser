@@ -203,6 +203,15 @@ At run time, when the value is `upstream` and the clone has no such remote, deba
 A missing or empty value takes the default.
 When the first `debaser add` creates the file, it writes the default branch of the `upstream` remote: the remote's recorded `HEAD`, else the branch the remote advertises, else `main`.
 If you name upstream with `debaser add --upstream <owner>/<repo>` and the clone has no `upstream` remote, it writes `main`, without asking `origin`.
+
+|`upstream.pin`
+|object
+|absent
+|The upstream commit builds start from instead of the branch tip, set by `debaser pin <tag>` or `debaser pin <commit>` and removed by `debaser pin --clear`.
+`commit` is the full commit; otherwise: `upstream.pin.commit must be a full commit SHA`.
+`tag` is the tag the pin came from, absent for a commit pin; otherwise: `upstream.pin.tag must be a tag name`.
+Absent, builds follow the head of `upstream.remote`/`upstream.branch`, and the file reads as it did before pins existed.
+See xref:user/patch-list.adoc#pin-a-release[Pin a release and share the list].
 |===
 
 [#harness]

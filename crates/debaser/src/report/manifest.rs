@@ -9,7 +9,7 @@ use serde::Serialize;
 use crate::core::context::Context;
 use crate::core::errors::Result;
 use crate::core::json::{to_compact, write_json_atomic};
-use crate::core::patchlist::Source;
+use crate::core::patchlist::{Source, UpstreamPin};
 use crate::core::paths::{Env, Paths};
 use crate::core::runstate::RunState;
 use crate::git::git::head;
@@ -23,7 +23,27 @@ pub const VERSION: u64 = 2;
 pub struct ManifestUpstream {
     pub repo: String,
     pub branch: String,
+    /// The commit the build was made on: the pinned commit when pinned.
     pub commit: String,
+    /// The pin, only when the list was pinned (spec 014, FR-007).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pin: Option<ManifestPin>,
+}
+
+/// The pin as the JSON outputs show it (FR-007): `commit`, and `tag` or null.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ManifestPin {
+    pub commit: String,
+    pub tag: Option<String>,
+}
+
+impl From<&UpstreamPin> for ManifestPin {
+    fn from(p: &UpstreamPin) -> ManifestPin {
+        ManifestPin {
+            commit: p.commit.clone(),
+            tag: p.tag.clone(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -73,6 +93,7 @@ pub fn manifest_of(ctx: &Context, run: &RunState, commit: &str) -> Result<Manife
             repo: list.upstream.repo.clone(),
             branch: list.upstream.branch.clone(),
             commit: run.upstream.tip.clone(),
+            pin: run.upstream.pin.as_ref().map(ManifestPin::from),
         },
         commit: commit.to_string(),
         fork_url: push_url(ctx.snapshot()?, "origin").map(|u| without_credentials(&u)),
@@ -203,6 +224,7 @@ mod tests {
             repo: "acme/widget".into(),
             remote: "upstream".into(),
             branch: "main".into(),
+            pin: None,
         }));
         let mut run = RunState::new(
             Command::Build,
@@ -211,6 +233,8 @@ mod tests {
             UpstreamTip {
                 r#ref: "refs/remotes/upstream/main".into(),
                 tip: "u".repeat(40),
+                tracked: None,
+                pin: None,
             },
             Phase::Verify {
                 step: None,

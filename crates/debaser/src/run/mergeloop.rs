@@ -228,6 +228,7 @@ pub(crate) mod tests {
             repo: "acme/widget".into(),
             remote: "upstream".into(),
             branch: "main".into(),
+            pin: None,
         });
         list.harness = harness.map(|script| HarnessConfig {
             command: HarnessCommand {
@@ -250,6 +251,8 @@ pub(crate) mod tests {
             UpstreamTip {
                 r#ref: "refs/remotes/upstream/main".into(),
                 tip,
+                tracked: None,
+                pin: None,
             },
             Phase::Merge { cursor: 0 },
         );

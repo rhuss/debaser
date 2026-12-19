@@ -567,6 +567,7 @@ fn notes_items(run: &RunState) -> Vec<String> {
     let detail_of = |e: &crate::core::runstate::Event| e.detail.clone().unwrap_or_default();
     let mut notes: Vec<String> = Vec::new();
     notes.extend(of("closed-warning").map(|e| format!("- {}: {}", patch_of(e), detail_of(e))));
+    notes.extend(of("base-warning").map(|e| format!("- warning: {}", detail_of(e))));
     notes.extend(of("warning").flat_map(|e| spread(&format!("- warning: {}: ", patch_of(e)), &detail_of(e))));
     notes.extend(of("note").flat_map(|e| spread(&format!("- {}: ", patch_of(e)), &detail_of(e))));
     notes.extend(of("rebase-note").map(|e| format!("- {}", detail_of(e))));
@@ -638,7 +639,7 @@ fn report_text(
         handoffs.iter().map(|p| format!("- handoffs/{}", basename(p))).collect(),
         "none",
     );
-    let tip = short(Some(&run.upstream.tip));
+    let tip = crate::run::rebase_phase::base_name(run);
     let kind = if run.command == Command::Rebase {
         RunKind::Rebase
     } else {
@@ -1032,10 +1033,12 @@ fn result(
     }
     doc.insert("outcome".into(), json!(outcome_of(code)));
     doc.insert("exitCode".into(), json!(code.code()));
-    doc.insert(
-        "upstream".into(),
-        json!({ "ref": run.upstream.r#ref, "tip": run.upstream.tip, "newCommits": pulled }),
-    );
+    let mut upstream = json!({ "ref": run.upstream.r#ref, "tip": run.upstream.tip, "newCommits": pulled });
+    // Only when pinned (spec 014, FR-007).
+    if let (Some(pin), Value::Object(up)) = (&run.upstream.pin, &mut upstream) {
+        up.insert("pin".into(), json!({ "commit": pin.commit, "tag": pin.tag }));
+    }
+    doc.insert("upstream".into(), upstream);
     doc.insert("patches".into(), Value::Array(patches));
     let steps: Vec<Value> = if build {
         step_results(ctx, run, code)?
@@ -1748,6 +1751,7 @@ mod tests {
             repo: "acme/widget".into(),
             remote: "upstream".into(),
             branch: "main".into(),
+            pin: None,
         });
         list.patches = vec![crate::core::patchlist::Patch {
             source: Source::Pr {
@@ -1782,6 +1786,7 @@ mod tests {
             repo: "acme/widget".into(),
             remote: "upstream".into(),
             branch: "main".into(),
+            pin: None,
         });
         let rebased = |name: &str, push: PushOutcome| {
             let mut r = result_for(name, "rebased", false);
@@ -1873,6 +1878,7 @@ mod tests {
                 repo: "acme/widget".into(),
                 remote: "upstream".into(),
                 branch: "main".into(),
+                pin: None,
             }),
         );
         assert_eq!(

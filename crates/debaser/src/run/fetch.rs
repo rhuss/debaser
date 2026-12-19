@@ -40,6 +40,7 @@ use crate::proc::Canceller;
 use crate::publish::marker::is_own_publish;
 use crate::publish::summary::ForeignSummary;
 use crate::publish::{Head, fetch_head};
+use crate::run::base::{Base, fetch_base, newer_than_pin, newer_warning};
 use crate::run::common::{end_item, load_run_recipe, start_item};
 use crate::run::live;
 use crate::run::merged_state::{merge_commit_in, merged_not_into, merged_on_upstream};
@@ -84,13 +85,36 @@ pub fn fetch_all(ctx: &mut Context, run: &mut RunState, jobs: usize) -> Result<(
     let remote = ctx.upstream_remote()?;
     start_item(run, "fetch");
     ctx.progress(&format!("fetching {remote} {}", list.upstream.branch));
-    run.upstream.tip = fetch_remote(&ctx.repo, &remote, &list.upstream.branch)?;
+    let base = fetch_base(ctx, &list, "build")?;
+    set_base(run, &base, &remote, &list.upstream.branch);
     let tip = run.upstream.tip.clone();
     load_run_recipe(ctx, run, &tip)?;
-    let plan = fetch_patches(ctx, &list.patches, &tip, jobs, &mut run.events)?;
+    // The tracked tip the rebase phase reads too: `None` unpinned, and pinned
+    // while upstream is unreachable and no remote-tracking ref is known.
+    let plan = fetch_patches(
+        ctx,
+        &list.patches,
+        &tip,
+        run.upstream.tracked.as_deref(),
+        jobs,
+        &mut run.events,
+    )?;
     run.plan.extend(plan);
     end_item(run, "fetch", 0);
     Ok(())
+}
+
+/// Records the run's upstream base (spec 014, R2): the tip it builds on and,
+/// when pinned, the pin, the tracked tip, the pin's ref, and the warnings of
+/// the fetch (a moved tag, an unreachable upstream).
+pub fn set_base(run: &mut RunState, base: &Base, remote: &str, branch: &str) {
+    run.upstream.tip = base.tip.clone();
+    run.upstream.r#ref = base.r#ref(remote, branch);
+    run.upstream.tracked = base.tracked.clone();
+    run.upstream.pin = base.pin.clone();
+    for warning in &base.warnings {
+        event(&mut run.events, "base-warning", None, Some(warning.clone()));
+    }
 }
 
 /// Ends the fetch stage in the live view with the patches fetched.
@@ -145,6 +169,9 @@ struct Fetcher<'a> {
     /// For the remotes only: fetching changes refs, which are read from git.
     snap: &'a RepoSnapshot,
     upstream: FetchUpstream,
+    /// The tracked branch tip when the list is pinned (`upstream.tip` is the
+    /// pin): patches that bring commits newer than the pin get a warning.
+    tracked: Option<String>,
     cancel: Option<&'a Canceller>,
     /// How many fetches (and gh lookups of one shared fetch) run at once.
     jobs: usize,
@@ -164,6 +191,7 @@ impl<'a> Fetcher<'a> {
                 branch: list.upstream.branch.clone(),
                 tip: upstream_tip.to_string(),
             },
+            tracked: None,
             cancel,
             jobs: 1,
         })
@@ -295,7 +323,14 @@ impl<'a> Fetcher<'a> {
             if into_upstream {
                 planned.skip = Some(Skip::Merged);
             } else if merged_upstream && !is_ancestor(self.repo, &commit, upstream_tip) {
-                let detail = if patch.pin.is_some() {
+                // Under a pin the merge may be in the tracked branch, only not in the pin (FR-008).
+                let after_pin = self.tracked.as_deref().is_some_and(|tracked| {
+                    merge_commit_in(self.repo, pr.merge_commit.as_deref(), tracked)
+                        || is_ancestor(self.repo, &commit, tracked)
+                });
+                let detail = if after_pin {
+                    "the PR is merged upstream after the pin; merging it".to_string()
+                } else if patch.pin.is_some() {
                     format!(
                         "the PR is merged; {} doesn't contain the pinned commit, so merging it",
                         list.upstream.branch
@@ -318,6 +353,17 @@ impl<'a> Fetcher<'a> {
                 Source::Pr { .. } => Skip::Merged,
                 _ => Skip::Contained,
             });
+        }
+        // Under a pin, a PR or fork branch based on a newer upstream brings
+        // those commits in: merged all the same, with a warning (FR-004a).
+        if let Some(tracked) = &self.tracked
+            && planned.skip.is_none()
+            && !matches!(patch.source, Source::Branch { .. })
+        {
+            let n = newer_than_pin(self.repo, &commit, upstream_tip, tracked);
+            if n > 0 {
+                event(events, "base-warning", Some(&shown), Some(newer_warning(&shown, n)));
+            }
         }
         Ok(planned)
     }
@@ -491,6 +537,7 @@ pub fn fetch_patches(
     ctx: &Context,
     patches: &[Patch],
     upstream_tip: &str,
+    tracked: Option<&str>,
     jobs: usize,
     events: &mut Vec<Event>,
 ) -> Result<Vec<PlannedPatch>> {
@@ -499,6 +546,7 @@ pub fn fetch_patches(
     let cancel = Canceller::new();
     let f = Fetcher {
         jobs,
+        tracked: tracked.map(String::from),
         ..Fetcher::new(ctx, upstream_tip, Some(&cancel))?
     };
     let units = units(&f, patches, parallel);
@@ -633,6 +681,7 @@ mod tests {
             repo: "acme/widget".into(),
             remote: "upstream".into(),
             branch: "main".into(),
+            pin: None,
         });
         list.patches = patches.iter().map(|p| branch(p)).collect();
         ctx.list = Some(list);
@@ -647,6 +696,8 @@ mod tests {
             UpstreamTip {
                 r#ref: "refs/remotes/upstream/main".into(),
                 tip: String::new(),
+                tracked: None,
+                pin: None,
             },
             Phase::Merge { cursor: 0 },
         )
@@ -668,6 +719,46 @@ mod tests {
             buf.lock().unwrap().stderr_text(),
             "debaser: fetching upstream main\ndebaser: fetching mine\ndebaser: fetching old\n"
         );
+    }
+
+    /// Spec 014: under a pin with upstream unreachable, the fetch phase and
+    /// the rebase phase read one tracked tip, `run.upstream.tracked`: the
+    /// remote-tracking ref when there is one, else none (never the pin).
+    #[test]
+    fn an_unreachable_pinned_upstream_records_the_tracked_tip_the_patches_were_fetched_against() {
+        let (up, repo, mut ctx, _buf) = world("fetch-pin-offline", &["mine"]);
+        let pinned = up.run(&["rev-parse", "HEAD"]);
+        ctx.list.as_mut().unwrap().upstream.pin = Some(crate::core::patchlist::UpstreamPin {
+            commit: pinned.clone(),
+            tag: None,
+        });
+        repo.run(&["remote", "set-url", "upstream", "/nonexistent/upstream.git"]);
+        let warnings = |r: &RunState| -> Vec<String> {
+            r.events
+                .iter()
+                .filter(|e| e.kind == "base-warning")
+                .filter_map(|e| e.detail.clone())
+                .collect()
+        };
+        let offline = format!(
+            "upstream unreachable; building the pinned commit {} found locally",
+            &pinned[..7]
+        );
+        // The remote-tracking ref is the tracked tip while upstream is unreachable.
+        let mut r = run();
+        fetch_all(&mut ctx, &mut r, 1).unwrap();
+        assert_eq!(r.upstream.tip, pinned);
+        assert_eq!(r.upstream.tracked.as_deref(), Some(pinned.as_str()));
+        assert_eq!(warnings(&r), std::slice::from_ref(&offline));
+        // Without one, no tracked tip: the run builds on the pin alone.
+        repo.run(&["update-ref", "-d", "refs/remotes/upstream/main"]);
+        let mut r = run();
+        fetch_all(&mut ctx, &mut r, 1).unwrap();
+        assert_eq!(r.upstream.tip, pinned);
+        assert_eq!(r.upstream.tracked, None);
+        assert_eq!(warnings(&r), [offline]);
+        let planned: Vec<_> = r.plan.iter().map(|p| (p.display.as_str(), p.skip)).collect();
+        assert_eq!(planned, vec![("mine", None)]);
     }
 
     /// Spec 011, T008: a diverged own branch is planned at its local copy
