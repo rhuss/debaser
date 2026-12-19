@@ -12,7 +12,7 @@ Expected: every setting with a value and a `default` or `set` marker; `harness` 
 
 ```bash
 debaser config harness
-debaser config --json | jq '.harness.kind'
+debaser config --json | jq '.["harness.kind"]'
 ```
 
 Expected: the subtree only, and `{"value": null, "source": "default"}`.
@@ -33,7 +33,7 @@ and a warning when `claude` is not on `PATH`.
 
 ```bash
 debaser config set harness.command "claude-private -p {prompt_file} --allowedTools Read,Edit"
-debaser config --json | jq '.harness.command'
+debaser config --json | jq '.["harness.command"]'
 ```
 
 Expected: the custom argv with `source: set`, and a run would start `claude-private`.
@@ -69,7 +69,7 @@ Expected: refused, listing `claude, codex, pi, opencode, plain`.
 ```bash
 debaser config set harness.timeout 10m
 debaser config set harness.timeout 1h30m
-debaser config --json | jq -r '.harness.timeout.value'
+debaser config --json | jq -r '.["harness.timeout"].value'
 debaser config set harness.timeout ten
 ```
 
@@ -109,10 +109,11 @@ Expected: refused as a concurrent run, file untouched.
 ## 6. Build with a profile
 
 ```bash
+debaser config set harness.kind claude
 debaser build
 ```
 
-Expected: on a conflict, the agent runs with the effective call; the stop and log name the same command the display shows. `harness.timeout` appears by name in the timeout stop.
+Expected: section 5 left no agent, so the kind is set again first; on a conflict, the agent runs with the effective call; the stop and log name the same command the display shows. `harness.timeout` appears by name in the timeout stop.
 
 ## 7. Checks
 

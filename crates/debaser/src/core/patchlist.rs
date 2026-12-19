@@ -143,7 +143,8 @@ pub struct RetiredPatch {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct HarnessCommand {
     /// The command as an argument array, replacing the kind's built-in call;
-    /// the prompt goes to its standard input or wherever `{prompt_file}` stands.
+    /// the prompt goes to a file named by `{prompt_file}` and by
+    /// `DEBASER_PROMPT` (standard input is closed).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(
         feature = "schema",
@@ -611,9 +612,15 @@ fn harness(v: &Value, path: &str) -> Result<HarnessConfig> {
                     "{path}: harness.tasks.{name} is not a task (conflict, check, acceptance, rebase)"
                 )));
             }
-            let empty = Map::new();
-            let task = object_or_empty(Some(value), &empty);
             let place = format!("{path}: harness.tasks.{name}");
+            let Some(task) = value.as_object() else {
+                return Err(fail(format!("{place} must be an object")));
+            };
+            // A literal empty entry sets neither kind nor command, so it
+            // counts as none and is skipped (spec 015, settings table).
+            if task.is_empty() {
+                continue;
+            }
             // Limits are top level only; a task names a kind or a command.
             for key in task.keys() {
                 if key != "kind" && key != "command" {
@@ -622,7 +629,9 @@ fn harness(v: &Value, path: &str) -> Result<HarnessConfig> {
             }
             tasks.set(&name, harness_command(task, &place, false)?);
         }
-        config.tasks = Some(tasks);
+        if !tasks.is_empty() {
+            config.tasks = Some(tasks);
+        }
     }
     Ok(config)
 }
@@ -1054,8 +1063,22 @@ mod tests {
                 &json!({ "version": 2, "upstream": up(), "harness": { "kind": "claude", "tasks": { "check": task } } }),
             )
         };
+        // An entry that sets neither kind nor command counts as none: it loads
+        // as absent, and the check task runs the top-level agent (spec 015,
+        // settings table).
         with(json!({}));
-        assert!(err(&s.0).ends_with("harness.tasks.check must name a kind or a command"));
+        let list = load(&s.0).unwrap().unwrap();
+        let h = list.harness.as_ref().unwrap();
+        assert!(h.tasks.is_none(), "an empty entry is as good as none");
+        assert_eq!(
+            crate::harness::select::configured(Some(h), crate::harness::select::Task::Check)
+                .expect("the top-level agent applies")
+                .kind,
+            "claude"
+        );
+        // A value that is not an object is a mistake, not an absent entry.
+        with(json!("junk"));
+        assert!(err(&s.0).ends_with("harness.tasks.check must be an object"));
         with(json!({ "kind": "plain" }));
         assert!(err(&s.0).ends_with("harness.tasks.check.command is required when kind is plain"));
         with(json!({ "timeout": "10m" }));

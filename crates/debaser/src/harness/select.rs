@@ -91,18 +91,6 @@ pub fn configured(h: Option<&HarnessConfig>, task: Task) -> Option<Harness> {
     })
 }
 
-/// The top-level call a harness expands to, without task overrides: the
-/// command when one is set, else the kind's built-in call, else none. The
-/// built-in call carries its env ([`profiles::builtin_env`]); a custom command
-/// carries none, so what a stop renders by hand matches the automatic call.
-pub fn configured_call(h: &HarnessConfig) -> Option<(Vec<String>, Env)> {
-    if let Some(command) = &h.command.command {
-        return Some((command.clone(), Env::new()));
-    }
-    let kind = h.command.kind.as_deref()?;
-    Some((profiles::builtin(kind)?, profiles::builtin_env(kind)))
-}
-
 /// Whether the file at `path` may be executed (`access(X_OK)`).
 fn can_execute(path: &Path) -> bool {
     let Ok(c) = CString::new(path.as_os_str().as_bytes()) else {

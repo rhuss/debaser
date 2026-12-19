@@ -76,10 +76,11 @@ debaser config: harness.attempts must be a whole number, at least 1
 | command-owned key | refused, names the owning command |
 | invalid value | refused with the expected shape; the file is untouched |
 | unterminated quote or empty argv | refused, quoting rule described |
+| `--json` with `set` or `unset` | refused as a usage error before anything runs, the profile listing included |
 | another command holds the lock | refused as a concurrent run (same exit as other commands) |
 | no patch list | refused: `no patch list yet; create one with debaser add <source>` |
 | result would not load | refused, names what is missing or invalid |
-| `branch` set or unset onto a name whose own refs hold local commits, with the upstream's tracking ref present | refused, names the ref; the file is untouched |
+| `branch` set or unset onto a name whose own refs exist, either with local commits the upstream does not have or without a tracking ref to compare against | refused, names the ref; the file is untouched |
 
 ## Exit codes
 

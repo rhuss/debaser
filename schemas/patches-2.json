@@ -230,7 +230,7 @@
       "type": "object",
       "properties": {
         "command": {
-          "description": "The command as an argument array, replacing the kind's built-in call;\nthe prompt goes to its standard input or wherever `{prompt_file}` stands.",
+          "description": "The command as an argument array, replacing the kind's built-in call;\nthe prompt goes to a file named by `{prompt_file}` and by\n`DEBASER_PROMPT` (standard input is closed).",
           "type": "array",
           "items": {
             "type": "string"
@@ -294,6 +294,26 @@
             }
           ]
         }
+      },
+      "not": {
+        "required": [
+          "timeout_seconds"
+        ]
+      },
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "plain"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "required": [
+          "command"
+        ]
       }
     },
     "Timeout": {
@@ -301,13 +321,15 @@
       "anyOf": [
         {
           "description": "A duration string such as `15m` or `1h30m`.",
-          "type": "string"
+          "type": "string",
+          "pattern": "^([0-9]+|[0-9]+(?:[smh][0-9]+)*[smh])$"
         },
         {
           "description": "A whole number of seconds, at least 1.",
           "type": "integer",
           "format": "uint64",
-          "minimum": 1
+          "minimum": 1,
+          "maximum": 4294967295
         }
       ]
     },
@@ -403,7 +425,7 @@
       "type": "object",
       "properties": {
         "command": {
-          "description": "The command as an argument array, replacing the kind's built-in call;\nthe prompt goes to its standard input or wherever `{prompt_file}` stands.",
+          "description": "The command as an argument array, replacing the kind's built-in call;\nthe prompt goes to a file named by `{prompt_file}` and by\n`DEBASER_PROMPT` (standard input is closed).",
           "type": "array",
           "items": {
             "type": "string"
@@ -426,6 +448,21 @@
             "claude"
           ]
         }
+      },
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "plain"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "required": [
+          "command"
+        ]
       },
       "additionalProperties": false
     },

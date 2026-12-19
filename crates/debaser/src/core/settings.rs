@@ -219,11 +219,23 @@ impl Setting {
     pub fn value(&self, list: &PatchList) -> Option<Value> {
         let (task, leaf) = task_leaf(self.key);
         if let Some(task) = task {
+            // A task without an entry (or with one that names nothing)
+            // inherits the top-level harness, so its effective value is the
+            // top-level one; `get` stays presence-based, so the entry itself
+            // stays what the file holds (spec 015, settings table).
             let entry = list
                 .harness
                 .as_ref()
                 .and_then(|h| h.tasks.as_ref())
-                .and_then(|t| t.get(task))?;
+                .and_then(|t| t.get(task))
+                .filter(|own| own.kind.is_some() || own.command.is_some());
+            let Some(entry) = entry else {
+                let top = find(match leaf {
+                    Leaf::Kind => "harness.kind",
+                    Leaf::Command => "harness.command",
+                })?;
+                return top.value(list);
+            };
             return match leaf {
                 Leaf::Kind => Some(match &entry.kind {
                     Some(kind) => json!(kind),
@@ -736,6 +748,36 @@ mod tests {
         assert_eq!(find("harness.attempts").unwrap().value(&l), Some(json!(3)));
         assert_eq!(find("publish.remote").unwrap().value(&l), None);
         assert_eq!(find("base_recipe").unwrap().value(&l), None);
+    }
+
+    #[test]
+    fn a_task_without_an_entry_shows_the_top_level_harness_as_its_value() {
+        let mut l = list();
+        set(&mut l, "harness.kind", json!("claude")).unwrap();
+        // No entry: the value is the inherited top-level one, the source default.
+        assert_eq!(
+            find("harness.tasks.check.kind").unwrap().value(&l),
+            Some(json!("claude"))
+        );
+        assert!(!find("harness.tasks.check.kind").unwrap().is_set(&l));
+        assert_eq!(
+            find("harness.tasks.check.command").unwrap().value(&l),
+            Some(json!(profiles::builtin("claude").unwrap()))
+        );
+        // An entry of its own still wins, and its presence is what `is_set` reads.
+        set(&mut l, "harness.tasks.check.kind", json!("pi")).unwrap();
+        assert_eq!(find("harness.tasks.check.kind").unwrap().value(&l), Some(json!("pi")));
+        assert!(find("harness.tasks.check.kind").unwrap().is_set(&l));
+        // Clearing the last leaf returns the inherited value, not `(none)`.
+        find("harness.tasks.check.kind").unwrap().unset(&mut l).unwrap();
+        assert_eq!(
+            find("harness.tasks.check.kind").unwrap().value(&l),
+            Some(json!("claude"))
+        );
+        assert_eq!(
+            find("harness.tasks.check.command").unwrap().value(&l),
+            Some(json!(profiles::builtin("claude").unwrap()))
+        );
     }
 
     #[test]

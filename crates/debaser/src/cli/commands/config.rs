@@ -30,6 +30,11 @@ use crate::views::settings::{SettingsView, lines as settings_lines};
 
 pub fn run(ctx: &mut Context, o: &Options) -> Result<Outcome> {
     match o.positionals.first().map(String::as_str) {
+        // `--json` is a read flag: a change prints its own line, and the
+        // refusal comes before anything runs, the profile listing included.
+        Some("set") | Some("unset") if o.json => Err(Error::Usage(
+            "config set and config unset take no --json; --json is a read flag".into(),
+        )),
         Some("set") => set(ctx, o),
         Some("unset") => unset(ctx, o),
         _ => show(ctx, o),
@@ -180,14 +185,14 @@ fn set(ctx: &mut Context, o: &Options) -> Result<Outcome> {
         warnings.push(format!("warning: {kind} is not on PATH; the value is saved"));
     }
     if key == "branch" {
-        warnings.push(
-            "warning: the integration branch changes; builds, worktrees and pushes follow the new name".to_string(),
-        );
+        warnings.push(branch_change_warning());
     }
     patchlist::save(&ctx.dir, &list)?;
     let mut lines = vec![format!("{key}  {old} → {new}")];
     if profile_key && let Some(call) = expanded_call(&list, key) {
-        lines.push(format!("  command  {call}"));
+        // The call reaches the terminal as text, never as escape codes
+        // (spec 013); the saved argv and the JSON output keep the raw value.
+        lines.push(format!("  command  {}", crate::live::term::printable(&call)));
     }
     lines.extend(warnings.iter().map(|w| warning_line(ctx, w)));
     Ok(Outcome::new(Exit::Ok, lines))
@@ -224,10 +229,7 @@ fn unset(ctx: &mut Context, o: &Options) -> Result<Outcome> {
     patchlist::save(&ctx.dir, &list)?;
     let mut lines = vec![format!("{key}  {old} → {new} (default)")];
     if key == "branch" {
-        lines.push(warning_line(
-            ctx,
-            "warning: the integration branch changes; builds, worktrees and pushes follow the new name",
-        ));
+        lines.push(warning_line(ctx, &branch_change_warning()));
     }
     if key.ends_with(".kind") && kind_without_command(&list, key) {
         lines.push(warning_line(ctx, "warning: a command without a kind means plain"));
@@ -282,8 +284,10 @@ fn refuse_publish_destination(ctx: &Context, key: &str, list: &PatchList) -> Res
 /// not have would silently drop the user's work. The refs of the branch
 /// debaser runs now are its own, whatever they hold, and a ref the upstream
 /// already contains loses nothing a fetch does not bring back. The comparison
-/// goes through the upstream's remote-tracking ref; without one there is
-/// nothing to compare against, so an existing local branch is allowed.
+/// goes through the upstream's remote-tracking ref; without one, what a ref
+/// holds cannot be told from the upstream, so an existing ref is refused
+/// rather than risked, and fetching the upstream lets the change be
+/// re-evaluated.
 fn refuse_branch_takeover(ctx: &Context, key: &str, current: &str, list: &PatchList) -> Result<()> {
     if key != "branch" {
         return Ok(());
@@ -295,19 +299,30 @@ fn refuse_branch_takeover(ctx: &Context, key: &str, current: &str, list: &PatchL
     let remote = ctx.upstream_remote().unwrap_or_else(|_| list.upstream.remote.clone());
     let upstream = format!("refs/remotes/{remote}/{}", list.upstream.branch);
     // A missing tracking ref makes `git merge-base --is-ancestor` fail without
-    // deciding anything: reachability is unknown, not refused.
-    if rev_parse(&ctx.home, &upstream).is_none() {
-        return Ok(());
-    }
+    // deciding anything: reachability is unknown, not safe.
+    let tracked = rev_parse(&ctx.home, &upstream).is_some();
     for name in [new, &format!("{new}-prev")] {
         let r#ref = format!("refs/heads/{name}");
-        if rev_parse(&ctx.home, &r#ref).is_none() || is_ancestor(&ctx.home, &r#ref, &upstream) {
+        if rev_parse(&ctx.home, &r#ref).is_none() {
             continue;
         }
-        return Err(Error::msg(format!(
-            "{name} already holds commits the upstream does not have, and a build resets {new} \
-             and replaces {new}-prev; rename the ref or set another branch; nothing was changed"
-        )));
+        if tracked && is_ancestor(&ctx.home, &r#ref, &upstream) {
+            continue;
+        }
+        let refusal = if tracked {
+            format!(
+                "{name} already holds commits the upstream does not have, and a build resets {new} \
+                 and replaces {new}-prev; rename the ref or set another branch; nothing was changed"
+            )
+        } else {
+            format!(
+                "{name} exists and the upstream's tracking ref {upstream} does not, so no \
+                 comparison against the upstream was possible, and a build resets {new} and \
+                 replaces {new}-prev; rename the ref or set another branch; fetching the \
+                 upstream lets the change be re-evaluated; nothing was changed"
+            )
+        };
+        return Err(Error::msg(refusal));
     }
     Ok(())
 }
@@ -348,6 +363,16 @@ fn warning_line(ctx: &Context, text: &str) -> String {
         "  {}",
         crate::live::term::paint(text, Some(crate::live::term::Tone::Yellow), ctx.color)
     )
+}
+
+/// What a `branch` change warns: the new name applies from the next build on,
+/// but a worktree that already exists keeps its checkout, and a build
+/// directory on the old branch refuses until it is switched or replaced
+/// (core::tree).
+fn branch_change_warning() -> String {
+    "warning: the integration branch changes; existing worktrees are not switched: \
+     switch the build worktree to the new branch, or set another path as \"tree\""
+        .to_string()
 }
 
 /// The profiles FR-019 lists for a kind with no value: one line each, with

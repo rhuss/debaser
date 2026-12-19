@@ -1,6 +1,7 @@
 //! Splitting one command-line argument into argv (spec 015, FR-005; research
 //! R6): whitespace separates, single and double quotes keep their text
-//! together, and a backslash escapes the next character.
+//! together, and a backslash escapes the next character, except before a
+//! newline, where it continues the line.
 //!
 //! This is deliberately not a full shell: no expansion, no operators. It only
 //! turns the value of `harness.command` into the argument array the patch list
@@ -63,13 +64,16 @@ pub fn split(command: &str) -> Result<Vec<String>, String> {
                     return Err("the command ends inside a double quote".into());
                 }
             }
-            '\\' => {
-                started = true;
-                match chars.next() {
-                    Some(escaped) => current.push(escaped),
-                    None => return Err("the command ends with a backslash".into()),
+            '\\' => match chars.next() {
+                // A backslash before a newline continues the line, as in a
+                // shell: the pair goes without ending or starting a word.
+                Some('\n') => {}
+                Some(escaped) => {
+                    started = true;
+                    current.push(escaped);
                 }
-            }
+                None => return Err("the command ends with a backslash".into()),
+            },
             other => {
                 started = true;
                 current.push(other);
@@ -117,6 +121,17 @@ mod tests {
         assert_eq!(split(r#"say "a \"b\" \$x \\""#), Ok(v(&["say", r#"a "b" $x \"#])));
         // A quoted empty argument after the program is kept.
         assert_eq!(split(r#"agent --label """#), Ok(v(&["agent", "--label", ""])));
+    }
+
+    #[test]
+    fn a_backslash_before_a_newline_continues_the_line_without_starting_a_word() {
+        // The pair goes and joins the words around it, as in a shell.
+        assert_eq!(split("x\\\ny"), Ok(v(&["xy"])));
+        assert_eq!(split("a \\\n  b"), Ok(v(&["a", "b"])));
+        // A lone continuation neither starts nor keeps an empty argument.
+        assert_eq!(split("\\\nagent"), Ok(v(&["agent"])));
+        let err = split("\\\n").unwrap_err();
+        assert!(err.contains("empty"), "{err}");
     }
 
     #[test]

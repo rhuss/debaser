@@ -390,14 +390,17 @@ fn config_set_and_unset_change_one_setting_and_leave_the_rest_alone() {
     );
     // The branch unset returns to the built-in default.
     assert_eq!(list_json(&w)["branch"], json!("debaser"));
-    // Setting and clearing the branch both warn that it changes.
-    run(&mut w, &["config", "set", "branch", "integration"]);
+    // Setting and clearing the branch both warn that it changes, and that
+    // existing worktrees are not switched.
+    let changed = run(&mut w, &["config", "set", "branch", "integration"]);
     let cleared = run(&mut w, &["config", "unset", "branch"]);
-    assert!(
-        cleared.out.contains("the integration branch changes"),
-        "{}",
-        cleared.out
-    );
+    for out in [&changed.out, &cleared.out] {
+        assert!(
+            out.contains("the integration branch changes; existing worktrees are not switched"),
+            "{out}"
+        );
+        assert!(out.contains("switch the build worktree to the new branch"), "{out}");
+    }
     // The command leaf alone answers even without an agent.
     let leaf = run(&mut w, &["config", "harness.command"]);
     assert!(leaf.out.starts_with("  command     none"), "{}", leaf.out);
@@ -497,6 +500,14 @@ fn config_refuses_bad_keys_values_and_a_held_lock_without_touching_the_file() {
             "single quote",
         ),
         (vec!["config", "set", "harness.command", "   "], "the command is empty"),
+        // `--json` is a read flag: both writes refuse it before anything
+        // runs, the profile listing included.
+        (
+            vec!["config", "set", "harness.timeout", "10m", "--json"],
+            "config set and config unset take no --json",
+        ),
+        (vec!["config", "unset", "harness.timeout", "--json"], "take no --json"),
+        (vec!["config", "set", "harness.kind", "--json"], "take no --json"),
     ] {
         let r = run(&mut w, &args);
         assert_eq!(r.code, 1, "{args:?}: {}", r.all());
@@ -725,6 +736,53 @@ fn config_warns_at_task_level_and_shows_the_effective_defaults() {
     let again = run(&mut w, &["config", "unset", "branch"]);
     assert_eq!(again.code, 0, "{}", again.all());
     assert!(again.out.contains("already the default"), "{}", again.out);
+}
+
+/// Spec 015, settings table: a task without an entry inherits the top-level
+/// harness, so a task override's change line names the inherited value, not
+/// `(none)`, both when the first override arrives and when the last one goes.
+#[test]
+fn config_names_the_inherited_top_level_agent_when_a_task_override_changes() {
+    let mut w = world();
+    configure_tree(&w, &[], Extra::default());
+    assert_eq!(run(&mut w, &["config", "set", "harness.kind", "claude"]).code, 0);
+    // Setting the first override: the old value is the inherited claude.
+    let set = run(&mut w, &["config", "set", "harness.tasks.check.kind", "pi"]);
+    assert_eq!(set.code, 0, "{}", set.all());
+    assert!(set.out.contains("harness.tasks.check.kind  claude → pi"), "{}", set.out);
+    assert!(
+        set.out.contains("pi -p --no-approve --tools read,edit,bash"),
+        "{}",
+        set.out
+    );
+    // Clearing the last leaf: the new value is the inherited claude again,
+    // and the task entry itself is gone.
+    let unset = run(&mut w, &["config", "unset", "harness.tasks.check.kind"]);
+    assert_eq!(unset.code, 0, "{}", unset.all());
+    assert!(
+        unset.out.contains("harness.tasks.check.kind  pi → claude (default)"),
+        "{}",
+        unset.out
+    );
+    assert!(
+        list_json(&w)["harness"].get("tasks").is_none(),
+        "{}",
+        list_json(&w)["harness"].to_string()
+    );
+    // Without a top-level agent there is nothing to inherit, so the change
+    // line still names `(none)`.
+    assert_eq!(
+        run(&mut w, &["config", "set", "harness.tasks.check.kind", "pi"]).code,
+        0
+    );
+    assert_eq!(run(&mut w, &["config", "unset", "harness.kind"]).code, 0);
+    let no_top = run(&mut w, &["config", "unset", "harness.tasks.check.kind"]);
+    assert_eq!(no_top.code, 0, "{}", no_top.all());
+    assert!(
+        no_top.out.contains("harness.tasks.check.kind  pi → (none) (default)"),
+        "{}",
+        no_top.out
+    );
 }
 
 /// Spec 015, quickstart: the documented sequence holds end to end, including
@@ -1122,21 +1180,41 @@ fn config_refuses_a_branch_change_onto_existing_refs_with_local_commits() {
     assert_eq!(run(&mut w, &["config", "unset", "branch"]).code, 0);
 }
 
-/// Without the upstream's remote-tracking ref the takeover guard has nothing
-/// to compare a branch against: setting the integration branch onto existing
-/// local refs works instead of refusing every existing name.
+/// Without the upstream's remote-tracking ref the takeover guard cannot tell
+/// what an existing ref holds: the change is refused as unknowable rather
+/// than risked, and fetching the upstream lets it be re-evaluated.
 #[test]
-fn config_sets_the_branch_onto_existing_refs_without_an_upstream_tracking_ref() {
+fn config_refuses_a_branch_change_onto_existing_refs_without_an_upstream_tracking_ref() {
     let mut w = world();
     conflicting(&mut w);
     configure_tree(&w, &["left", "right"], Extra::default());
+    let path = dir_of(&w).join("patches.json");
     // Both refs of the new name exist and hold local-only commits, and the
     // upstream's tracking ref never resolved (a clone that has not fetched).
     branch(&mut w, "release", &[("own.txt", "mine\n")]);
     branch(&mut w, "release-prev", &[("own.txt", "mine\n")]);
     git(&w, &w.clone, &["update-ref", "-d", "refs/remotes/upstream/main"]);
+    let before = read(&path);
     let set = run(&mut w, &["config", "set", "branch", "release"]);
-    assert_eq!(set.code, 0, "{}", set.all());
-    assert!(set.out.contains("branch  debaser → release"), "{}", set.out);
-    assert_eq!(list_json(&w)["branch"], json!("release"));
+    assert_eq!(set.code, 1, "{}", set.all());
+    assert!(
+        set.err
+            .contains("release exists and the upstream's tracking ref refs/remotes/upstream/main does not"),
+        "{}",
+        set.all()
+    );
+    assert!(
+        set.err.contains("no comparison against the upstream was possible"),
+        "{}",
+        set.all()
+    );
+    assert!(
+        set.err
+            .contains("fetching the upstream lets the change be re-evaluated"),
+        "{}",
+        set.all()
+    );
+    assert_eq!(read(&path), before);
+    // A ref that does not exist takes the name without a comparison.
+    assert_eq!(run(&mut w, &["config", "set", "branch", "fresh"]).code, 0);
 }

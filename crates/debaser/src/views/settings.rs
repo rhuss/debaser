@@ -220,7 +220,13 @@ pub fn lines(v: &SettingsView) -> Vec<String> {
         if !out.is_empty() {
             out.push(String::new());
         }
-        out.push(format!("{:<KEY_COL$}{}", "patch list", v.patch_list.display()));
+        // The path reaches the terminal as text, never as escape codes
+        // (spec 013); the path itself stays what it is for file access.
+        out.push(format!(
+            "{:<KEY_COL$}{}",
+            "patch list",
+            term::printable(&v.patch_list.display().to_string())
+        ));
     }
     out
 }
@@ -475,6 +481,16 @@ mod tests {
         );
         assert!(task_row.iter().any(|l| l.contains("@{prompt_file}")), "{out}");
         assert!(task_row.last().is_some_and(|l| l.trim_end().ends_with("set")), "{out}");
+    }
+
+    #[test]
+    fn the_patch_list_footer_prints_its_path_as_text() {
+        let l = list();
+        let mut v = view(&l, "../build");
+        v.patch_list = Path::new("/r/a\u{1b}[31mb/patches.json");
+        let out = lines(&v).join("\n");
+        assert!(!out.contains('\u{1b}'), "{out:?}");
+        assert!(out.contains("/r/a[31mb/patches.json"), "{out:?}");
     }
 
     #[test]
