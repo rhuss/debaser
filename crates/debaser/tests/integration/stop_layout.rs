@@ -125,7 +125,8 @@ fn a_harness_missing_a_command_at_a_failing_step_says_so() {
     );
     // The fix is the harness by hand, on the prompt for fixing the step.
     let fix = fix_block(&lines);
-    assert!(fix[0].contains(&format!("&& {cmd} ")), "{fix:?}");
+    assert!(fix[0].contains("&& env DEBASER_TASK=check DEBASER_PROMPT="), "{fix:?}");
+    assert!(fix[0].contains(&format!(" {cmd} ")), "{fix:?}");
     assert!(fix[0].contains("/fix-typecheck.md"), "{fix:?}");
     assert!(fix[0].ends_with("run it by hand to see what is missing"));
     assert_eq!(
@@ -176,9 +177,13 @@ fn an_unrecognized_failure_shows_the_harness_command_to_run_by_hand() {
     let fix = fix_block(&lines);
     let cmd = h.path.display().to_string();
     assert!(
-        fix[0].starts_with(&format!("    cd {} && {cmd} ", w.clone.display())),
+        fix[0].starts_with(&format!(
+            "    cd {} && env DEBASER_TASK=conflict DEBASER_PROMPT=",
+            w.clone.display()
+        )),
         "{fix:?}"
     );
+    assert!(fix[0].contains(&format!(" {cmd} ")), "{fix:?}");
     assert!(fix[0].contains("/fix-conflict.md"), "{fix:?}");
     assert!(fix[0].ends_with("run it by hand to see the whole output"));
     // The harness log names the call; the prompt the command runs exists.

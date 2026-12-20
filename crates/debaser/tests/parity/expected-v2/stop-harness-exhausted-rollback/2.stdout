@@ -5,7 +5,7 @@ debaser stopped: the harness could not fix typecheck in 2 attempts
     debaser continue
 
   Or let an agent do it:
-    cd <ROOT>/clone-debaser && <ROOT>/harness/harness <DIR>/reports/20261104-100000/fix-typecheck.md
+    cd <ROOT>/clone-debaser && env DEBASER_TASK=check DEBASER_PROMPT=<DIR>/reports/20261104-100000/fix-typecheck.md <ROOT>/harness/harness <DIR>/reports/20261104-100000/fix-typecheck.md
 
   Undo the run: debaser rollback
 

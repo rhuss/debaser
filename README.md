@@ -294,11 +294,13 @@ Configure an agent in the patch list's `harness` section, or set up a
 built-in agent with one command: `debaser config set harness.kind <kind>`
 (`claude`, `codex`, `pi` or `opencode`). A `harness.command` that is already
 set stays: it runs with the new kind's adapter, and `debaser config unset
-harness.command` brings the built-in call back. The built-in calls pin a
-fixed set of tool permissions beside their streaming flags (claude
-`--allowedTools Read,Edit,Write,Grep,Glob`, pi `--tools read,edit,bash`); a
-custom command runs without them, and debaser never translates tool
-permissions from one agent to another. See
+harness.command` brings the built-in call back. What the built-in calls pin
+beside their streaming flags differs per agent: claude allows only
+`Read,Edit,Write,Grep,Glob` (`--allowedTools`), pi only `read,edit,bash`
+(`--tools`), codex runs sandboxed rather than allow-listing tools, and
+opencode sets no tool limits (it runs on a private server with the project
+config disabled). A custom command runs without any of these pins, and
+debaser never translates tool permissions from one agent to another. See
 [docs/harness.md](docs/harness.md) for a safe example command per agent,
 per-task harnesses, timeouts and attempt limits.
 

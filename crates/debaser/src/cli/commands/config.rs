@@ -309,6 +309,10 @@ fn refuse_branch_takeover(ctx: &Context, key: &str, current: &str, list: &PatchL
         if tracked && is_ancestor(&ctx.home, &r#ref, &upstream) {
             continue;
         }
+        // The names come from the patch list: shown, never executed, so
+        // control characters are stripped like every other displayed value.
+        let (name, new) = (crate::live::term::printable(name), crate::live::term::printable(new));
+        let upstream = crate::live::term::printable(&upstream);
         let refusal = if tracked {
             format!(
                 "{name} already holds commits the upstream does not have, and a build resets {new} \

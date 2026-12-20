@@ -8,6 +8,19 @@ use serde_json::{Map, Value, json};
 use crate::core::patchlist::{PatchList, SCHEMA_URL as PATCHES_ID};
 use crate::recipes::format::{RECIPE_SCHEMA_URL as RECIPE_ID, RecipeFile};
 
+/// The timeout grammar as a pattern: bare whole seconds in the loader's
+/// accepted range (each digit-count branch keeps the value inside
+/// 1..=4294967295), or `s`/`m`/`h` components of at most six digits whose
+/// worst-case total (999999h999999m999999s) also stays inside the range.
+/// What the pattern cannot decide (a zero component such as `1h0m`, or hour
+/// counts above 999999) is loader-valid but schema-rejected; the loader
+/// stays authoritative.
+const TIMEOUT_PATTERN: &str = concat!(
+    "^((4294967(29[0-5]|2[0-8][0-9]|[01][0-9]{2})|429496[0-6][0-9]{3}|42949[0-5][0-9]{4}",
+    "|4294[0-8][0-9]{5}|429[0-3][0-9]{6}|42[0-8][0-9]{7}|4[01][0-9]{8}|[1-3][0-9]{9}",
+    "|[1-9][0-9]{0,8})|([1-9][0-9]{0,5}(?:[smh][1-9][0-9]{0,5})*[smh]))$"
+);
+
 /// The JSON Schema (draft 2020-12) of one recipe file.
 pub fn recipe() -> Value {
     with_id(
@@ -94,7 +107,7 @@ fn harness_leaves_like_the_loader(schema: Value) -> Value {
         };
         match arm.get("type").and_then(Value::as_str) {
             Some("string") => {
-                arm.insert("pattern".into(), json!("^([0-9]+|[0-9]+(?:[smh][0-9]+)*[smh])$"));
+                arm.insert("pattern".into(), json!(TIMEOUT_PATTERN));
             }
             Some("integer") => {
                 arm.insert("maximum".into(), json!(u32::MAX));
@@ -223,10 +236,7 @@ mod tests {
         // A timeout text follows the duration grammar, and whole seconds stay
         // within what the runner accepts.
         let timeout = &def("Timeout")["anyOf"];
-        assert_eq!(
-            timeout[0]["pattern"],
-            serde_json::json!("^([0-9]+|[0-9]+(?:[smh][0-9]+)*[smh])$")
-        );
+        assert_eq!(timeout[0]["pattern"], serde_json::json!(TIMEOUT_PATTERN));
         assert_eq!(timeout[1]["minimum"], serde_json::json!(1));
         assert_eq!(timeout[1]["maximum"], serde_json::json!(4294967295u64));
     }
@@ -262,12 +272,36 @@ mod tests {
         assert!(accepts(json!({ "tasks": { "check": { "kind": "pi" } } })));
         assert!(accepts(json!({ "tasks": { "check": {} } })));
         assert!(!accepts(json!({ "tasks": { "check": { "timeout": "10m" } } })));
-        // A timeout text follows the duration grammar; its value bounds are
-        // the loader's to enforce beyond the syntax.
-        for good in ["900", "1", "90s", "10m", "1h30m", "1h30m10s"] {
+        // A timeout text follows the duration grammar; the pattern keeps
+        // whole seconds and unit totals inside the loader's range, so no
+        // schema-valid text is one the loader refuses.
+        for good in [
+            "900",
+            "1",
+            "90s",
+            "10m",
+            "1h30m",
+            "1h30m10s",
+            "4294967295",
+            "1000000000",
+            "999999h999999m999999s",
+        ] {
             assert!(accepts(json!({ "timeout": good })), "{good}");
         }
-        for bad in ["ten", "", "1d", "1.5h", "1h30", " 10m", "1H", "m"] {
+        for bad in [
+            "ten",
+            "",
+            "1d",
+            "1.5h",
+            "1h30",
+            " 10m",
+            "1H",
+            "m",
+            "0",
+            "0s",
+            "4294967296",
+            "9999999999",
+        ] {
             assert!(!accepts(json!({ "timeout": bad })), "{bad}");
         }
         assert!(accepts(json!({ "timeout": 900 })));

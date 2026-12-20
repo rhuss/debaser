@@ -442,7 +442,10 @@ pub(crate) mod tests {
             ]
         );
         // The unrecognized failure's fix: the harness by hand, then continue.
-        let by_hand = format!("    cd {tree} && sh -c 'echo cannot start; exit 1' < {report}/fix-conflict.md");
+        let by_hand = format!(
+            "    cd {tree} && env DEBASER_TASK=conflict DEBASER_PROMPT={report}/fix-conflict.md \
+             sh -c 'echo cannot start; exit 1' < {report}/fix-conflict.md"
+        );
         assert!(lines[4].starts_with(&by_hand), "{}", lines[4]);
         assert!(lines[4].ends_with("    run it by hand to see the whole output"));
         // The long command sets no column: continue's explanation follows it closely.
