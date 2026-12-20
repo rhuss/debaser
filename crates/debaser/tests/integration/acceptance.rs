@@ -402,7 +402,7 @@ fn a_failing_harness_at_an_acceptance_check_offers_its_own_call_to_run_by_hand()
     let cmd = h.path.display().to_string();
     assert!(
         fix.starts_with(&format!(
-            "    cd {} && env DEBASER_TASK=acceptance DEBASER_PROMPT=",
+            "    cd {} && ( export DEBASER_TASK=acceptance DEBASER_PROMPT=",
             w.clone.display()
         )),
         "{fix}"

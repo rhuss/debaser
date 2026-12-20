@@ -174,7 +174,13 @@ pub fn resolve_conflict(ctx: &Context, run: &mut RunState, index: usize, files: 
         format!("{}: {}", patch.display, files.join(", ")),
     ));
     let tries = failed_tries(run, HarnessTask::Conflict, &patch.display);
-    let by_hand = rerun(ctx, Task::Conflict, &repo, &h, &conflict_prompt_file(run));
+    let by_hand = rerun(
+        ctx,
+        HarnessTask::Conflict.as_str(),
+        &repo,
+        &h,
+        &conflict_prompt_file(run),
+    );
     harness_cause(ctx, &mut view, &h, &tries, broken.as_ref(), Some(&by_hand));
     view.by_hand = Some(ByHand::new(
         format!(

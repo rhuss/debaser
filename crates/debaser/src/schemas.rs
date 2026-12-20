@@ -10,15 +10,17 @@ use crate::recipes::format::{RECIPE_SCHEMA_URL as RECIPE_ID, RecipeFile};
 
 /// The timeout grammar as a pattern: bare whole seconds in the loader's
 /// accepted range (each digit-count branch keeps the value inside
-/// 1..=4294967295), or `s`/`m`/`h` components of at most six digits whose
-/// worst-case total (999999h999999m999999s) also stays inside the range.
-/// What the pattern cannot decide (a zero component such as `1h0m`, or hour
-/// counts above 999999) is loader-valid but schema-rejected; the loader
-/// stays authoritative.
+/// 1..=4294967295), or `s`/`m`/`h` components whose first is nonzero and
+/// whose later ones (a `1h0m` zero component) may be zero, each of at most
+/// six digits so the worst-case total (999999h999999m999999s) also stays
+/// inside the range. What a pattern cannot decide it rejects: a leading zero
+/// component (`0s30m`) and components above six digits (`1000000s`) are
+/// loader-valid but schema-rejected; a pattern cannot sum mixed units, so
+/// the loader stays authoritative for the exact range.
 const TIMEOUT_PATTERN: &str = concat!(
     "^((4294967(29[0-5]|2[0-8][0-9]|[01][0-9]{2})|429496[0-6][0-9]{3}|42949[0-5][0-9]{4}",
     "|4294[0-8][0-9]{5}|429[0-3][0-9]{6}|42[0-8][0-9]{7}|4[01][0-9]{8}|[1-3][0-9]{9}",
-    "|[1-9][0-9]{0,8})|([1-9][0-9]{0,5}(?:[smh][1-9][0-9]{0,5})*[smh]))$"
+    "|[1-9][0-9]{0,8})|([1-9][0-9]{0,5}(?:[smh][0-9]{1,6})*[smh]))$"
 );
 
 /// The JSON Schema (draft 2020-12) of one recipe file.
@@ -285,9 +287,15 @@ mod tests {
             "4294967295",
             "1000000000",
             "999999h999999m999999s",
+            "1h0m",
+            "1h0m0s",
+            "10m0s",
         ] {
             assert!(accepts(json!({ "timeout": good })), "{good}");
         }
+        // `0s30m` (a leading zero component) and `1000000s` (a component
+        // above six digits) are loader-valid but beyond a pattern: see
+        // TIMEOUT_PATTERN.
         for bad in [
             "ten",
             "",
@@ -299,6 +307,8 @@ mod tests {
             "m",
             "0",
             "0s",
+            "0s30m",
+            "1000000s",
             "4294967296",
             "9999999999",
         ] {

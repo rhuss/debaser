@@ -501,7 +501,7 @@ pub fn accept_loop(ctx: &Context, run: &mut RunState) -> Result<Accepted> {
     let by_hand = last_call(run, HarnessTask::Acceptance, &p.display).map(|u| {
         rerun(
             ctx,
-            Task::Acceptance,
+            HarnessTask::Acceptance.as_str(),
             &ctx.repo,
             &h,
             &call_files(&run.report_dir, u.call, u.kind).prompt,

@@ -2,7 +2,7 @@ debaser stopped: the harness could not fix typecheck
   <ROOT>/harness/harness is not logged in. It said: Failed to authenticate: OAuth session expired
 
   To fix it:
-    cd <ROOT>/clone-debaser && env DEBASER_TASK=check DEBASER_PROMPT=<DIR>/reports/20261104-100000/fix-typecheck.md <ROOT>/harness/harness <DIR>/reports/20261104-100000/fix-typecheck.md    run it by hand and log in there
+    cd <ROOT>/clone-debaser && ( export DEBASER_TASK=check DEBASER_PROMPT=<DIR>/reports/20261104-100000/fix-typecheck.md; exec <ROOT>/harness/harness <DIR>/reports/20261104-100000/fix-typecheck.md )    run it by hand and log in there
     debaser continue    ask the harness again
 
   Or fix it yourself in the build directory, then:

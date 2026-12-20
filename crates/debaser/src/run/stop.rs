@@ -299,18 +299,20 @@ pub fn run_it(ctx: &Context, task: Task, path: &Path) -> String {
     format!(
         "cd {} && {}",
         word(&ctx.repo.display().to_string()),
-        command_on(ctx, task, harness.as_ref().map(|h| (&h.command, &h.env)), path)
+        command_on(ctx, task.as_str(), harness.as_ref().map(|h| (&h.command, &h.env)), path)
     )
 }
 
-/// The failed harness `h` for `task` on the prompt at `path`, in `dir`: what a
-/// stop offers to run by hand to see the harness's whole output (FR-004), with
-/// the call's env exported, so the manual line matches the automatic call.
-pub fn rerun(ctx: &Context, task: Task, dir: &Path, h: &Harness, path: &Path) -> String {
+/// The failed harness `h`, whose automatic call ran `env_task` (`DEBASER_TASK`
+/// as the runtime spells it, not the settings task), on the prompt at `path`,
+/// in `dir`: what a stop offers to run by hand to see the harness's whole
+/// output (FR-004), with the call's env exported, so the manual line matches
+/// the automatic call.
+pub fn rerun(ctx: &Context, env_task: &str, dir: &Path, h: &Harness, path: &Path) -> String {
     format!(
         "cd {} && {}",
         word(&dir.display().to_string()),
-        command_on(ctx, task, Some((&h.command, &h.env)), path)
+        command_on(ctx, env_task, Some((&h.command, &h.env)), path)
     )
 }
 
@@ -357,28 +359,31 @@ pub fn conflict_prompt(ctx: &Context, run: &RunState, p: &ConflictPatch, files: 
 #[cfg(test)]
 fn agent_command(ctx: &Context, task: Task, path: &Path) -> String {
     let harness = configured(ctx.list.as_ref().and_then(|l| l.harness.as_ref()), task);
-    command_on(ctx, task, harness.as_ref().map(|h| (&h.command, &h.env)), path)
+    command_on(ctx, task.as_str(), harness.as_ref().map(|h| (&h.command, &h.env)), path)
 }
 
 /// The harness `command` (or claude, without one) on the prompt at `path`,
-/// preceded by what the automatic call exports: the task and the prompt path
-/// (`DEBASER_TASK`, `DEBASER_PROMPT`), then the built-in call's env pins,
-/// which only a built-in call carries: the manual line runs what the
-/// automatic call runs.
-fn command_on(ctx: &Context, task: Task, harness: Option<(&Vec<String>, &Env)>, path: &Path) -> String {
+/// wrapped so it runs with what the automatic call exports: the runtime task
+/// name and the prompt path (`DEBASER_TASK`, `DEBASER_PROMPT`), then the
+/// built-in call's env pins, which only a built-in call carries. A subshell
+/// (`export` then `exec`) keeps the executable boundary firm, so a resolved
+/// path containing `=` is never mistaken for another assignment: the manual
+/// line runs what the automatic call runs.
+fn command_on(ctx: &Context, env_task: &str, harness: Option<(&Vec<String>, &Env)>, path: &Path) -> String {
     let path_text = path.display().to_string();
     let command: &[String] = harness.map(|(c, _)| c.as_slice()).unwrap_or_default();
-    let pinned = harness
+    let opened = harness
         .map(|(_, env)| {
             let mut set = vec![
-                format!("DEBASER_TASK={}", task.as_str()),
+                format!("DEBASER_TASK={env_task}"),
                 format!("DEBASER_PROMPT={path_text}"),
             ];
             set.extend(env.iter().map(|(k, v)| format!("{k}={v}")));
-            let joined = set.iter().map(|s| word(s)).collect::<Vec<_>>().join(" ");
-            format!("env {joined} ")
+            let quoted = set.iter().map(|s| word(s)).collect::<Vec<_>>().join(" ");
+            format!("( export {quoted}; exec ")
         })
         .unwrap_or_default();
+    let closed = if opened.is_empty() { "" } else { " )" };
     let exe = match command.first().filter(|e| !e.is_empty()) {
         None => "claude".to_string(),
         Some(e) if e.contains('/') => resolve(&ctx.repo, Path::new(e)).display().to_string(),
@@ -395,9 +400,9 @@ fn command_on(ctx: &Context, task: Task, harness: Option<(&Vec<String>, &Env)>, 
     let named = full.iter().zip(&args).any(|(f, a)| f != a);
     let words = full.iter().map(|a| word(a)).collect::<Vec<_>>().join(" ");
     if named {
-        format!("{pinned}{words}")
+        format!("{opened}{words}{closed}")
     } else {
-        format!("{pinned}{words} < {}", word(&path_text))
+        format!("{opened}{words} < {}{closed}", word(&path_text))
     }
 }
 
@@ -486,7 +491,7 @@ mod tests {
         );
         assert_eq!(
             agent_command(&context(Some(call(&["claude", "-p"]))), Task::Check, prompt),
-            "env DEBASER_TASK=check DEBASER_PROMPT=/r/fix-test.md claude -p < /r/fix-test.md"
+            "( export DEBASER_TASK=check DEBASER_PROMPT=/r/fix-test.md; exec claude -p < /r/fix-test.md )"
         );
         assert_eq!(
             agent_command(
@@ -494,14 +499,14 @@ mod tests {
                 Task::Check,
                 prompt
             ),
-            "env DEBASER_TASK=check DEBASER_PROMPT=/r/fix-test.md '/w/my repo/agent.sh' --prompt /r/fix-test.md"
+            "( export DEBASER_TASK=check DEBASER_PROMPT=/r/fix-test.md; exec '/w/my repo/agent.sh' --prompt /r/fix-test.md )"
         );
         assert_eq!(
             agent_command(&context(Some(call(&[""]))), Task::Check, prompt),
-            "env DEBASER_TASK=check DEBASER_PROMPT=/r/fix-test.md claude < /r/fix-test.md"
+            "( export DEBASER_TASK=check DEBASER_PROMPT=/r/fix-test.md; exec claude < /r/fix-test.md )"
         );
         // The built-in call renders its env pin behind the call's own
-        // DEBASER_TASK and DEBASER_PROMPT as an env prefix, so the manual
+        // DEBASER_TASK and DEBASER_PROMPT inside the subshell, so the manual
         // line matches the automatic call exactly.
         assert_eq!(
             agent_command(
@@ -512,7 +517,7 @@ mod tests {
                 Task::Check,
                 prompt
             ),
-            "env DEBASER_TASK=check DEBASER_PROMPT=/r/fix-test.md OPENCODE_CONFIG_PROJECT_DISABLE=1 opencode --standalone run --auto 'Follow the instructions in /r/fix-test.md'"
+            "( export DEBASER_TASK=check DEBASER_PROMPT=/r/fix-test.md OPENCODE_CONFIG_PROJECT_DISABLE=1; exec opencode --standalone run --auto 'Follow the instructions in /r/fix-test.md' )"
         );
         // A custom command under the same kind runs without the pin.
         assert_eq!(
@@ -524,7 +529,7 @@ mod tests {
                 Task::Check,
                 prompt
             ),
-            "env DEBASER_TASK=check DEBASER_PROMPT=/r/fix-test.md my-opencode --auto < /r/fix-test.md"
+            "( export DEBASER_TASK=check DEBASER_PROMPT=/r/fix-test.md; exec my-opencode --auto < /r/fix-test.md )"
         );
     }
 
@@ -552,13 +557,13 @@ mod tests {
         });
         assert_eq!(
             agent_command(&context_with(Some(both.clone())), Task::Conflict, prompt),
-            "env DEBASER_TASK=conflict DEBASER_PROMPT=/r/fix-conflict.md pi -p --no-approve --tools read,edit,bash @/r/fix-conflict.md"
+            "( export DEBASER_TASK=conflict DEBASER_PROMPT=/r/fix-conflict.md; exec pi -p --no-approve --tools read,edit,bash @/r/fix-conflict.md )"
         );
         // A task without an entry runs the top-level harness.
         assert_eq!(
             agent_command(&context_with(Some(both)), Task::Check, prompt),
-            "env DEBASER_TASK=check DEBASER_PROMPT=/r/fix-conflict.md claude -p 'Follow the instructions in /r/fix-conflict.md' \
-             --allowedTools Read,Edit,Write,Grep,Glob --setting-sources user --strict-mcp-config"
+            "( export DEBASER_TASK=check DEBASER_PROMPT=/r/fix-conflict.md; exec claude -p 'Follow the instructions in /r/fix-conflict.md' \
+             --allowedTools Read,Edit,Write,Grep,Glob --setting-sources user --strict-mcp-config )"
         );
         // An entry that names nothing counts as none, so the top level applies.
         let empty = own(HarnessTasks {
@@ -567,8 +572,8 @@ mod tests {
         });
         assert_eq!(
             agent_command(&context_with(Some(empty)), Task::Conflict, prompt),
-            "env DEBASER_TASK=conflict DEBASER_PROMPT=/r/fix-conflict.md claude -p 'Follow the instructions in /r/fix-conflict.md' \
-             --allowedTools Read,Edit,Write,Grep,Glob --setting-sources user --strict-mcp-config"
+            "( export DEBASER_TASK=conflict DEBASER_PROMPT=/r/fix-conflict.md; exec claude -p 'Follow the instructions in /r/fix-conflict.md' \
+             --allowedTools Read,Edit,Write,Grep,Glob --setting-sources user --strict-mcp-config )"
         );
         // Without any agent at all, the fallback stays claude.
         assert_eq!(

@@ -5,7 +5,7 @@ debaser stopped: the harness could not resolve the conflict in right in 2 attemp
     debaser continue
 
   Or let an agent do it:
-    cd <ROOT>/clone-debaser && env DEBASER_TASK=conflict DEBASER_PROMPT=<DIR>/reports/20261104-100000/fix-conflict.md <ROOT>/harness/harness <DIR>/reports/20261104-100000/fix-conflict.md
+    cd <ROOT>/clone-debaser && ( export DEBASER_TASK=conflict DEBASER_PROMPT=<DIR>/reports/20261104-100000/fix-conflict.md; exec <ROOT>/harness/harness <DIR>/reports/20261104-100000/fix-conflict.md )
 
   Undo the run: debaser rollback
 

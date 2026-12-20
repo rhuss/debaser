@@ -171,7 +171,7 @@ pub fn fix_step(ctx: &Context, run: &mut RunState, step: &Step, failure: &StepFa
         None => format!("the harness could not fix {name} in {n} attempts"),
     });
     view.details = step_details(name, failure);
-    let by_hand = rerun(ctx, Task::Check, &ctx.repo, &h, &fix_prompt(run, name));
+    let by_hand = rerun(ctx, HarnessTask::Check.as_str(), &ctx.repo, &h, &fix_prompt(run, name));
     harness_cause(
         ctx,
         &mut view,
