@@ -43,7 +43,7 @@ use crate::publish::{Head, fetch_head};
 use crate::run::base::{Base, fetch_base, newer_than_pin, newer_warning};
 use crate::run::common::{end_item, load_run_recipe, start_item};
 use crate::run::live;
-use crate::run::merged_state::{merge_commit_in, merged_not_into, merged_on_upstream};
+use crate::run::merged_state::{merge_commit_in, merged_after_pin, merged_not_into, merged_on_upstream};
 
 /// Patch fetches at a time: enough to hide network latency without opening
 /// many connections to one host (R15).
@@ -325,8 +325,12 @@ impl<'a> Fetcher<'a> {
             } else if merged_upstream && !is_ancestor(self.repo, &commit, upstream_tip) {
                 // Under a pin the merge may be in the tracked branch, only not in the pin (FR-008).
                 let after_pin = self.tracked.as_deref().is_some_and(|tracked| {
-                    merge_commit_in(self.repo, pr.merge_commit.as_deref(), tracked)
-                        || is_ancestor(self.repo, &commit, tracked)
+                    merged_after_pin(
+                        self.repo,
+                        pr.merge_commit.as_deref().or(Some(commit.as_str())),
+                        upstream_tip,
+                        tracked,
+                    )
                 });
                 let detail = if after_pin {
                     "the PR is merged upstream after the pin; merging it".to_string()

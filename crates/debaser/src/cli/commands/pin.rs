@@ -9,11 +9,12 @@ use crate::cli::outcome::Outcome;
 use crate::core::context::Context;
 use crate::core::errors::{Error, Exit, Result};
 use crate::core::patchlist::{self, PatchList, UpstreamPin, is_full_sha, is_tag_name};
+use crate::core::text::visible;
 use crate::git::git::{
-    GitOpts, delete_ref, fetch, fetch_remote, first_line, git, git_with, is_ancestor, lines, rev_parse,
+    delete_ref, fetch, fetch_remote, first_line, git, has_commit, is_ancestor, is_commit_object, lines, rev_parse,
 };
 use crate::git::refs::{self, UPSTREAM_PIN};
-use crate::run::base::{has_commit, is_commit_object};
+use crate::git::upstream::{CANDIDATE, Provides, contained, drop_tags, fetch_tags, on_upstream};
 use crate::run::r#where::refuse_while_running;
 
 /// What a `pin` argument looks like, before asking the remote.
@@ -110,7 +111,8 @@ pub fn run(ctx: &mut Context, o: &Options) -> Result<Outcome> {
     let line = format!(
         "pinned at {}{}",
         match &pin.tag {
-            Some(tag) => format!("{tag} ({})", pin.commit),
+            // The tag can come from outside (a shared file), so it shows made visible.
+            Some(tag) => format!("{} ({})", visible(tag), pin.commit),
             None => pin.commit.clone(),
         },
         if off {
@@ -128,6 +130,12 @@ pub fn run(ctx: &mut Context, o: &Options) -> Result<Outcome> {
 /// Resolves `arg` against the upstream remote (research R5): a full commit
 /// fetched directly, a tag by name, a short commit among the tracked branch
 /// and the tags; anything else is refused. Nothing is recorded here.
+///
+/// The tag lookup asks the remote directly (`ls-remote`), so a tag pins even
+/// while upstream's tracked branch is gone; only the short-commit lookup
+/// needs the branch (FR-002). The tag path still fetches the tracked branch,
+/// ignoring its failure as the full-commit path does, so the caller's
+/// '(not on <branch>)' annotation reads a fresh tracking ref.
 fn resolve(ctx: &Context, remote: &str, list: &PatchList, arg: &str) -> Result<UpstreamPin> {
     let repo = &ctx.repo;
     let hex = match shape(arg) {
@@ -147,8 +155,17 @@ fn resolve(ctx: &Context, remote: &str, list: &PatchList, arg: &str) -> Result<U
             if !is_commit_object(repo, arg) {
                 return Err(cannot_provide(arg, "it names no commit"));
             }
-            if local && !on_upstream(repo, remote, arg) {
-                return Err(cannot_provide(arg, &format!("not on a branch or tag of {remote}")));
+            if local {
+                match on_upstream(repo, remote, arg) {
+                    Provides::Yes => {}
+                    Provides::No => {
+                        return Err(cannot_provide(arg, &format!("not on a branch or tag of {remote}")));
+                    }
+                    // Upstream could not be asked: its fetch failure
+                    // surfaces, never the content verdict a dead probe
+                    // would fake.
+                    Provides::Unreachable(failed) => return Err(cannot_provide(arg, &failed)),
+                }
             }
             return Ok(UpstreamPin {
                 commit: arg.to_string(),
@@ -157,10 +174,6 @@ fn resolve(ctx: &Context, remote: &str, list: &PatchList, arg: &str) -> Result<U
         }
         Shape::Name { hex } => hex,
     };
-    fetch_remote(repo, remote, &list.upstream.branch).map_err(|e| {
-        let text = e.to_string();
-        cannot_provide(arg, text.split_once(": ").map_or(text.as_str(), |(_, rest)| rest))
-    })?;
     let tag_ref = format!("refs/tags/{arg}");
     let valid = git(repo, &["check-ref-format", &tag_ref]).success();
     let listed = valid.then(|| git(repo, &["ls-remote", "--tags", "--end-of-options", remote, &tag_ref]));
@@ -173,6 +186,10 @@ fn resolve(ctx: &Context, remote: &str, list: &PatchList, arg: &str) -> Result<U
             if let Some(failed) = fetch(repo, remote, &format!("+{tag_ref}:{local}")) {
                 return Err(cannot_provide(arg, &failed));
             }
+            // The tracked branch too, for the '(not on <branch>)' annotation
+            // the caller prints; a fetch that fails is ignored, so a tag
+            // still pins while the tracked branch is gone (FR-002).
+            let _ = fetch_remote(repo, remote, &list.upstream.branch);
             let commit = rev_parse(repo, &local).ok_or_else(|| refused(arg, list))?;
             return Ok(UpstreamPin {
                 commit,
@@ -183,95 +200,46 @@ fn resolve(ctx: &Context, remote: &str, list: &PatchList, arg: &str) -> Result<U
     if !hex {
         return Err(refused(arg, list));
     }
-    // A short commit: among the tracked branch and the remote's tags only.
+    // A short commit: among the tracked branch and the remote's tags only,
+    // never a local ref name. git's candidates for the prefix, kept when
+    // they name a commit object one of them contains; several matches are
+    // refused rather than guessed at.
+    fetch_remote(repo, remote, &list.upstream.branch).map_err(|e| {
+        let text = e.to_string();
+        cannot_provide(arg, text.split_once(": ").map_or(text.as_str(), |(_, rest)| rest))
+    })?;
     if let Some(failed) = fetch_tags(repo, remote) {
         return Err(cannot_provide(arg, &failed));
     }
+    let tracked = format!("refs/remotes/{remote}/{}", list.upstream.branch);
     let not_found = || {
+        // The branch can come from outside (a shared file), so it shows made visible.
         Error::msg(format!(
             "cannot find commit {arg} on {} or its tags; give the full commit",
-            following(remote, list)
+            visible(&following(remote, list))
         ))
     };
-    let commit = rev_parse(repo, arg).ok_or_else(not_found)?;
-    let tracked = format!("refs/remotes/{remote}/{}", list.upstream.branch);
-    if !contained(repo, &commit, &tracked) {
-        return Err(not_found());
-    }
-    Ok(UpstreamPin { commit, tag: None })
-}
-
-/// Where a full commit is fetched before it is recorded: never
-/// [`UPSTREAM_PIN`], which holds the pin in force.
-const CANDIDATE: &str = "refs/debaser/upstream_pin_candidate";
-
-/// Whether `commit` is on `branches` (a ref or a ref prefix) or a fetched
-/// upstream tag.
-fn contained(repo: &std::path::Path, commit: &str, branches: &str) -> bool {
-    let tags = refs::upstream_tag("");
-    let containing = git(
-        repo,
-        &[
-            "for-each-ref",
-            "--format=%(refname)",
-            &format!("--contains={commit}"),
-            branches,
-            tags.trim_end_matches('/'),
-        ],
-    );
-    containing.success() && !containing.stdout_text().trim().is_empty()
-}
-
-/// Mirrors upstream's tags as they are now: a tag deleted upstream no longer
-/// vouches for a commit.
-fn fetch_tags(repo: &std::path::Path, remote: &str) -> Option<String> {
-    drop_tags(repo, None);
-    fetch(repo, remote, &format!("+refs/tags/*:{}", refs::upstream_tag("*")))
-}
-
-/// Deletes the mirrored upstream tags but `keep`, so they never pile up.
-fn drop_tags(repo: &std::path::Path, keep: Option<&str>) {
-    drop_refs(repo, &refs::upstream_tag(""), keep.map(refs::upstream_tag));
-}
-
-/// Deletes the refs under `prefix` but `keep`.
-fn drop_refs(repo: &std::path::Path, prefix: &str, keep: Option<String>) {
-    let listed = git(repo, &["for-each-ref", "--format=%(refname)", prefix]);
-    let deletes: String = lines(&listed.stdout_text())
+    let ambiguous = || {
+        Error::msg(format!(
+            "cannot find commit {arg} on {} or its tags: several commits match; give the full commit",
+            visible(&following(remote, list))
+        ))
+    };
+    let candidates: Vec<String> = lines(&git(repo, &["rev-parse", &format!("--disambiguate={arg}")]).stdout_text())
         .into_iter()
-        .filter(|r| Some(r) != keep.as_ref())
-        .map(|r| format!("delete {r}\n"))
+        .filter(|id| is_commit_object(repo, id) && contained(repo, id, &tracked))
+        // Two witnesses are all the refusal needs, so a very short prefix on
+        // a large upstream stops checking at two objects.
+        .take(2)
         .collect();
-    if !deletes.is_empty() {
-        git_with(
-            repo,
-            &["update-ref", "--stdin"],
-            &GitOpts {
-                stdin: Some(deletes.into_bytes()),
-                ..GitOpts::default()
-            },
-        );
+    match candidates.as_slice() {
+        [] => Err(not_found()),
+        [one] => Ok(UpstreamPin {
+            commit: one.to_string(),
+            tag: None,
+        }),
+        _ => Err(ambiguous()),
     }
-}
-
-/// Where upstream's branches are mirrored while a full commit is checked,
-/// then deleted: the user's remote-tracking refs are never touched, and two
-/// `pin` commands never share it.
-fn heads() -> String {
-    format!("refs/debaser/upstream_heads_{}/", std::process::id())
-}
-
-/// Whether a full commit the clone already has is on what upstream provides
-/// now: any of its branches or tags (FR-002: off the tracked branch is fine).
-/// Branches and tags deleted upstream vouch for nothing.
-fn on_upstream(repo: &std::path::Path, remote: &str, commit: &str) -> bool {
-    let heads = heads();
-    drop_refs(repo, &heads, None);
-    let _ = fetch(repo, remote, &format!("+refs/heads/*:{heads}*"));
-    let _ = fetch_tags(repo, remote);
-    let found = contained(repo, commit, &heads);
-    drop_refs(repo, &heads, None);
-    found
 }
 
 #[cfg(test)]

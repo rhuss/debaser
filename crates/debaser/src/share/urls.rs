@@ -7,6 +7,7 @@ use std::path::Path;
 use crate::core::patchlist::is_repo_name;
 use crate::git::git::{git, lines};
 use crate::git::remotes::without_credentials;
+use crate::share::format::SharedSource;
 
 /// The upstream repository's URL in a shared file, always from `upstream.repo`.
 pub fn upstream_url(repo: &str) -> String {
@@ -52,6 +53,25 @@ pub enum ForkRef {
     Repo(String),
     /// An HTTPS URL on another host, without credentials.
     Url(String),
+}
+
+impl ForkRef {
+    /// The shared source of a branch of this fork (FR-012): exactly one of
+    /// `repo` and `url`, as the shared file's fork-branch source spells it.
+    pub fn branch_source(&self, branch: &str) -> SharedSource {
+        match self {
+            ForkRef::Repo(repo) => SharedSource::ForkBranch {
+                repo: Some(repo.clone()),
+                url: None,
+                branch: branch.to_string(),
+            },
+            ForkRef::Url(url) => SharedSource::ForkBranch {
+                repo: None,
+                url: Some(url.clone()),
+                branch: branch.to_string(),
+            },
+        }
+    }
 }
 
 /// The fork as a shared file may name it (FR-013): GitHub (any spelling) as

@@ -5,16 +5,18 @@
 //! run did before (no extra git process). With a pin it also fetches the
 //! pinned commit into [`refs::UPSTREAM_PIN`] and the pin's tag into
 //! [`refs::upstream_tag`], warns when the tag moved, goes ahead with a local
-//! copy when upstream cannot be reached, and stops, explained, when the
-//! commit is nowhere. [`known_base`] reads the same without fetching.
+//! copy when upstream cannot be reached or has lost the tracked branch, and
+//! stops, explained, when the commit is nowhere. [`known_base`] reads the
+//! same without fetching.
 
 use std::path::Path;
 
 use crate::core::context::Context;
 use crate::core::errors::{Error, Result};
 use crate::core::patchlist::{PatchList, UpstreamPin};
-use crate::git::git::{delete_ref, fetch, fetch_remote, git, is_ancestor, rev_parse};
+use crate::git::git::{delete_ref, fetch, fetch_remote, git, has_commit, is_ancestor, is_commit_object, rev_parse};
 use crate::git::refs::{self, UPSTREAM_PIN};
+use crate::git::upstream::{Provides, on_upstream};
 
 /// The base of a run, after a fetch.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -61,18 +63,6 @@ pub struct KnownBase {
     pub pin: Option<UpstreamPin>,
 }
 
-/// Whether `commit` is a commit object in `repo`.
-pub fn has_commit(repo: &Path, commit: &str) -> bool {
-    git(repo, &["cat-file", "-e", &format!("{commit}^{{commit}}")]).success()
-}
-
-/// Whether `id` names a commit object itself (an annotated tag pointing at
-/// one does not): what a pin records.
-pub fn is_commit_object(repo: &Path, id: &str) -> bool {
-    let out = git(repo, &["cat-file", "-t", id]);
-    out.success() && out.stdout_text().trim() == "commit"
-}
-
 /// Points `name` at `commit`.
 fn set_ref(repo: &Path, name: &str, commit: &str) {
     git(repo, &["update-ref", name, commit]);
@@ -90,16 +80,15 @@ pub fn fetch_base_in(repo: &Path, remote: &str, list: &PatchList, doing: &str) -
             warnings: Vec::new(),
         });
     };
+    // Whether the clone held the pinned commit before any fetch (research
+    // R2): git does not ask a reachable upstream for a commit it already
+    // has, so a commit only the clone has can be told from one just fetched.
+    let local_before = has_commit(repo, &pin.commit);
     // The tracked branch for the newer-commit counts; under a pin an
     // unreachable upstream is not fatal while the pinned commit is local.
-    let (tracked, unreachable) = match fetch_remote(repo, remote, branch) {
-        Ok(tip) => (Some(tip), false),
-        Err(_) => (rev_parse(repo, &format!("refs/remotes/{remote}/{branch}")), true),
-    };
+    let branch_fetch = fetch_remote(repo, remote, branch);
     let mut warnings = Vec::new();
-    // git does not ask the remote for a commit it already has, so an
-    // unreachable upstream shows in the branch fetch above.
-    let mut lacks = fetch(repo, remote, &format!("+{}:{UPSTREAM_PIN}", pin.commit)).is_some();
+    let lacks = fetch(repo, remote, &format!("+{}:{UPSTREAM_PIN}", pin.commit)).is_some();
     // The pin's tag, fetched once: for a server that refuses a commit by its
     // id but serves the tag pointing at it, and for the moved-tag check.
     let tag_now = pin.tag.as_ref().and_then(|tag| {
@@ -110,14 +99,16 @@ pub fn fetch_base_in(repo: &Path, remote: &str, list: &PatchList, doing: &str) -
             .flatten()
             .map(|now| (tag, now))
     });
+    let mut moved = false;
+    if let Some((_, now)) = &tag_now
+        && *now != pin.commit
+    {
+        moved = true;
+    }
     if lacks {
         if !has_commit(repo, &pin.commit) {
             return Err(cannot_provide(pin, doing));
         }
-        // Brought by its tag, upstream does provide it.
-        lacks = !tag_now
-            .as_ref()
-            .is_some_and(|(_, now)| is_ancestor(repo, &pin.commit, now));
         set_ref(repo, UPSTREAM_PIN, &pin.commit);
     }
     // A pin names a commit object itself, never a tag or another object (a
@@ -126,44 +117,69 @@ pub fn fetch_base_in(repo: &Path, remote: &str, list: &PatchList, doing: &str) -
         delete_ref(repo, UPSTREAM_PIN);
         return Err(cannot_provide(pin, doing));
     }
+    // A failed branch fetch means an unreachable upstream only when the pin's
+    // own fetch failed too, or the remote answers and serves no such branch:
+    // a branch deleted while the remote stays reachable is gone, not
+    // unreachable. git's own error text is localized, so ls-remote, whose
+    // answer is ref data, classifies; its failure means the remote cannot be
+    // asked at all.
+    let (tracked, unreachable, gone) = match branch_fetch {
+        Ok(tip) => (Some(tip), false, false),
+        Err(_) => {
+            let gone = !lacks && branch_gone(repo, remote, branch);
+            (rev_parse(repo, &format!("refs/remotes/{remote}/{branch}")), !gone, gone)
+        }
+    };
     if unreachable {
         warnings.push(format!(
             "upstream unreachable; building the pinned commit {} found locally",
             pin.short()
         ));
-    } else if lacks {
+    } else if gone {
         warnings.push(format!(
-            "upstream cannot provide the pinned commit {}; building the copy found locally",
+            "upstream has no {branch} branch anymore; building the pinned commit {} found locally",
             pin.short()
         ));
     }
-    let mut on_tag = false;
-    let mut moved = false;
-    if let Some((tag, now)) = &tag_now {
-        on_tag = is_ancestor(repo, &pin.commit, now);
-        if *now != pin.commit {
-            moved = true;
+    // Whether upstream provides the pinned commit (FR-005): fetched by its
+    // id, brought or still held by its tag, or contained in the tracked
+    // branch or a remote-tracking branch. git never asks a reachable upstream
+    // for a commit the clone already has, so a commit that was local counts
+    // only when something upstream serves vouches for it.
+    let provided_remotely = (!local_before && !lacks)
+        || tag_now
+            .as_ref()
+            .is_some_and(|(_, now)| is_ancestor(repo, &pin.commit, now))
+        || tracked.as_deref().is_some_and(|t| is_ancestor(repo, &pin.commit, t))
+        || on_remote_branch(repo, remote, &pin.commit);
+    if !unreachable && !gone && !moved && !provided_remotely {
+        // A tagless pin the clone already holds may be a commit upstream
+        // still serves on a branch the clone does not track: locally that
+        // reads exactly like a commit upstream never had. Ask upstream, as
+        // `pin` did when it accepted the commit, so FR-005's warning fires
+        // only when upstream answered and nothing it serves vouches for the
+        // pin; a probe that could not ask says nothing here. A tagged pin
+        // keeps the warning without a probe: its tag moved or is gone.
+        let provided_upstream = if pin.tag.is_none() {
+            on_upstream(repo, remote, &pin.commit)
+        } else {
+            Provides::No
+        };
+        if matches!(provided_upstream, Provides::No) {
             warnings.push(format!(
-                "the tag {tag} moved: pinned {}, now {}; building the pinned commit",
-                pin.short(),
-                &now[..7]
+                "upstream cannot provide the pinned commit {}; building the copy found locally",
+                pin.short()
             ));
         }
     }
-    // git does not ask a reachable upstream for a commit it already has: a
-    // tag pin on neither its tag nor an upstream branch is no longer provided
-    // (FR-005); a moved tag says so already.
-    if !unreachable
-        && !lacks
-        && !moved
-        && pin.tag.is_some()
-        && !on_tag
-        && !tracked.as_deref().is_some_and(|t| is_ancestor(repo, &pin.commit, t))
-        && !on_remote_branch(repo, remote, &pin.commit)
+    if let Some((tag, now)) = &tag_now
+        && moved
     {
         warnings.push(format!(
-            "upstream cannot provide the pinned commit {}; building the copy found locally",
-            pin.short()
+            "the tag {} moved: pinned {}, now {}; building the pinned commit",
+            crate::core::text::visible(tag),
+            pin.short(),
+            &now[..7]
         ));
     }
     Ok(Base {
@@ -188,6 +204,23 @@ fn on_remote_branch(repo: &Path, remote: &str, commit: &str) -> bool {
     out.success() && !out.stdout_text().trim().is_empty()
 }
 
+/// Whether `remote` answers and serves no `branch` head: the
+/// locale-independent way to tell a branch deleted upstream from a remote
+/// that cannot be asked at all, whose fetch error text git translates.
+fn branch_gone(repo: &Path, remote: &str, branch: &str) -> bool {
+    let out = git(
+        repo,
+        &[
+            "ls-remote",
+            "--heads",
+            "--end-of-options",
+            remote,
+            &format!("refs/heads/{branch}"),
+        ],
+    );
+    out.success() && out.stdout_text().trim().is_empty()
+}
+
 /// [`fetch_base_in`] in the context's checkout from its upstream remote.
 pub fn fetch_base(ctx: &Context, list: &PatchList, doing: &str) -> Result<Base> {
     fetch_base_in(&ctx.repo, &ctx.upstream_remote()?, list, doing)
@@ -195,7 +228,11 @@ pub fn fetch_base(ctx: &Context, list: &PatchList, doing: &str) -> Result<Base> 
 
 /// The explained stop of a pin upstream cannot provide and the repository lacks (FR-005).
 fn cannot_provide(pin: &UpstreamPin, doing: &str) -> Error {
-    let tag = pin.tag.as_ref().map(|t| format!(" ({t})")).unwrap_or_default();
+    let tag = pin
+        .tag
+        .as_ref()
+        .map(|t| format!(" ({})", crate::core::text::visible(t)))
+        .unwrap_or_default();
     Error::explained(
         format!(
             "cannot {doing}: upstream cannot provide the pinned commit {}{tag}",
@@ -369,6 +406,149 @@ mod tests {
             "cannot build: upstream cannot provide the pinned commit 0123456 (v0)"
         );
         assert!(e.lines().iter().any(|l| l.contains("debaser pin --clear")));
+    }
+
+    /// A branch deleted upstream while the remote stays reachable is named
+    /// gone, not unreachable (spec 014, FR-005's warning about the base).
+    #[test]
+    fn a_branch_deleted_upstream_is_named_gone_not_unreachable() {
+        let (up, clone, tagged, newer) = setup();
+        let l = list(Some(UpstreamPin {
+            commit: tagged.clone(),
+            tag: None,
+        }));
+        let base = fetch_base_in(&clone.dir, "upstream", &l, "build").unwrap();
+        assert_eq!(base.warnings, Vec::<String>::new());
+        up.run(&["branch", "-m", "main", "other"]);
+        let gone = fetch_base_in(&clone.dir, "upstream", &l, "build").unwrap();
+        assert_eq!(gone.tip, tagged);
+        // The stale tracking ref still counts the newer commits.
+        assert_eq!(gone.tracked.as_deref(), Some(newer.as_str()));
+        assert_eq!(
+            gone.warnings,
+            vec![format!(
+                "upstream has no main branch anymore; building the pinned commit {} found locally",
+                &tagged[..7]
+            )]
+        );
+    }
+
+    /// The tagged-pin shortcut that answers without probing (base.rs: its tag
+    /// moved or is gone) has a second half: the tag deleted upstream, its
+    /// commit still local and off the tracked branch while the remote stays
+    /// reachable, warns that upstream cannot provide it, never the
+    /// unreachable wording and never silence.
+    #[test]
+    fn a_tag_deleted_upstream_warns_that_upstream_cannot_provide_the_pin() {
+        let (up, clone, tagged, _) = setup();
+        up.run(&["checkout", "-q", "-b", "rel", &tagged]);
+        let release = commit(&up, "r.txt", "release");
+        up.run(&["checkout", "-q", "main"]);
+        up.run(&[
+            "-c",
+            "tag.gpgsign=false",
+            "tag",
+            "-a",
+            "-m",
+            "v1.0.1",
+            "v1.0.1",
+            &release,
+        ]);
+        let l = list(Some(UpstreamPin {
+            commit: release.clone(),
+            tag: Some("v1.0.1".into()),
+        }));
+        // The clone holds the commit, as `pin` left it, while the tag vouches.
+        clone.run(&[
+            "fetch",
+            "-q",
+            "upstream",
+            &format!("+{release}:refs/debaser/upstream_pin_candidate"),
+        ]);
+        clone.run(&["update-ref", "-d", "refs/debaser/upstream_pin_candidate"]);
+        let base = fetch_base_in(&clone.dir, "upstream", &l, "build").unwrap();
+        assert_eq!(base.tip, release);
+        assert_eq!(base.warnings, Vec::<String>::new());
+        // Upstream deletes the tag and its branch; the commit stays local and
+        // off the tracked branch.
+        up.run(&["tag", "-d", "v1.0.1"]);
+        up.run(&["branch", "-q", "-D", "rel"]);
+        let warned = fetch_base_in(&clone.dir, "upstream", &l, "build").unwrap();
+        assert_eq!(warned.tip, release);
+        assert_eq!(
+            warned.warnings,
+            vec![format!(
+                "upstream cannot provide the pinned commit {}; building the copy found locally",
+                &release[..7]
+            )]
+        );
+    }
+
+    /// FR-005's warning, the reachable-upstream case: a pin of a commit
+    /// upstream never had builds from the local copy and says so.
+    #[test]
+    fn a_pin_of_a_commit_upstream_never_had_warns_while_upstream_is_reachable() {
+        let (_up, clone, tagged, _) = setup();
+        fetch_base_in(&clone.dir, "upstream", &list(None), "build").unwrap();
+        clone.run(&["checkout", "-q", "-b", "side", &tagged]);
+        let side = commit(&clone, "s.txt", "side");
+        let l = list(Some(UpstreamPin {
+            commit: side.clone(),
+            tag: None,
+        }));
+        let base = fetch_base_in(&clone.dir, "upstream", &l, "build").unwrap();
+        assert_eq!(base.tip, side);
+        assert_eq!(
+            base.warnings,
+            vec![format!(
+                "upstream cannot provide the pinned commit {}; building the copy found locally",
+                &side[..7]
+            )]
+        );
+    }
+
+    /// A tagless pin on an upstream branch the clone doesn't track is not
+    /// lost: the probe against upstream's heads vouches for it, and the
+    /// warning appears only once upstream really serves no branch holding it.
+    #[test]
+    fn a_tagless_pin_on_a_branch_upstream_still_serves_does_not_warn() {
+        let (up, clone, tagged, _) = setup();
+        up.run(&["checkout", "-q", "-b", "rel", &tagged]);
+        let release = commit(&up, "r.txt", "release");
+        up.run(&["checkout", "-q", "main"]);
+        // The clone gains the commit the way `pin` fetched it, without a
+        // tracking ref for the branch.
+        clone.run(&[
+            "fetch",
+            "-q",
+            "upstream",
+            &format!("+{release}:refs/debaser/upstream_pin_candidate"),
+        ]);
+        clone.run(&["update-ref", "-d", "refs/debaser/upstream_pin_candidate"]);
+        let l = list(Some(UpstreamPin {
+            commit: release.clone(),
+            tag: None,
+        }));
+        let base = fetch_base_in(&clone.dir, "upstream", &l, "build").unwrap();
+        assert_eq!(base.tip, release);
+        assert_eq!(base.warnings, Vec::<String>::new());
+        // The probe ran, and its mirror left nothing behind.
+        let listed = clone.run(&["for-each-ref", "--format=%(refname)", "refs/debaser/"]);
+        assert!(
+            !listed.contains("upstream_heads") && !listed.contains("upstream_tags"),
+            "{listed}"
+        );
+        // Upstream drops the branch: nothing vouches for the pin anymore.
+        up.run(&["branch", "-q", "-D", "rel"]);
+        let lost = fetch_base_in(&clone.dir, "upstream", &l, "build").unwrap();
+        assert_eq!(lost.tip, release);
+        assert_eq!(
+            lost.warnings,
+            vec![format!(
+                "upstream cannot provide the pinned commit {}; building the copy found locally",
+                &release[..7]
+            )]
+        );
     }
 
     #[test]

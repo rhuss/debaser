@@ -284,6 +284,22 @@ mod tests {
     }
 
     #[test]
+    fn visible_shows_controls_escapes_and_bidi_overrides_as_their_escape_text() {
+        // An ANSI color and an OSC hyperlink sequence: nothing can redraw the line.
+        assert_eq!(visible("a\u{1b}[31mb"), "a\\u001b[31mb");
+        assert_eq!(
+            visible("\u{1b}]8;;https://x\u{1b}\\link\u{1b}]8;;\u{7}"),
+            "\\u001b]8;;https://x\\u001b\\link\\u001b]8;;\\u0007"
+        );
+        // DEL and C1 controls, and the bidi overrides that reorder text.
+        assert_eq!(visible("v1\u{202e} (now 0000000"), "v1\\u202e (now 0000000");
+        assert_eq!(visible("\u{7f}\u{9b}\u{2066}"), "\\u007f\\u009b\\u2066");
+        // Everything else passes through as it is.
+        assert_eq!(visible("plain é text"), "plain é text");
+        assert_eq!(visible(""), "");
+    }
+
+    #[test]
     fn the_stream_decoder_joins_split_characters_and_replaces_invalid_bytes() {
         let mut d = Utf8Stream::default();
         // "é" is C3 A9, split across two chunks.

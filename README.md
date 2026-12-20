@@ -203,15 +203,19 @@ per-patch acceptance checks, and an optional publish target (`publish`, see
 
 `pin <tag|commit>` makes every build start from that upstream commit instead
 of the branch tip: patches merge onto it, own branches are rebased onto it with
-only their own commits, and status, reports, the manifest and the publish
-message name it. `pin` shows the pin, and `pin --clear` follows the branch head
-again. The pin lives in `upstream.pin` of `patches.json`.
+only their own commits (a branch with several merge bases with upstream is cut
+at git's own pick, and the rebase warns that a newer upstream commit may have
+come along), and status, reports, the manifest and the publish message name it.
+`pin` shows the pin, and `pin --clear` follows the branch head again. The pin
+lives in `upstream.pin` of `patches.json`.
 
 `export` writes the list as one portable file (`schemas/shared-1.json`): the
 upstream URL and pin, the integration branch, the live patches with own
 branches as branches of your public fork (push them first), and the local
-recipe with its prompt files; never credentials, local paths, the harness, the
-publish target or retired patches. `import <file>` turns such a file into a
+recipe with its prompt files; never credentials, the harness, the publish
+target or retired patches. An absolute local path inside the recipe text or a
+prompt file travels as it is, with a warning that the receiver may need to
+change it. `import <file>` turns such a file into a
 patch list: outside a clone it clones upstream, inside a clone of the same
 upstream it adopts it. It asks before importing the commands the file brings
 (`--yes` without a terminal), never builds, and prints what to run next.

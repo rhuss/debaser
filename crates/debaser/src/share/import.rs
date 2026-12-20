@@ -3,8 +3,8 @@
 //! confirms the commands the file brings, and writes an ordinary patch list
 //! with the local recipe. It never builds, fetches patches or calls `gh`.
 
-use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Component, Path, PathBuf};
 
 use crate::ask::{Answer, Asker, Question};
 use crate::core::clock::now_iso;
@@ -15,14 +15,15 @@ use crate::core::patchlist::{self, Upstream, UpstreamPin};
 use crate::core::paths::{Env, Paths, common_dir_of, relative, resolve, resolve_dir};
 use crate::core::text::visible;
 use crate::core::upgrade;
-use crate::git::git::{GitOpts, branch_exists, first_line, git, git_with, rev_parse};
+use crate::git::git::{
+    GitOpts, NETWORK_ENV, branch_exists, first_line, git, git_with, has_commit, rev_parse, valid_branch_name,
+};
 use crate::plugins::sources::github::github_base;
 use crate::plugins::sources::parse::display;
 use crate::recipes::trust::{load_trust, read_repo_recipe, runs_of};
 use crate::recipes::validate::{LayerKind, parse_recipe};
-use crate::run::base::has_commit;
 use crate::share::export::{prompt_path_problem, without_links};
-use crate::share::format::{Problem, SharedList, parse};
+use crate::share::format::{Problem, SharedList, SharedSource, parse};
 use crate::share::urls::{github_repo_of, remote_for};
 
 /// What `import` was asked to do.
@@ -75,27 +76,63 @@ enum Target {
 /// Reads and checks the file (FR-016, FR-016a): the shared list and upstream's
 /// `owner/repo`. The patch list it becomes passes the patch list's own
 /// validation here, before anything changes, so an import never writes a list
-/// the other commands refuse (FR-020).
+/// the other commands refuse (FR-020). Everything the file holds shows made
+/// visible in a refusal: no escape sequence in it can redraw the terminal.
 pub fn read_file(args: &ImportArgs) -> Result<(SharedList, String)> {
     let shown = &args.file;
     let path = resolve(&args.cwd, Path::new(shown));
     let text = std::fs::read_to_string(&path).map_err(|e| refuse(format!("{shown}: {e}")))?;
     let list = parse(&text).map_err(|p| match p {
-        Problem::Version(v) => refuse(format!("{shown} has version {v}; this debaser reads version 1")),
-        Problem::Malformed(m) => refuse(format!("{shown}: {m}")),
+        Problem::Version(v) => refuse(format!(
+            "{shown} has version {}; this debaser reads version 1",
+            visible(&v)
+        )),
+        Problem::Malformed(m) => refuse(format!("{shown}: {}", visible(&m))),
     })?;
     let Some(repo) = github_repo_of(&list.upstream.url, "https://github.com") else {
         return Err(refuse(format!(
             "{shown}: upstream.url: {} is not a GitHub repository",
-            list.upstream.url
+            visible(&list.upstream.url)
         )));
     };
+    check_branch_names(&args.cwd, shown, &list, args.branch.as_deref())?;
     check_recipe(shown, &list)?;
     // `--branch` is checked against the target, with its own refusals.
     let as_list = patch_list(&list, &repo, "origin", &list.branch);
     let raw = serde_json::to_value(&as_list).map_err(|e| refuse(format!("{shown}: {e}")))?;
-    patchlist::validate(&raw, shown).map_err(|e| refuse(e.to_string()))?;
+    patchlist::validate(&raw, shown).map_err(|e| refuse(visible(&e.to_string())))?;
     Ok((list, repo))
+}
+
+/// The branch names the file brings that git later reads as refs, checked
+/// here, before anything changes, as the integration branch is checked after
+/// the clone (FR-016): the file's integration branch (unless `--branch`
+/// replaces it; the override is checked against the target, with its own
+/// refusals), `upstream.branch` and every fork-branch's branch. A name `git
+/// check-ref-format --branch` refuses would otherwise travel into the patch
+/// list and reach git's own error text. Everything the file holds shows made
+/// visible in a refusal.
+fn check_branch_names(cwd: &Path, shown: &str, list: &SharedList, branch_override: Option<&str>) -> Result<()> {
+    let bad = |field: &str, name: &str| {
+        refuse(format!(
+            "{shown}: {field}: {} is not a valid branch name",
+            visible(name)
+        ))
+    };
+    if branch_override.is_none() && !valid_branch_name(cwd, &list.branch) {
+        return Err(bad("branch", &list.branch));
+    }
+    if !valid_branch_name(cwd, &list.upstream.branch) {
+        return Err(bad("upstream.branch", &list.upstream.branch));
+    }
+    for (i, p) in list.patches.iter().enumerate() {
+        if let SharedSource::ForkBranch { branch, .. } = &p.source
+            && !valid_branch_name(cwd, branch)
+        {
+            return Err(bad(&format!("patches[{i}].source.branch"), branch));
+        }
+    }
+    Ok(())
 }
 
 /// The prompt files the inlined recipe references.
@@ -112,6 +149,20 @@ fn referenced(list: &SharedList) -> Result<BTreeSet<String>> {
         .collect())
 }
 
+/// A prompt path as it names a file below debaser's directory, with its `.`
+/// components taken off and its ASCII letter case folded, as a
+/// case-insensitive filesystem reads it: `./c.md`, `c.md` and `C.md` are
+/// the same file.
+fn normalized(path: &str) -> String {
+    let mut out = PathBuf::new();
+    for c in Path::new(path).components() {
+        if !matches!(c, Component::CurDir) {
+            out.push(c.as_os_str());
+        }
+    }
+    out.display().to_string().to_ascii_lowercase()
+}
+
 /// The inlined recipe parses as a local recipe, its prompt files stay inside
 /// debaser's directory and are none of debaser's own files, and the file holds
 /// exactly the ones it references (R10).
@@ -119,16 +170,18 @@ fn check_recipe(shown: &str, list: &SharedList) -> Result<()> {
     let Some(recipe) = &list.recipe else {
         return Ok(());
     };
-    let wanted =
-        referenced(list).map_err(|e| refuse(format!("{shown}: recipe.text: {}", first_line(&e.to_string()))))?;
+    let wanted = referenced(list)
+        .map_err(|e| refuse(format!("{shown}: recipe.text: {}", visible(first_line(&e.to_string())))))?;
     let given: BTreeSet<String> = recipe.prompts.iter().flat_map(|p| p.keys().cloned()).collect();
     for path in wanted.iter().chain(&given) {
         if let Some(problem) = prompt_path_problem(path) {
-            return Err(refuse(format!("{shown}: recipe.prompts: {path} {problem}")));
+            return Err(refuse(format!("{shown}: recipe.prompts: {} {problem}", visible(path))));
         }
     }
-    if wanted != given {
-        let names: Vec<&str> = wanted.iter().map(String::as_str).collect();
+    if wanted.iter().map(|p| normalized(p)).collect::<BTreeSet<_>>()
+        != given.iter().map(|p| normalized(p)).collect::<BTreeSet<_>>()
+    {
+        let names: Vec<String> = wanted.iter().map(|p| visible(p)).collect();
         return Err(refuse(format!(
             "{shown}: recipe.prompts: must hold exactly the prompt files the recipe references ({})",
             if names.is_empty() {
@@ -137,6 +190,26 @@ fn check_recipe(shown: &str, list: &SharedList) -> Result<()> {
                 names.join(", ")
             }
         )));
+    }
+    // Two spellings of one file (`c.md` and `./c.md`, or a `C.md` that a
+    // case-insensitive filesystem reads the same) must agree on its text:
+    // all are written, and the one written last would silently win.
+    let mut texts: BTreeMap<String, (&str, &str)> = BTreeMap::new();
+    for (path, text) in recipe.prompts.iter().flat_map(|p| p.iter()) {
+        let at = normalized(path);
+        match texts.get(&at) {
+            Some((first, known)) if *known != text => {
+                return Err(refuse(format!(
+                    "{shown}: recipe.prompts: {} and {} name the same file with different texts",
+                    visible(first),
+                    visible(path)
+                )));
+            }
+            Some(_) => {}
+            None => {
+                texts.insert(at, (path, text));
+            }
+        }
     }
     Ok(())
 }
@@ -165,10 +238,18 @@ pub fn commands(list: &SharedList) -> Result<Vec<String>> {
             let line = match (&over.text, &over.file) {
                 (Some(text), _) => format!("agent prompt {}: {text}", name.as_str()),
                 (None, Some(path)) => {
+                    // The map may hold the file under an equivalent spelling
+                    // (`c.md` for `./c.md`), as check_recipe accepts it.
                     let text = recipe
                         .prompts
                         .as_ref()
-                        .and_then(|p| p.get(path))
+                        .and_then(|p| {
+                            p.get(path).or_else(|| {
+                                p.iter()
+                                    .find(|(k, _)| normalized(k) == normalized(path))
+                                    .map(|(_, v)| v)
+                            })
+                        })
                         .map_or("", String::as_str);
                     format!("agent prompt {} from {path}: {text}", name.as_str())
                 }
@@ -281,26 +362,35 @@ fn state_refusals(dir: &Path, shared: &SharedList) -> Result<()> {
         }
         for file in recipe.prompts.iter().flat_map(|p| p.keys()) {
             if !without_links(dir, file) || std::fs::symlink_metadata(dir.join(file)).is_ok() {
-                return Err(refuse(format!("{} already exists", dir.join(file).display())));
+                return Err(refuse(format!(
+                    "{} already exists",
+                    visible(&dir.join(file).display().to_string())
+                )));
             }
         }
     }
     Ok(())
 }
 
-/// The refusals of the integration branch in the clone at `top`.
+/// The refusals of the integration branch in the clone at `top`. The branch
+/// name can come from the file, so it shows made visible.
 fn branch_refusals(top: &Path, branch: &str, shared: &SharedList) -> Result<()> {
     if branch_exists(top, branch) {
-        return Err(refuse(format!("branch {branch} already exists; pass --branch <other>")));
+        return Err(refuse(format!(
+            "branch {} already exists; pass --branch <other>",
+            visible(branch)
+        )));
     }
     if branch == shared.upstream.branch {
         return Err(refuse(format!(
-            "branch {branch} is the upstream branch; pass --branch <other>"
+            "branch {} is the upstream branch; pass --branch <other>",
+            visible(branch)
         )));
     }
     if !git(top, &["check-ref-format", "--branch", branch]).success() {
         return Err(refuse(format!(
-            "{branch} is not a valid branch name; pass --branch <other>"
+            "{} is not a valid branch name; pass --branch <other>",
+            visible(branch)
         )));
     }
     Ok(())
@@ -318,19 +408,16 @@ fn empty_dir(dir: &Path) {
     }
 }
 
-/// Clones `url` into `dir` with the network commands' safeguards: never
-/// asking for credentials, stopped when the transfer stalls (no overall time
+/// Clones `url` into `dir` with the network commands' safeguards
+/// ([`NETWORK_ENV`]: never asking for credentials, stopped when the transfer
+/// stalls, unless the environment already says otherwise; no overall time
 /// limit, so a large upstream can take its time).
 fn clone(cwd: &Path, url: &str, dir: &str) -> crate::proc::ProcOutput {
-    let env = [
-        ("GIT_TERMINAL_PROMPT", "0"),
-        ("GIT_HTTP_LOW_SPEED_LIMIT", "1000"),
-        ("GIT_HTTP_LOW_SPEED_TIME", "60"),
-    ]
-    .into_iter()
-    .filter(|(key, _)| std::env::var_os(key).is_none())
-    .map(|(k, v)| (k.to_string(), v.to_string()))
-    .collect();
+    let env = NETWORK_ENV
+        .into_iter()
+        .filter(|(key, _)| std::env::var_os(key).is_none())
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
     git_with(
         cwd,
         &["clone", "--quiet", "--end-of-options", url, dir],
@@ -454,7 +541,7 @@ fn write_list(dir: &Path, shared: &SharedList, list: &patchlist::PatchList) -> R
             } else {
                 Err(refuse(format!(
                     "{} goes through a symbolic link",
-                    dir.join(file).display()
+                    visible(&dir.join(file).display().to_string())
                 )))
             };
             if result.is_err() {
@@ -592,6 +679,45 @@ mod tests {
                 .to_string()
                 .starts_with("cannot import: f.json: recipe.text: "),
         );
+        // A `./` spelling names the same file, whichever side writes it.
+        let dotted = shared(json!({
+            "text": "version = 2\n\n[prompts.conflict]\nfile = \"./prompts/conflict.md\"\n",
+            "prompts": { "prompts/conflict.md": "x" }
+        }));
+        assert!(check_recipe("f.json", &dotted).is_ok());
+        // Two spellings of one file with one text are the same file; with
+        // two, the file itself is refused, both spellings named.
+        let twice = shared(json!({
+            "text": text,
+            "prompts": { "prompts/conflict.md": "x", "./prompts/conflict.md": "x" }
+        }));
+        assert!(check_recipe("f.json", &twice).is_ok());
+        let disagree = shared(json!({
+            "text": text,
+            "prompts": { "prompts/conflict.md": "x", "./prompts/conflict.md": "y" }
+        }));
+        assert_eq!(
+            check_recipe("f.json", &disagree).unwrap_err().to_string(),
+            "cannot import: f.json: recipe.prompts: ./prompts/conflict.md and prompts/conflict.md name the same file with different texts"
+        );
+        // Two spellings that differ only by letter case name the same file
+        // where the filesystem reads case-insensitively (macOS): with two
+        // texts the file itself is refused, both spellings named; with one
+        // text both spellings are the same file.
+        let both_cased = "version = 2\n\n[prompts.conflict]\nfile = \"c.md\"\n\n[prompts.check]\nfile = \"C.md\"\n";
+        let cased = shared(json!({ "text": both_cased, "prompts": { "c.md": "print A", "C.md": "print B" } }));
+        assert_eq!(
+            check_recipe("f.json", &cased).unwrap_err().to_string(),
+            "cannot import: f.json: recipe.prompts: C.md and c.md name the same file with different texts"
+        );
+        let one_text = shared(json!({ "text": both_cased, "prompts": { "c.md": "print A", "C.md": "print A" } }));
+        assert!(check_recipe("f.json", &one_text).is_ok());
+        // One spelling in the recipe, the other in the map: the same file too.
+        let crossed = shared(json!({
+            "text": "version = 2\n\n[prompts.conflict]\nfile = \"C.md\"\n",
+            "prompts": { "c.md": "print A" }
+        }));
+        assert!(check_recipe("f.json", &crossed).is_ok());
     }
 
     #[test]
@@ -615,6 +741,30 @@ mod tests {
             [
                 "agent prompt check: fix \\u001b[2Jit",
                 "acceptance check of acme/widget#1: sh -c \"a b\" \"\""
+            ]
+        );
+        // A prompt whose spelling in the recipe and in the map differ by a
+        // `./` still shows its text, as check_recipe accepts the combination.
+        let dotted = shared(json!({
+            "text": "version = 2\n\n[prompts.conflict]\nfile = \"./c.md\"\n",
+            "prompts": { "c.md": "x" }
+        }));
+        assert_eq!(
+            commands(&dotted).unwrap(),
+            [
+                "agent prompt conflict from ./c.md: x",
+                "acceptance check of acme/widget#1: {output} --version"
+            ]
+        );
+        let other_way = shared(json!({
+            "text": "version = 2\n\n[prompts.conflict]\nfile = \"c.md\"\n",
+            "prompts": { "./c.md": "x" }
+        }));
+        assert_eq!(
+            commands(&other_way).unwrap(),
+            [
+                "agent prompt conflict from c.md: x",
+                "acceptance check of acme/widget#1: {output} --version"
             ]
         );
     }

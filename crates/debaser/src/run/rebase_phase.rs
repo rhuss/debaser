@@ -41,8 +41,8 @@ use crate::recipes::load::load_recipe;
 use crate::report::report::write_report;
 use crate::run::base::{fetch_base, newer_than_pin, newer_warning};
 use crate::run::common::{
-    end_item, event, load_run_recipe, ms, new_report_dir, plural, run_name_mode, run_names, save, short, stage,
-    start_item, work,
+    end_item, event, load_run_recipe, ms, new_report_dir, plural, run_name_mode, run_names, save, stage, start_item,
+    work,
 };
 use crate::run::end::end_run;
 use crate::run::ending::{self, Extra};
@@ -175,31 +175,34 @@ pub fn before_build(ctx: &Context, run: &mut RunState, mode: RebaseMode, in_work
     Ok(())
 }
 
-/// How the run's upstream base is named: `<tag> (<short>)` or the short
-/// commit under a pin, the short tip otherwise (spec 014).
-pub fn base_name(run: &RunState) -> String {
-    match &run.upstream.pin {
-        Some(pin) => pin.named(),
-        None => short(Some(&run.upstream.tip)),
-    }
-}
-
 /// Under a pin, an own branch that keeps a tip not based on the pin (rebase
 /// mode `off`, a rebase that failed) brings the upstream commits it was
 /// based on: merged all the same, with a warning (FR-004a, research R4).
+/// Without the tracked tip nothing can count those commits, or tell them
+/// from the branch's own, so each own branch warns that upstream commits
+/// newer than the pin may have come along.
 fn warn_newer_own(ctx: &Context, run: &mut RunState) {
-    let Some(tracked) = run.upstream.tracked.clone() else {
-        return;
-    };
     let pin = run.upstream.tip.clone();
     let mut warnings = Vec::new();
     for p in run.plan.iter().filter(|p| p.skip.is_none()) {
         let (Source::Branch { .. }, Some(commit)) = (&p.source, &p.commit) else {
             continue;
         };
-        let n = newer_than_pin(&ctx.repo, commit, &pin, &tracked);
-        if n > 0 {
-            warnings.push((p.display.clone(), newer_warning(&p.display, n)));
+        match run.upstream.tracked.as_deref() {
+            Some(tracked) => {
+                let n = newer_than_pin(&ctx.repo, commit, &pin, tracked);
+                if n > 0 {
+                    warnings.push((p.display.clone(), newer_warning(&p.display, n)));
+                }
+            }
+            None if run.upstream.pin.is_some() => warnings.push((
+                p.display.clone(),
+                format!(
+                    "{} may bring upstream commits newer than the pin: the tracked branch tip is unknown",
+                    p.display
+                ),
+            )),
+            None => {}
         }
     }
     for (patch, warning) in warnings {
@@ -669,7 +672,7 @@ fn rebase_run_lines(
         .collect();
     let mut out = vec![format!(
         "debaser: rebased own branches onto upstream {}",
-        base_name(run)
+        run.upstream.named()
     )];
     if shown.is_empty() {
         out.push("  nothing to rebase".into());

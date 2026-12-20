@@ -21,8 +21,12 @@ fn has_local_path(line: &str) -> bool {
 }
 
 /// `/x`, `~/x` or a Windows drive path `C:\x` (or `C:/x`); `//`, a lone `/`
-/// and a URL (`x://`) are not.
+/// and a URL (`x://`) are not. A shell redirection or pipe before the path
+/// (`>/x`, `>>~/x`, `|/x`) is skipped first, so a step that writes to an
+/// absolute path in one word warns too; a leading `<` is not skipped, or a
+/// closing HTML tag (`</div>`) would read as a path.
 fn is_local_path(word: &str) -> bool {
+    let word = word.trim_start_matches(['>', '|']);
     if word.contains("://") {
         return false;
     }
@@ -49,6 +53,9 @@ mod tests {
             "install_to = \"D:/tools/widget.exe\"",
             "Read the notes in `~/notes/widget.md` first.",
             "Run (/home/me/bin/check) before you push.",
+            "run = [\"/bin/sh\", \"-c\", \"build >/tmp/widget.log\"]",
+            "run = [\"sh\", \"-c\", \"cat version >>~/notes/versions\"]",
+            "log = \"|/usr/bin/tee\"",
         ] {
             assert_eq!(local_path_line(line), Some(1), "{line}");
         }

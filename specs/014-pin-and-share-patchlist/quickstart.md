@@ -14,7 +14,7 @@ debaser pin v1.2.3          # prints the tag and the full commit
 debaser pin                 # pinned at v1.2.3 (<short>) on upstream/main
 debaser build
 git merge-base --is-ancestor $(git rev-parse 'v1.2.3^{commit}') debaser && echo base-ok
-git rev-list --count 'v1.2.3..upstream/main' ^debaser   # equals the upstream count: none of them is in the build
+git rev-list --count 'v1.2.3..upstream/main' ^debaser   # equals the newer-upstream count status shows while no patch brings newer commits along
 debaser status              # header names v1.2.3 and counts newer upstream commits
 jq .upstream.pin "$(git rev-parse --git-common-dir)/debaser/builds/"*/manifest.json
 ```
@@ -44,13 +44,14 @@ debaser export > shared.json
 debaser export --output shared.json
 ```
 
-Check: valid against `schemas/shared-1.json`; own branches appear as `fork-branch` of `me/widget`; no `harness`, `tree`, `publish`, `rebase`, `retired`, credentials or local paths; the local recipe and its prompt files are inlined. An own branch that was never pushed makes the export stop with `debaser push <b>`.
+Check: valid against `schemas/shared-1.json`; own branches appear as `fork-branch` of `me/widget`; no `harness`, `tree`, `publish`, `rebase`, `retired` or credentials; an absolute local path inside the recipe text or a prompt file is the one thing that travels, with a warning that the receiver may need to change it; the local recipe and its prompt files are inlined. An own branch that was never pushed makes the export stop with `debaser push <b>`.
 
 ## 5. Import into an empty directory (Story 3)
 
 ```sh
 mkdir /tmp/receiver && cd /tmp/receiver
-debaser import /path/to/shared.json --yes   # clones widget/, writes the list, prints next commands
+debaser import /path/to/shared.json --yes   # clones widget/, writes the list, prints the commands to run next
+# follow them; `debaser trust` runs before `build` when import prints it (an untrusted project recipe)
 cd widget && debaser list && debaser build  # no gh, no credentials
 ```
 

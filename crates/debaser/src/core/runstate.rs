@@ -55,6 +55,18 @@ pub struct UpstreamTip {
     pub pin: Option<UpstreamPin>,
 }
 
+impl UpstreamTip {
+    /// How the run's upstream base is named: `<tag> (<short>)` or the short
+    /// commit under a pin, the short tip otherwise (spec 014).
+    pub fn named(&self) -> String {
+        match &self.pin {
+            Some(pin) => pin.named(),
+            None if self.tip.is_empty() => "none".into(),
+            None => self.tip.chars().take(7).collect(),
+        }
+    }
+}
+
 /// Where a run is, with the cursors that phase needs, tagged by `name`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "name", rename_all = "lowercase")]

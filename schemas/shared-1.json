@@ -316,6 +316,36 @@
           "required": [
             "kind",
             "branch"
+          ],
+          "oneOf": [
+            {
+              "properties": {
+                "repo": {
+                  "description": "The GitHub repository, `owner/repo`, and no `url` beside it.",
+                  "type": "string",
+                  "examples": [
+                    "other/widget"
+                  ]
+                }
+              },
+              "required": [
+                "repo"
+              ]
+            },
+            {
+              "properties": {
+                "url": {
+                  "description": "An HTTPS URL without credentials, and no `repo` beside it.",
+                  "type": "string",
+                  "examples": [
+                    "https://git.example.org/x/widget.git"
+                  ]
+                }
+              },
+              "required": [
+                "url"
+              ]
+            }
           ]
         }
       ]

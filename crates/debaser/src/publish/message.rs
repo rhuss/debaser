@@ -15,9 +15,10 @@ fn folded(text: &str) -> String {
 /// The message of the publish commit of the build `r`.
 pub fn render(r: &BuildRecord) -> String {
     let n = r.patches.len();
-    // A pinned build names its tag (spec 014, FR-007).
+    // A pinned build names its tag (spec 014, FR-007), made visible: the tag
+    // can come from outside (a shared file).
     let at = match r.upstream.pin.as_ref().and_then(|p| p.tag.clone()) {
-        Some(tag) => tag,
+        Some(tag) => crate::core::text::visible(&tag),
         None => short(Some(&r.upstream.commit)),
     };
     let mut out = vec![
@@ -34,7 +35,8 @@ pub fn render(r: &BuildRecord) -> String {
     ];
     if let Some(pin) = &r.upstream.pin {
         out.push(match &pin.tag {
-            Some(tag) => format!("Pinned: {tag} {}", pin.commit),
+            // The tag can come from outside (a shared file), so it is written made visible.
+            Some(tag) => format!("Pinned: {} {}", crate::core::text::visible(tag), pin.commit),
             None => format!("Pinned: {}", pin.commit),
         });
     }

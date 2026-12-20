@@ -13,6 +13,7 @@ use serde_json::{Map, Value};
 use crate::core::errors::{Error, Result};
 use crate::core::json::{js_number_string, require_version, write_json_atomic};
 use crate::core::paths::Paths;
+use crate::core::text::visible;
 use crate::plugins::harness::registry as harness_registry;
 use crate::plugins::sources::fork_branch::url_problem;
 
@@ -286,10 +287,12 @@ impl UpstreamPin {
         &self.commit[..self.commit.len().min(7)]
     }
 
-    /// How messages name the pin: `<tag> (<short>)`, or the short commit alone.
+    /// How messages name the pin: `<tag> (<short>)`, or the short commit
+    /// alone. The tag can come from outside (a shared file), so it is shown
+    /// made visible: no escape sequence in it can redraw the line.
     pub fn named(&self) -> String {
         match &self.tag {
-            Some(tag) => format!("{tag} ({})", self.short()),
+            Some(tag) => format!("{} ({})", visible(tag), self.short()),
             None => self.short().to_string(),
         }
     }

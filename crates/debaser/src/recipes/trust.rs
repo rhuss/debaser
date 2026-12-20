@@ -136,13 +136,24 @@ pub fn commands_of(recipe: &RecipeFile) -> Vec<String> {
     all
 }
 
-/// What a recipe would run or write, its prompts left out.
+/// What a recipe would run or write, its prompts left out. `{tests}` is
+/// filled by the rule a full run uses ([`crate::steps::commands::expand_tests`]):
+/// with the step's own scope, or nothing when the step names none, so a step
+/// without one shows the command that runs every test. `{artifact}` and
+/// `{root}` stay as written: only a run knows them.
 pub fn runs_of(recipe: &RecipeFile) -> Vec<String> {
     let mut all: Vec<String> = recipe
         .steps
         .iter()
         .flatten()
-        .map(|s| format!("{}: {}", s.name, s.run.join(" ")))
+        .map(|s| {
+            let run: Vec<String> = s
+                .run
+                .iter()
+                .flat_map(|arg| crate::steps::commands::expand_tests(arg, s.tests.as_deref().unwrap_or(&[])))
+                .collect();
+            format!("{}: {}", s.name, run.join(" "))
+        })
         .collect();
     if let Some(a) = &recipe.artifact {
         if let Some(command) = a.after_install.as_ref().filter(|c| !c.is_empty()) {
@@ -364,6 +375,59 @@ mod tests {
                 "agent prompt from: .debaser/./handoff.md",
             ]
         );
+    }
+
+    /// `{tests}` shows as the command a full run runs: the step's scope, or
+    /// nothing when the step names none (every test runs then).
+    #[test]
+    fn the_trust_question_shows_the_command_with_tests_filled() {
+        let recipe = parse_recipe(
+            "version = 2\n\
+             [[steps]]\nname = \"test\"\nrun = [\"bun\", \"test\", \"{tests}\", \"--timeout\", \"60000\"]\ntests = [\"src\"]\n\
+             [[steps]]\nname = \"all\"\nrun = [\"bun\", \"test\", \"{tests}\"]\n\
+             [[steps]]\nname = \"quoted\"\nrun = [\"sh\", \"-c\", \"bun test {tests}\"]\ntests = [\"a test.ts\", \"src\"]\n",
+            "x",
+            LayerKind::Repository,
+        )
+        .unwrap();
+        assert_eq!(
+            runs_of(&recipe),
+            [
+                "test: bun test src --timeout 60000".to_string(),
+                "all: bun test".to_string(),
+                "quoted: sh -c bun test 'a test.ts' src".to_string(),
+            ]
+        );
+    }
+
+    /// The question shows the command a run executes: every step's line is
+    /// exactly the run's [`expand`] output, so the two cannot drift apart.
+    #[test]
+    fn the_tests_placeholder_fills_the_same_in_the_question_and_a_full_run() {
+        let recipe = parse_recipe(
+            "version = 2\n\
+             [[steps]]\nname = \"test\"\nrun = [\"bun\", \"test\", \"{tests}\", \"--timeout\", \"60000\"]\ntests = [\"src\"]\n\
+             [[steps]]\nname = \"all\"\nrun = [\"bun\", \"test\", \"{tests}\"]\n\
+             [[steps]]\nname = \"quoted\"\nrun = [\"sh\", \"-c\", \"bun test {tests}\"]\ntests = [\"a test.ts\", \"src\"]\n\
+             [[steps]]\nname = \"noscope\"\nrun = [\"make\", \"{artifact}\"]\n",
+            "x",
+            LayerKind::Repository,
+        )
+        .unwrap();
+        let shown = runs_of(&recipe);
+        let steps: Vec<_> = recipe.steps.iter().flatten().collect();
+        assert_eq!(shown.len(), steps.len());
+        for (step, line) in steps.iter().zip(&shown) {
+            let vars = crate::steps::commands::Vars {
+                // The run's own placeholders, kept as written: the question
+                // leaves them literal, so equality holds for them too.
+                artifact: "{artifact}".into(),
+                root: "{root}".into(),
+                tests: None,
+            };
+            let full = crate::steps::commands::expand(&step.run, &vars, step.tests.as_deref());
+            assert_eq!(line, &format!("{}: {}", step.name, full.join(" ")), "{}", step.name);
+        }
     }
 
     #[test]

@@ -34,7 +34,7 @@ use crate::run::base::{fetch_base, known_base};
 use crate::run::common::short;
 use crate::run::fetch::JOBS;
 use crate::run::known::known_commits;
-use crate::run::merged_state::{merge_commit_in, merged_on_upstream};
+use crate::run::merged_state::{merged_after_pin, merged_on_upstream};
 use crate::run::r#where::{span, where_stopped};
 use crate::views::config::config_header;
 use crate::views::list::{kind_tone, patch_link};
@@ -267,7 +267,11 @@ pub fn run(ctx: &Context, o: &Options) -> Result<Outcome> {
     let list = ctx.list_of()?;
     let remote = ctx.upstream_remote()?;
     let name = format!("{remote}/{}", list.upstream.branch);
+    // `--fetch` fetches the tracked branch; under a pin, `fetch_base` fetches
+    // it together with the pinned commit and its tag, as a build does (spec
+    // 014, R6), so the plain fetch would only repeat it.
     if o.fetch
+        && list.upstream.pin.is_none()
         && let Some(failed) = fetch(
             &ctx.repo,
             &remote,
@@ -276,13 +280,11 @@ pub fn run(ctx: &Context, o: &Options) -> Result<Outcome> {
     {
         ctx.progress(&format!("warning: cannot fetch {name}: {failed}"));
     }
-    // Under a pin, `--fetch` fetches the pinned commit too, as a build does (spec 014, R6).
+    // Under a pin, `--fetch` fetches the pinned commit too, and warns about
+    // the base as a build does (spec 014, R6).
     if o.fetch && list.upstream.pin.is_some() {
         match fetch_base(ctx, list, "status") {
-            Ok(base) => base
-                .warnings
-                .iter()
-                .for_each(|w| ctx.progress(&format!("warning: {w}"))),
+            Ok(base) => base.warn(ctx),
             Err(e) => ctx.progress(&format!("warning: {e}")),
         }
     }
@@ -491,15 +493,14 @@ pub fn run(ctx: &Context, o: &Options) -> Result<Outcome> {
                     let pr_merged = match &p.source {
                         Source::Pr { repo, number } => pr_info(repo, *number, &ctx.env).is_some_and(|i| {
                             merged_on_upstream(i.state, repo, &list.upstream.repo)
-                                && merge_commit_in(&ctx.repo, i.merge_commit.as_deref(), tracked)
-                                && !merge_commit_in(&ctx.repo, i.merge_commit.as_deref(), upstream)
+                                && merged_after_pin(&ctx.repo, i.merge_commit.as_deref(), upstream, tracked)
                         }),
                         _ => false,
                     };
                     pr_merged
                         || sha
                             .as_deref()
-                            .is_some_and(|s| is_ancestor(&ctx.repo, s, tracked) && !is_ancestor(&ctx.repo, s, upstream))
+                            .is_some_and(|s| merged_after_pin(&ctx.repo, Some(s), upstream, tracked))
                 });
             v.rows.push(Row {
                 patch: k.display.clone(),

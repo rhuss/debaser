@@ -1233,6 +1233,32 @@ impl World {
         Ok(())
     }
 
+    /// A `git` on the world's `PATH` that plays a build ignoring the
+    /// anonymous probe's config isolation (spec 014, FR-013): under the
+    /// probe's environment, whose mark is `GIT_CONFIG_SYSTEM` at
+    /// `/dev/null`, which nothing else sets, its `git config
+    /// --show-origin --get-regexp` reports one identity-bearing entry read
+    /// from the config file `origin`, as Apple's git reads its
+    /// CommandLineTools file despite the variable; every other call goes
+    /// to the real git, so only the probe's self-verification sees the
+    /// difference.
+    pub fn git_ignoring_the_isolation(&self, origin: &Path) -> Res<()> {
+        let git = self.root.join("bin/git");
+        write_exec(
+            &git,
+            &format!(
+                "#!/bin/sh\n\
+                 if [ \"${{GIT_CONFIG_SYSTEM:-}}\" = /dev/null ] && [ \"$1\" = config ]; then\n\
+                 \tprintf 'file:%s\\tcredential.helper osxkeychain\\n' {}\n\
+                 \texit 0\n\
+                 fi\n\
+                 exec {} \"$@\"\n",
+                shq(&origin.display().to_string()),
+                shq(&self.real_git.display().to_string()),
+            ),
+        )
+    }
+
     /// A copy of `dir` (as symlinks) without `gh`.
     fn shadow(&self, i: usize, dir: &Path) -> Res<PathBuf> {
         let shadow = self.root.join(format!("path-{i}"));

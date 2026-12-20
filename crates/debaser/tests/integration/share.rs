@@ -267,6 +267,219 @@ fn a_fork_a_receiver_cannot_read_stops_the_export() {
             w.github.display()
         ),
     );
+    // The probe's own failure shows too, so a network or proxy problem never
+    // poses as a private fork.
+    has(&r.err, "cannot export: the anonymous read of the fork failed: ");
+    assert!(!w.clone.join("shared.json").exists());
+}
+
+/// The probe reads the fork as a receiver does (FR-013), so no config of this
+/// machine can vouch for it: a config that holds a credential for the fork
+/// and rewrites its URL to a readable repository never reaches the probe,
+/// and the export still stops. Every channel git reads config through is
+/// planted: the global and system files, the parameters and the key-value
+/// pairs of the environment, and a repository named by `GIT_DIR`, which no
+/// ceiling stops. Deleting any of the probe's config-isolating variables,
+/// or its repository-clearing variables together (each layer backs the
+/// others), or widening the egress keys it inherits, must fail this test.
+/// A git build that ignores those variables and reads a system config file
+/// anyway (Apple's reads its CommandLineTools file despite
+/// `GIT_CONFIG_SYSTEM`) must fail closed as well: the probe proves its own
+/// isolation before it reads the fork, so removing that self-verification
+/// must fail this test too, and the export stops naming the config file it
+/// saw instead of vouching for the hidden fork.
+#[test]
+fn machine_config_for_the_fork_never_vouches_for_it() {
+    let (mut w, _, _) = sharing_world();
+    git(
+        &w,
+        &w.clone,
+        &["remote", "set-url", "--push", "origin", "git@github.com:me/hidden.git"],
+    );
+    let hidden = format!("file://{}/me/hidden.git", w.github.display());
+    let readable = text(&fork(&w));
+    let config = w.root.join("machine-config");
+    fs::write(
+        &config,
+        format!(
+            "[url \"{readable}\"]\n\tinsteadOf = {hidden}\n\
+             [http \"{hidden}\"]\n\textraHeader = \"Authorization: token ghp_test\"\n\
+             [credential \"{hidden}\"]\n\thelper = \"!f() {{ echo username=x; echo password=ghp_test; }}; f\"\n"
+        ),
+    )
+    .unwrap();
+    // The clone's own config vouches the same way, and the environment names
+    // the clone as GIT_DIR: the repository the probe would read through it.
+    git(&w, &w.clone, &["config", &format!("url.{readable}.insteadOf"), &hidden]);
+    // Every channel git reads config through: the global and system files, the
+    // parameters and the key-value pairs of the environment, and a repository.
+    let git_dir = text(&w.clone.join(".git"));
+    let r = run_with(
+        &mut w,
+        With {
+            env: vec![
+                ("GIT_CONFIG_GLOBAL".into(), text(&config)),
+                ("GIT_CONFIG_SYSTEM".into(), text(&config)),
+                (
+                    "GIT_CONFIG_PARAMETERS".into(),
+                    format!("'url.{readable}.insteadOf={hidden}'"),
+                ),
+                ("GIT_CONFIG_COUNT".into(), "1".into()),
+                ("GIT_CONFIG_KEY_0".into(), format!("url.{readable}.insteadOf")),
+                ("GIT_CONFIG_VALUE_0".into(), hidden.clone()),
+                ("GIT_DIR".into(), git_dir),
+            ],
+            ..With::default()
+        },
+        &["export", "--output", "shared.json"],
+    );
+    assert_eq!(r.code, 1, "{}", r.all());
+    has(
+        &r.err,
+        &format!("debaser: cannot export: the fork {hidden} is not publicly readable"),
+    );
+    assert!(!w.clone.join("shared.json").exists());
+    assert!(!r.all().contains("ghp_test"), "{}", r.all());
+    // The same export under a git that reads a system config file despite
+    // the isolation: the probe's self-verification sees the file it read,
+    // and the export stops naming it instead of vouching.
+    let system = w.root.join("system-gitconfig");
+    fs::write(&system, "[credential]\n\thelper = osxkeychain\n").unwrap();
+    w.git_ignoring_the_isolation(&system).unwrap();
+    let r = run(&mut w, &["export", "--output", "shared.json"]);
+    assert_eq!(r.code, 1, "{}", r.all());
+    has(
+        &r.err,
+        &format!(
+            "debaser: cannot export: the anonymous read of the fork could not be proven: git read file:{}\n",
+            text(&system)
+        ),
+    );
+    assert!(!w.clone.join("shared.json").exists());
+}
+
+/// The probe runs in no repository (FR-013): a `.git` planted at the
+/// system's temporary directory, below which the probe's working directory
+/// is created, must never be discovered, so its config cannot vouch for the
+/// fork. Running the probe in the temporary directory itself must fail
+/// this test.
+#[test]
+fn a_repository_at_the_probes_temporary_directory_never_vouches_for_it() {
+    let (mut w, _, _) = sharing_world();
+    git(
+        &w,
+        &w.clone,
+        &["remote", "set-url", "--push", "origin", "git@github.com:me/hidden.git"],
+    );
+    let hidden = format!("file://{}/me/hidden.git", w.github.display());
+    let readable = text(&fork(&w));
+    // The temporary directory every run gets (the world's TMPDIR): a
+    // repository there whose config rewrites the fork's URL to a readable
+    // one would vouch for the fork were the probe to run in it.
+    let temp = w.root.join("tmp");
+    git(&w, &temp, &["init", "-q", "-b", "main"]);
+    git(&w, &temp, &["config", &format!("url.{readable}.insteadOf"), &hidden]);
+    let r = run(&mut w, &["export", "--output", "shared.json"]);
+    assert_eq!(r.code, 1, "{}", r.all());
+    has(
+        &r.err,
+        &format!("debaser: cannot export: the fork {hidden} is not publicly readable"),
+    );
+    has(&r.err, "cannot export: the anonymous read of the fork failed: ");
+    assert!(!w.clone.join("shared.json").exists());
+    // The probe's fresh directory is removed again once it has run.
+    let left: Vec<String> = fs::read_dir(&temp)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    assert!(
+        !left.iter().any(|n| n.starts_with("debaser-export-probe")),
+        "the probe's directory stays: {left:?}"
+    );
+}
+
+/// The probe inherits the machine's egress config and nothing else
+/// (FR-013): the `http.proxy` of the machine's config reaches it, so a
+/// machine whose proxy points elsewhere makes the probe's connection fail
+/// at the proxy and not at the fork. Deleting the egress inheritance, or
+/// breaking the keys it picks up, must fail this test.
+#[test]
+fn the_probe_inherits_the_machines_egress_config() {
+    let (mut w, _, _) = sharing_world();
+    git(
+        &w,
+        &w.clone,
+        &["remote", "set-url", "--push", "origin", "git@github.com:me/hidden.git"],
+    );
+    // The fork over http, at a port nothing answers, and the machine behind
+    // a proxy at another: where the probe's connection fails says whether
+    // the proxy reached it.
+    let config = w.root.join("egress-config");
+    fs::write(&config, "[http]\n\tproxy = http://127.0.0.1:2\n").unwrap();
+    let r = run_with(
+        &mut w,
+        With {
+            env: vec![
+                ("DEBASER_GITHUB".into(), "http://127.0.0.1:1".into()),
+                ("GIT_CONFIG_GLOBAL".into(), text(&config)),
+            ],
+            ..With::default()
+        },
+        &["export", "--output", "shared.json"],
+    );
+    assert_eq!(r.code, 1, "{}", r.all());
+    has(
+        &r.err,
+        "debaser: cannot export: the fork http://127.0.0.1:1/me/hidden.git is not publicly readable",
+    );
+    // The anonymous read failed at the proxy's port, not at the fork's: the
+    // machine's http.proxy reached the probe.
+    has(&r.err, "Failed to connect to 127.0.0.1 port 2");
+    assert!(!r.err.contains("port 1"), "{}", r.err);
+    assert!(!w.clone.join("shared.json").exists());
+}
+
+/// The egress keys the probe inherits are read as git's NUL-separated
+/// entries, so a multi-line value stays one entry and is dropped whole
+/// (FR-013): a proxy value shaped like a URL rewrite must not reach the
+/// probe as the `-c` pairs of its continuation lines, which would vouch
+/// for the hidden fork. Reading the entries line by line, or letting a
+/// pair through whose key the egress allowlist never named, must fail
+/// this test.
+#[test]
+fn a_multi_line_egress_value_never_becomes_the_probes_config() {
+    let (mut w, _, _) = sharing_world();
+    git(
+        &w,
+        &w.clone,
+        &["remote", "set-url", "--push", "origin", "git@github.com:me/hidden.git"],
+    );
+    let hidden = format!("file://{}/me/hidden.git", w.github.display());
+    let readable = text(&fork(&w));
+    // The machine's egress config holds a proxy whose value continues on a
+    // second line shaped like a URL rewrite of the hidden fork.
+    let config = w.root.join("multi-line-egress");
+    fs::write(
+        &config,
+        format!("[http]\n\tproxy = \"line1\\nurl.{readable}.insteadOf {hidden}\"\n"),
+    )
+    .unwrap();
+    let r = run_with(
+        &mut w,
+        With {
+            env: vec![("GIT_CONFIG_GLOBAL".into(), text(&config))],
+            ..With::default()
+        },
+        &["export", "--output", "shared.json"],
+    );
+    // The whole entry is dropped, so the probe reads the fork as it is and
+    // the export refuses instead of vouching through the rewrite.
+    assert_eq!(r.code, 1, "{}", r.all());
+    has(
+        &r.err,
+        &format!("debaser: cannot export: the fork {hidden} is not publicly readable"),
+    );
     assert!(!w.clone.join("shared.json").exists());
 }
 
@@ -301,6 +514,51 @@ fn a_credential_in_the_recipe_or_a_prompt_file_stops_the_export() {
         "cannot export: prompts/conflict.md line 2 looks like it holds a credential; remove it from the recipe first",
     );
     assert!(r.out.is_empty(), "{}", r.out);
+}
+
+/// FR-014 again: a patch's own text travels too, so a credential in its
+/// description or acceptance check stops the export, naming the patch,
+/// never the credential.
+#[test]
+fn a_credential_in_a_patches_description_or_acceptance_check_stops_the_export() {
+    let (mut w, _, _) = sharing_world();
+    edit_list(&w, |l| {
+        l["patches"][1]["acceptance"] = json!({
+            "run": ["curl", "-sf", "-H", "Authorization: token ghp_abc123", "https://ci.example.org/verify"]
+        });
+    });
+    let r = run(&mut w, &["export", "--output", "shared.json"]);
+    assert_eq!(r.code, 1, "{}", r.all());
+    has(
+        &r.err,
+        "cannot export: acme/widget#1's acceptance check looks like it holds a credential; remove it from the patch first",
+    );
+    assert!(!r.all().contains("ghp_abc123"), "{}", r.all());
+    assert!(!w.clone.join("shared.json").exists());
+    // The match text of the acceptance check is free text too.
+    edit_list(&w, |l| {
+        l["patches"][1]["acceptance"] = json!({ "run": ["echo", "widget"], "match": "ghp_abc123" });
+    });
+    let r = run(&mut w, &["export", "--output", "shared.json"]);
+    assert_eq!(r.code, 1, "{}", r.all());
+    has(
+        &r.err,
+        "cannot export: acme/widget#1's acceptance check looks like it holds a credential; remove it from the patch first",
+    );
+    assert!(!r.all().contains("ghp_abc123"), "{}", r.all());
+    assert!(!w.clone.join("shared.json").exists());
+    edit_list(&w, |l| {
+        let patch = l["patches"][1].as_object_mut().unwrap();
+        patch.remove("acceptance");
+        patch.insert("description".into(), json!("call it with ghp_abc123 from the keychain"));
+    });
+    let r = run(&mut w, &["export"]);
+    assert_eq!(r.code, 1, "{}", r.all());
+    has(
+        &r.err,
+        "cannot export: acme/widget#1's description line 1 looks like it holds a credential; remove it from the patch first",
+    );
+    assert!(!r.all().contains("ghp_abc123"), "{}", r.all());
 }
 
 #[test]
@@ -420,6 +678,8 @@ fn import_clones_upstream_writes_the_list_and_prints_the_next_commands() {
     let receiver = fresh(&w, "receiver");
     let r = run_in(&mut w, &receiver, &["import", &text(&file), "--yes"]);
     ok(&r);
+    // FR-022: import needs no `gh` login; not one lookup happened.
+    assert!(gh_calls(&w).is_empty());
     assert_eq!(
         r.out,
         format!(
@@ -717,6 +977,21 @@ fn malformed_files_are_refused_and_nothing_is_written() {
             "upstream.url: https://gitlab.com/acme/widget.git is not a GitHub repository".into(),
         ),
         (
+            "upstream-branch",
+            Box::new(|d| d["upstream"]["branch"] = json!("main\u{1b}]8;;https://evil.example\u{1b}\\")),
+            "upstream.branch: main\\u001b]8;;https://evil.example\\u001b\\ is not a valid branch name".into(),
+        ),
+        (
+            "fork-branch",
+            Box::new(|d| d["patches"][0]["source"]["branch"] = json!("mine\u{1b}[31m")),
+            "patches[0].source.branch: mine\\u001b[31m is not a valid branch name".into(),
+        ),
+        (
+            "integration-branch",
+            Box::new(|d| d["branch"] = json!("debaser\u{1b}[31m")),
+            "branch: debaser\\u001b[31m is not a valid branch name".into(),
+        ),
+        (
             "recipe",
             Box::new(|d| d["recipe"]["text"] = json!("version = 2\nsteps = 3\n")),
             ": recipe.text: ".into(),
@@ -748,6 +1023,32 @@ fn malformed_files_are_refused_and_nothing_is_written() {
         has(&r.err, &want);
         assert!(!receiver.join("widget").exists(), "{name}");
     }
+    // A valid `--branch` replaces the file's integration branch, so the same
+    // file imports.
+    let bad = changed_file(&w, &file, "integration-branch.json", |d| {
+        d["branch"] = json!("debaser\u{1b}[31m");
+    });
+    let r = run_in(
+        &mut w,
+        &receiver,
+        &["import", &text(&bad), "--yes", "--branch", "built"],
+    );
+    ok(&r);
+    assert_eq!(list_at(&receiver.join("widget"))["branch"], json!("built"));
+    // An invalid `--branch` is refused after the clone, its name made visible,
+    // and the clone the import made is undone.
+    let other = fresh(&w, "receiver");
+    let r = run_in(
+        &mut w,
+        &other,
+        &["import", &text(&file), "--yes", "--branch", "bad\u{1b}[31m"],
+    );
+    assert_eq!(r.code, 1, "{}", r.all());
+    has(
+        &r.err,
+        "bad\\u001b[31m is not a valid branch name; pass --branch <other>",
+    );
+    assert!(!other.join("widget").exists());
 }
 
 #[test]
@@ -765,6 +1066,88 @@ fn an_untrusted_project_recipe_adds_trust_to_the_next_commands() {
     );
 }
 
+/// A patch pin set with `add --pin` and the built-in base recipe choice
+/// travel through export and import as they are (FR-011, FR-015).
+#[test]
+fn a_patch_pin_and_a_base_recipe_travel_through_export_and_import() {
+    let (mut w, _, _) = sharing_world();
+    // The head of PR #1, as `add --pin` would record it.
+    let bare = text(&w.github.join("acme/widget.git"));
+    let pr = git(&w, &w.clone, &["ls-remote", &bare, "refs/pull/1/head"])
+        .split('\t')
+        .next()
+        .unwrap()
+        .to_string();
+    edit_list(&w, |l| {
+        l.insert("base_recipe".into(), json!("bun-ts"));
+        l["patches"][1]["pin"] = json!(pr);
+    });
+    let doc = exported(&mut w);
+    assert_eq!(doc["base_recipe"], json!("bun-ts"));
+    assert_eq!(doc["patches"][1]["pin"], json!(pr));
+    let file = shared_file(&mut w);
+    let receiver = fresh(&w, "receiver");
+    ok(&run_in(&mut w, &receiver, &["import", &text(&file), "--yes"]));
+    let list = list_at(&receiver.join("widget"));
+    assert_eq!(list["base_recipe"], json!("bun-ts"));
+    assert_eq!(list["patches"][1]["pin"], json!(pr));
+}
+
+/// The project recipe a pinned import looks for is the one at the pin: a
+/// recipe committed after the pin is not offered for trust (FR-022).
+#[test]
+fn a_pinned_import_looks_for_the_project_recipe_at_the_pin() {
+    let (mut w, _, _) = sharing_world();
+    upstream_moves(&mut w, &[(".debaser/recipe.toml", &recipe_text(&stub_recipe(), ""))]);
+    let file = shared_file(&mut w);
+    let receiver = fresh(&w, "receiver");
+    let r = run_in(&mut w, &receiver, &["import", &text(&file), "--yes"]);
+    ok(&r);
+    has(&r.out, "next:\n  cd widget\n  debaser list\n  debaser build\n");
+    assert!(!r.out.contains("debaser trust"), "{}", r.out);
+}
+
+/// The other half of the pin branch (FR-022): a recipe committed at the
+/// pinned commit reaches the receiver, so the next commands ask for trust.
+#[test]
+fn a_pinned_import_with_a_recipe_at_the_pin_adds_trust_to_the_next_commands() {
+    let (mut w, _, _) = sharing_world();
+    let at = upstream_moves(&mut w, &[(".debaser/recipe.toml", &recipe_text(&stub_recipe(), ""))]);
+    tag(&w, "v1.1.0", &at);
+    edit_list(&w, |l| {
+        l["upstream"]["pin"] = json!({ "commit": at, "tag": "v1.1.0" });
+    });
+    let file = shared_file(&mut w);
+    let receiver = fresh(&w, "receiver");
+    let r = run_in(&mut w, &receiver, &["import", &text(&file), "--yes"]);
+    ok(&r);
+    has(
+        &r.out,
+        "next:\n  cd widget\n  debaser list\n  debaser trust\n  debaser build\n",
+    );
+}
+
+/// A shared file comes from outside, so it can hold escape sequences: every
+/// refusal shows them made visible, and nothing from the file can redraw the
+/// terminal.
+#[test]
+fn an_escape_sequence_in_a_shared_file_shows_made_visible_in_the_refusal() {
+    let (mut w, _, _) = sharing_world();
+    let file = shared_file(&mut w);
+    let bad = changed_file(&w, &file, "escape.json", |d| {
+        d["upstream"]["url"] = json!("https://github.com/acme/\u{1b}[31mwidget.git");
+    });
+    let receiver = fresh(&w, "receiver");
+    let r = run_in(&mut w, &receiver, &["import", &text(&bad), "--yes"]);
+    assert_eq!(r.code, 1, "{}", r.all());
+    has(
+        &r.err,
+        "upstream.url: https://github.com/acme/\\u001b[31mwidget.git is not a GitHub repository",
+    );
+    assert!(!r.err.contains('\u{1b}'), "{}", r.err);
+    assert!(!receiver.join("widget").exists());
+}
+
 // T033: the whole loop.
 
 #[test]
@@ -778,6 +1161,12 @@ fn a_receiver_rebuilds_the_same_patches_on_the_same_base_and_evolves_the_list() 
     let receiver = fresh(&w, "receiver");
     ok(&run_in(&mut w, &receiver, &["import", &text(&file), "--yes"]));
     let top = receiver.join("widget");
+    // The receiver has git configured, like every machine that commits: import
+    // creates the clone, so the world's own repos carry no identity for it,
+    // and the build's merge commits must not fall back to the user and host
+    // names (absent on a CI runner).
+    git(&w, &top, &["config", "user.name", "Test"]);
+    git(&w, &top, &["config", "user.email", "test@example.invalid"]);
     no_gh(&mut w);
     let rebuilt = run_in(&mut w, &top, &["build"]);
     ok(&rebuilt);

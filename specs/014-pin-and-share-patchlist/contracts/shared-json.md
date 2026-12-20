@@ -41,6 +41,7 @@ Field rules are in [data-model.md](../data-model.md#sharedlist-new-file-schemass
 
 An unpinned export has no `upstream.pin`. A list without a local recipe has no `recipe`.
 
-Never present: `harness`, `tree`, `publish`, `rebase`, `retired`, the upstream remote name, any credential, any absolute or `file://` path.
+Never present: `harness`, `tree`, `publish`, `rebase`, `retired`, the upstream remote name, any credential, any `file://` path.
+The one exception is an absolute local path inside the inlined recipe text or a prompt file: it travels as it is, and `export` warns that the receiver may need to change it ([cli.md](cli.md), FR-011).
 
 Compatibility: later debaser versions MUST read version 1 files. A file with a higher version is refused by this debaser with the version it found.

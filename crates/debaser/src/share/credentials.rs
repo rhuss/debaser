@@ -1,12 +1,16 @@
 //! Credentials in the text an export inlines (spec 014, FR-014): the local
 //! recipe and its prompt files travel as they are, so a URL with a user and
-//! password or a token, or a token on its own, stops the export.
+//! password or a token, or a token on its own, stops the export. The check is
+//! pattern-based: the shapes credentials are known to take (known token
+//! prefixes, AWS access-key ids, URLs with a user and password), not every
+//! secret a text can hold.
 
 use crate::plugins::sources::fork_branch::url_problem;
 
-/// Where a token of one of these kinds starts: GitHub's personal, OAuth and
-/// app tokens, its fine-grained tokens and GitLab's personal tokens.
-const TOKEN_PREFIXES: [&str; 5] = ["ghp_", "gho_", "ghs_", "github_pat_", "glpat-"];
+/// Where a token of one of these kinds starts: GitHub's personal, OAuth, app,
+/// app-user and refresh tokens, its fine-grained tokens and GitLab's personal
+/// tokens.
+const TOKEN_PREFIXES: [&str; 7] = ["ghp_", "gho_", "ghs_", "ghu_", "ghr_", "github_pat_", "glpat-"];
 
 /// The 1-based number of the first line of `text` that looks like it holds a
 /// credential, or `None`.
@@ -15,9 +19,10 @@ pub fn credential_line(text: &str) -> Option<usize> {
 }
 
 /// Whether `line` holds a URL with credentials (as a fork URL is refused for,
-/// [`url_problem`]) or a token with one of [`TOKEN_PREFIXES`].
+/// [`url_problem`]), a token with one of [`TOKEN_PREFIXES`], or an AWS
+/// access-key id.
 fn has_credential(line: &str) -> bool {
-    urls_in(line).any(|url| url_problem(url).is_some()) || has_token(line)
+    urls_in(line).any(|url| url_problem(url).is_some()) || has_token(line) || has_aws_key(line)
 }
 
 /// The `scheme://...` words of `line`, up to a space or a quote.
@@ -46,6 +51,23 @@ fn has_token(line: &str) -> bool {
     })
 }
 
+/// Whether an AWS access-key id starts a word of `line`: `AKIA` for the
+/// classic kind, `ASIA` for temporary ones, each followed by sixteen
+/// uppercase alphanumeric characters.
+fn has_aws_key(line: &str) -> bool {
+    let word_char = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
+    ["AKIA", "ASIA"].iter().any(|prefix| {
+        line.match_indices(prefix).any(|(at, _)| {
+            let starts_word = !line[..at].chars().next_back().is_some_and(word_char);
+            let key = line[at + prefix.len()..]
+                .chars()
+                .take_while(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+                .count();
+            starts_word && key >= 16
+        })
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -68,6 +90,8 @@ mod tests {
             "ghp_abc123",
             "gho_abc123",
             "ghs_abc123",
+            "ghu_abc123",
+            "ghr_abc123",
             "github_pat_11AB_cd",
             "glpat-abc123",
         ] {
@@ -77,12 +101,24 @@ mod tests {
     }
 
     #[test]
+    fn an_aws_access_key_id_is_a_credential() {
+        for key in ["AKIAIOSFODNN7EXAMPLE", "ASIAIOSFODNN7EXAMPLE"] {
+            let text = format!("[steps.build]\nenv = {{ KEY = \"{key}\" }}\n");
+            assert_eq!(credential_line(&text), Some(2), "{key}");
+        }
+    }
+
+    #[test]
     fn plain_urls_ssh_users_and_lookalike_words_are_not() {
         let text = "\
 # Build with https://example.org/docs and git@github.com:me/widget.git
 run = [\"make\", \"ssh://git@host/x.git\"]
-note = \"mail me@example.org; use a ghp_ token from the keychain\"
+note = \"mail me@example.org; use a ghp_ token from the keychain; keys AKIA1234 stay out\"
 name = \"telegraph_ghp_x\"
+mid = \"XAKIAIOSFODNN7EXAMPLE\"
+joined = \"tokenXAKIAIOSFODNN7EXAMPLE\"
+lower = \"AKIAiosfodnn7example\"
+edge = \"AKIA123456789012345\"
 ";
         assert_eq!(credential_line(text), None);
     }

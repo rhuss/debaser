@@ -18,7 +18,7 @@ use std::process::Command;
 
 use debaser::recipes::builtin;
 use debaser::recipes::validate::{LayerKind, parse_recipe};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -195,6 +195,55 @@ fn the_published_ids_and_draft() {
         assert_eq!(s["$schema"], "https://json-schema.org/draft/2020-12/schema", "{name}");
         assert_eq!(s["$id"], id, "{name}");
     }
+}
+
+/// The shared schema enforces what `import` enforces (spec 014, FR-016): a
+/// fork-branch source carries exactly one locator, `repo` or `url`.
+#[test]
+fn the_shared_schema_requires_exactly_one_fork_branch_locator() {
+    let v = jsonschema::validator_for(&schema("shared-1.json")).expect("the shared schema compiles");
+    let doc = |source: Value| {
+        json!({
+            "version": 1,
+            "upstream": { "url": "https://github.com/acme/widget.git", "branch": "main" },
+            "branch": "debaser",
+            "patches": [ { "source": source, "description": "d", "added": "2026-11-02" } ]
+        })
+    };
+    let fork = |repo: Option<&str>, url: Option<&str>| {
+        let mut s = json!({ "kind": "fork-branch", "branch": "topic" });
+        if let Some(r) = repo {
+            s["repo"] = json!(r);
+        }
+        if let Some(u) = url {
+            s["url"] = json!(u);
+        }
+        s
+    };
+    assert!(v.is_valid(&doc(fork(Some("me/widget"), None))), "repo alone");
+    assert!(
+        v.is_valid(&doc(fork(None, Some("https://git.example.org/x/widget.git")))),
+        "url alone"
+    );
+    assert!(!v.is_valid(&doc(fork(None, None))), "no locator");
+    assert!(
+        !v.is_valid(&doc(fork(
+            Some("me/widget"),
+            Some("https://git.example.org/x/widget.git")
+        ))),
+        "both locators"
+    );
+    // A null locator counts as no locator, as `import` reads it.
+    let mut null_url = fork(Some("me/widget"), None);
+    null_url["url"] = Value::Null;
+    assert!(v.is_valid(&doc(null_url)), "repo with a null url");
+    let mut null_repo = fork(None, Some("https://git.example.org/x/widget.git"));
+    null_repo["repo"] = Value::Null;
+    assert!(v.is_valid(&doc(null_repo)), "url with a null repo");
+    let mut both_null = fork(None, None);
+    both_null["repo"] = Value::Null;
+    both_null["url"] = Value::Null;
+    assert!(!v.is_valid(&doc(both_null)), "both locators null");
 }
 
 #[test]

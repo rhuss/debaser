@@ -2,7 +2,9 @@
 //! "Design Notes"): pure, so the rules unit-test without git or `gh`. The
 //! inputs are gathered in [`super::propose`]. The merged-by-state rule and
 //! its note text are shared with `--fetch` (`super::fetch`), so both paths
-//! skip and explain the same way on the same fetched state (FR-010).
+//! skip and explain the same way on the same fetched state (FR-010); the
+//! merged-after-the-pin predicate (spec 014, FR-008) is shared with
+//! `--fetch` and `status` alike.
 
 use std::path::Path;
 
@@ -22,6 +24,15 @@ pub fn merged_on_upstream(state: PrState, repo: &str, upstream_repo: &str) -> bo
 /// or when it is missing from the local repository.
 pub fn merge_commit_in(repo: &Path, merge_commit: Option<&str>, upstream_tip: &str) -> bool {
     merge_commit.is_some_and(|m| is_ancestor(repo, m, upstream_tip))
+}
+
+/// Whether a patch merged on upstream is merged *after the pin* (FR-008):
+/// the commit upstream got for it (the PR's merge commit when `gh` reported
+/// one, else the patch's own commit) is in the tracked branch tip
+/// `tracked`, and the pin `pin` does not contain it. `status` and the
+/// build's skip detail read the same rule, so both label it alike.
+pub fn merged_after_pin(repo: &Path, merged_as: Option<&str>, pin: &str, tracked: &str) -> bool {
+    merged_as.is_some_and(|c| is_ancestor(repo, c, tracked) && !is_ancestor(repo, c, pin))
 }
 
 /// The note `--fetch` prints for a PR merged on GitHub but not into the

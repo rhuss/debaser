@@ -132,11 +132,11 @@ The refusal `not inside a git repository` always goes to standard error as a pla
 |Requirement |Applies to |Refusal
 
 |A Git repository
-|every command
+|every command except `import`
 |`not inside a git repository`
 
 |A patch list
-|every command except `add`
+|every command except `add` and `import`
 |`+there is no patch list yet; add a patch first with `debaser add <source>`+`
 
 |Git {debaser-git-min} or newer
@@ -317,12 +317,13 @@ See xref:user/patch-list.adoc#pin-a-release[Pin a release and share the list].
 |`export`
 |`--output <file>`
 |Lock: no +
-JSON: always
+JSON: always; without `--output` on standard output, with `--output` in the file
 |Terminal questions: none.
-Writes the patch list as one shared file (`schemas/shared-1.json`) on standard output, or to `--output <file>`.
+Writes the patch list as one shared file (`schemas/shared-1.json`) on standard output, or to `--output <file>`, and standard output then says only where the file was written.
 Fetches nothing; stops when an own branch has no pushed copy on a public fork.
 Checks the fork the way a receiver reads it, without credentials, and stops for a fork that is not publicly readable.
 Stops when the local recipe or a prompt file it inlines holds a URL with credentials or a GitHub or GitLab token, naming the file and line.
+Stops the same way when a patch's description or acceptance check holds one, naming the patch, never the credential.
 Warns, naming the file and line, when one of them names an absolute path of this machine (starting with `/`, `~/` or a drive such as `C:\`), which the receiver may need to change.
 See xref:user/patch-list.adoc#share-the-list[Share the list].
 

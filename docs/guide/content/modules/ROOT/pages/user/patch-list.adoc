@@ -378,8 +378,10 @@ debaser pin --clear
 `debaser export` writes everything another person needs to rebuild the same thing into one file: the upstream repository as a GitHub URL, the pin, the integration branch, the live patches in merge order with their descriptions, pins and acceptance checks, and your local recipe with its prompt files.
 Your own branches appear as branches of your fork, so push them first; the export stops and names `debaser push <branch>` for any own branch without a pushed copy, and warns when your local branch is ahead of what you pushed.
 The fork has to be readable without an account: the export checks it the way a receiver would and stops for a private fork.
-The file holds no source code, credentials, harness setup, build directory, publish target, rebase mode, retired patches or paths of your machine.
+The file holds no source code, credentials, harness setup, build directory, publish target, rebase mode or retired patches.
+A path of your machine inside the recipe text or a prompt file is the one thing that does travel, as the next paragraph says.
 A URL with a password or token, or a GitHub or GitLab token, in your local recipe or its prompt files stops the export with the file and line, so remove it first.
+One in a patch's description or acceptance check stops the export too, naming the patch, so remove it from the patch first.
 An absolute path of your machine in them, such as an `install_to` of `/opt/widget`, travels as it is; the export warns with the file and line, because the receiver may need to change it.
 
 [source,bash]

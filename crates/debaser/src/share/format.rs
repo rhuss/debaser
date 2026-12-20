@@ -89,7 +89,38 @@ pub enum SharedSource {
     },
     /// A branch of another repository (own branches are shared as branches of
     /// the fork), by `owner/repo` on GitHub or by an HTTPS URL; exactly one of them.
+    // The `schema` feature enforces that rule in the generated schema too, as
+    // [`SharedList::check`] does at read time: one alternative requires a
+    // non-null `repo`, the other a non-null `url`, and oneOf admits exactly
+    // one of them, so a file holding both (or neither) matches none.
     #[serde(rename = "fork-branch")]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(extend(
+            "oneOf" = [
+                {
+                    "required": ["repo"],
+                    "properties": {
+                        "repo": {
+                            "type": "string",
+                            "description": "The GitHub repository, `owner/repo`, and no `url` beside it.",
+                            "examples": ["other/widget"]
+                        }
+                    }
+                },
+                {
+                    "required": ["url"],
+                    "properties": {
+                        "url": {
+                            "type": "string",
+                            "description": "An HTTPS URL without credentials, and no `repo` beside it.",
+                            "examples": ["https://git.example.org/x/widget.git"]
+                        }
+                    }
+                }
+            ]
+        ))
+    )]
     ForkBranch {
         /// The GitHub repository, `owner/repo`.
         #[serde(default, skip_serializing_if = "Option::is_none")]

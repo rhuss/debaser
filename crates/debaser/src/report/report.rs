@@ -639,7 +639,7 @@ fn report_text(
         handoffs.iter().map(|p| format!("- handoffs/{}", basename(p))).collect(),
         "none",
     );
-    let tip = crate::run::rebase_phase::base_name(run);
+    let tip = run.upstream.named();
     let kind = if run.command == Command::Rebase {
         RunKind::Rebase
     } else {
