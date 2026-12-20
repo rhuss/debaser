@@ -413,10 +413,25 @@ fn the_probe_inherits_the_machines_egress_config() {
         &["remote", "set-url", "--push", "origin", "git@github.com:me/hidden.git"],
     );
     // The fork over http, at a port nothing answers, and the machine behind
-    // a proxy at another: where the probe's connection fails says whether
-    // the proxy reached it.
+    // a proxy this test listens on: whether the proxy's port sees the
+    // probe's connection says whether the machine's http.proxy reached it,
+    // whatever libcurl's error text says about where the connect failed
+    // (older libcurl names the proxy's port, newer names the fork's with
+    // "via" and the proxy's host).
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let proxy = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+    let (seen, was_seen) = std::sync::mpsc::channel::<()>();
+    std::thread::spawn(move || {
+        // Every connection is answered by a close: the proxy is reached and
+        // unusable, exactly what the probe must report.
+        for stream in listener.incoming() {
+            if stream.is_err() || seen.send(()).is_err() {
+                break;
+            }
+        }
+    });
     let config = w.root.join("egress-config");
-    fs::write(&config, "[http]\n\tproxy = http://127.0.0.1:2\n").unwrap();
+    fs::write(&config, format!("[http]\n\tproxy = {proxy}\n")).unwrap();
     let r = run_with(
         &mut w,
         With {
@@ -433,10 +448,14 @@ fn the_probe_inherits_the_machines_egress_config() {
         &r.err,
         "debaser: cannot export: the fork http://127.0.0.1:1/me/hidden.git is not publicly readable",
     );
-    // The anonymous read failed at the proxy's port, not at the fork's: the
-    // machine's http.proxy reached the probe.
-    has(&r.err, "Failed to connect to 127.0.0.1 port 2");
-    assert!(!r.err.contains("port 1"), "{}", r.err);
+    // The probe's connection arrived at the proxy this machine names through
+    // its egress config; without the inherited pairs it would have gone to
+    // the fork's port directly and nothing would have been accepted here.
+    assert!(
+        was_seen.recv_timeout(std::time::Duration::from_secs(30)).is_ok(),
+        "the machine's http.proxy never reached the probe:\n{}",
+        r.all()
+    );
     assert!(!w.clone.join("shared.json").exists());
 }
 
