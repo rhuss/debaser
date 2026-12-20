@@ -35,7 +35,7 @@ use crate::github::gh::{PrState, ask_ahead};
 use crate::live::events::{ItemState, RunEvent, Stage};
 use crate::plugins::sources::github::github_base;
 use crate::plugins::sources::parse::{display, fetch_spec, fetched_source, link};
-use crate::plugins::sources::{FetchContext, FetchSpec, FetchUpstream};
+use crate::plugins::sources::{FetchContext, FetchSpec, FetchUpstream, FetchedPatch};
 use crate::proc::Canceller;
 use crate::publish::marker::is_own_publish;
 use crate::publish::summary::ForeignSummary;
@@ -204,26 +204,35 @@ impl<'a> Fetcher<'a> {
     fn finish(&self, patch: &Patch, failed: Option<String>, events: &mut Vec<Event>) -> Result<PlannedPatch> {
         let (list, upstream_tip) = (self.list, self.upstream.tip.as_str());
         let shown = display(&patch.source);
-        let fetched = match fetched_source(&patch.source, &self.source_ctx(), failed) {
-            Ok(f) => f,
-            // A pinned patch needs only its commit (FR-053): a source that is gone
-            // (a deleted branch, an unreachable PR) doesn't stop it.
-            Err(e) => match &patch.pin {
-                None => {
-                    return Err(Error::explained(
-                        e.to_string(),
-                        vec!["  nothing was reset; fix the source or remove the patch, then build".into()],
-                    ));
-                }
-                Some(pin) => crate::plugins::sources::FetchedPatch {
-                    commit: pin.clone(),
-                    r#ref: pin.clone(),
-                    pr: None,
-                    notes: vec![format!("warning: {e}; using the pinned commit")],
-                    older: None,
-                    divergence: None,
+        let source_ctx = self.source_ctx();
+        let original = fetched_source(&patch.source, &source_ctx, failed);
+        let mut verified_skip = None;
+        let fetched = if let Some(copy) = &patch.substitution {
+            let (fetched, skip) = super::substitution::resolve(patch, copy, &source_ctx, original)?;
+            verified_skip = skip;
+            fetched
+        } else {
+            match original {
+                Ok(f) => f,
+                // A pinned patch needs only its commit (FR-053): a source that is gone
+                // (a deleted branch, an unreachable PR) doesn't stop it.
+                Err(e) => match &patch.pin {
+                    None => {
+                        return Err(Error::explained(
+                            e.to_string(),
+                            vec!["  nothing was reset; fix the source or remove the patch, then build".into()],
+                        ));
+                    }
+                    Some(pin) => crate::plugins::sources::FetchedPatch {
+                        commit: pin.clone(),
+                        r#ref: pin.clone(),
+                        pr: None,
+                        notes: vec![format!("warning: {e}; using the pinned commit")],
+                        older: None,
+                        divergence: None,
+                    },
                 },
-            },
+            }
         };
         // A pinned patch merges its pin, never the local copy: a divergence of
         // its branch says nothing about the build (spec 011), as the rebase
@@ -238,6 +247,7 @@ impl<'a> Fetcher<'a> {
             }
         }
         let mut planned = PlannedPatch {
+            substitution: patch.substitution.clone(),
             source: patch.source.clone(),
             display: shown.clone(),
             description: patch.description.clone(),
@@ -248,7 +258,7 @@ impl<'a> Fetcher<'a> {
             pr_state: fetched.pr.as_ref().map(|pr| pr.state),
             pin: patch.pin.clone(),
             acceptance: patch.acceptance.clone(),
-            skip: None,
+            skip: verified_skip,
             merge: None,
             // A pinned patch merges its pin: never an older copy to move or note.
             older: fetched.older.clone().filter(|_| patch.pin.is_none()),
@@ -315,7 +325,7 @@ impl<'a> Fetcher<'a> {
         }
         if planned.skip.is_none() && is_ancestor(self.repo, &commit, upstream_tip) {
             planned.skip = Some(match patch.source {
-                Source::Pr { .. } => Skip::Merged,
+                Source::Pr { .. } if patch.substitution.is_none() => Skip::Merged,
                 _ => Skip::Contained,
             });
         }
@@ -328,6 +338,14 @@ impl<'a> Fetcher<'a> {
 /// to `events`; `upstream_tip` is the fetched upstream commit.
 pub fn fetch_patch(ctx: &Context, patch: &Patch, upstream_tip: &str, events: &mut Vec<Event>) -> Result<PlannedPatch> {
     Fetcher::new(ctx, upstream_tip, None)?.one(patch, events)
+}
+
+/// Look up the original PR without resolving its substitute or reading a stale ref.
+pub(crate) fn fetch_original(ctx: &Context, patch: &Patch) -> Result<FetchedPatch> {
+    let fetcher = Fetcher::new(ctx, "", None)?;
+    let failed = fetcher.spec(patch).and_then(|s| fetcher.fetch(&s.from, &[&s.refspec]));
+    fetched_source(&patch.source, &fetcher.source_ctx(), failed)
+        .map_err(|_| super::substitution::source_error(patch, "cannot verify the original PR head"))
 }
 
 /// One patch's fetch, held until the coordinator releases it.
@@ -591,6 +609,7 @@ mod tests {
             source: Source::Branch { name: name.into() },
             description: format!("the {name} patch"),
             added: "2026-12-03".into(),
+            substitution: None,
             pin: None,
             acceptance: None,
         }

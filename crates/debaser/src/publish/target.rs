@@ -72,6 +72,14 @@ pub fn destination_problem(repo: &Path, list: &PatchList, upstream_remote: &str)
         ));
     }
     let pushes = repositories(repo, remote, Direction::Push);
+    if list
+        .patches
+        .iter()
+        .filter_map(|p| p.substitution.as_ref())
+        .any(|copy| copy.branch == branch && pushes.contains(&repository_of(&copy.fork)))
+    {
+        return Some(format!("publish target {shown} is a substitute branch"));
+    }
     if upstream_branch {
         let upstream = repositories(repo, upstream_remote, Direction::Fetch);
         let to_upstream = pushes

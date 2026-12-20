@@ -99,6 +99,8 @@ pub enum Skip {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PlannedPatch {
     pub source: Source,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub substitution: Option<crate::core::patchlist::Substitution>,
     pub display: String,
     pub description: String,
     /// The commit to merge, or `None` for a patch skipped before merging.
@@ -136,6 +138,35 @@ pub struct PlannedPatch {
     /// when the rebase phase did not report it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub divergence: Option<Divergence>,
+}
+
+/// The PR head a substitute was taken from and the commit selected for this run.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubstitutedCommit {
+    pub branch: String,
+    pub original_head: String,
+    pub effective_commit: Option<String>,
+}
+
+impl PlannedPatch {
+    pub fn substituted_commit(&self) -> Option<SubstitutedCommit> {
+        self.substitution.as_ref().map(|copy| SubstitutedCommit {
+            branch: copy.branch.clone(),
+            original_head: copy.original_head.clone(),
+            effective_commit: self.commit.clone().filter(|_| self.skip.is_none()),
+        })
+    }
+
+    pub fn own_branch(&self) -> Option<&str> {
+        self.substitution
+            .as_ref()
+            .map(|copy| copy.branch.as_str())
+            .or(match &self.source {
+                Source::Branch { name } => Some(name.as_str()),
+                _ => None,
+            })
+    }
 }
 
 /// A move of an own branch's older local copy to origin's commit (spec 008,
@@ -880,6 +911,7 @@ mod tests {
         );
         run.report_dir = "/dir/reports/20261130-100000".into();
         run.plan.push(PlannedPatch {
+            substitution: None,
             source: Source::Pr {
                 repo: "acme/widget".into(),
                 number: 109,

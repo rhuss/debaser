@@ -858,6 +858,7 @@ mod tests {
 
     fn planned(name: &str) -> PlannedPatch {
         PlannedPatch {
+            substitution: None,
             source: Source::Branch { name: name.into() },
             display: name.into(),
             description: String::new(),
@@ -1020,6 +1021,7 @@ mod tests {
             source: Source::Branch { name: name.into() },
             description: String::new(),
             added: "2026-12-12".into(),
+            substitution: None,
             pin: None,
             acceptance: None,
         };

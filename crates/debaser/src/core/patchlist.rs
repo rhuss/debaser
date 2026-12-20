@@ -5,6 +5,7 @@
 //! errors keep 0.1.2's wording (with the v2 key names). Saving writes the typed
 //! structs, whose field order is the order of the file.
 
+use std::borrow::Cow;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -91,6 +92,25 @@ pub struct AcceptanceCheck {
     pub timeout: Option<f64>,
 }
 
+/// A branch in the operator's fork used for an external pull request.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct Substitution {
+    /// The branch that supplies this patch's commits.
+    #[cfg_attr(feature = "schema", schemars(example = &"rebase/widget-109"))]
+    pub branch: String,
+    /// The credential-free destination that origin pushes to.
+    #[cfg_attr(feature = "schema", schemars(example = &"https://github.com/me/widget.git"))]
+    pub fork: String,
+    /// The original PR head when the substitute was created.
+    #[cfg_attr(feature = "schema", schemars(regex(pattern = r"^[0-9a-f]{40}$"), example = &"0123456789abcdef0123456789abcdef01234567"))]
+    pub original_head: String,
+    /// The configured upstream commit fetched when the substitute was created.
+    #[cfg_attr(feature = "schema", schemars(regex(pattern = r"^[0-9a-f]{40}$"), example = &"fedcba9876543210fedcba9876543210fedcba9876"))]
+    pub original_upstream: String,
+}
+
 /// One patch in the merge order.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -115,6 +135,21 @@ pub struct Patch {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(example = examples::acceptance()))]
     pub acceptance: Option<AcceptanceCheck>,
+    /// Use a branch on the recorded fork while retaining the PR as the patch identity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(example = examples::substitution()))]
+    pub substitution: Option<Substitution>,
+}
+
+impl Patch {
+    pub fn effective_source(&self) -> Cow<'_, Source> {
+        match &self.substitution {
+            Some(copy) => Cow::Owned(Source::Branch {
+                name: copy.branch.clone(),
+            }),
+            None => Cow::Borrowed(&self.source),
+        }
+    }
 }
 
 /// A patch taken out of the merge order, kept for reference.
@@ -326,6 +361,14 @@ mod examples {
     pub fn source() -> Value {
         json!({ "kind": "pr", "repo": "acme/widget", "number": 109 })
     }
+    pub fn substitution() -> Value {
+        json!({
+            "branch": "rebase/widget-109",
+            "fork": "https://github.com/me/widget.git",
+            "originalHead": "0123456789abcdef0123456789abcdef01234567",
+            "originalUpstream": "fedcba9876543210fedcba9876543210fedcba9876"
+        })
+    }
     pub fn acceptance() -> Value {
         json!({ "run": ["{output}", "--version"], "match": "widget \\d+" })
     }
@@ -524,7 +567,7 @@ fn is_remote_name(name: &str) -> bool {
 /// pure function of the patch list's JSON that every command runs on load, so
 /// it checks the publish target's shape without starting git. It is used for
 /// that shape only.
-fn is_branch_name(name: &str) -> bool {
+pub(crate) fn is_branch_name(name: &str) -> bool {
     if name.is_empty()
         || name.starts_with('-')
         || name == "@"
@@ -617,7 +660,29 @@ fn patch(value: &Value, place: &str) -> Result<Patch> {
         None => None,
         Some(a) => Some(acceptance(a, &format!("{place} ({})", describe(&s)))?),
     };
+    let substitution = p
+        .get("substitution")
+        .map(|value| {
+            if pin.is_some() || !matches!(s, Source::Pr { .. }) {
+                return Err(fail(format!("{place}: substitution requires an unpinned pull request")));
+            }
+            let value: Substitution = serde_json::from_value(value.clone())
+                .map_err(|e| fail(format!("{place}: invalid substitution: {e}")))?;
+            if !is_branch_name(&value.branch)
+                || value.fork.is_empty()
+                || value.fork.chars().any(char::is_control)
+                || !is_full_sha(&value.original_head)
+                || !is_full_sha(&value.original_upstream)
+            {
+                return Err(fail(format!(
+                    "{place}: substitution requires a branch, fork and two full commit SHAs"
+                )));
+            }
+            Ok(value)
+        })
+        .transpose()?;
     Ok(Patch {
+        substitution,
         source: s,
         description,
         added: js_string_or_empty(p.get("added")),
@@ -866,6 +931,7 @@ mod tests {
                 },
                 description: "Jump".into(),
                 added: "2026-11-04".into(),
+                substitution: None,
                 pin: None,
                 acceptance: None,
             },
@@ -873,6 +939,7 @@ mod tests {
                 source: Source::Branch { name: "mine".into() },
                 description: "Mine".into(),
                 added: "2026-11-04".into(),
+                substitution: None,
                 pin: Some("a".repeat(40)),
                 acceptance: Some(AcceptanceCheck {
                     run: vec!["{output}".into(), "--version".into()],
@@ -887,6 +954,7 @@ mod tests {
                 source: Source::Branch { name: "old".into() },
                 description: "Old".into(),
                 added: "2026-10-01".into(),
+                substitution: None,
                 pin: None,
                 acceptance: None,
             },
@@ -1045,6 +1113,7 @@ mod tests {
                 source: Source::Branch { name: "mine".into() },
                 description: "Mine".into(),
                 added: "2026-12-10".into(),
+                substitution: None,
                 pin: None,
                 acceptance: None,
             });

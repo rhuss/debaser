@@ -90,11 +90,25 @@ pub struct Row {
     /// The PR's live state, `UNKNOWN` when gh can't say, or `None` for a patch that is no PR.
     pub pr: Option<String>,
     pub pinned: Option<String>,
+    pub substitution: Option<SubstituteStatus>,
     /// The last build's results for the patch: its checks and its acceptance check.
     pub checks: Option<String>,
     pub acceptance: Option<String>,
     /// Upstream commits since the patch's base.
     pub behind: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubstituteStatus {
+    pub branch: String,
+    pub original_head: String,
+    pub observed_head: Option<String>,
+    pub freshness: &'static str,
+    pub fetched: bool,
+    pub fork_matches: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub action: Option<String>,
 }
 
 /// A stopped or running run, as `status --json` prints it.
@@ -429,6 +443,26 @@ pub fn render(v: &View, color: bool) -> Vec<String> {
     }
     lines.push(String::new());
     lines.extend(table(&header, &rows, TableOpts::new(color)));
+    for row in &v.rows {
+        if let Some(copy) = &row.substitution {
+            let freshness = match (copy.freshness, copy.fetched) {
+                ("current", true) => "PR head matches",
+                ("current", false) => "last fetched PR head matches",
+                ("stale", _) => "PR head moved; prepare a fresh copy or clear the substitute",
+                _ => "PR head could not be verified",
+            };
+            let fork = if copy.fork_matches {
+                ""
+            } else {
+                "; origin no longer pushes to the recorded fork"
+            };
+            lines.push(format!(
+                "  {} uses {} ({freshness}{fork})",
+                v.names.patch(&row.patch),
+                copy.branch
+            ));
+        }
+    }
 
     let conflicting: Vec<&Row> = v
         .rows

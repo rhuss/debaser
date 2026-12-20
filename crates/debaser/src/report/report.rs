@@ -650,6 +650,20 @@ fn report_text(
     } else {
         fixes_section(crate::rebase::fix_block::run_markdown(ctx, run, names))
     };
+    let substitutes: Vec<String> = run
+        .plan
+        .iter()
+        .filter_map(|p| {
+            let copy = p.substituted_commit()?;
+            let effective = copy.effective_commit.as_deref().unwrap_or("skipped");
+            Some(format!(
+                "- {}: `{}` at `{effective}` (from PR head `{}`)",
+                names.patch(&p.display),
+                copy.branch,
+                copy.original_head
+            ))
+        })
+        .collect();
     let mut out: Vec<String> = Vec::new();
     if run.command == Command::Rebase {
         out.push(format!("# debaser rebase report, {}", run.started_at));
@@ -661,6 +675,9 @@ fn report_text(
         });
         out.push(String::new());
         out.extend(rebased);
+        if !substitutes.is_empty() {
+            out.extend(section("PR substitutes", substitutes, "none"));
+        }
         out.extend(pushes);
         out.extend(harness);
         out.extend(section(
@@ -740,6 +757,9 @@ fn report_text(
     out.extend(rebased);
     out.extend(pushes);
     out.extend(section("Merged patches", merged, "none"));
+    if !substitutes.is_empty() {
+        out.extend(section("PR substitutes", substitutes, "none"));
+    }
     let mut skipped: Vec<String> = of("skipped-merged")
         .map(|e| format!("- {}: merged upstream; remove it from the list", patch_of(e)))
         .collect();
@@ -945,6 +965,12 @@ fn plan_entry(
     }
     if let Some(r) = rebased {
         o.insert("rebase".into(), json!(rebase_word(r.outcome)));
+    }
+    if let Some(copy) = p.substituted_commit() {
+        o.insert("substitution".into(), json!(copy));
+        if let Some(r) = rebased.filter(|r| r.outcome == RebaseOutcome::Rebased) {
+            o.insert("checkedRebaseCommit".into(), json!(r.to));
+        }
     }
     if let Some(r) = &p.replaced {
         o.insert("replacedLocal".into(), json!(r.local));
@@ -1504,6 +1530,7 @@ mod tests {
 
     fn planned(source: Source, display: &str, replaced: bool) -> PlannedPatch {
         PlannedPatch {
+            substitution: None,
             source,
             display: display.into(),
             description: String::new(),
@@ -1756,6 +1783,7 @@ mod tests {
             },
             description: String::new(),
             added: "2026-12-13".into(),
+            substitution: None,
             pin: None,
             acceptance: None,
         }];
