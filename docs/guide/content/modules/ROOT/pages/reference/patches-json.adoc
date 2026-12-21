@@ -255,7 +255,7 @@ The value applies to every task, including those in `harness.tasks`; a task entr
 |object
 |none: every task uses the top-level `command` and `kind`
 |Keys: `conflict` (merge conflicts), `check` (failing recipe steps), `acceptance` (failing acceptance checks), `rebase` (own-branch rebases).
-Each entry names a `kind`, a `command`, or both; an entry with neither is refused: `harness.tasks.<task> must name a kind or a command`.
+Each entry names a `kind`, a `command`, or both; an entry that names neither counts as none, so the task uses the top-level harness.
 Other keys: `harness.tasks.<name> is not a task (conflict, check, acceptance, rebase)`.
 A limit in a task entry is refused: `harness.tasks.<task>.timeout is not a task setting (kind, command)`.
 See xref:recipe-author/harness.adoc#per-task[A different agent per task].
