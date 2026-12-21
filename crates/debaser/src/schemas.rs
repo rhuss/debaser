@@ -10,17 +10,21 @@ use crate::recipes::format::{RECIPE_SCHEMA_URL as RECIPE_ID, RecipeFile};
 
 /// The timeout grammar as a pattern: bare whole seconds in the loader's
 /// accepted range (each digit-count branch keeps the value inside
-/// 1..=4294967295), or `s`/`m`/`h` components whose first is nonzero and
-/// whose later ones (a `1h0m` zero component) may be zero, each of at most
-/// six digits so the worst-case total (999999h999999m999999s) also stays
-/// inside the range. What a pattern cannot decide it rejects: a leading zero
-/// component (`0s30m`) and components above six digits (`1000000s`) are
-/// loader-valid but schema-rejected; a pattern cannot sum mixed units, so
-/// the loader stays authoritative for the exact range.
+/// 1..=4294967295), or `s`/`m`/`h` components in `h`-`m`-`s` order, each
+/// unit at most once, whose first is nonzero and whose later ones (a `1h0m`
+/// zero component) may be zero, each of at most six digits so the
+/// worst-case total (999999h999999m999999s) also stays inside the range.
+/// The end is a lookahead, not `$`, so a trailing newline cannot slip past
+/// validators whose `$` matches before one (Python `re`). What a pattern
+/// cannot decide it rejects: a leading zero component (`0s30m`), components
+/// above six digits (`1000000s`) and other orders or repeats (`1m1h`,
+/// `1h1h`) are loader-valid but schema-rejected; a pattern cannot sum
+/// mixed units, so the loader stays authoritative for the exact range.
 const TIMEOUT_PATTERN: &str = concat!(
     "^((4294967(29[0-5]|2[0-8][0-9]|[01][0-9]{2})|429496[0-6][0-9]{3}|42949[0-5][0-9]{4}",
     "|4294[0-8][0-9]{5}|429[0-3][0-9]{6}|42[0-8][0-9]{7}|4[01][0-9]{8}|[1-3][0-9]{9}",
-    "|[1-9][0-9]{0,8})|([1-9][0-9]{0,5}(?:[smh][0-9]{1,6})*[smh]))$"
+    "|[1-9][0-9]{0,8})|([1-9][0-9]{0,5}h(?:[0-9]{1,6}m)?(?:[0-9]{1,6}s)?",
+    "|[1-9][0-9]{0,5}m(?:[0-9]{1,6}s)?|[1-9][0-9]{0,5}s))(?![\\s\\S])"
 );
 
 /// The JSON Schema (draft 2020-12) of one recipe file.
@@ -311,6 +315,10 @@ mod tests {
             "1000000s",
             "4294967296",
             "9999999999",
+            "999999h999999h",
+            "1h\n",
+            "900\n",
+            "1m1h",
         ] {
             assert!(!accepts(json!({ "timeout": bad })), "{bad}");
         }

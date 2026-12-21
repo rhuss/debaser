@@ -410,7 +410,9 @@ fn a_failing_harness_at_an_acceptance_check_offers_its_own_call_to_run_by_hand()
     assert!(fix.contains(&format!(" {cmd} ")), "{fix}");
     let prompt = fix
         .split_whitespace()
-        .find(|t| t.ends_with("-acceptance.md") && !t.contains('='))
+        // The env assignments (DEBASER_TASK=, DEBASER_PROMPT=) are not paths;
+        // a path containing '=' stays a candidate.
+        .find(|t| t.ends_with("-acceptance.md") && !t.starts_with("DEBASER_"))
         .unwrap_or_else(|| panic!("no acceptance prompt in {fix}"));
     assert!(std::path::Path::new(prompt).is_file(), "{prompt}");
     let log = out
