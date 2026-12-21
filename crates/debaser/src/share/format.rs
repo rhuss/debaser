@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::core::patchlist::{AcceptanceCheck, Patch, Source, UpstreamPin, is_full_sha, is_repo_name, is_tag_name};
+use crate::share::credentials::credential_query;
+use crate::share::urls::{github_repo_of, upstream_url};
 
 /// The `$schema` URL every exported file carries.
 pub const SCHEMA_URL: &str = "https://ro14nd.de/debaser/schemas/shared-1.json";
@@ -152,9 +154,9 @@ pub struct SharedAcceptance {
     #[serde(default, rename = "match", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(example = &"widget \\d+"))]
     pub r#match: Option<String>,
-    /// Seconds after which the check fails.
+    /// Seconds after which the check fails; always more than zero.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "schema", schemars(example = 60))]
+    #[cfg_attr(feature = "schema", schemars(extend("exclusiveMinimum" = 0), example = 60))]
     pub timeout: Option<f64>,
 }
 
@@ -270,6 +272,18 @@ fn is_date(s: &str) -> bool {
 impl SharedList {
     /// The rules serde cannot express, as `<field>: <reason>`.
     pub fn check(&self) -> Result<(), String> {
+        // The URL names upstream as the file spells it (contracts/shared-json.md):
+        // the canonical GitHub HTTPS form. `github_repo_of` accepts the other
+        // spellings when it matches a clone's remotes, so this is the check the
+        // schema's pattern stands for (FR-016a).
+        if github_repo_of(&self.upstream.url, "https://github.com")
+            .is_none_or(|repo| upstream_url(&repo) != self.upstream.url)
+        {
+            return Err(format!(
+                "upstream.url: {} is not https://github.com/<owner>/<repo>.git",
+                self.upstream.url
+            ));
+        }
         if let Some(pin) = &self.upstream.pin {
             if !is_full_sha(&pin.commit) {
                 return Err("upstream.pin.commit: must be a full commit SHA".into());
@@ -303,7 +317,9 @@ impl SharedList {
                         return Err(format!("{at}.source.repo: must be owner/repo"));
                     }
                     if let Some(url) = url
-                        && (!url.starts_with("https://") || crate::git::remotes::without_credentials(url) != *url)
+                        && (!url.starts_with("https://")
+                            || crate::git::remotes::without_credentials(url) != *url
+                            || credential_query(url))
                     {
                         return Err(format!("{at}.source.url: must be an https URL without credentials"));
                     }
@@ -515,6 +531,14 @@ mod tests {
                 "upstream.pin.commit: must be a full commit SHA",
             ),
             (
+                |v| v["upstream"]["url"] = json!("http://github.com/acme/widget"),
+                "upstream.url: http://github.com/acme/widget is not https://github.com/<owner>/<repo>.git",
+            ),
+            (
+                |v| v["upstream"]["url"] = json!("ssh://git@github.com/acme/widget.git"),
+                "upstream.url: ssh://git@github.com/acme/widget.git is not https://github.com/<owner>/<repo>.git",
+            ),
+            (
                 |v| v["patches"][0]["added"] = json!("today"),
                 "patches[0].added: must be a date, YYYY-MM-DD",
             ),
@@ -538,6 +562,14 @@ mod tests {
         }
         let mut v = example();
         v["patches"][1]["source"] = json!({ "kind": "fork-branch", "url": "https://u:p@x.org/y.git", "branch": "b" });
+        assert_eq!(
+            malformed(&v),
+            "patches[1].source.url: must be an https URL without credentials"
+        );
+        // The query string is part of the credentials the rule refuses.
+        let mut v = example();
+        v["patches"][1]["source"] =
+            json!({ "kind": "fork-branch", "url": "https://x.org/y.git?access_token=glpat-x", "branch": "b" });
         assert_eq!(
             malformed(&v),
             "patches[1].source.url: must be an https URL without credentials"

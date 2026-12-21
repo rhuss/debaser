@@ -30,9 +30,46 @@ fn urls_in(line: &str) -> impl Iterator<Item = &str> {
     let scheme_char = |c: char| c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-');
     let end_char = |c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '`' | '<' | '>');
     line.match_indices("://").map(move |(at, _)| {
-        let start = line[..at].rfind(|c: char| !scheme_char(c)).map_or(0, |i| i + 1);
+        // The scheme starts after the whole character that ends it: a
+        // multi-byte one (an em dash before the URL, say) would leave the
+        // slice inside the character and panic.
+        let start = line[..at]
+            .char_indices()
+            .rev()
+            .find(|(_, c)| !scheme_char(*c))
+            .map_or(0, |(i, c)| i + c.len_utf8());
         let end = line[at..].find(end_char).map_or(line.len(), |i| at + i);
         &line[start..end]
+    })
+}
+
+/// The names of the query parameters that authenticate a request, as git
+/// hosts know them (GitLab's `access_token` and `private_token`, for
+/// example): a URL whose query holds one carries a credential, wherever the
+/// host puts it.
+const AUTH_PARAMS: [&str; 8] = [
+    "token",
+    "access_token",
+    "private_token",
+    "password",
+    "secret",
+    "api_key",
+    "apikey",
+    "auth",
+];
+
+/// Whether `url`'s query string or fragment looks like it holds a credential
+/// (FR-014): one of its parameters is named for authentication, or a value
+/// takes one of the shapes credentials are known to take. `without_credentials`
+/// drops authority userinfo only, so a git host that authenticates through the
+/// URL's query would otherwise travel into a shared file unscanned.
+pub fn credential_query(url: &str) -> bool {
+    let Some(at) = url.find(['?', '#']) else {
+        return false;
+    };
+    url[at + 1..].split('&').any(|pair| {
+        let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
+        AUTH_PARAMS.contains(&name.to_ascii_lowercase().as_str()) || has_token(value) || has_aws_key(value)
     })
 }
 
@@ -127,5 +164,42 @@ edge = \"AKIA123456789012345\"
     fn the_first_line_with_one_is_named() {
         let text = "a = 1\nb = \"https://example.org\"\nc = \"ghp_x1\"\nd = \"https://u:p@h/x\"\n";
         assert_eq!(credential_line(text), Some(3));
+    }
+
+    /// A URL after a multi-byte character must not panic the scan, and still
+    /// counts as a URL: the slice starts after the whole character.
+    #[test]
+    fn a_url_after_an_em_dash_is_checked_whole() {
+        for line in [
+            "see \u{2014}https://me:secret@git.example.org/x.git",
+            "see https://me:secret@git.example.org/x.git",
+        ] {
+            assert_eq!(credential_line(line), Some(1), "{line:?}");
+        }
+        // The em dash is not part of the URL: no credential, no panic.
+        assert_eq!(credential_line("see \u{2014}https://git.example.org/x.git"), None);
+    }
+
+    #[test]
+    fn a_query_string_holds_a_credential_when_a_parameter_is_named_for_auth_or_shaped_like_a_token() {
+        for url in [
+            "https://git.example.org/me/widget.git?access_token=glpat-example123",
+            "https://git.example.org/me/widget.git?token=anything",
+            "https://git.example.org/me/widget.git?a=1&private_token=x",
+            "https://git.example.org/me/widget.git?go_get=ghp_abc123",
+            "https://git.example.org/me/widget.git?x=AKIAIOSFODNN7EXAMPLE",
+            "https://git.example.org/me/widget.git#access_token=glpat-x",
+        ] {
+            assert!(credential_query(url), "{url}");
+        }
+        for url in [
+            "https://git.example.org/me/widget.git",
+            "https://git.example.org/me/widget.git?branch=topic",
+            "https://git.example.org/me/widget.git?access=1",
+            "https://git.example.org/me/widget.git?x=Xglpat-a",
+            "https://git.example.org/me/widget.git?note=words",
+        ] {
+            assert!(!credential_query(url), "{url}");
+        }
     }
 }

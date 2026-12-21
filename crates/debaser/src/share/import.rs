@@ -20,7 +20,7 @@ use crate::git::git::{
 };
 use crate::plugins::sources::github::github_base;
 use crate::plugins::sources::parse::display;
-use crate::recipes::trust::{load_trust, read_repo_recipe, runs_of};
+use crate::recipes::trust::{load_trust, read_repo_recipe, runs_of, shown_arg};
 use crate::recipes::validate::{LayerKind, parse_recipe};
 use crate::share::export::{prompt_path_problem, without_links};
 use crate::share::format::{Problem, SharedList, SharedSource, parse};
@@ -108,10 +108,11 @@ pub fn read_file(args: &ImportArgs) -> Result<(SharedList, String)> {
 /// here, before anything changes, as the integration branch is checked after
 /// the clone (FR-016): the file's integration branch (unless `--branch`
 /// replaces it; the override is checked against the target, with its own
-/// refusals), `upstream.branch` and every fork-branch's branch. A name `git
-/// check-ref-format --branch` refuses would otherwise travel into the patch
-/// list and reach git's own error text. Everything the file holds shows made
-/// visible in a refusal.
+/// refusals), `upstream.branch` and every fork-branch's branch. A name git
+/// refuses as the literal ref `refs/heads/<name>` (which is how the patch
+/// list stores it, checkout-history expressions like `@{-1}` included)
+/// would otherwise travel into the patch list and reach git's own error
+/// text. Everything the file holds shows made visible in a refusal.
 fn check_branch_names(cwd: &Path, shown: &str, list: &SharedList, branch_override: Option<&str>) -> Result<()> {
     let bad = |field: &str, name: &str| {
         refuse(format!(
@@ -212,17 +213,6 @@ fn check_recipe(shown: &str, list: &SharedList) -> Result<()> {
         }
     }
     Ok(())
-}
-
-/// An argument as the confirmation shows it: quoted with its escapes when it
-/// is empty or holds spaces, quotes or control characters, so two different
-/// argument lists never read the same.
-fn shown_arg(arg: &str) -> String {
-    let plain = !arg.is_empty()
-        && !arg
-            .chars()
-            .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '"' | '\'' | '\\'));
-    if plain { arg.to_string() } else { format!("{arg:?}") }
 }
 
 /// Every command and agent prompt the file brings, one line each, with
@@ -387,7 +377,7 @@ fn branch_refusals(top: &Path, branch: &str, shared: &SharedList) -> Result<()> 
             visible(branch)
         )));
     }
-    if !git(top, &["check-ref-format", "--branch", branch]).success() {
+    if !valid_branch_name(top, branch) {
         return Err(refuse(format!(
             "{} is not a valid branch name; pass --branch <other>",
             visible(branch)
@@ -576,9 +566,18 @@ fn next_commands(
     let mut next = Vec::new();
     if cloned {
         let rel = relative(&args.cwd, top);
+        // A destination starting with `-` gains a `./` prefix: the shell
+        // would read `cd -receiver` as an option and `cd -` as its previous
+        // directory, and quoting alone does not prevent that.
         next.push(format!(
             "cd {}",
-            if rel.is_empty() { ".".into() } else { shell_word(&rel) }
+            if rel.is_empty() {
+                ".".into()
+            } else if rel.starts_with('-') {
+                shell_word(&format!("./{rel}"))
+            } else {
+                shell_word(&rel)
+            }
         ));
     }
     // A chosen directory travels with the commands, absolute, so they find the list after the `cd`.

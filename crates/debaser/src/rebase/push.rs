@@ -259,7 +259,9 @@ pub fn record_build_push(repo: &Path, push: Option<&BranchPush>) {
                 }],
             );
         }
-        None => delete_ref(repo, &refs::unpushed_build()),
+        None => {
+            delete_ref(repo, &refs::unpushed_build());
+        }
     }
 }
 

@@ -390,7 +390,7 @@
           ]
         },
         "timeout": {
-          "description": "Seconds after which the check fails.",
+          "description": "Seconds after which the check fails; always more than zero.",
           "type": [
             "number",
             "null"
@@ -398,7 +398,8 @@
           "format": "double",
           "examples": [
             60
-          ]
+          ],
+          "exclusiveMinimum": 0
         }
       },
       "additionalProperties": false,

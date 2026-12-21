@@ -14,7 +14,9 @@ use std::path::Path;
 use crate::core::context::Context;
 use crate::core::errors::{Error, Result};
 use crate::core::patchlist::{PatchList, UpstreamPin};
-use crate::git::git::{delete_ref, fetch, fetch_remote, git, has_commit, is_ancestor, is_commit_object, rev_parse};
+use crate::git::git::{
+    delete_ref, failure, fetch, fetch_remote, first_line, git, has_commit, is_ancestor, is_commit_object, rev_parse,
+};
 use crate::git::refs::{self, UPSTREAM_PIN};
 use crate::git::upstream::{Provides, on_upstream};
 
@@ -63,9 +65,18 @@ pub struct KnownBase {
     pub pin: Option<UpstreamPin>,
 }
 
-/// Points `name` at `commit`.
-fn set_ref(repo: &Path, name: &str, commit: &str) {
-    git(repo, &["update-ref", name, commit]);
+/// Points `name` at `commit`; `Err` when the ref cannot be written (its
+/// `.lock` exists, say), so the run stops instead of advertising a ref that
+/// still names another commit or none at all.
+fn set_ref(repo: &Path, name: &str, commit: &str) -> Result<()> {
+    let out = git(repo, &["update-ref", name, commit]);
+    if out.success() {
+        return Ok(());
+    }
+    Err(Error::msg(format!(
+        "cannot update {name}: {}",
+        first_line(&failure(&out, "git update-ref"))
+    )))
 }
 
 /// Fetches the upstream base of `list` from `remote` in `repo` (research R2).
@@ -109,7 +120,7 @@ pub fn fetch_base_in(repo: &Path, remote: &str, list: &PatchList, doing: &str) -
         if !has_commit(repo, &pin.commit) {
             return Err(cannot_provide(pin, doing));
         }
-        set_ref(repo, UPSTREAM_PIN, &pin.commit);
+        set_ref(repo, UPSTREAM_PIN, &pin.commit)?;
     }
     // A pin names a commit object itself, never a tag or another object (a
     // pin from a shared file names any object).
@@ -406,6 +417,29 @@ mod tests {
             "cannot build: upstream cannot provide the pinned commit 0123456 (v0)"
         );
         assert!(e.lines().iter().any(|l| l.contains("debaser pin --clear")));
+    }
+
+    /// A pin ref that cannot be written stops the run instead of leaving the
+    /// base advertised as the pin's ref while the ref names another commit
+    /// or none at all.
+    #[test]
+    fn an_unwritable_pin_ref_stops_the_run() {
+        let (_up, clone, tagged, newer) = setup();
+        let at = |commit: String| list(Some(UpstreamPin { commit, tag: None }));
+        // Both pinned commits are local; the ref sits at the first.
+        fetch_base_in(&clone.dir, "upstream", &at(tagged.clone()), "build").unwrap();
+        let lock = clone.dir.join(".git/refs/debaser/upstream_pin.lock");
+        std::fs::create_dir_all(lock.parent().unwrap()).unwrap();
+        std::fs::write(&lock, b"").unwrap();
+        // Moving the pin needs the ref moved, and its lock blocks that: the
+        // run stops instead of advertising a ref that still names the old
+        // pin.
+        let e = fetch_base_in(&clone.dir, "upstream", &at(newer.clone()), "build").unwrap_err();
+        assert!(
+            e.to_string().starts_with("cannot update refs/debaser/upstream_pin: "),
+            "{e}"
+        );
+        assert_eq!(rev_parse(&clone.dir, UPSTREAM_PIN).as_deref(), Some(tagged.as_str()));
     }
 
     /// A branch deleted upstream while the remote stays reachable is named

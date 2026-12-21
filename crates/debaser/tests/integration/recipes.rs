@@ -106,7 +106,11 @@ fn a_project_recipe_is_asked_about_on_a_terminal_refused_headless_and_asked_agai
     let yes = run_with(&mut w, With::answers(&["y"]), &["build"]);
     assert_eq!(yes.code, 0, "{}", yes.out);
     let question = yes.out.find("Trust it? [y/N]").expect("the trust question");
-    assert!(yes.out[..question].contains("mark: sh -c echo first >>"), "{}", yes.out);
+    assert!(
+        yes.out[..question].contains("mark: sh -c \"echo first >>"),
+        "{}",
+        yes.out
+    );
     assert!(is_sha256(&trust_json(&w)["trusted"]["acme/widget"]["sha256"]));
     // Trusted: no question the next time.
     let again = run_with(&mut w, With::answers(&["n"]), &["build"]);
@@ -324,7 +328,7 @@ fn debaser_trust_records_the_fingerprint_after_confirmation() {
     assert_eq!(headless.code, 1, "{}", headless.all());
     let trusted = run_with(&mut w, With::answers(&["y"]), &["trust"]);
     assert_eq!(trusted.code, 0, "{}", trusted.out);
-    assert!(trusted.out.contains("mark: sh -c echo x >>"), "{}", trusted.out);
+    assert!(trusted.out.contains("mark: sh -c \"echo x >>"), "{}", trusted.out);
     let sha: String = Sha256::digest(text.as_bytes())
         .iter()
         .map(|b| format!("{b:02x}"))

@@ -263,8 +263,13 @@ pub fn branch_exists(cwd: &Path, name: &str) -> bool {
     rev_parse(cwd, &format!("refs/heads/{name}")).is_some()
 }
 
+/// Whether `name` is a valid branch name as every later command reads it, the
+/// literal ref `refs/heads/<name>`. `check-ref-format --branch` would also
+/// accept checkout-history expressions like `@{-1}`, which the patch list
+/// stores unexpanded while `branch_exists` and the fetches read the literal
+/// ref, so they are refused here instead.
 pub fn valid_branch_name(cwd: &Path, name: &str) -> bool {
-    git(cwd, &["check-ref-format", "--branch", name]).success()
+    git(cwd, &["check-ref-format", &format!("refs/heads/{name}")]).success()
 }
 
 /// Fetches `refspec` from a URL or remote; the error text on failure. See [`fetch_refs`].
@@ -374,8 +379,11 @@ pub fn one_line(cwd: &Path, commit: &str) -> Result<String> {
     must(cwd, &["log", "-1", "--format=%h %s", commit])
 }
 
-pub fn delete_ref(cwd: &Path, name: &str) {
-    git(cwd, &["update-ref", "-d", name]);
+/// Deletes the ref `name` as `git update-ref -d` does; the output, whose
+/// `success` says whether the ref was really deleted (its `.lock` existing
+/// makes it fail with the ref unchanged).
+pub fn delete_ref(cwd: &Path, name: &str) -> ProcOutput {
+    git(cwd, &["update-ref", "-d", name])
 }
 
 /// Whether the index and the files match HEAD.
@@ -690,6 +698,12 @@ pub(crate) mod tests {
         assert!(!branch_exists(&r.dir, "other"));
         assert!(valid_branch_name(&r.dir, "feature/x"));
         assert!(!valid_branch_name(&r.dir, "bad..name"));
+        // Checkout-history expressions expand under `--branch`, but the list
+        // stores the literal name every later command reads.
+        r.run(&["checkout", "-q", "-b", "other"]);
+        r.run(&["checkout", "-q", "main"]);
+        assert!(!valid_branch_name(&r.dir, "@{-1}"));
+        assert!(!valid_branch_name(&r.dir, "@{other}"));
         assert!(is_clean(&r.dir).unwrap());
         assert!(matches_head(&r.dir));
         assert_eq!(one_line(&r.dir, "HEAD").unwrap(), format!("{} base commit", &tip[..7]));

@@ -136,6 +136,18 @@ pub fn commands_of(recipe: &RecipeFile) -> Vec<String> {
     all
 }
 
+/// An argument as a confirmation shows it: quoted with its escapes when it is
+/// empty or holds spaces, quotes or control characters, so two different
+/// argument lists never read the same (`["sh", "-c", "echo safe"]` and
+/// `["sh", "-c", "echo", "safe"]` run differently and show differently).
+pub fn shown_arg(arg: &str) -> String {
+    let plain = !arg.is_empty()
+        && !arg
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '"' | '\'' | '\\'));
+    if plain { arg.to_string() } else { format!("{arg:?}") }
+}
+
 /// What a recipe would run or write, its prompts left out. `{tests}` is
 /// filled by the rule a full run uses ([`crate::steps::commands::expand_tests`]):
 /// with the step's own scope, or nothing when the step names none, so a step
@@ -151,13 +163,15 @@ pub fn runs_of(recipe: &RecipeFile) -> Vec<String> {
                 .run
                 .iter()
                 .flat_map(|arg| crate::steps::commands::expand_tests(arg, s.tests.as_deref().unwrap_or(&[])))
+                .map(|arg| shown_arg(&arg))
                 .collect();
             format!("{}: {}", s.name, run.join(" "))
         })
         .collect();
     if let Some(a) = &recipe.artifact {
         if let Some(command) = a.after_install.as_ref().filter(|c| !c.is_empty()) {
-            all.push(format!("after_install: {}", command.join(" ")));
+            let run: Vec<String> = command.iter().map(|arg| shown_arg(arg)).collect();
+            all.push(format!("after_install: {}", run.join(" ")));
         }
         if let Some(to) = &a.install_to {
             all.push(format!("installs the build at: {to}"));
@@ -370,7 +384,8 @@ mod tests {
             commands_of(&recipe),
             [
                 "t: echo a\\u202eb",
-                "after_install: reload \\u001b[2J",
+                // The escape stays visible, quoted as its own argument.
+                "after_install: reload \"\\u{1b}[2J\"",
                 "installs the build at: bin/x",
                 "agent prompt from: .debaser/./handoff.md",
             ]
@@ -395,13 +410,14 @@ mod tests {
             [
                 "test: bun test src --timeout 60000".to_string(),
                 "all: bun test".to_string(),
-                "quoted: sh -c bun test 'a test.ts' src".to_string(),
+                "quoted: sh -c \"bun test 'a test.ts' src\"".to_string(),
             ]
         );
     }
 
     /// The question shows the command a run executes: every step's line is
-    /// exactly the run's [`expand`] output, so the two cannot drift apart.
+    /// the run's [`expand`] output, each argument shown as the confirmation
+    /// shows it, so the two cannot drift apart.
     #[test]
     fn the_tests_placeholder_fills_the_same_in_the_question_and_a_full_run() {
         let recipe = parse_recipe(
@@ -426,8 +442,34 @@ mod tests {
                 tests: None,
             };
             let full = crate::steps::commands::expand(&step.run, &vars, step.tests.as_deref());
-            assert_eq!(line, &format!("{}: {}", step.name, full.join(" ")), "{}", step.name);
+            let shown: Vec<String> = full.iter().map(|arg| shown_arg(arg)).collect();
+            assert_eq!(line, &format!("{}: {}", step.name, shown.join(" ")), "{}", step.name);
         }
+    }
+
+    /// Recipe steps and `after_install` keep their argument boundaries in the
+    /// confirmation, as acceptance checks do: two argument lists that run
+    /// differently never read the same.
+    #[test]
+    fn steps_and_after_install_show_their_argument_boundaries() {
+        let recipe = parse_recipe(
+            "version = 2\n\
+             [[steps]]\nname = \"apart\"\nrun = [\"sh\", \"-c\", \"echo\", \"safe\"]\n\
+             [[steps]]\nname = \"joined\"\nrun = [\"sh\", \"-c\", \"echo safe\"]\n\
+             [artifact]\ninstall_to = \"dist/widget-custom\"\nafter_install = [\"sh\", \"-c\", \"./install.sh >log\", \"\"]\n",
+            "x",
+            LayerKind::Repository,
+        )
+        .unwrap();
+        assert_eq!(
+            runs_of(&recipe),
+            [
+                "apart: sh -c echo safe".to_string(),
+                "joined: sh -c \"echo safe\"".to_string(),
+                "after_install: sh -c \"./install.sh >log\" \"\"".to_string(),
+                "installs the build at: dist/widget-custom".to_string(),
+            ]
+        );
     }
 
     #[test]

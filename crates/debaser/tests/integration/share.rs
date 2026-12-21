@@ -145,6 +145,128 @@ fn export_writes_to_output_and_an_unpinned_list_without_recipe_has_neither() {
     assert!(doc.get("recipe").is_none(), "{doc}");
 }
 
+/// FR-009: `--output` never overwrites the list it exports, or any other
+/// state beside it, however the destination is spelled; the shared file gets
+/// a destination of its own.
+#[test]
+fn export_refuses_to_write_over_debasers_own_files() {
+    let (mut w, _, _) = sharing_world();
+    let (list, recipe) = (
+        read(dir_of(&w).join("patches.json")),
+        read(dir_of(&w).join("recipe.toml")),
+    );
+    for dest in [
+        text(&dir_of(&w).join("patches.json")),
+        ".git/debaser/patches.json".to_string(),
+        "./.git/debaser/patches.json".to_string(),
+        ".git/debaser/../debaser/recipe.toml".to_string(),
+    ] {
+        let r = run(&mut w, &["export", "--output", &dest]);
+        assert_eq!(r.code, 1, "{dest}: {}", r.all());
+        has(&r.err, &format!("debaser: cannot export to {dest}: "));
+        has(&r.err, " is debaser's own state; export to a separate file instead\n");
+        assert_eq!(read(dir_of(&w).join("patches.json")), list, "{dest}");
+        assert_eq!(read(dir_of(&w).join("recipe.toml")), recipe, "{dest}");
+        assert!(!w.clone.join("shared.json").exists(), "{dest}");
+    }
+    // An ordinary destination keeps working.
+    ok(&run(&mut w, &["export", "--output", "shared.json"]));
+    assert!(w.clone.join("shared.json").is_file());
+}
+
+/// FR-013 for the branches the file names explicitly: the anonymous probe
+/// reads their fork too, so a repository a receiver cannot read stops the
+/// export naming every patch on it (one probe, one result shared).
+#[test]
+fn an_explicit_fork_branch_a_receiver_cannot_read_stops_the_export() {
+    let (mut w, _, _) = sharing_world();
+    fork_branch(&mut w, "other/widget", "second", &[("second.txt", "second\n")]);
+    edit_list(&w, |l| {
+        l["patches"].as_array_mut().unwrap().push(json!({
+            "source": { "kind": "fork-branch", "repo": "other/widget", "branch": "second" },
+            "description": "about other/widget:second", "added": "2026-11-04"
+        }));
+    });
+    // The repository the patches name is gone for a receiver.
+    fs::remove_dir_all(w.github.join("other/widget.git")).unwrap();
+    let r = run(&mut w, &["export", "--output", "shared.json"]);
+    assert_eq!(r.code, 1, "{}", r.all());
+    let gone = format!("file://{}/other/widget.git", w.github.display());
+    has(
+        &r.err,
+        &format!("cannot export: other/widget:topic fetches from {gone}, which a receiver cannot read: "),
+    );
+    has(
+        &r.err,
+        &format!("cannot export: other/widget:second fetches from {gone}, which a receiver cannot read: "),
+    );
+    assert!(!w.clone.join("shared.json").exists());
+}
+
+/// FR-013's second half: the fork answers, but the branch the patch names is
+/// no longer there, so a receiver cannot fetch the patch.
+#[test]
+fn an_explicit_fork_branch_that_is_no_longer_there_stops_the_export() {
+    let (mut w, _, _) = sharing_world();
+    edit_list(&w, |l| {
+        l["patches"][2]["source"]["branch"] = json!("gone");
+    });
+    let r = run(&mut w, &["export"]);
+    assert_eq!(r.code, 1, "{}", r.all());
+    has(
+        &r.err,
+        &format!(
+            "cannot export: other/widget:gone fetches from file://{}/other/widget.git, which holds no gone branch\n",
+            w.github.display()
+        ),
+    );
+    assert!(r.out.is_empty(), "{}", r.out);
+}
+
+/// FR-014 for the URL itself: a credential in a fork URL's query string
+/// survives `without_credentials`, which drops authority userinfo only, so
+/// the export refuses it before any probe reads it, named without the
+/// credential.
+#[test]
+fn a_credential_in_a_fork_urls_query_stops_the_export() {
+    let (mut w, _, _) = sharing_world();
+    git(
+        &w,
+        &w.clone,
+        &[
+            "remote",
+            "set-url",
+            "--push",
+            "origin",
+            "https://git.example.org/me/widget.git?access_token=glpat-example123",
+        ],
+    );
+    let r = run(&mut w, &["export", "--output", "shared.json"]);
+    assert_eq!(r.code, 1, "{}", r.all());
+    has(
+        &r.err,
+        "cannot export: the fork URL https://git.example.org/me/widget.git?... carries a credential in its query string",
+    );
+    assert!(!r.all().contains("glpat"), "{}", r.all());
+    assert!(!w.clone.join("shared.json").exists());
+    // The URL of an explicit fork branch, refused the same way.
+    let (mut w, _, _) = sharing_world();
+    edit_list(&w, |l| {
+        l["patches"][2]["source"] = json!({
+            "kind": "fork-branch",
+            "url": "https://git.example.org/me/widget.git?access_token=glpat-example123",
+            "branch": "topic"
+        });
+    });
+    let r = run(&mut w, &["export"]);
+    assert_eq!(r.code, 1, "{}", r.all());
+    has(
+        &r.err,
+        "cannot export: the topic branch of https://git.example.org/me/widget.git?... carries a credential in its query string",
+    );
+    assert!(!r.all().contains("glpat"), "{}", r.all());
+}
+
 #[test]
 fn an_own_branch_never_pushed_stops_the_export_and_nothing_is_written() {
     let (mut w, _, _) = sharing_world();
@@ -993,7 +1115,7 @@ fn malformed_files_are_refused_and_nothing_is_written() {
         (
             "host",
             Box::new(|d| d["upstream"]["url"] = json!("https://gitlab.com/acme/widget.git")),
-            "upstream.url: https://gitlab.com/acme/widget.git is not a GitHub repository".into(),
+            "upstream.url: https://gitlab.com/acme/widget.git is not https://github.com/<owner>/<repo>.git".into(),
         ),
         (
             "upstream-branch",
@@ -1068,6 +1190,57 @@ fn malformed_files_are_refused_and_nothing_is_written() {
         "bad\\u001b[31m is not a valid branch name; pass --branch <other>",
     );
     assert!(!other.join("widget").exists());
+}
+
+/// A checkout-history expression like `@{-1}` expands where the clone has
+/// history, but the list would store the literal name that no later command
+/// can read as a branch: refused, nothing written.
+#[test]
+fn a_checkout_history_expression_is_refused_as_a_branch_name() {
+    let (mut w, _, _) = sharing_world();
+    let file = shared_file(&mut w);
+    // A clone with checkout history, where `git check-ref-format --branch`
+    // would expand `@{-1}` to the branch checked out before this one.
+    let adopted = clone_of(&w, "acme/widget", "history");
+    git(&w, &adopted, &["checkout", "-q", "-b", "side"]);
+    git(&w, &adopted, &["checkout", "-q", "main"]);
+    let r = run_in(
+        &mut w,
+        &adopted,
+        &["import", &text(&file), "--yes", "--branch", "@{-1}"],
+    );
+    assert_eq!(r.code, 1, "{}", r.all());
+    has(
+        &r.err,
+        "debaser: cannot import: @{-1} is not a valid branch name; pass --branch <other>\n",
+    );
+    assert!(!adopted.join(".git/debaser").exists());
+}
+
+/// FR-022's `cd` line: a destination the shell would read as an option is
+/// prefixed into a plain path, so following the printed commands works.
+#[test]
+fn the_cd_of_a_destination_shaped_like_an_option_is_prefixed() {
+    let (mut w, _, _) = sharing_world();
+    let file = shared_file(&mut w);
+    let receiver = fresh(&w, "receiver");
+    let r = run_in(
+        &mut w,
+        &receiver,
+        &["import", &text(&file), "--yes", "--into", "-receiver", "--json"],
+    );
+    ok(&r);
+    let doc: Value = serde_json::from_str(&r.out).unwrap();
+    assert_eq!(doc["next"][0], json!("cd ./-receiver"), "{doc}");
+    // `cd -` alone would select the shell's previous directory.
+    let r = run_in(
+        &mut w,
+        &receiver,
+        &["import", &text(&file), "--yes", "--into", "-", "--json"],
+    );
+    ok(&r);
+    let doc: Value = serde_json::from_str(&r.out).unwrap();
+    assert_eq!(doc["next"][0], json!("cd ./-"), "{doc}");
 }
 
 #[test]
@@ -1161,7 +1334,7 @@ fn an_escape_sequence_in_a_shared_file_shows_made_visible_in_the_refusal() {
     assert_eq!(r.code, 1, "{}", r.all());
     has(
         &r.err,
-        "upstream.url: https://github.com/acme/\\u001b[31mwidget.git is not a GitHub repository",
+        "upstream.url: https://github.com/acme/\\u001b[31mwidget.git is not https://github.com/<owner>/<repo>.git",
     );
     assert!(!r.err.contains('\u{1b}'), "{}", r.err);
     assert!(!receiver.join("widget").exists());

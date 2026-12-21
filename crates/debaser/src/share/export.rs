@@ -12,14 +12,14 @@ use crate::core::patchlist::Source;
 use crate::core::paths::Paths;
 use crate::core::text::visible;
 use crate::git::git::{GitOpts, first_line, git_with, has_commit, is_ancestor};
-use crate::git::remotes::{push_url, without_credentials};
+use crate::git::remotes::push_url;
 use crate::plugins::sources::github::github_base;
 use crate::plugins::sources::parse::display;
 use crate::recipes::validate::{LayerKind, parse_recipe};
-use crate::share::credentials::credential_line;
+use crate::share::credentials::{credential_line, credential_query};
 use crate::share::format::{SCHEMA_URL, SharedList, SharedPatch, SharedRecipe, SharedSource, SharedUpstream, VERSION};
 use crate::share::local_paths::local_path_line;
-use crate::share::urls::{ForkRef, fork_url, public_fork, upstream_url};
+use crate::share::urls::{ForkRef, fork_url, public_fork, shown_url, upstream_url};
 
 /// A refusal of the export: `cannot export: <why>`, one line per reason.
 fn stop(reasons: Vec<String>) -> Error {
@@ -316,6 +316,23 @@ fn ls_remote(
         .collect())
 }
 
+/// Why an explicit fork branch fails its anonymous probe (FR-013): `None`
+/// when a receiver can fetch it. `probed` holds each fork's heads, or its
+/// probe's failure, from the one `ls-remote` that ran for every patch on it.
+fn fork_branch_problem(
+    probed: &BTreeMap<String, std::result::Result<BTreeMap<String, String>, String>>,
+    fork: &ForkRef,
+    base: &str,
+    branch: &str,
+) -> Option<String> {
+    let url = fork_url(fork, base);
+    match probed.get(&url)? {
+        Err(why) => Some(format!("{url}, {why}")),
+        Ok(heads) if !heads.contains_key(branch) => Some(format!("{url}, which holds no {branch} branch")),
+        _ => None,
+    }
+}
+
 /// The shared file of the context's patch list and the warnings for the user.
 pub fn export(ctx: &Context) -> Result<(SharedList, Vec<String>)> {
     let list = ctx.list_of()?;
@@ -340,10 +357,21 @@ pub fn export(ctx: &Context) -> Result<(SharedList, Vec<String>)> {
                 own.join(", ")
             )]));
         };
+        // A credential in the fork URL's query string survives
+        // `without_credentials`, which drops authority userinfo only, so it
+        // would travel into the shared file and vouch for the probe's
+        // anonymous read below (FR-014): the URL shows without it, never
+        // with it.
+        if credential_query(&url) {
+            return Err(stop(vec![format!(
+                "the fork URL {} carries a credential in its query string; drop it from the remote's URL and use a git credential helper",
+                shown_url(&url)
+            )]));
+        }
         let Some(public) = public_fork(&url, &base) else {
             return Err(stop(vec![format!(
                 "the fork URL {} is not public; own branches {} need an https or GitHub fork",
-                without_credentials(&url),
+                shown_url(&url),
                 own.join(", ")
             )]));
         };
@@ -375,6 +403,51 @@ pub fn export(ctx: &Context) -> Result<(SharedList, Vec<String>)> {
             return Err(stop(missing));
         }
     }
+    // Explicit fork branches are checked the same way (FR-013): the file
+    // names the fork a receiver fetches from, so a private or removed one
+    // stops the export, and so does a branch that is no longer there. Each
+    // fork is probed once, by one anonymous `ls-remote`, for every patch on
+    // it; a fork whose URL carries a credential is refused below instead,
+    // before any probe reads it.
+    let mut wanted: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for p in &list.patches {
+        match &p.source {
+            Source::ForkBranch {
+                url: Some(url), branch, ..
+            } => {
+                if !credential_query(url)
+                    && let Some(fork) = public_fork(url, &base)
+                {
+                    wanted.entry(fork_url(&fork, &base)).or_default().push(branch.clone());
+                }
+            }
+            Source::ForkBranch {
+                repo: Some(repo),
+                branch,
+                ..
+            } => {
+                wanted
+                    .entry(fork_url(&ForkRef::Repo(repo.clone()), &base))
+                    .or_default()
+                    .push(branch.clone());
+            }
+            _ => {}
+        }
+    }
+    let mut probed: BTreeMap<String, std::result::Result<BTreeMap<String, String>, String>> = BTreeMap::new();
+    for (url, branches) in &wanted {
+        let refs: Vec<&str> = branches.iter().map(String::as_str).collect();
+        let heads = ls_remote(&ctx.repo, url, &refs).map_err(|failed| match failed {
+            ProbeFailure::Failed(text) => {
+                format!("which a receiver cannot read: the anonymous read of the fork failed: {text}")
+            }
+            ProbeFailure::Unproven(why) => {
+                format!("whose anonymous read could not be proven, so the export stops: {why}")
+            }
+        });
+        probed.insert(url.clone(), heads);
+    }
+
     let mut patches = Vec::new();
     let mut stops = Vec::new();
     for p in &list.patches {
@@ -421,17 +494,48 @@ pub fn export(ctx: &Context) -> Result<(SharedList, Vec<String>)> {
             }
             Source::ForkBranch {
                 url: Some(url), branch, ..
-            } => match public_fork(url, &base) {
-                Some(fork) => fork.branch_source(branch),
-                None => {
+            } => {
+                if credential_query(url) {
+                    // Named by its branch and its URL without the
+                    // credential: the display of the source would show both.
                     stops.push(format!(
-                        "{} fetches from {}, which a receiver cannot reach; use an https or GitHub URL",
-                        display(&p.source),
-                        without_credentials(url)
+                        "the {branch} branch of {} carries a credential in its query string; drop it from the patch first",
+                        shown_url(url)
                     ));
                     continue;
                 }
-            },
+                match public_fork(url, &base) {
+                    Some(fork) => match fork_branch_problem(&probed, &fork, &base, branch) {
+                        None => fork.branch_source(branch),
+                        Some(why) => {
+                            stops.push(format!("{} fetches from {why}", display(&p.source)));
+                            continue;
+                        }
+                    },
+                    None => {
+                        stops.push(format!(
+                            "{} fetches from {}, which a receiver cannot reach; use an https or GitHub URL",
+                            display(&p.source),
+                            shown_url(url)
+                        ));
+                        continue;
+                    }
+                }
+            }
+            Source::ForkBranch {
+                repo: Some(repo),
+                branch,
+                ..
+            } => {
+                let fork = ForkRef::Repo(repo.clone());
+                match fork_branch_problem(&probed, &fork, &base, branch) {
+                    None => fork.branch_source(branch),
+                    Some(why) => {
+                        stops.push(format!("{} fetches from {why}", display(&p.source)));
+                        continue;
+                    }
+                }
+            }
             other => SharedSource::of(other).expect("not an own branch"),
         };
         // A patch's own text travels too (FR-014): a credential in its

@@ -462,7 +462,7 @@ pub fn validate(raw: &Value, path: &str) -> Result<PatchList> {
         _ => return Err(fail(format!("{path}: upstream.repo must be owner/repo"))),
     };
     let pin = match up.get("pin") {
-        None => None,
+        None | Some(Value::Null) => None,
         Some(v) => Some(upstream_pin(v, path)?),
     };
     let upstream = Upstream {
@@ -547,7 +547,7 @@ fn upstream_pin(v: &Value, path: &str) -> Result<UpstreamPin> {
         _ => return Err(fail(format!("{path}: upstream.pin.commit must be a full commit SHA"))),
     };
     let tag = match p.get("tag") {
-        None => None,
+        None | Some(Value::Null) => None,
         Some(Value::String(t)) if is_tag_name(t) => Some(t.clone()),
         Some(_) => return Err(fail(format!("{path}: upstream.pin.tag must be a tag name"))),
     };
@@ -680,7 +680,7 @@ fn patch(value: &Value, place: &str) -> Result<Patch> {
     };
     let s = source(p.get("source"), place)?;
     let pin = match p.get("pin") {
-        None => None,
+        None | Some(Value::Null) => None,
         Some(Value::String(pin)) if is_full_sha(pin) => Some(pin.clone()),
         Some(_) => return Err(fail(format!("{place}: pin must be a full commit SHA"))),
     };
@@ -1250,6 +1250,26 @@ mod tests {
         }
         with(json!("v1.2.3"));
         assert!(err(&s.0).ends_with(": upstream.pin must be an object with a commit and an optional tag"));
+    }
+
+    /// The schema of the pin fields admits JSON `null` beside absence, and so
+    /// does the loader: `null` reads as no pin, as serde reads it back, and
+    /// saving writes the field away entirely.
+    #[test]
+    fn a_null_pin_reads_as_no_pin() {
+        let s = Scratch::new("null-pin");
+        s.write(&json!({ "version": 2,
+            "upstream": { "repo": "acme/widget", "branch": "main", "pin": null },
+            "patches": [ { "source": { "kind": "branch", "name": "mine" },
+                          "description": "one", "added": "2026-11-02", "pin": null } ] }));
+        let list = load(&s.0).unwrap().unwrap();
+        assert_eq!(list.upstream.pin, None);
+        assert_eq!(list.patches[0].pin, None);
+        s.write(&json!({ "version": 2,
+            "upstream": { "repo": "acme/widget", "branch": "main",
+                          "pin": { "commit": "a".repeat(40), "tag": null } } }));
+        let pin = load(&s.0).unwrap().unwrap().upstream.pin.unwrap();
+        assert_eq!(pin.tag, None);
     }
 
     #[test]

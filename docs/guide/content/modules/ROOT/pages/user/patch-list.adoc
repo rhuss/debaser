@@ -352,6 +352,7 @@ debaser pin v1.2.3
 
 . Build as usual.
 The build merges every patch onto the pinned commit and rebases your own branches onto it, replaying only their own commits.
+Two exceptions leave a branch as it is, with a warning that counts the upstream commits newer than the pin it may bring along: when the list turns rebasing off, and for a patch pinned to one commit, which merges exactly that commit without a rebase.
 The ending, the report, the manifest and the publish message name the tag.
 +
 [source,bash]

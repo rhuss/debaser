@@ -45,18 +45,21 @@ fn count(n: usize, one: &str, many: &str) -> String {
 }
 
 /// The patches the newest build report found merged upstream, by `source_key`.
-fn merged_upstream(ctx: &Context, pin: Option<&str>) -> BTreeSet<String> {
+/// Only a report whose recorded base the effective base `base` contains tells
+/// what that base contains (FR-008): under a pin, a build on the pin or on a
+/// base it contains; unpinned, on the tracked branch tip or on a base it
+/// contains, so the marks of a build under an earlier pin stop counting once
+/// `pin --clear` moves the base to a branch that does not contain it. A
+/// report that records no base is read as before: trusted without a pin,
+/// refused under one.
+fn merged_upstream(ctx: &Context, base: Option<&str>, pinned: bool) -> BTreeSet<String> {
     let reports = Paths::new(&ctx.dir).reports();
-    let result = match pin {
-        None => last_build_result(&reports),
-        // Under a pin only a build on the pin or on a base it contains tells
-        // what the pin contains (FR-008).
-        Some(pin) => last_build_result(&reports).filter(|r| {
-            r.pointer("/upstream/tip")
-                .and_then(serde_json::Value::as_str)
-                .is_some_and(|tip| tip == pin || is_ancestor(&ctx.repo, tip, pin))
-        }),
-    };
+    let result = last_build_result(&reports).filter(|r| match r.pointer("/upstream/tip") {
+        Some(serde_json::Value::String(tip)) => {
+            base.is_some_and(|b| tip.as_str() == b || is_ancestor(&ctx.repo, tip, b))
+        }
+        _ => !pinned,
+    });
     result
         .map(|r| result_keys(&r, "skipped-merged").into_iter().collect())
         .unwrap_or_default()
@@ -193,9 +196,11 @@ fn commits(ctx: &Context, fetch: bool) -> Result<Commits> {
             .map(|k| k.r#ref.as_deref().and_then(|r| rev_parse(repo, r)))
             .collect();
         // The base a build merges onto: the pin when pinned (spec 014, FR-008).
-        let upstream = known_base(ctx, list)?.tip;
-        let pin = list.upstream.pin.as_ref().map(|p| p.commit.as_str());
-        let merged = merged_upstream(ctx, pin);
+        let base = known_base(ctx, list)?;
+        let upstream = base.tip.clone();
+        // The newest report's merged marks are checked against that base
+        // (FR-008), pin or tracked branch tip as the list has it.
+        let merged = merged_upstream(ctx, base.tip.as_deref(), base.pin.is_some());
         let mut missing: Vec<String> = Vec::new();
         if upstream.is_none() {
             missing.push(format!("upstream ({remote}/{})", list.upstream.branch));

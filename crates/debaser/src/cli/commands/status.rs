@@ -487,12 +487,18 @@ pub fn run(ctx: &Context, o: &Options) -> Result<Outcome> {
                     .find(|x| x.get("display").and_then(Value::as_str) == Some(k.display.as_str()))
             });
             let field = |name: &str| known.and_then(|x| x.get(name)).and_then(Value::as_str);
-            // Under a pin: merged into the tracked branch, but not into the pin (FR-008).
+            // Under a pin: merged into the tracked branch, but not into the
+            // pin (FR-008). The patch's selected commit decides first: a
+            // patch pinned to a commit the pin already contains is skipped
+            // as merged, so the PR's newer merge commit never marks it
+            // after-pin; the badge stays for a patch whose selected commit
+            // and merge commit are both outside the pin.
             let merged_after_pin = pin_view.is_some()
                 && tracked.as_deref().is_some_and(|tracked| {
                     let pr_merged = match &p.source {
                         Source::Pr { repo, number } => pr_info(repo, *number, &ctx.env).is_some_and(|i| {
                             merged_on_upstream(i.state, repo, &list.upstream.repo)
+                                && p.pin.as_deref().is_none_or(|c| !is_ancestor(&ctx.repo, c, upstream))
                                 && merged_after_pin(&ctx.repo, i.merge_commit.as_deref(), upstream, tracked)
                         }),
                         _ => false,

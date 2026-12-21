@@ -11,7 +11,8 @@ use crate::core::errors::{Error, Exit, Result};
 use crate::core::patchlist::{self, PatchList, UpstreamPin, is_full_sha, is_tag_name};
 use crate::core::text::visible;
 use crate::git::git::{
-    delete_ref, fetch, fetch_remote, first_line, git, has_commit, is_ancestor, is_commit_object, lines, rev_parse,
+    delete_ref, failure, fetch, fetch_remote, first_line, git, has_commit, is_ancestor, is_commit_object, lines,
+    rev_parse,
 };
 use crate::git::refs::{self, UPSTREAM_PIN};
 use crate::git::upstream::{CANDIDATE, Provides, contained, drop_tags, fetch_tags, on_upstream};
@@ -86,9 +87,19 @@ pub fn run(ctx: &mut Context, o: &Options) -> Result<Outcome> {
     refuse_while_running(ctx)?;
     let Some(arg) = arg else {
         let line = if list.upstream.pin.take().is_some() {
-            patchlist::save(&ctx.dir, &list)?;
-            delete_ref(&ctx.repo, UPSTREAM_PIN);
+            // The ref goes before the list is saved: a deletion that fails
+            // (its `.lock` exists, say) leaves the pin in force on disk, so
+            // a later `--clear` retries both instead of skipping the
+            // cleanup because the list is already unpinned.
+            let out = delete_ref(&ctx.repo, UPSTREAM_PIN);
+            if !out.success() {
+                return Err(Error::msg(format!(
+                    "cannot delete {UPSTREAM_PIN}: {}",
+                    first_line(&failure(&out, "git update-ref"))
+                )));
+            }
             drop_tags(&ctx.repo, None);
+            patchlist::save(&ctx.dir, &list)?;
             format!("cleared the pin; following {name}")
         } else {
             format!("not pinned; following {name}")
@@ -105,7 +116,16 @@ pub fn run(ctx: &mut Context, o: &Options) -> Result<Outcome> {
     drop_tags(&ctx.repo, kept.as_deref());
     let pin = resolved?;
     let repo = &ctx.repo;
-    git(repo, &["update-ref", UPSTREAM_PIN, &pin.commit]);
+    // The ref is what protects the new pin from garbage collection; when it
+    // cannot be written (its `.lock` exists, say) nothing is recorded, so
+    // the pin and the ref stay as they were and the command can run again.
+    let updated = git(repo, &["update-ref", UPSTREAM_PIN, &pin.commit]);
+    if !updated.success() {
+        return Err(Error::msg(format!(
+            "cannot update {UPSTREAM_PIN}: {}",
+            first_line(&failure(&updated, "git update-ref"))
+        )));
+    }
     let tracked = rev_parse(repo, &format!("refs/remotes/{name}"));
     let off = tracked.is_some_and(|t| !is_ancestor(repo, &pin.commit, &t));
     let line = format!(

@@ -909,6 +909,88 @@ fn a_pr_merged_upstream_after_the_pin_is_still_needed() {
     has(&unpinned.all(), "skipped (in upstream already");
 }
 
+/// A patch pinned to a commit the upstream pin already contains is not
+/// marked after-pin, whatever the newer merge commit of its PR says: the
+/// badge describes the commit the build merges, the patch's own pin
+/// (FR-008), and that one the pin has.
+#[test]
+fn a_pinned_pr_whose_commit_the_pin_contains_is_not_marked_after_pin() {
+    let (mut w, tagged, _) = tagged_world();
+    let pr = pull_request(&mut w, "acme/widget", 1, &[("pr.txt", "pr\n")]);
+    branch(&mut w, "mine", &[("mine.txt", "mine\n")]);
+    // Upstream merges the PR after the pin's tag.
+    git(&w, &w.seed, &["merge", "-q", "--no-edit", &pr]);
+    let merge = git(&w, &w.seed, &["rev-parse", "HEAD"]);
+    git(&w, &w.seed, &["push", "-q", "origin", "main"]);
+    stub_gh(
+        &mut w,
+        vec![(
+            "acme/widget#1",
+            GhAnswer {
+                merge_commit: Some(merge),
+                ..gh("MERGED", "one")
+            },
+        )],
+    );
+    // The patch is held at the tagged commit, which the pin contains.
+    configure(
+        &w,
+        &["#1", "mine"],
+        Extra::default().patch("#1", json!({ "pin": tagged })),
+    );
+    ok(&run(&mut w, &["pin", "v1.0.0"]));
+    let text = run(&mut w, &["status"]);
+    ok(&text);
+    assert!(!text.out.contains("merged upstream after the pin"), "{}", text.out);
+    let doc: Value = serde_json::from_str(&run(&mut w, &["status", "--json"]).out).unwrap();
+    assert!(doc["patches"][0].get("mergedAfterPin").is_none(), "{doc}");
+}
+
+/// The pin ref is what protects the pinned commit from garbage collection,
+/// so a write or a deletion that fails (its `.lock` exists) refuses with the
+/// list and the ref unchanged: a later run can simply try again.
+#[test]
+fn a_pin_ref_that_cannot_be_written_or_deleted_refuses_and_changes_nothing() {
+    let (mut w, tagged, _) = tagged_world();
+    ok(&run(&mut w, &["pin", "v1.0.0"]));
+    let lock = w.clone.join(".git/refs/debaser/upstream_pin.lock");
+    fs::create_dir_all(lock.parent().unwrap()).unwrap();
+    fs::write(&lock, "stuck\n").unwrap();
+    // A pin that cannot record its ref changes nothing.
+    let set = run(&mut w, &["pin", &tagged]);
+    assert_eq!(set.code, 1, "{}", set.all());
+    has(&set.err, "debaser: cannot update refs/debaser/upstream_pin: ");
+    assert_eq!(
+        list_json(&w)["upstream"]["pin"],
+        json!({ "commit": tagged, "tag": "v1.0.0" }),
+        "{}",
+        set.all()
+    );
+    assert_eq!(git(&w, &w.clone, &["rev-parse", "refs/debaser/upstream_pin"]), tagged);
+    // A clear that cannot delete the ref keeps the pin in force, so a later
+    // clear retries both instead of skipping the cleanup.
+    let clear = run(&mut w, &["pin", "--clear"]);
+    assert_eq!(clear.code, 1, "{}", clear.all());
+    has(&clear.err, "debaser: cannot delete refs/debaser/upstream_pin: ");
+    assert_eq!(
+        list_json(&w)["upstream"]["pin"],
+        json!({ "commit": tagged, "tag": "v1.0.0" }),
+        "{}",
+        clear.all()
+    );
+    assert_eq!(git(&w, &w.clone, &["rev-parse", "refs/debaser/upstream_pin"]), tagged);
+    // Without the lock, the clear works.
+    fs::remove_file(&lock).unwrap();
+    let cleared = run(&mut w, &["pin", "--clear"]);
+    ok(&cleared);
+    has(&cleared.out, "cleared the pin; following upstream/main");
+    assert!(list_json(&w)["upstream"].get("pin").is_none());
+    assert!(
+        try_git(&w, &w.clone, &["rev-parse", "--verify", "refs/debaser/upstream_pin"]).is_none(),
+        "the ref is gone"
+    );
+}
+
 #[test]
 fn push_after_a_pinned_rebase_does_not_call_own_branches_behind() {
     let (mut w, tagged, _) = tagged_world();

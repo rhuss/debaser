@@ -98,6 +98,20 @@ pub fn fork_url(fork: &ForkRef, github_base: &str) -> String {
     }
 }
 
+/// A URL as an export refusal names it (FR-014): without authority
+/// credentials, as [`without_credentials`] drops them, and without the query
+/// or fragment when it holds a credential of its own, so the token that
+/// stops an export never shows in the message that stops it.
+pub fn shown_url(url: &str) -> String {
+    let url = match url.find(['?', '#']) {
+        Some(at) if crate::share::credentials::credential_query(url) => {
+            format!("{}{}...", &url[..at], &url[at..at + 1])
+        }
+        _ => url.to_string(),
+    };
+    without_credentials(&url)
+}
+
 /// The remote of the clone at `repo` that points at the GitHub repository
 /// `owner_repo` (FR-018): compared as `owner/repo`, case-insensitively, after
 /// git applied `insteadOf` rewrites (`ls-remote --get-url`). Without one,
@@ -194,6 +208,32 @@ mod tests {
         );
         let fork = public_fork("https://me:secret@git.example.org/me/widget.git", GH).unwrap();
         assert_eq!(fork_url(&fork, GH), "https://git.example.org/me/widget.git");
+    }
+
+    /// A refusal shows the URL without its credentials, the query included
+    /// when it holds one (FR-014).
+    #[test]
+    fn a_url_shows_without_its_credentials_query_or_not() {
+        assert_eq!(
+            shown_url("https://me:secret@git.example.org/me/widget.git"),
+            "https://git.example.org/me/widget.git"
+        );
+        assert_eq!(
+            shown_url("https://git.example.org/me/widget.git?branch=topic"),
+            "https://git.example.org/me/widget.git?branch=topic"
+        );
+        assert_eq!(
+            shown_url("https://git.example.org/me/widget.git?access_token=glpat-x"),
+            "https://git.example.org/me/widget.git?..."
+        );
+        assert_eq!(
+            shown_url("https://git.example.org/me/widget.git#access_token=glpat-x"),
+            "https://git.example.org/me/widget.git#..."
+        );
+        assert_eq!(
+            shown_url("https://me:secret@git.example.org/me/widget.git?access_token=glpat-x"),
+            "https://git.example.org/me/widget.git?..."
+        );
     }
 
     #[test]

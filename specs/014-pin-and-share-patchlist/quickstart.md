@@ -16,7 +16,7 @@ debaser build
 git merge-base --is-ancestor $(git rev-parse 'v1.2.3^{commit}') debaser && echo base-ok
 git rev-list --count 'v1.2.3..upstream/main' ^debaser   # equals the newer-upstream count status shows while no patch brings newer commits along
 debaser status              # header names v1.2.3 and counts newer upstream commits
-jq .upstream.pin "$(git rev-parse --git-common-dir)/debaser/builds/"*/manifest.json
+jq .upstream.pin "$(git rev-parse --git-common-dir)/debaser/manifest.json"
 ```
 
 Expected: the build's upstream base is the tagged commit; `status`, the ending line, the manifest and the report name `v1.2.3`; own branches carry only their own commits on top of the tag.

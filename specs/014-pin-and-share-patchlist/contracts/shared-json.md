@@ -33,7 +33,7 @@ Field rules are in [data-model.md](../data-model.md#sharedlist-new-file-schemass
     }
   ],
   "recipe": {
-    "text": "[steps]\nafter_build = [\"./scripts/install.sh\"]\n\n[prompts.conflict]\nfile = \"prompts/conflict.md\"\n",
+    "text": "version = 2\n\n[prompts.conflict]\nfile = \"prompts/conflict.md\"\n",
     "prompts": { "prompts/conflict.md": "Resolve conflicts by keeping upstream's API.\n" }
   }
 }
