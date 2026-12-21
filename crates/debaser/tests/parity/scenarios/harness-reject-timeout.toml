@@ -22,7 +22,7 @@ args = ["add", "right", "--description", "about right"]
 expect_code = 0
 
 [[run]]
-setup = [{ stub_harness = { body = "exec sleep 10", attempts = 2, timeout_seconds = 1 } }]
+setup = [{ stub_harness = { body = "exec sleep 10", attempts = 2, timeout = 1 } }]
 args = ["build"]
 expect_code = 5
 timeout = 60

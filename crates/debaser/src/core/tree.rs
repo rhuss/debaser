@@ -37,7 +37,7 @@ pub struct BuildDirectory {
 }
 
 /// The default build directory, relative to the main worktree.
-fn default_tree(main: &Path) -> String {
+pub(crate) fn default_tree(main: &Path) -> String {
     let name = main
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -46,7 +46,7 @@ fn default_tree(main: &Path) -> String {
 }
 
 /// The repository's main worktree (the first `git worktree list` entry), realpath'd.
-fn main_worktree(snap: &RepoSnapshot) -> Result<PathBuf> {
+pub(crate) fn main_worktree(snap: &RepoSnapshot) -> Result<PathBuf> {
     let first = snap
         .worktrees()
         .first()

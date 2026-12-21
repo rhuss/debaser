@@ -122,6 +122,9 @@ pub fn invoke(h: &Harness, task: HarnessTask, text: &str, o: &Invoke) -> Result<
             .cwd(o.cwd)
             .env_clear()
             .envs(o.env)
+            // The built-in call's env pins what the working tree may load
+            // (opencode's project config); it overrides the inherited one.
+            .envs(&h.env)
             .env("DEBASER_TASK", task.as_str())
             .env("DEBASER_PROMPT", &prompt_text),
     )?;
@@ -140,7 +143,7 @@ pub fn invoke(h: &Harness, task: HarnessTask, text: &str, o: &Invoke) -> Result<
         }
     };
     let drain = Drain {
-        timeout: Duration::try_from_secs_f64(h.timeout_seconds).ok(),
+        timeout: Duration::try_from_secs_f64(h.timeout).ok(),
         kill_after_exit: true,
         grace: Duration::from_secs(1),
         grace_timed_out: Duration::from_secs(1),
@@ -168,7 +171,7 @@ pub fn invoke(h: &Harness, task: HarnessTask, text: &str, o: &Invoke) -> Result<
     append(
         &mut log_file,
         if end.timed_out {
-            format!("\n(killed after {}s)\n", js_number_string(h.timeout_seconds))
+            format!("\n(killed after {}s)\n", js_number_string(h.timeout))
         } else {
             format!("\n(exit {})\n", end.exited())
         }
@@ -252,7 +255,8 @@ mod tests {
                 "{prompt_file}".into(),
             ],
             kind: kind.into(),
-            timeout_seconds: timeout,
+            env: Env::new(),
+            timeout,
             attempts: 3,
         }
     }
@@ -313,6 +317,79 @@ mod tests {
         assert!(output.contains("oops\n"), "{log}");
         assert_eq!(call.tail, output.trim_end().rsplit('\n').next().unwrap());
         assert_eq!(String::from_utf8(echoed.lock().unwrap().clone()).unwrap(), output);
+    }
+
+    #[test]
+    fn a_call_env_arrives_and_overrides_the_inherited_one() {
+        let s = Scratch::new("call-env");
+        let report = s.0.display().to_string();
+        let mut inherited = env();
+        inherited.insert("OPENCODE_CONFIG_PROJECT_DISABLE".into(), "0".into());
+        // The built-in call's env overrides the inherited value, so the tree's
+        // config stays disabled even when the user's environment says no.
+        let mut builtin_opencode = harness(r#"test "$OPENCODE_CONFIG_PROJECT_DISABLE" = 1"#, "opencode", 60.0);
+        builtin_opencode
+            .env
+            .insert("OPENCODE_CONFIG_PROJECT_DISABLE".into(), "1".into());
+        let call = invoke(
+            &builtin_opencode,
+            HarnessTask::Check,
+            "p",
+            &Invoke {
+                cwd: &s.0,
+                repo: &s.0,
+                report_dir: &report,
+                number: 1,
+                env: &inherited,
+                echo: None,
+                on_activity: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            call.code,
+            Some(0),
+            "the built-in opencode call sets OPENCODE_CONFIG_PROJECT_DISABLE=1 in the child"
+        );
+        // A custom command under kind opencode runs without the built-in call's
+        // env: the inherited value reaches the child, not the pin.
+        let call = invoke(
+            &harness(r#"test "$OPENCODE_CONFIG_PROJECT_DISABLE" = 0"#, "opencode", 60.0),
+            HarnessTask::Check,
+            "p",
+            &Invoke {
+                cwd: &s.0,
+                repo: &s.0,
+                report_dir: &report,
+                number: 2,
+                env: &inherited,
+                echo: None,
+                on_activity: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            call.code,
+            Some(0),
+            "a custom command under kind opencode keeps the inherited environment"
+        );
+        // A call without its own env keeps the inherited one.
+        let call = invoke(
+            &harness(r#"test "$OPENCODE_CONFIG_PROJECT_DISABLE" = 1"#, "plain", 60.0),
+            HarnessTask::Check,
+            "p",
+            &Invoke {
+                cwd: &s.0,
+                repo: &s.0,
+                report_dir: &report,
+                number: 3,
+                env: &inherited,
+                echo: None,
+                on_activity: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(call.code, Some(1), "a call without its own env keeps the inherited one");
     }
 
     #[test]
@@ -399,7 +476,8 @@ mod tests {
         let h = Harness {
             command: vec!["./missing-agent".into(), "-p".into()],
             kind: "plain".into(),
-            timeout_seconds: 60.0,
+            env: Env::new(),
+            timeout: 60.0,
             attempts: 3,
         };
         let call = invoke(

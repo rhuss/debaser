@@ -7,6 +7,7 @@
 //! how often the harness was called.
 
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant, SystemTime};
@@ -221,7 +222,7 @@ fn harness_resolutions_that_time_out_are_rejected_until_attempts_run_out() {
     let marks = w.root.join("starts");
     fs::create_dir_all(&marks).unwrap();
     let body = format!(": > \"{}/$$\"\nexec sleep 60", marks.display());
-    rejected_until_attempts_run_out(&mut w, &body, json!({ "timeout_seconds": 1 }), "timed out after 1s");
+    rejected_until_attempts_run_out(&mut w, &body, json!({ "timeout": 1 }), "timed out after 1s");
     let ended = SystemTime::now();
     let mut starts: Vec<SystemTime> = fs::read_dir(&marks)
         .unwrap()
@@ -690,7 +691,7 @@ fn a_harness_that_times_out_takes_its_children_with_it() {
     configure(
         &w,
         &["left", "right"],
-        harnessed(&h, json!({ "attempts": 1, "timeout_seconds": 1 })),
+        harnessed(&h, json!({ "attempts": 1, "timeout": 1 })),
     );
     let result = run(&mut w, &["build"]);
     let deadline = Instant::now() + Duration::from_secs(5);
@@ -707,6 +708,139 @@ fn a_harness_that_times_out_takes_its_children_with_it() {
     let _ = reader.wait();
     assert_eq!(result.code, 5, "{}", result.all());
     assert!(gone, "the harness's child still holds the FIFO");
+}
+
+/// Spec 015, US4: a duration string sets the timeout in seconds.
+#[test]
+fn a_duration_string_sets_the_harness_timeout() {
+    rejected_until_attempts_run_out(
+        &mut world(),
+        "exec sleep 30",
+        json!({ "timeout": "1s" }),
+        "timed out after 1s",
+    );
+}
+
+/// The timeout stop's documented recovery: the stop names `harness.timeout`,
+/// and raising it, then `continue`, makes a new attempt that runs under the
+/// new limit (`stop-harness-exhausted-continue` covers that `continue` asks a
+/// stopped harness again; this one covers the raised limit).
+#[test]
+fn continue_after_a_timeout_stop_asks_the_harness_again_under_the_raised_timeout() {
+    let mut w = world();
+    conflicting(&mut w);
+    // While the flag exists the call sleeps past the limit; without it, it
+    // sleeps 3s, longer than the stopped run's 1s limit but well inside the
+    // raised one, and then resolves the conflict.
+    let slow = w.root.join("slow");
+    fs::write(&slow, "").unwrap();
+    let h = stub_harness(
+        &w,
+        &format!(
+            "if [ -f \"{}\" ]; then exec sleep 60; fi\nsleep 3\n{}",
+            slow.display(),
+            take_theirs()
+        ),
+    );
+    configure(
+        &w,
+        &["left", "right"],
+        harnessed(&h, json!({ "attempts": 2, "timeout": 1 })),
+    );
+    let stopped = run(&mut w, &["build"]);
+    assert_eq!(stopped.code, 5, "{}", stopped.all());
+    assert_eq!(h.calls(), 2);
+    assert!(
+        stopped.out.contains("harness.timeout in") && stopped.out.contains("raise the time limit"),
+        "{}",
+        stopped.out
+    );
+    // The documented recovery: raise the limit, then continue.
+    fs::remove_file(&slow).unwrap();
+    let raised = run(&mut w, &["config", "set", "harness.timeout", "10m"]);
+    assert_eq!(raised.code, 0, "{}", raised.all());
+    let resumed = run(&mut w, &["continue"]);
+    assert_eq!(resumed.code, 0, "{}", resumed.all());
+    // The new attempt ran under the raised limit: its 3s sleep outlives the
+    // stopped run's 1s, and the resolution was accepted.
+    assert_eq!(h.calls(), 3);
+    assert_eq!(read(w.clone.join("base.txt")), "one\nRIGHT\nthree\n");
+    assert_eq!(
+        message(&w, "HEAD^{/Merge right}"),
+        "Merge right: about right\n\nResolved-By: harness"
+    );
+    assert!(state(&w).is_none());
+}
+
+/// Spec 015, US2: a profile kind with no command runs its built-in call.
+#[test]
+fn a_profile_kind_runs_its_builtin_call_without_a_command() {
+    let mut w = world();
+    conflicting(&mut w);
+    let log = w.root.join("claude-argv");
+    let stub = stub_harness(
+        &w,
+        &format!("printf '%s\\n' \"$@\" > \"{}\"\n{}", log.display(), take_theirs()),
+    );
+    // The profile's executable is the one `which_in` finds on PATH.
+    let bin = w.root.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    let claude = bin.join("claude");
+    fs::copy(&stub.path, &claude).unwrap();
+    fs::set_permissions(&claude, fs::Permissions::from_mode(0o755)).unwrap();
+    configure(
+        &w,
+        &["left", "right"],
+        Extra::list(json!({ "harness": { "kind": "claude", "attempts": 1 } })),
+    );
+    let result = run(&mut w, &["build"]);
+    assert_eq!(result.code, 0, "{}", result.all());
+    let argv: Vec<String> = read(&log).lines().map(str::to_string).collect();
+    // The documented call: claude -p "Follow the instructions in {prompt_file}"
+    // --allowedTools Read,Edit,Write,Grep,Glob --setting-sources user
+    // --strict-mcp-config, with the prompt file resolved and the streaming
+    // flags debaser appends. The settings pin keeps a .claude/settings.json
+    // in the build tree from widening the call's grants, and the MCP pin
+    // keeps a .mcp.json there from starting servers (the tree holds merged
+    // third-party patches).
+    assert_eq!(argv.first().map(String::as_str), Some("-p"), "{argv:?}");
+    assert!(
+        argv.get(1)
+            .is_some_and(|a| a.starts_with("Follow the instructions in ") && a.contains("conflict")),
+        "{argv:?}"
+    );
+    assert!(argv.iter().any(|a| a == "--allowedTools"), "{argv:?}");
+    assert!(argv.iter().any(|a| a == "Read,Edit,Write,Grep,Glob"), "{argv:?}");
+    assert!(argv.iter().any(|a| a == "--setting-sources"), "{argv:?}");
+    assert!(argv.iter().any(|a| a == "user"), "{argv:?}");
+    assert!(argv.iter().any(|a| a == "--strict-mcp-config"), "{argv:?}");
+    assert!(argv.iter().any(|a| a == "--output-format"), "{argv:?}");
+}
+
+/// The built-in opencode call disables the build tree's project config: a
+/// merged third-party patch's `opencode.json` (commands, MCP servers) must not
+/// reach the agent, while the inherited environment still applies.
+#[test]
+fn the_builtin_opencode_call_runs_with_project_config_disabled() {
+    let mut w = world();
+    conflicting(&mut w);
+    let log = w.root.join("opencode-env");
+    // The stub resolves the conflict and dumps its environment.
+    let stub = stub_harness(&w, &format!("env > \"{}\"\n{}", log.display(), take_theirs()));
+    let bin = w.root.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    let opencode = bin.join("opencode");
+    fs::copy(&stub.path, &opencode).unwrap();
+    fs::set_permissions(&opencode, fs::Permissions::from_mode(0o755)).unwrap();
+    configure(
+        &w,
+        &["left", "right"],
+        Extra::list(json!({ "harness": { "kind": "opencode", "attempts": 1 } })),
+    );
+    let result = run(&mut w, &["build"]);
+    assert_eq!(result.code, 0, "{}", result.all());
+    let env = read(&log);
+    assert!(env.lines().any(|l| l == "OPENCODE_CONFIG_PROJECT_DISABLE=1"), "{env}");
 }
 
 /// That a bun build's leftover is a leftover is

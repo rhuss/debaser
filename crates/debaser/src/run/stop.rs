@@ -6,12 +6,12 @@ use std::path::{Path, PathBuf};
 use crate::cli::outcome::Outcome;
 use crate::core::context::Context;
 use crate::core::errors::{Exit, Result};
-use crate::core::paths::resolve;
+use crate::core::paths::{Env, resolve};
 use crate::core::runstate::{Attribution, AttributionKind, RunState, Stop, StopFailure};
 use crate::git::git::head;
 use crate::git::snapshot::snapshot;
 use crate::harness::prompts::{Var, fill, template};
-use crate::harness::select::Harness;
+use crate::harness::select::{Harness, Task, configured};
 use crate::plugins::parsers::registry::for_step;
 use crate::recipes::format::PromptName;
 use crate::report::report::write_report;
@@ -282,7 +282,7 @@ fn agent_hint(
         ],
     );
     std::fs::write(&path, text)?;
-    Ok(run_it(ctx, &path))
+    Ok(run_it(ctx, Task::Check, &path))
 }
 
 /// Where the prompt for fixing `step` by hand goes.
@@ -290,24 +290,29 @@ pub fn fix_prompt(run: &RunState, step: &str) -> PathBuf {
     Path::new(&run.report_dir).join(format!("fix-{step}.md"))
 }
 
-/// The ready-to-run command for the prompt at `path`: the configured harness
-/// (or claude) on it, in the build directory.
-pub fn run_it(ctx: &Context, path: &Path) -> String {
-    let harness = ctx.list.as_ref().and_then(|l| l.harness.as_ref());
+/// The ready-to-run command for the prompt at `path`: the harness configured
+/// for `task`, else the top-level one, else claude, on it, in the build
+/// directory, with the call's env exported, so a copied line runs what the
+/// automatic call runs.
+pub fn run_it(ctx: &Context, task: Task, path: &Path) -> String {
+    let harness = configured(ctx.list.as_ref().and_then(|l| l.harness.as_ref()), task);
     format!(
         "cd {} && {}",
         word(&ctx.repo.display().to_string()),
-        command_on(ctx, harness.map(|h| h.command.command.as_slice()), path)
+        command_on(ctx, task.as_str(), harness.as_ref().map(|h| (&h.command, &h.env)), path)
     )
 }
 
-/// The failed harness `h` on the prompt at `path`, in `dir`: what a stop
-/// offers to run by hand to see the harness's whole output (FR-004).
-pub fn rerun(ctx: &Context, dir: &Path, h: &Harness, path: &Path) -> String {
+/// The failed harness `h`, whose automatic call ran `env_task` (`DEBASER_TASK`
+/// as the runtime spells it, not the settings task), on the prompt at `path`,
+/// in `dir`: what a stop offers to run by hand to see the harness's whole
+/// output (FR-004), with the call's env exported, so the manual line matches
+/// the automatic call.
+pub fn rerun(ctx: &Context, env_task: &str, dir: &Path, h: &Harness, path: &Path) -> String {
     format!(
         "cd {} && {}",
         word(&dir.display().to_string()),
-        command_on(ctx, Some(&h.command), path)
+        command_on(ctx, env_task, Some((&h.command, &h.env)), path)
     )
 }
 
@@ -327,7 +332,7 @@ pub fn conflict_hint(ctx: &Context, run: &RunState, p: &ConflictPatch, files: &[
             "\nYou are working in the build directory {tree}. The run stopped at this conflict: do not run debaser yourself. The user stages your resolution and runs `debaser continue`.\n"
         );
     std::fs::write(&path, text)?;
-    Ok(run_it(ctx, &path))
+    Ok(run_it(ctx, Task::Conflict, &path))
 }
 
 /// The conflict prompt for `p`, as the harness and a stop's hint get it.
@@ -349,17 +354,36 @@ pub fn conflict_prompt(ctx: &Context, run: &RunState, p: &ConflictPatch, files: 
     ))
 }
 
-/// The command that runs the configured harness (or claude) on the prompt at `path`.
+/// The command that runs the harness configured for `task` (or claude, without
+/// one) on the prompt at `path`.
 #[cfg(test)]
-fn agent_command(ctx: &Context, path: &Path) -> String {
-    let harness = ctx.list.as_ref().and_then(|l| l.harness.as_ref());
-    command_on(ctx, harness.map(|h| h.command.command.as_slice()), path)
+fn agent_command(ctx: &Context, task: Task, path: &Path) -> String {
+    let harness = configured(ctx.list.as_ref().and_then(|l| l.harness.as_ref()), task);
+    command_on(ctx, task.as_str(), harness.as_ref().map(|h| (&h.command, &h.env)), path)
 }
 
-/// The harness `command` (or claude, without one) on the prompt at `path`.
-fn command_on(ctx: &Context, harness: Option<&[String]>, path: &Path) -> String {
+/// The harness `command` (or claude, without one) on the prompt at `path`,
+/// wrapped so it runs with what the automatic call exports: the runtime task
+/// name and the prompt path (`DEBASER_TASK`, `DEBASER_PROMPT`), then the
+/// built-in call's env pins, which only a built-in call carries. A subshell
+/// (`export` then `exec`) keeps the executable boundary firm, so a resolved
+/// path containing `=` is never mistaken for another assignment: the manual
+/// line runs what the automatic call runs.
+fn command_on(ctx: &Context, env_task: &str, harness: Option<(&Vec<String>, &Env)>, path: &Path) -> String {
     let path_text = path.display().to_string();
-    let command = harness.unwrap_or(&[]);
+    let command: &[String] = harness.map(|(c, _)| c.as_slice()).unwrap_or_default();
+    let opened = harness
+        .map(|(_, env)| {
+            let mut set = vec![
+                format!("DEBASER_TASK={env_task}"),
+                format!("DEBASER_PROMPT={path_text}"),
+            ];
+            set.extend(env.iter().map(|(k, v)| format!("{k}={v}")));
+            let quoted = set.iter().map(|s| word(s)).collect::<Vec<_>>().join(" ");
+            format!("( export {quoted}; exec ")
+        })
+        .unwrap_or_default();
+    let closed = if opened.is_empty() { "" } else { " )" };
     let exe = match command.first().filter(|e| !e.is_empty()) {
         None => "claude".to_string(),
         Some(e) if e.contains('/') => resolve(&ctx.repo, Path::new(e)).display().to_string(),
@@ -376,9 +400,9 @@ fn command_on(ctx: &Context, harness: Option<&[String]>, path: &Path) -> String 
     let named = full.iter().zip(&args).any(|(f, a)| f != a);
     let words = full.iter().map(|a| word(a)).collect::<Vec<_>>().join(" ");
     if named {
-        words
+        format!("{opened}{words}{closed}")
     } else {
-        format!("{words} < {}", word(&path_text))
+        format!("{opened}{words} < {}{closed}", word(&path_text))
     }
 }
 
@@ -387,7 +411,7 @@ mod tests {
     use super::*;
     use crate::ask::NoTerminalAsker;
     use crate::cli::output::Output;
-    use crate::core::patchlist::{HarnessCommand, HarnessConfig, Upstream, create};
+    use crate::core::patchlist::{HarnessCommand, HarnessConfig, HarnessTasks, Upstream, create};
     use crate::core::paths::Env;
     use std::path::PathBuf;
 
@@ -421,7 +445,7 @@ mod tests {
         );
     }
 
-    fn context(harness: Option<Vec<&str>>) -> Context {
+    fn context_with(harness: Option<HarnessConfig>) -> Context {
         let mut ctx = Context::new(
             PathBuf::from("/w/my repo"),
             PathBuf::from("/w/my repo/.git/debaser"),
@@ -436,37 +460,125 @@ mod tests {
             remote: "upstream".into(),
             branch: "main".into(),
         });
-        list.harness = harness.map(|c| HarnessConfig {
-            command: HarnessCommand {
-                command: c.iter().map(|s| s.to_string()).collect(),
-                kind: None,
-            },
-            timeout_seconds: None,
-            attempts: None,
-            tasks: None,
-        });
+        list.harness = harness;
         ctx.list = Some(list);
         ctx
+    }
+
+    fn context(command: Option<HarnessCommand>) -> Context {
+        context_with(command.map(|command| HarnessConfig {
+            command,
+            timeout: None,
+            attempts: None,
+            tasks: None,
+        }))
+    }
+
+    /// A custom command, without a kind.
+    fn call(args: &[&str]) -> HarnessCommand {
+        HarnessCommand {
+            command: Some(args.iter().map(|s| s.to_string()).collect()),
+            kind: None,
+        }
     }
 
     #[test]
     fn the_agent_command_runs_the_configured_harness_on_the_prompt() {
         let prompt = Path::new("/r/fix-test.md");
         assert_eq!(
-            agent_command(&context(None), prompt),
+            agent_command(&context(None), Task::Check, prompt),
             "claude \"$(cat /r/fix-test.md)\""
         );
         assert_eq!(
-            agent_command(&context(Some(vec!["claude", "-p"])), prompt),
-            "claude -p < /r/fix-test.md"
+            agent_command(&context(Some(call(&["claude", "-p"]))), Task::Check, prompt),
+            "( export DEBASER_TASK=check DEBASER_PROMPT=/r/fix-test.md; exec claude -p < /r/fix-test.md )"
         );
         assert_eq!(
-            agent_command(&context(Some(vec!["./agent.sh", "--prompt", "{prompt_file}"])), prompt),
-            "'/w/my repo/agent.sh' --prompt /r/fix-test.md"
+            agent_command(
+                &context(Some(call(&["./agent.sh", "--prompt", "{prompt_file}"]))),
+                Task::Check,
+                prompt
+            ),
+            "( export DEBASER_TASK=check DEBASER_PROMPT=/r/fix-test.md; exec '/w/my repo/agent.sh' --prompt /r/fix-test.md )"
         );
         assert_eq!(
-            agent_command(&context(Some(vec![""])), prompt),
-            "claude < /r/fix-test.md"
+            agent_command(&context(Some(call(&[""]))), Task::Check, prompt),
+            "( export DEBASER_TASK=check DEBASER_PROMPT=/r/fix-test.md; exec claude < /r/fix-test.md )"
+        );
+        // The built-in call renders its env pin behind the call's own
+        // DEBASER_TASK and DEBASER_PROMPT inside the subshell, so the manual
+        // line matches the automatic call exactly.
+        assert_eq!(
+            agent_command(
+                &context(Some(HarnessCommand {
+                    command: None,
+                    kind: Some("opencode".into()),
+                })),
+                Task::Check,
+                prompt
+            ),
+            "( export DEBASER_TASK=check DEBASER_PROMPT=/r/fix-test.md OPENCODE_CONFIG_PROJECT_DISABLE=1; exec opencode --standalone run --auto 'Follow the instructions in /r/fix-test.md' )"
+        );
+        // A custom command under the same kind runs without the pin.
+        assert_eq!(
+            agent_command(
+                &context(Some(HarnessCommand {
+                    command: Some(vec!["my-opencode".into(), "--auto".into()]),
+                    kind: Some("opencode".into()),
+                })),
+                Task::Check,
+                prompt
+            ),
+            "( export DEBASER_TASK=check DEBASER_PROMPT=/r/fix-test.md; exec my-opencode --auto < /r/fix-test.md )"
+        );
+    }
+
+    /// A task that names its own agent gets that agent's call in its own hint:
+    /// the manual line for a conflict offers the task's agent, not the
+    /// top-level one, and a task without an entry inherits the top level.
+    #[test]
+    fn the_agent_command_resolves_the_harness_per_task() {
+        let prompt = Path::new("/r/fix-conflict.md");
+        let own = |tasks| HarnessConfig {
+            command: HarnessCommand {
+                command: None,
+                kind: Some("claude".into()),
+            },
+            timeout: None,
+            attempts: None,
+            tasks: Some(tasks),
+        };
+        let both = own(HarnessTasks {
+            conflict: Some(HarnessCommand {
+                command: None,
+                kind: Some("pi".into()),
+            }),
+            ..Default::default()
+        });
+        assert_eq!(
+            agent_command(&context_with(Some(both.clone())), Task::Conflict, prompt),
+            "( export DEBASER_TASK=conflict DEBASER_PROMPT=/r/fix-conflict.md; exec pi -p --no-approve --tools read,edit,bash @/r/fix-conflict.md )"
+        );
+        // A task without an entry runs the top-level harness.
+        assert_eq!(
+            agent_command(&context_with(Some(both)), Task::Check, prompt),
+            "( export DEBASER_TASK=check DEBASER_PROMPT=/r/fix-conflict.md; exec claude -p 'Follow the instructions in /r/fix-conflict.md' \
+             --allowedTools Read,Edit,Write,Grep,Glob --setting-sources user --strict-mcp-config )"
+        );
+        // An entry that names nothing counts as none, so the top level applies.
+        let empty = own(HarnessTasks {
+            conflict: Some(HarnessCommand::default()),
+            ..Default::default()
+        });
+        assert_eq!(
+            agent_command(&context_with(Some(empty)), Task::Conflict, prompt),
+            "( export DEBASER_TASK=conflict DEBASER_PROMPT=/r/fix-conflict.md; exec claude -p 'Follow the instructions in /r/fix-conflict.md' \
+             --allowedTools Read,Edit,Write,Grep,Glob --setting-sources user --strict-mcp-config )"
+        );
+        // Without any agent at all, the fallback stays claude.
+        assert_eq!(
+            agent_command(&context_with(None), Task::Conflict, prompt),
+            "claude \"$(cat /r/fix-conflict.md)\""
         );
     }
 }

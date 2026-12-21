@@ -190,7 +190,7 @@ pub fn fix_commands(
         FailureKind::NotLoggedIn => by_hand("run it by hand and log in there"),
         FailureKind::CommandNotFound => by_hand("run it by hand to see what is missing"),
         FailureKind::TimedOut { .. } => vec![Command::why(
-            format!("harness.timeout_seconds in {list}"),
+            format!("harness.timeout in {list}"),
             "raise the time limit",
         )],
         FailureKind::Unrecognized => by_hand("run it by hand to see the whole output"),
@@ -340,7 +340,7 @@ mod tests {
         );
         assert_eq!(
             runs("it timed out after 900s", "claude"),
-            ["harness.timeout_seconds in /d/patches.json", "debaser continue"]
+            ["harness.timeout in /d/patches.json", "debaser continue"]
         );
         assert_eq!(runs("it exited 2: boom", "plain"), [by_hand, "debaser continue"]);
     }

@@ -338,9 +338,14 @@ debaser list
 == Edit `patches.json` by hand
 
 Some changes have no command.
-Among them are reordering the patches, changing the pin or description of a patch already in the list, removing retired entries, and changing settings such as the build directory's location (`tree`) or acceptance checks.
+Among them are reordering the patches, changing the pin or description of a patch already in the list, removing retired entries, and changing acceptance checks.
 For those, edit `patches.json` in a text editor.
 xref:reference/patches-json.adoc[`patches.json`] lists every key.
+
+Settings do have a command.
+`debaser config` shows every setting with its effective value and whether it is a built-in default or set, and `debaser config set <key> <value>` changes one.
+The build directory's location is one of them: `debaser config set tree <path>`.
+xref:reference/commands.adoc[The command reference] describes both forms.
 
 Each patch in the `patches` array is an object like this one, from the fictional project `example/widget`:
 

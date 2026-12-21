@@ -60,6 +60,13 @@ commands:
   recipe [--json]       print the effective recipe and the layer of each value
   recipe schema         print the JSON Schema of recipe files
   trust                 trust the recipe committed in the project's repository
+  config [<key path>] [--json]
+                        show every setting, its value and whether it is a
+                        built-in default or set
+  config set <key> <value>
+                        change one setting; a command is split like a shell
+                        command line
+  config unset <key>    return one setting to its built-in default
 
 options:
   --dir <path>          debaser's directory (default: <git-common-dir>/debaser,

@@ -755,7 +755,15 @@ fn rebase_cause(ctx: &Context, run: &RunState, stop: &RebaseStop, exhausted: boo
         reason: reason.to_string(),
         log: files.as_ref().map(|f| f.log.display().to_string()).unwrap_or_default(),
     });
-    let by_hand = files.map(|f| rerun(ctx, Path::new(&stop.worktree), &h, &f.prompt));
+    let by_hand = files.map(|f| {
+        rerun(
+            ctx,
+            HarnessTask::RebaseConflict.as_str(),
+            Path::new(&stop.worktree),
+            &h,
+            &f.prompt,
+        )
+    });
     harness_cause(ctx, view, &h, &tries, broken.as_ref(), by_hand.as_deref());
     // `continue` doesn't ask the harness again at a rebase conflict: it needs the
     // files resolved. Fixing the harness is for the next run.

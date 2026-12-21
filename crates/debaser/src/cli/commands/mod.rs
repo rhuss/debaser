@@ -6,6 +6,7 @@
 
 pub mod add;
 pub mod build;
+pub mod config;
 pub mod continue_cmd;
 pub mod list;
 pub mod move_cmd;
@@ -65,6 +66,7 @@ pub fn run(verb: &Verb, ctx: &mut Context, o: &Options) -> Result<Outcome> {
         "status" => status::run(ctx, o),
         "recipe" => recipe::run(ctx, o),
         "trust" => trust::run(ctx),
+        "config" => config::run(ctx, o),
         name => Err(Error::msg(format!("{name} is not ported to this build yet"))),
     }
 }
