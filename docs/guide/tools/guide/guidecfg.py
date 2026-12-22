@@ -55,7 +55,28 @@ CR_TIERS = ("in-review", "on-main")
 INPUT_KINDS = ("transcript", "ticket", "link", "notes", "document")
 FINDING_KINDS = ("doc-drift", "stale-reference", "dead-config", "missing-doc", "naming-ux", "bug")
 FINDING_STATUSES = ("collected", "reverified", "drafted", "approved", "filed",
-                    "dropped", "merged", "rejected", "needs-review")
+                    "dropped", "merged", "rejected", "needs-review", "handed-off")
+# The cluster plan of findings/upstream.yaml (specs/009-upstream-finding-clusters).
+CLUSTER_STATUSES = ("planned", "drafted", "filed", "handed-off", "rejected")
+OPEN_CLUSTER_STATUSES = ("planned", "drafted")
+CLUSTER_CAP = 5                         # open clusters per source (FR-002)
+CLUSTER_ID_RE = re.compile(r"^UC-\d+$")
+# Finding status groups and transitions (data-model.md); the single definition that
+# upstream.py and upstreamplan.py share.
+ACTIVE_FINDING_STATUSES = ("collected", "reverified", "drafted", "approved", "needs-review")
+MERGEABLE_STATUSES = ("collected", "reverified", "needs-review")  # not yet drafted
+TERMINAL_STATUSES = ("filed", "merged", "dropped", "rejected", "handed-off")
+DRAFTABLE_STATUSES = ("reverified", "drafted")  # also the statuses `plan set` can place
+LEAVES_CLUSTER_STATUSES = ("dropped", "merged", "needs-review")  # leave an open cluster
+CLUSTER_ONLY_STATUSES = ("drafted", "approved", "filed", "rejected")  # set with the cluster
+FINDING_TRANSITIONS = {
+    "collected": {"reverified", "needs-review", "dropped", "merged"},
+    "needs-review": {"reverified", "dropped", "merged"},
+    "reverified": {"drafted", "dropped", "merged", "needs-review", "handed-off"},
+    # drafted -> reverified: the finding left a drafted cluster (a plan or draft edit, FR-017a)
+    "drafted": {"approved", "rejected", "drafted", "needs-review", "reverified", "handed-off"},
+    "approved": {"filed", "rejected"},
+}
 
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -65,6 +86,7 @@ URL_RE = re.compile(r"^[a-z][a-z0-9+.-]*://")
 FINDING_ID_RE = re.compile(r"^UF-\d+$")
 SELF_ID = "self"                       # the reserved id of the host repository source
 VISUAL_ID = "visual"                   # reserved: visual:<name> cites a captured visual
+WHY_ID = "why"                         # reserved: why:<slot>@<fingerprint> cites the Why card
 DEFAULT_FRONT_PAGE = "../README.md"    # embedded.front_page when guide.yaml does not set it
 LOCAL_FILE = "confidential.local.yaml"  # git-ignored confidential data of an embedded or in-repo guide
 PR_CHECK = ("off", "on")
@@ -828,6 +850,8 @@ def load_baseline(root: Path) -> Baseline:
             c.add(f"{key}.id", "the source id 'self' is reserved for embedded guides")
         if s.get("id") == VISUAL_ID:
             c.add(f"{key}.id", "the source id 'visual' is reserved for visual citations")
+        if s.get("id") == WHY_ID:
+            c.add(f"{key}.id", "the source id 'why' is reserved for Why card citations")
         fingerprints = s.get("fingerprints") or {}
         if "fingerprints" in s and not is_self:
             c.add(f"{key}.fingerprints", "allowed only on the 'self' source")
@@ -986,7 +1010,7 @@ def check_finding(finding: dict, sources: set[str] | None = None) -> list[str]:
     """Problems with one upstream finding entry (empty list when valid)."""
     c = _Checker(Path("findings/upstream.yaml"))
     allowed = {"id", "source", "kind", "locations", "summary", "evidence", "status",
-               "reverified_commit", "filed", "merged_into", "note", "proposal"}
+               "reverified_commit", "filed", "merged_into", "note", "proposal", "document"}
     f = c.mapping(finding, "", allowed, {"id", "source", "kind", "locations", "summary", "evidence", "status"})
     if f.get("id") is not None and not FINDING_ID_RE.match(str(f.get("id"))):
         c.add("id", "must look like UF-<n>")
@@ -996,6 +1020,11 @@ def check_finding(finding: dict, sources: set[str] | None = None) -> list[str]:
         c.enum(f.get("kind"), "kind", FINDING_KINDS)
     if f.get("status") is not None:
         c.enum(f.get("status"), "status", FINDING_STATUSES)
+    document = f.get("document")
+    if document is not None and (not isinstance(document, str) or not document.strip()):
+        c.add("document", "must be a non-empty path")
+    elif f.get("status") == "handed-off" and not document:
+        c.add("document", "required when status is handed-off (the brainstorm document path)")
     locs = f.get("locations")
     if locs is not None:
         if not isinstance(locs, list) or not locs:
@@ -1010,11 +1039,151 @@ def check_finding(finding: dict, sources: set[str] | None = None) -> list[str]:
 
 
 def load_findings(root: Path) -> list[dict]:
-    path = Path(root) / "findings" / "upstream.yaml"
+    """The findings list of findings/upstream.yaml (see load_findings_file)."""
+    return load_findings_file(root)["findings"]
+
+
+FINDINGS_HEADER = "# Upstream findings collected by cc-guide runs; file them with /guide:upstream.\n"
+# Top-level keys of findings/upstream.yaml written in this order; any other key follows as is.
+FINDINGS_KEYS = ("findings", "clusters", "excluded")
+
+
+def findings_path(root: Path) -> Path:
+    return Path(root) / "findings" / "upstream.yaml"
+
+
+def load_findings_file(root: Path) -> dict:
+    """The whole findings document: header comment, findings, clusters, excluded, and any
+    other top-level key kept verbatim (specs/009 research R2). A missing file is empty."""
+    path = findings_path(root)
+    data: dict = {"header": FINDINGS_HEADER, "findings": [], "clusters": [], "excluded": []}
     if not path.is_file():
-        return []
-    data = _read_yaml(path)
-    return list(data.get("findings") or []) if isinstance(data, dict) else []
+        return data
+    text = path.read_text()
+    header = "".join(line for line in text.splitlines(keepends=True)[:5] if line.startswith("#"))
+    data["header"] = header or FINDINGS_HEADER
+    raw = _read_yaml(path)
+    if not isinstance(raw, dict):
+        return data
+    for key, value in raw.items():
+        if key == "header":
+            continue
+        if key == "findings" or (key in FINDINGS_KEYS and (value is None or isinstance(value, list))):
+            value = list(value or [])
+        data[key] = value  # a malformed clusters or excluded value is kept for check_plan
+    return data
+
+
+def save_findings_file(root: Path, data: dict) -> None:
+    """Write the whole findings document atomically (temp file and os.replace); `clusters`
+    and `excluded` are left out when empty, unknown top-level keys are kept."""
+    out: dict = {"findings": list(data.get("findings") or [])}
+    for key in FINDINGS_KEYS[1:]:
+        if data.get(key):
+            out[key] = list(data[key]) if isinstance(data[key], list) else data[key]
+    for key, value in data.items():
+        if key not in out and key not in FINDINGS_KEYS and key != "header":
+            out[key] = value
+    header = data.get("header") or FINDINGS_HEADER
+    if not header.endswith("\n"):
+        header += "\n"
+    path = findings_path(root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(".upstream.yaml.tmp")
+    tmp.write_text(header + yaml.safe_dump(out, sort_keys=False, allow_unicode=True))
+    os.replace(tmp, path)
+
+
+CLUSTER_KEYS = {"id", "source", "title", "rationale", "status", "accepted", "findings",
+                "filed", "document", "note", "run"}
+
+
+def check_plan(data: dict, sources: set[str] | None = None) -> list[str]:
+    """Problems with the cluster plan of a whole findings document (specs/009 FR-007).
+
+    `data` is the dict of load_findings_file. An empty plan is valid (FR-006)."""
+    problems: list[str] = []
+    findings = {str(f.get("id")): f for f in (data.get("findings") or []) if isinstance(f, dict)}
+    clusters = data.get("clusters") or []
+    if not isinstance(clusters, list):
+        return ["clusters: must be a list"]
+    seen_ids: set[str] = set()
+    member_of: dict[str, str] = {}
+    open_count: dict[str, int] = {}
+    for i, cl in enumerate(clusters):
+        c = _Checker(Path("findings/upstream.yaml"))
+        key = f"clusters[{i}]"
+        cl = c.mapping(cl, key, CLUSTER_KEYS, {"id", "source", "title", "rationale", "status", "findings"})
+        cid = cl.get("id")
+        if cid is not None and not isinstance(cid, str):
+            c.add(f"{key}.id", "must look like UC-<n>")
+            cid = None
+        if cid is not None:
+            if not CLUSTER_ID_RE.match(cid):
+                c.add(f"{key}.id", "must look like UC-<n>")
+            elif cid in seen_ids:
+                c.add(f"{key}.id", f"duplicate cluster id {cid}")
+            seen_ids.add(cid)
+            key = f"clusters[{i}] ({cid})"
+        source = cl.get("source")
+        if source is not None and not isinstance(source, str):
+            c.add(f"{key}.source", "must be a source id")
+            source = None
+        if sources is not None and source not in (None, "") and source not in sources:
+            c.add(f"{key}.source", f"unknown source {source!r}")
+        status = cl.get("status")
+        if status is not None:
+            c.enum(status, f"{key}.status", CLUSTER_STATUSES)
+        for name in ("title", "rationale"):
+            value = cl.get(name)
+            if value is not None and (not isinstance(value, str) or not value.strip()):
+                c.add(f"{key}.{name}", "must be a non-empty string")
+        if "accepted" in cl and not isinstance(cl.get("accepted"), bool):
+            c.add(f"{key}.accepted", "must be true or false")
+        members = cl.get("findings")
+        if members is not None:
+            if not isinstance(members, list) or not members:
+                c.add(f"{key}.findings", "must be a non-empty list of finding ids")
+                members = []
+            for fid in members:
+                fid = str(fid)
+                if fid not in findings:
+                    c.add(f"{key}.findings", f"unknown finding {fid}")
+                    continue
+                if fid in member_of:
+                    c.add(f"{key}.findings", f"{fid} already belongs to {member_of[fid]}")
+                else:
+                    member_of[fid] = str(cid)
+                if source and findings[fid].get("source") != source:
+                    c.add(f"{key}.findings", f"{fid} is a finding of source "
+                                             f"{findings[fid].get('source')!r}, not {source!r}")
+        if status in OPEN_CLUSTER_STATUSES and source:
+            open_count[source] = open_count.get(source, 0) + 1
+        if status == "filed" and not cl.get("filed"):
+            c.add(f"{key}.filed", "required when status is filed (the issue or pull request URL)")
+        if status == "handed-off" and not cl.get("document"):
+            c.add(f"{key}.document", "required when status is handed-off (the brainstorm document path)")
+        if status == "rejected" and not cl.get("note"):
+            c.add(f"{key}.note", "required when status is rejected (the reason)")
+        problems += [f"{k}: {m}" for k, m in c.problems]
+    for source, count in sorted(open_count.items()):
+        if count > CLUSTER_CAP:
+            problems.append(f"clusters: source {source!r} has {count} open clusters, "
+                            f"more than the cap of {CLUSTER_CAP}")
+    excluded = data.get("excluded") or []
+    if not isinstance(excluded, list):
+        problems.append("excluded: must be a list of finding ids")
+        excluded = []
+    for fid in excluded:
+        fid = str(fid)
+        if fid not in findings:
+            problems.append(f"excluded: unknown finding {fid}")
+        elif fid in member_of:
+            problems.append(f"excluded: {fid} is also a member of {member_of[fid]}")
+    for fid, f in findings.items():
+        if f.get("status") == "handed-off" and not f.get("document"):
+            problems.append(f"findings ({fid}).document: required when status is handed-off")
+    return problems
 
 
 def pages(root: Path, adapter: Adapter, view: str = "all") -> list[Path]:

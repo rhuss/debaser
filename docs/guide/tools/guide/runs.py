@@ -27,8 +27,6 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import yaml
-
 import guidecfg
 
 IDENTITY_RE = re.compile(r"^#\s*SDD ledger\b.*?\bplan:\s*(\S.*?)\s*$")
@@ -344,17 +342,26 @@ def summary(root: Path, plan_workspace: Path, run_id: str, **meta) -> Path:
     return out
 
 
-def next_run_id(root: Path, command: str, date: str | None = None) -> str:
-    """`<YYYY-MM-DD>-<command>[-<n>]`, unique within runs/."""
+def next_run_id(root: Path, command: str, date: str | None = None, reserve: bool = False) -> str:
+    """`<YYYY-MM-DD>-<command>[-<n>]`, unique within runs/.
+
+    reserve=True also skips ids whose `.guide/runs/<id>/` work directory exists and creates
+    it, for commands that write no run summary (upstream: one path per source per run is
+    checked by run id, so two runs on one day must not share it)."""
     date = date or _dt.date.today().isoformat()
     base = f"{date}-{command}"
     runs_dir = Path(root) / "runs"
-    if not (runs_dir / f"{base}.md").exists():
-        return base
-    n = 2
-    while (runs_dir / f"{base}-{n}.md").exists():
-        n += 1
-    return f"{base}-{n}"
+    work = Path(root) / ".guide" / "runs"
+
+    def taken(run_id: str) -> bool:
+        return (runs_dir / f"{run_id}.md").exists() or (reserve and (work / run_id).exists())
+
+    run_id, n = base, 2
+    while taken(run_id):
+        run_id, n = f"{base}-{n}", n + 1
+    if reserve:
+        (work / run_id).mkdir(parents=True, exist_ok=True)
+    return run_id
 
 
 # --- upstream findings -----------------------------------------------------------
@@ -365,7 +372,8 @@ def findings_add(root: Path, finding: dict) -> str:
     root = Path(root)
     entry = _mask_strings(root, dict(finding))
     entry.setdefault("status", "collected")
-    existing = guidecfg.load_findings(root)
+    document = guidecfg.load_findings_file(root)  # keeps the cluster plan (specs/009 research R2)
+    existing = document["findings"]
     numbers = [int(m.group(1)) for f in existing if (m := re.match(r"^UF-(\d+)$", str(f.get("id", ""))))]
     entry["id"] = f"UF-{max(numbers, default=0) + 1}"
     try:
@@ -378,11 +386,8 @@ def findings_add(root: Path, finding: dict) -> str:
     ordered = {k: entry[k] for k in ("id", "source", "kind", "locations", "summary", "evidence", "status")
                if k in entry}
     ordered.update({k: v for k, v in entry.items() if k not in ordered})
-    path = root / "findings" / "upstream.yaml"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    data = {"findings": existing + [ordered]}
-    path.write_text("# Upstream findings collected by cc-guide runs; file them with /guide:upstream.\n"
-                    + yaml.safe_dump(data, sort_keys=False, allow_unicode=True))
+    document["findings"] = existing + [ordered]
+    guidecfg.save_findings_file(root, document)
     return entry["id"]
 
 
@@ -433,11 +438,13 @@ def main(argv: list[str] | None = None) -> int:
     i = sub.add_parser("run-id", help="print the next run id for a command")
     i.add_argument("--command", required=True)
     i.add_argument("--root", type=Path, default=Path("."))
+    i.add_argument("--reserve", action="store_true",
+                   help="also skip ids whose .guide/runs/<id>/ exists and create it (upstream)")
 
     args = parser.parse_args(argv)
 
     if args.cmd == "run-id":
-        print(next_run_id(args.root, args.command))
+        print(next_run_id(args.root, args.command, reserve=args.reserve))
         return 0
 
     if args.cmd == "summary":

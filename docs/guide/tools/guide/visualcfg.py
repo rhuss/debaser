@@ -44,7 +44,7 @@ ENV_NAME_RE = re.compile(r"^[a-z][a-z0-9-]{0,30}$")
 VISUAL_NAME_RE = re.compile(r"^[a-z][a-z0-9-]{0,62}$")
 RULE_ID_RE = re.compile(r"^[a-z][a-z0-9-]*$")
 ROLE_RE = re.compile(r"^role=([a-z]+)(?:\[name=(.+)\])?$")
-RESERVED_SOURCES = ("self", "visual")
+RESERVED_SOURCES = ("self", "visual", "why")
 DEFAULTS: dict[str, Any] = {
     "width": 100, "prompt": "$ ", "viewport": {"width": 1280, "height": 800},
     "timeout": 15, "tolerance": 16, "threshold": 0.5,
