@@ -18,6 +18,7 @@
 // debaser:Cargo.toml:5-9
 // debaser:rust-toolchain.toml:1-3
 // debaser:crates/debaser/src/ask/mod.rs:290-296
+// debaser:crates/debaser/src/cli/commands/mod.rs:2-4
 // debaser:crates/debaser/src/cli/commands/mod.rs:315-329
 // debaser:crates/debaser/src/cli/commands/remove.rs:1-2
 // debaser:crates/debaser/src/cli/main.rs:248-255
