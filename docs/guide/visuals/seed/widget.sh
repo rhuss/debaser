@@ -87,9 +87,11 @@ mkdir -p .debaser
 cat > .debaser/recipe.toml <<'EOF'
 # debaser recipe of example/widget.
 
+version = 2
+
 [artifact]
-output = "dist/widget"
-install = "dist/widget-custom"
+path = "dist/widget"
+install_to = "dist/widget-custom"
 
 [[steps]]
 name = "lint"
@@ -101,7 +103,7 @@ run = ["sh", "test.sh"]
 
 [[steps]]
 name = "build"
-run = ["sh", "build.sh", "{output}"]
+run = ["sh", "build.sh", "{artifact}"]
 EOF
 git add -A
 git commit --quiet -m "Add widget, its test, and a debaser recipe"
@@ -149,6 +151,8 @@ DATA="$(git rev-parse --path-format=absolute --git-common-dir)/debaser"
 mkdir -p "$DATA"
 cat > "$DATA/recipe.toml" <<'EOF'
 # Local additions to the project's recipe.
+
+version = 2
 
 [[steps]]
 name = "smoke"
