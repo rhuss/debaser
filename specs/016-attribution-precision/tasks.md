@@ -15,6 +15,8 @@
 - `run_isolated`, the flaky retries, the handoff kinds and `result.json` keep their behavior (FR-010, FR-012, FR-014).
 - Never edit `tests/parity/expected/` (recorded from debaser 0.1.2).
 - Commits without AI attribution lines. Never push.
+- `killpg()` fails in the sandbox this runs in. Never change production code, and never loosen, skip or rewrite a test, to get past that. Tests on the baseline list count as "cannot be verified here"; every other test must pass. A new test that needs `killpg()` is written properly and listed.
+- Run test suites under `timeout`, one full suite at a time.
 
 ## Phase 1: Setup
 
@@ -63,7 +65,7 @@
 - [ ] T016 [P] Update `docs/behavior-contract.md`, `docs/test-inventory.md` and the guide pages `recipe-author/steps.adoc`, `recipe-author/harness-verification.adoc`, `reference/files-and-codes.adoc`, `user/stops.adoc` and the live view page (FR-016), one sentence per line in AsciiDoc
 - [ ] T017 [P] Mark FR-058 in `specs/001-standalone-patch-build-tool/spec.md`, and FR-003, FR-005, FR-009, US3, SC-005 and the first edge case in `specs/012-attribute-stage/spec.md` as superseded by spec 016, to the extent FR-015 names
 - [ ] T018 Time a complete narrowed and a complete bisected attribution end to end on a fixture with 11 merged patches, and record both under "Measured" in `quickstart.md` (SC-005)
-- [ ] T019 Run `cargo fmt --check`, clippy as CI does, `cargo xtask lint`, `cargo xtask inventory check`, `cargo xtask schema --check`, `cargo xtask schema check-guide` and `cargo test-all`; compare failures with the baseline
+- [ ] T019 Run `cargo fmt --check`, clippy as CI does, `cargo xtask lint`, `cargo xtask inventory check`, `cargo xtask schema --check`, `cargo xtask schema check-guide` and `cargo test-all`; compare failures with the baseline, and list every test that cannot be verified here
 
 ## Dependencies
 
