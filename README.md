@@ -262,8 +262,9 @@ override's path).
 Steps get `DEBASER_PATCHES`, `DEBASER_FORK_URL`, `DEBASER_COMMIT` and
 `DEBASER_MANIFEST` (a JSON manifest with the same data), so a project can stamp
 its build. Placeholders in step commands: `{output}` (the build output path),
-`{root}` (the tree) and `{tests}` (the failing test files on a flaky rerun; on a
-full run, the step's `tests` list, or nothing when it has none). The
+`{root}` (the tree) and `{tests}` (the failing test files on a flaky rerun and
+when debaser looks for the patches behind a failure; on a full run, the step's
+`tests` list, or nothing when it has none). The
 `after_build` command is different: it runs as written in the build directory,
 with no placeholders filled, no timeout, and none of the `DEBASER_*` step
 variables.

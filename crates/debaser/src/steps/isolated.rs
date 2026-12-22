@@ -109,8 +109,8 @@ fn in_worktree<T>(ctx: &Context, name: &str, base: &str, f: impl FnOnce(&Path) -
     drop_tree.clone()();
     std::fs::create_dir_all(work(ctx))?;
     add_worktree(&ctx.repo, &path, base)?;
-    // An interrupted run ends the process before the worktree is dropped below;
-    // its throwaway worktree (named per merge, so never reused) goes with it.
+    // An interrupted run ends the process before the worktree is dropped below,
+    // so the handler drops it. A leftover one of the same name went above.
     let forget = on_interrupt(Box::new(drop_tree.clone()));
     let result = f(&path);
     drop(forget);

@@ -261,7 +261,7 @@ pub fn cut_stop_block(input: &[u8]) -> Vec<u8> {
     input.to_vec()
 }
 
-/// What debaser prints first when it attributes a failure, before 0.1.2 and now.
+/// What debaser prints first when it attributes a failure, in 0.1.2 and now.
 const ATTRIBUTION: &[u8] = b"debaser: working out which patches ";
 
 /// Whether the output shows an attribution, plain or in a terminal's log.

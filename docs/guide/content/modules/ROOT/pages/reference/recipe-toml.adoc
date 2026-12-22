@@ -270,7 +270,7 @@ A name may appear only once per file.
 |`tests`
 |non-empty array of strings
 |none (all tests)
-|What `+{tests}+` stands for on a full run, as opposed to the narrowed rerun of a failing step (see xref:recipe-author/steps.adoc#placeholders-in-commands[Placeholders in commands]).
+|What `+{tests}+` stands for on a full run, as opposed to the runs limited to the failing test files (see xref:recipe-author/steps.adoc#placeholders-in-commands[Placeholders in commands]).
 |===
 
 [#dependencies-keys]

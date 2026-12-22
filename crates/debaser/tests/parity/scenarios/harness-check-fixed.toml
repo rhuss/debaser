@@ -1,6 +1,6 @@
 # T052: the harness fixes a failing check; the fix is its own commit, the
-# patch it touches gets a build-drift handoff, and the next build starts
-# from upstream again and asks for a new fix.
+# patch that fails the check alone on upstream gets a build-drift handoff, and
+# the next build starts from upstream again and asks for a new fix.
 id = "harness-check-fixed"
 title = "the harness fixes a failing check as its own commit, attributed to the patch that fails alone"
 tags = ["attribution"]
