@@ -133,16 +133,16 @@ debaser appends only the agent's streaming flags (see <<kinds>>).
 |`kind` |Built-in call
 
 |`claude`
-|`claude -p "Follow the instructions in {prompt_file}" --allowedTools Read,Edit,Write,Grep,Glob --setting-sources user --strict-mcp-config`
+|`claude -p "Follow the instructions in +{prompt_file}+" --allowedTools Read,Edit,Write,Grep,Glob --setting-sources user --strict-mcp-config`
 
 |`codex`
-|`codex exec --sandbox workspace-write --skip-git-repo-check "Follow the instructions in {prompt_file}"`
+|`codex exec --sandbox workspace-write --skip-git-repo-check "Follow the instructions in +{prompt_file}+"`
 
 |`pi`
-|`pi -p --no-approve --tools read,edit,bash "@{prompt_file}"`
+|`pi -p --no-approve --tools read,edit,bash "@+{prompt_file}+"`
 
 |`opencode`
-|`opencode --standalone run --auto "Follow the instructions in {prompt_file}"`, with `OPENCODE_CONFIG_PROJECT_DISABLE=1` in its environment
+|`opencode --standalone run --auto "Follow the instructions in +{prompt_file}+"`, with `OPENCODE_CONFIG_PROJECT_DISABLE=1` in its environment
 
 |`plain`
 |none; a `command` is required
