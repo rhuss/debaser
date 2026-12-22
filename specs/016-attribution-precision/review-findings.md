@@ -50,7 +50,7 @@ Paths are relative to crates/debaser unless they start elsewhere. Lines are thos
 | ID | Place | Finding | Source | What it needs |
 |----|-------|---------|--------|---------------|
 | o-1 | src/steps/attribute.rs:252-262 | Test file names from a log become arguments unchecked. A patch could print a header such as `--preload=/x.test.ts:` and influence the runs of other patches, so a wrong handoff is possible. No new code execution: the patch's code runs anyway, and the flaky rerun on `main` does the same. Not tried against bun. | Security | Fall back to the full step when a name starts with `-` or leaves the tree, best together with the flaky rerun |
-| o-2 | specs/012-attribute-stage/spec.md:42, 69, 108 | Three passages still describe the removed estimate fallback. FR-015 does not list them. | Architecture | A decision to extend FR-015, then the marks |
+| o-2 | specs/012-attribute-stage/spec.md:42, 69, 108 | Three passages still describe the removed estimate fallback. FR-015 does not list them. | Architecture | Resolved after the review: Roland agreed, FR-015 is extended and the passages are marked |
 | o-3 | src/run/live.rs:130-132 | No test has a history with an `attribute` time, so not subtracting it would go unnoticed. The other half of this finding (a full run estimated from a narrowed one) is fixed. | Test quality | One test with a saved history |
 | o-4 | tests/parity.rs:551-553 | The `attribution` tag skips all of `report.md` and the report files against 0.1.2, which is more than the feature changed. `expected-v2/` pins them. | Test quality | Cut only the attribution lines, or keep the comparison for the two scenarios whose reports are unchanged |
 
