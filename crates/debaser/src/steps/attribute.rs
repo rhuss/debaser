@@ -949,10 +949,11 @@ exit $code
         let x = tests_file("all three|! { [ -e a.txt ] && [ -e b.txt ] && [ -e c.txt ]; }");
         let w = world(
             "attribute-no-pair",
-            &[("x.test.ts", &x)],
+            // The log names z.test.ts only as the header of a file that passed.
+            &[("x.test.ts", &x), ("z.test.ts", "fine|true\n")],
             vec![
                 patch("a", &[("a.txt", "a\n"), ("x.test.ts", &touched(&x, 1))]),
-                patch("aside", &[("aside.txt", "x\n")]),
+                patch("aside", &[("z.test.ts", "fine|true\nchanged\n")]),
                 patch("b", &[("b.txt", "b\n"), ("x.test.ts", &touched(&x, 2))]),
                 patch("c", &[("c.txt", "c\n"), ("x.test.ts", &touched(&x, 3))]),
                 patch("later", &[("x.test.ts", &touched(&x, 4))]),
@@ -966,6 +967,90 @@ exit $code
                 clash("b", &["a", "c"]),
                 clash("c", &["a", "b"])
             ])
+        );
+    }
+
+    #[test]
+    fn only_tests_that_failed_originally_and_again_count() {
+        // One fails in the checkout only, one in every throwaway worktree only.
+        let x = tests_file(
+            "no b|[ ! -e b.txt ]\n\
+             checkout only|case $PWD in */isolated-*) true;; *) false;; esac\n\
+             worktree only|case $PWD in */isolated-*) false;; *) true;; esac",
+        );
+        let w = world(
+            "attribute-some-again",
+            &[("x.test.ts", &x)],
+            vec![
+                patch("a", &[("a.txt", "a\n"), ("x.test.ts", &touched(&x, 1))]),
+                patch("b", &[("b.txt", "b\n"), ("x.test.ts", &touched(&x, 2))]),
+            ],
+            vec![bun_step()],
+        );
+        assert_eq!(w.attribute("test", &w.failed()), found(&[drift("b")]));
+    }
+
+    #[test]
+    fn tests_of_the_same_name_in_two_files_are_told_apart() {
+        let w = world(
+            "attribute-same-name",
+            &[
+                ("x.test.ts", "same|[ ! -e a.txt ]\n"),
+                ("y.test.ts", "same|[ ! -e b.txt ]\n"),
+            ],
+            vec![patch("a", &[("a.txt", "a\n")]), patch("b", &[("b.txt", "b\n")])],
+            vec![bun_step()],
+        );
+        assert_eq!(w.attribute("test", &w.failed()), found(&[drift("a"), drift("b")]));
+    }
+
+    #[test]
+    fn a_test_without_a_pair_clashes_next_to_one_that_has_its_pair() {
+        // Both come in with c.
+        let x = tests_file(
+            "a and c|! { [ -e a.txt ] && [ -e c.txt ]; }\n\
+             all three|! { [ -e a.txt ] && [ -e b.txt ] && [ -e c.txt ]; }",
+        );
+        let w = world(
+            "attribute-half-paired",
+            &[("x.test.ts", &x)],
+            vec![
+                patch("a", &[("a.txt", "a\n"), ("x.test.ts", &touched(&x, 1))]),
+                patch("b", &[("b.txt", "b\n"), ("x.test.ts", &touched(&x, 2))]),
+                patch("c", &[("c.txt", "c\n"), ("x.test.ts", &touched(&x, 3))]),
+            ],
+            vec![bun_step()],
+        );
+        assert_eq!(
+            w.attribute("test", &w.failed()),
+            found(&[
+                clash("a", &["b", "c"]),
+                clash("a", &["c"]),
+                clash("b", &["a", "c"]),
+                clash("c", &["a"]),
+                clash("c", &["a", "b"]),
+            ])
+        );
+    }
+
+    #[test]
+    fn a_pair_two_tests_end_at_is_named_once() {
+        // The second test passes in the pair run, so it falls back to the same two.
+        let x = tests_file(&format!(
+            "{A_AND_B}\nnot in a pair|case $PWD in */isolated-*-pair-*) true;; *) ! {{ [ -e a.txt ] && [ -e b.txt ]; }};; esac"
+        ));
+        let w = world(
+            "attribute-named-once",
+            &[("x.test.ts", &x)],
+            vec![
+                patch("a", &[("a.txt", "a\n"), ("x.test.ts", &touched(&x, 1))]),
+                patch("b", &[("b.txt", "b\n"), ("x.test.ts", &touched(&x, 2))]),
+            ],
+            vec![bun_step()],
+        );
+        assert_eq!(
+            w.attribute("test", &w.failed()),
+            found(&[clash("a", &["b"]), clash("b", &["a"])])
         );
     }
 
@@ -1561,6 +1646,27 @@ exit $code
         assert_eq!(
             left[1..],
             [Some(60_000.0), Some(2.0 * took[0]), Some(took[1]), Some(took[2]),]
+        );
+    }
+
+    #[test]
+    fn a_full_run_after_a_narrowed_one_is_not_estimated_from_it() {
+        let mut w = world(
+            "attribute-live-fallback",
+            &[
+                ("x.test.ts", "leaves a mark|touch mark\n"),
+                ("y.test.ts", "trips|! { [ -e mark ] && [ -e b.txt ]; }\n"),
+            ],
+            vec![patch("b", &[("b.txt", "b\n")])],
+            vec![bun_step()],
+        );
+        w.run.timing.items.insert("step:test:upstream:000000".into(), 60_000);
+        let log = w.failed();
+        let heard = live(&mut w, "test", &log);
+        let reproducing = progress("test", (Some(AttributePhase::Reproduce), "", "", None));
+        assert_eq!(
+            heard[1..3],
+            [(reproducing.clone(), None), (reproducing, Some(60_000.0))]
         );
     }
 

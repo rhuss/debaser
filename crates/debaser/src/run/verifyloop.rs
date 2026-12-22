@@ -517,6 +517,19 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_stop_after_a_fix_is_attributed_on_the_tree_with_the_fix() {
+        // Only the fix makes it fail: on the last merge it would not reproduce.
+        let mut w = merged("verify-stop-after-fix", None, &[("test", "[ ! -e fix.txt ]")]);
+        w.repo.write("fix.txt", "fixed\n");
+        w.repo.run(&["add", "."]);
+        w.repo.run(&["commit", "-q", "-m", "fix"]);
+        assert_eq!(verify_loop(&w.ctx, &mut w.run).unwrap().unwrap().code, Exit::Step);
+        let failure = w.run.stop_failure.clone().unwrap();
+        assert_eq!(failure.attribution, []);
+        assert_eq!(failure.unattributed, Some(Unattributed::NoPatchNamed));
+    }
+
+    #[test]
     fn the_harness_fixes_a_step_and_every_step_runs_again_after_its_fix() {
         let mut w = merged(
             "verify-harness",
