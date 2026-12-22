@@ -14,6 +14,16 @@ When an agent fixed a failing step, or a run stops at one, debaser works out whi
 
 This feature finds the merge that brought the failure in, using only the failing tests where possible, and then confirms who is on the other side.
 
+## Clarifications
+
+### Session 2026-12-22
+
+- Q: Where does a run say that a failure did not reproduce, when the `result.json` format must not change? → A: In plain output and in `report.md`. The run state keeps the reason next to the attribution in an optional field; `result.json` shows an empty attribution, as for a failure no patch is named for.
+- Q: What does a stop say when one failure gives both a drift and a clash? → A: Both, drift first. Today the clash is dropped as soon as there is a drift.
+- Q: When does the pair check stop if the found patch brought in several failing tests? → A: When each of those tests has failed with some pair. A test whose pairs all pass or conflict counts as not confirmed, and FR-008 applies to it.
+- Q: What if bisection ends on the tree after the last merge, because an earlier fix caused the failure? → A: No merge shows the failure, so the fallback for that edge case applies.
+- Q: What does "the same way" mean for a patch that does not merge cleanly alone onto upstream? → A: Nothing ran, so it is not drift. The pair check is skipped as well, because no pair with that patch can merge, and FR-008 applies.
+
 ## User Scenarios & Testing
 
 ### User Story 1 - Handoffs name only the patches that cause the failure (Priority: P1)
@@ -64,8 +74,8 @@ As a user watching a build, I see which merge is being tried and when attributio
 
 - **An earlier step fails at a merge** (for example the typecheck, which a later fix repaired): the failing step still runs there. Only its own outcome counts.
 - **The test file does not load at a merge**: none of the original tests is reported as failing there, so the merge does not count, and the walk goes on.
-- **No merge shows the failure** (the tests could never load where it came in, or an earlier fix caused it): the patches that touch a file the failure names are handed off as one clash, without further runs. With none, nothing is handed off.
-- **The found patch does not merge cleanly alone onto upstream**: it cannot be shown to be drift, so it is handled as a clash.
+- **No merge shows the failure**, or bisection ends after the last merge (the tests could never load where it came in, or an earlier fix caused it): the patches that touch a file the failure names are handed off as one clash, without further runs. With none, nothing is handed off.
+- **The found patch does not merge cleanly alone onto upstream**: it cannot be shown to be drift, so it is handled as a clash that no pair confirms (FR-008), without a pair check.
 - **No earlier patch touches a file the failure names**: the found patch gets a clash handoff naming all patches merged before it.
 - **The first merge fails, but its patch alone passes**: there is no earlier patch to clash with, so the result is not reproducible and nothing is handed off.
 - **Some of the originally failing tests do not reproduce**: only those that do are attributed.
@@ -78,13 +88,14 @@ As a user watching a build, I see which merge is being tried and when attributio
 ### Functional Requirements
 
 - **FR-001**: Attribution MUST first reproduce the failure on the tree it happened on: the commit before the fix after an agent fix, the current commit at a stop.
-- **FR-002**: When the step takes a list of tests and the parser names the failing files, the reproduction MUST run only those files. If none of the original tests fails in that run, it MUST run the full step. If that passes too, nothing MUST be handed off, and the report MUST say that the failure did not reproduce.
+- **FR-002**: When the step takes a list of tests and the parser names the failing files, the reproduction MUST run only those files. If none of the original tests fails in that run, it MUST run the full step. If that passes too, nothing MUST be handed off, and plain output and `report.md` MUST say that the failure did not reproduce.
 - **FR-003**: After a narrowed reproduction, only tests that failed originally and again in the reproduction MUST count, in every later run. After a full reproduction, the step's exit code counts.
 - **FR-004**: With a narrowed step, attribution MUST run the failing files at the run's merge commits in merge order, starting with the first, until each counting test has failed once. The merge where a test first fails is that test's found patch.
 - **FR-005**: With the full step, attribution MUST find the merge by bisection over the merge commits, with upstream as passing and the reproduced tree as failing. It MUST use at most ceil(log2(n + 1)) runs for n merges.
 - **FR-006**: Attribution MUST run each found patch alone on upstream. A test that fails there makes it `build-drift`, with no other patch named for that test.
-- **FR-007**: For the tests that pass there, the candidates for the other side MUST be the patches merged before the found patch that touch a file the failure names (from the parser, or named in the log outside lines that hold nothing but a path). Each candidate MUST be merged with the found patch onto upstream, where that merges cleanly, and the tests run there. The first pair that fails MUST be handed off as `build-clash`, each side naming the other.
+- **FR-007**: For the tests that pass there, the candidates for the other side MUST be the patches merged before the found patch that touch a file the failure names (from the parser, or named in the log outside lines that hold nothing but a path). Each candidate MUST be merged with the found patch onto upstream, where that merges cleanly, and the tests run there. The first pair a test fails with MUST be handed off as `build-clash`, each side naming the other. The check MUST go on only while a counting test has no pair yet.
 - **FR-008**: When no pair is confirmed, the found patch and all candidates MUST be handed off as one `build-clash`. With no candidate, the found patch MUST be handed off, naming the patches merged before it.
+- **FR-017**: A stop MUST name both the drift and the clash when a failure gives both.
 - **FR-009**: Files changed by the fix MUST NOT make a patch a candidate.
 - **FR-010**: In attribution runs, a failure of an earlier step MUST NOT decide the outcome. The plain-upstream rerun of the verify loop MUST keep its current behavior.
 - **FR-011**: The behavior MUST be the same after an agent fix and at a stop.
