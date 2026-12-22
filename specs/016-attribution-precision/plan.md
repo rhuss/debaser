@@ -20,7 +20,7 @@
 
 **Project Type**: CLI, workspace crates `debaser` and `xtask`
 
-**Performance Goals**: a narrowed attribution runs the failing files only, at most n + 2 + (candidates) times after one reproduction. The full step runs at most ceil(log2(n + 1)) times for the search.
+**Performance Goals**: a narrowed attribution runs the failing files only, at most once per merge, once per found patch and once per candidate of each found patch, after one reproduction (two when the narrowed one does not show the failure). The full step runs at most ceil(log2(n + 1)) times for the search.
 
 **Constraints**: plain-upstream rerun, flaky retry, handoff kinds and `result.json` unchanged. No em or en dashes in new prose.
 
@@ -44,11 +44,14 @@ crates/debaser/src/
 ├── steps/isolated.rs         # run_selected next to run_isolated
 ├── plugins/parsers/          # failures with file and name
 ├── core/runstate.rs          # Unattributed on Fix and StopFailure
+├── run/harness_fix.rs, run/resume.rs # new field
 ├── run/stop.rs               # cause() names every result, reason in the prompt
 ├── run/live.rs, live/        # phase in AttributeProgress, estimate
+├── report/handoff.rs         # one excerpt for equal problems
 ├── report/report.rs          # reasons, summary, tree before the fix
 └── timings/mod.rs            # history fallback removed
 
+xtask/src/parity.rs           # the attribution tag in v2 recording
 crates/debaser/tests/         # integration handoffs, parity tag and recordings
 docs/guide, docs/behavior-contract.md, docs/test-inventory.md, specs/001, specs/012
 ```

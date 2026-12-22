@@ -28,9 +28,25 @@ Result: `drift: #1`, `clash between 2 patches`, `clashes: 2 groups`, `not attrib
 Drift first, then each clash on its own, joined with `; `:
 `#1 fails alone on upstream; #2 and #3 only together; #4 and #5 only together`.
 
+- Members are in merge order, joined with ` and `, also for three or more: `#1 and #2 and #3 only together`.
+- When only one patch of a group gets a handoff (FR-008 or FR-018 with no candidate): `#1 together with the other patches`.
+
+## Reasons
+
+| Reason | Words |
+|---|---|
+| `not-reproduced` | `the failure did not reproduce` |
+| `no-patch-named` | `no merge shows the failure and no merged patch touches a file it names` |
+| `unclear` | `it could not be worked out which patch the failure belongs to` |
+
+A stop without a cause adds the line `not attributed: <words>` where the cause would be, in the stop block and in `report.md`. The plain line for `unclear` is `<words>; not attributed`.
+
 ## report.md, fix without a handoff
 
-- `(the failure did not reproduce; no handoff)`
-- `(no merge shows the failure and no merged patch touches a file it names; no handoff)`
+`(<words>; no handoff)`
 
-The agent prompt of a stop gives the same reasons after `not worked out: `.
+The agent prompt of a stop gives `not worked out: <words>`.
+
+## Handoff of a patch with several entries
+
+The problem text (command and log excerpt) appears once when it is the same for all entries. Causes and tasks are listed for each.

@@ -6,7 +6,7 @@
 
 **Status**: Draft
 
-**Input**: `brainstorm/15-attribution-precision.md` (decided 2026-12-22), [issue #2](https://github.com/rhuss/debaser/issues/2)
+**Input**: `brainstorm/15-attribution-precision.md` (decided 2026-12-22, in the main checkout, not committed yet), [issue #2](https://github.com/rhuss/debaser/issues/2)
 
 ## Purpose
 

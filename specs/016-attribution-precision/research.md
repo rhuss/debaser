@@ -8,8 +8,8 @@
 
 ## R2: Narrowing for attribution
 
-- **Decision**: use the parser's `failed_files` when the step has `{tests}` in its command. `narrowed_args` stays strict and is not used.
-- **Rationale**: `failed_files` is already filled when bun reports an unhandled error. The reproduction checks that the narrowed run is enough, so the strictness is not needed.
+- **Decision**: narrow when the step has a whole `{tests}` argument (as the verify loop requires) and at least one entry in `failures` has a file. The narrowed arguments are the files in `failures`. `tsc` and `cargo-test` also fill `failed_files`, with source files, so that field alone is not enough. `narrowed_args` stays strict and is not used.
+- **Rationale**: the failing files are already known when bun reports an unhandled error. The reproduction checks that the narrowed run is enough, so the strictness is not needed.
 
 ## R3: Identity of a test
 
@@ -40,5 +40,8 @@
 ## R8: Parity
 
 - The recordings in `expected/` come from debaser 0.1.2 and are not edited.
-- **Decision**: a scenario whose attribution output changes gets a tag `attribution`, handled like `stop-layout`: the attribution lines are cut before the comparison with 0.1.2, and `expected-v2/` pins the whole new output.
-- Verdict changes (more precise handoffs) show in files as well. Such a scenario is compared only with its v2 recording, and the behavior contract says why.
+- `Scenario::strictness()` returns one value, and 14 of the 16 affected scenarios already get `StopLayout` from it. A new strictness would never apply to them.
+- **Decision**: an independent flag, `Scenario::attribution()`, next to `ending()`, for a tag `attribution`. When a run is compared with 0.1.2, standard error is cut from `debaser: working out which patches` to the stop block, or to the end when there is none, on both sides, together with the existing cuts. The step output echoed by reruns has no prefix, so cutting single lines is not enough.
+- `report.md`, the file listing and the terminal frames are left out of the 0.1.2 comparison only for runs that attribute. Exit codes and standard output are always compared (after the `stop-layout` cut where that tag applies). `compare = "none"` is not used.
+- The tag goes into `TAGS`, `pins_v2()` and the "must have a recording" check of `expected_v2()`, and into the docs and usage text of `xtask/src/parity.rs`. `expected-v2/` pins the whole new output.
+- Affected: build-after-install, build-json-stopped, harness-check-fixed, harness-fails-to-start, harness-handoff-clash, live-continue-step, live-long-run, live-narrow, live-plain-terminal, live-rollback, live-unicode-names, stop-harness-exhausted-continue, stop-harness-exhausted-rollback, stop-step-clash-continue, stop-step-continue, stop-step-rollback.
