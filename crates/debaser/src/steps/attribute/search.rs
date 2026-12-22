@@ -61,8 +61,11 @@ mod tests {
     use super::*;
     use crate::core::errors::Error;
 
+    /// The points run, each with the tests open at it.
+    type Asked = Vec<(usize, Vec<String>)>;
+
     /// Walks points that fail the listed tests; the points run and the tests open at each.
-    fn walked(failing: &[&[&str]], wanted: &[&'static str]) -> (Vec<Option<usize>>, Vec<(usize, Vec<String>)>) {
+    fn walked(failing: &[&[&str]], wanted: &[&'static str]) -> (Vec<Option<usize>>, Asked) {
         let mut ran = Vec::new();
         let found = walk(failing.len(), wanted, |point, open| {
             ran.push((point, open.iter().map(|t| t.to_string()).collect()));
@@ -72,7 +75,7 @@ mod tests {
         (found, ran)
     }
 
-    fn ran(all: &[(usize, &[&str])]) -> Vec<(usize, Vec<String>)> {
+    fn ran(all: &[(usize, &[&str])]) -> Asked {
         all.iter()
             .map(|(point, open)| (*point, open.iter().map(|t| t.to_string()).collect()))
             .collect()
