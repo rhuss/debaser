@@ -12,9 +12,23 @@ rules:
       - 'xref:recipe-author/index\.adoc'
       - 'image::build-pipeline\.svg'
       - 'xref:overview/why\.adoc'
+      - '^// why:problem@'
+      - '^// why:outcome@'
+      - '^// why:use-cases@'
+      - '^Rust::'
+      - '\{debaser-version\}'
+      - 'xref:user/install\.adoc'
+      - 'Homebrew'
+      - 'AUR'
+      - 'COPR'
+      - '--json'
+      - '0\.1\.x'
+    forbid:
+      - '^Bun::'
     require_order:
       - 'xref:user/index\.adoc'
       - 'xref:recipe-author/index\.adoc'
+      - '^== What the parts are'
   - glob: content/modules/ROOT/pages/**/*.adoc
     forbid:
       - 'debaser rebuild'

@@ -1,82 +1,115 @@
 = debaser Guide
 
 // Sources:
-// debaser:README.md:3-14
-// debaser:README.md:22-28
-// debaser:README.md:32-33
-// debaser:README.md:100-102
-// debaser:README.md:177-179
-// debaser:package.json:3
-// debaser:package.json:10
-// debaser:.github/workflows/ci.yml:1-50
-// debaser:specs/001-standalone-patch-build-tool/spec.md:34
-// debaser:src/run/build.ts:50-157
-// debaser:src/run/finish.ts:38-55
-// debaser:src/run/common.ts:71-74
-// debaser:src/run/rollback.ts:141-171
-// debaser:src/git/git.ts:5
-// debaser:src/git/git.ts:89-97
-// debaser:src/git/merge.ts:3-5
-// debaser:src/github/gh.ts:14-38
-// debaser:src/plugins/sources/pr.ts:10-17,25-35
-// debaser:src/plugins/harness/registry.ts:8
-// debaser:src/harness/select.ts:41-44
-// debaser:src/harness/verify.ts:16-51
-// debaser:src/core/paths.ts:6-16
-// debaser:src/core/tree.ts:32-40
-// debaser:src/run/rebase-phase.ts:49-55
-// debaser:src/rebase/rebase.ts:255-267
-// debaser:src/run/mergeloop.ts:37-83
-// debaser:src/run/verifyloop.ts:78-109
-// debaser:src/run/accept.ts:24-90
-// debaser:src/run/accept.ts:200-206
-// debaser:src/run/harness-merge.ts:84-90
-// debaser:src/run/harness-fix.ts:65-71
-// debaser:src/run/harness-merge.ts:18-23
-// debaser:src/run/harness-fix.ts:23-32
-// debaser:src/cli/commands/remove.ts:22-24
-// debaser:src/steps/isolated.ts:15-62
-// debaser:src/core/errors.ts:5-15
-// debaser:tests/integration/tree.test.ts:76
-// debaser:src/core/lock.ts:27-58
-// debaser:src/core/paths.ts:4-16,32
-// debaser:src/cli/main.ts:63,86
-// debaser:src/cli/main.ts:34-35
-// debaser:src/cli/commands/index.ts:104-109,146-156
-// debaser:src/report/report.ts:259-272
+// why:problem@39d08f16
+// why:outcome@e718c2fc
+// why:use-cases@82f44c98
+// debaser:README.md:3-16
+// debaser:README.md:18-112
+// debaser:README.md:20-25
+// debaser:README.md:114-117
+// debaser:README.md:119-133
+// debaser:README.md:144-148
+// debaser:README.md:160-165
+// debaser:README.md:223-233
+// debaser:README.md:260-265
+// debaser:README.md:293-311
+// debaser:README.md:425-427
+// debaser:Cargo.toml:5-9
+// debaser:rust-toolchain.toml:1-3
+// debaser:crates/debaser/src/ask/mod.rs:290-296
+// debaser:crates/debaser/src/cli/commands/mod.rs:315-329
+// debaser:crates/debaser/src/cli/commands/remove.rs:1-2
+// debaser:crates/debaser/src/cli/main.rs:248-255
+// debaser:crates/debaser/src/cli/usage.rs:32-37,94-97
+// debaser:crates/debaser/src/core/errors.rs:16-25
+// debaser:crates/debaser/src/core/lock.rs:61-66,98-116
+// debaser:crates/debaser/src/core/paths.rs:97-111
+// debaser:crates/debaser/src/core/tree.rs:39-46
+// debaser:crates/debaser/src/core/upgrade.rs:44-105
+// debaser:crates/debaser/src/git/git.rs:1-2
+// debaser:crates/debaser/src/git/git.rs:11-12
+// debaser:crates/debaser/src/git/git.rs:146-148
+// debaser:crates/debaser/src/github/gh.rs:35-64
+// debaser:crates/debaser/src/github/gh.rs:143-144
+// debaser:crates/debaser/src/harness/profiles.rs:32-58
+// debaser:crates/debaser/src/live/live.rs:1-6
+// debaser:crates/debaser/src/plugins/sources/pr.rs:1-20
+// debaser:crates/debaser/src/plugins/sources/pr.rs:22-37
+// debaser:crates/debaser/src/plugins/sources/pr.rs:74-104
+// debaser:crates/debaser/src/rebase/rebase.rs:1-5
+// debaser:crates/debaser/src/report/report.rs:1019-1057
+// debaser:crates/debaser/src/run/accept.rs:176-178
+// debaser:crates/debaser/src/run/build.rs:1-4
+// debaser:crates/debaser/src/run/build.rs:44-58
+// debaser:crates/debaser/src/run/build.rs:71-76
+// debaser:crates/debaser/src/run/build.rs:142-151
+// debaser:crates/debaser/src/run/common.rs:226-236
+// debaser:crates/debaser/src/run/finish.rs:43-104
+// debaser:crates/debaser/src/run/finish.rs:205-216
+// debaser:crates/debaser/src/run/harness_fix.rs:30-49
+// debaser:crates/debaser/src/run/harness_fix.rs:106-110
+// debaser:crates/debaser/src/run/harness_merge.rs:34-51
+// debaser:crates/debaser/src/run/mergeloop.rs:85-99
+// debaser:crates/debaser/src/run/rebase_phase.rs:87-90
+// debaser:crates/debaser/src/run/rollback.rs:94-99
+// debaser:crates/debaser/src/run/rollback.rs:244-258
+// debaser:crates/debaser/src/run/verifyloop.rs:84-88
+// debaser:crates/debaser/src/run/verifyloop.rs:207-255
+// debaser:crates/debaser/src/steps/isolated.rs:28-32
 
 The project as it is released and the project as you need it are often not the same.
-You run a tool built from someone else's GitHub project, and you need changes the project has not merged: your own branches, and open pull requests from other people.
+You run a tool built from someone else's GitHub project, and you want changes the project has not merged yet: your own branches, and open pull requests from other people.
 Every time the project moves on, you fetch it again, reapply each change, resolve the same conflicts again, rerun the tests, and rebuild the tool by hand.
 
 debaser turns that chore into one command.
-`debaser build` gives you a runnable build of the latest project plus your changes, applied in the order you chose.
+`debaser build` gives you a runnable build of the latest project plus your changes, applied in the order you chose, and installs it in a separate build directory next to your clone.
 The new build replaces the installed one only after the project's recipe steps and the acceptance checks on your patches have passed.
-Recipe steps are the project's test and build commands, and an acceptance check is one optional command for one patch.
+Recipe steps are the commands that check and build the project, and an acceptance check is one optional command for one patch.
 The previous build stays available as a fallback, and `debaser rollback` returns to it.
 
-debaser covers your own unmerged work on a project you contribute to, the patches a downstream product keeps on top of upstream, a team's internal build, other people's open pull requests that you need before upstream merges them, and a maintainer's preview of several open pull requests together.
-xref:overview/why.adoc[Why debaser] describes these situations and where the approach comes from.
+== Start here
+
+* Start here if you keep a patched build of a project you do not own: the xref:user/index.adoc[User guide] takes you from installing debaser to a build you refresh with one command.
+* Start here if you make debaser build a project it has no recipe for, add acceptance checks to patches, or connect a coding agent: the xref:recipe-author/index.adoc[Recipe author guide] covers all three.
+
+Three overview pages open the guide.
+xref:overview/why.adoc[Why debaser] explains the situations debaser serves and where the approach comes from, xref:overview/how-it-works.adoc[How a build works] walks one build from lock to report, and xref:overview/concepts.adoc[Key concepts] defines the terms the rest of the guide uses.
+
+== What debaser is for
+
+* You contribute to a project, but it has not merged your features, and you need them in every build you run.
+Keep them as your own branches: every build rebases them onto the latest upstream (the original repository) and runs the recipe's checks on them alone.
+* A downstream product tracks a project's upstream but still carries its own patches on top.
+Every build rebuilds the integration branch (the branch debaser builds) from upstream, so you can retire one patch without touching the others.
+* A team rebuilds an internal build unattended, and a scheduler files the failure for a human.
+Run the build headless with `--json` and branch on the exit codes; no terminal question stops the run.
+* The fix you need sits in another person's open pull request that upstream has not merged yet.
+Add it as a patch: every build merges it in order and reports when upstream absorbs it.
+
+xref:overview/why.adoc[Why debaser] describes these situations in depth.
 
 == What the parts are
 
 debaser::
-A command-line tool that keeps a patched build of someone else's GitHub project.
-It rebuilds the project from the latest version of upstream (the original repository) plus your patch list.
-The patch list is an ordered list of changes: upstream pull requests, branches from other forks, and your own branches.
+A command-line tool, shipped as one self-contained binary for macOS and Linux (`amd64`, `arm64`), that keeps a patched build of someone else's GitHub project.
+It rebuilds the project from the latest version of upstream plus your patch list.
+The patch list is an ordered list of changes: upstream pull requests, pull requests and branches from other forks, and your own branches.
 When a run stops, debaser says where and why.
 
 Git::
-debaser runs every fetch, merge, and checkout of the project through Git.
+The version control system the project lives in.
+debaser runs every fetch, rebase, merge, and checkout of the project through Git.
 It refuses a Git older than {debaser-git-min}.
 
 GitHub CLI (`gh`)::
-debaser runs `gh pr view` to ask GitHub for a pull request's title, state, and head branch.
+GitHub's command-line client.
+debaser asks it for a pull request's title, state, and head branch.
 Without `gh`, pull requests still build, with less information about them.
 
 Rust::
-The toolchain whose build tool, Cargo, compiles debaser's Rust source into one self-contained executable (`cargo build --release`).
-You need Rust only to build debaser from source.
+The programming language debaser is written in.
+You need its toolchain only to build debaser from source; at run time debaser needs no language runtime.
 
 Coding agents::
 Command-line programs that change code from a written task: Claude Code, Codex, pi, OpenCode, or any command you name.
@@ -85,18 +118,15 @@ They are optional.
 
 == How the parts fit
 
-You keep an ordinary clone of the project with two remotes: `upstream` for the original and `origin` for your fork.
+You keep an ordinary clone of the project with two remotes: `upstream` for the original repository and `origin` for your fork.
 debaser stores the patch list inside the clone's Git directory and builds in a second working directory next to the clone, the build directory.
 The clone you work in stays as it was.
 
 Each run fetches upstream and every patch, then rebases your own branches onto upstream in throwaway working directories.
-In the build directory, it resets the integration branch (the branch debaser builds) to the new upstream tip and merges the patches onto it in order.
+In the build directory, it resets the integration branch to the new upstream tip and merges the patches onto it in order.
 Then it runs the recipe steps and the patches' acceptance checks, and installs the build output.
 
 A recipe tells debaser how to check and build a project: named steps run in order, the build output, and where to install it.
-An acceptance check is an optional command attached to one patch.
-The check passes when the command exits with the expected code.
-If the check also sets a pattern, the command's output must contain a match.
 
 When a merge hits a conflict, a patch breaks a recipe step, or an acceptance check fails, debaser hands the problem to a coding agent through the harness, the agent integration you configure.
 debaser accepts the agent's change only after it has checked the result itself.
@@ -130,21 +160,22 @@ When its output is piped, it prints plain progress lines instead.
 xref:user/first-build.adoc[Your first build] walks through a run on a terminal.
 
 With `--json`, the run prints its result as JSON on standard output: the outcome, the exit code, each patch's result, and the report's path.
-xref:user/headless.adoc[Run debaser headless] covers that mode.
+xref:user/headless.adoc[Running headless] covers that mode.
 
 == Status and limits
 
 debaser is at version {debaser-version}.
-xref:user/install.adoc[Install debaser] builds the debaser source this guide was checked against with Cargo, so the executable matches these pages.
+Release binaries ship for macOS and Linux through Homebrew, AUR, and COPR, and as GitHub release downloads; building from source needs the Rust toolchain.
+xref:user/install.adoc[Install debaser] covers each way to install it.
+
+debaser does not read the state files that 0.1.x left behind: a command that finds them stops with exit code 1 before changing anything and prints the commands for a fresh start.
 Pull request sources work with GitHub only.
 Only one debaser command that changes your clone or debaser's files runs at a time per xref:overview/concepts.adoc#data-directory[data directory], which by default means per clone.
 
 == Where to go next
 
-* xref:overview/why.adoc[Why debaser]: the situations debaser is for, and the tools and practices it builds on.
-* xref:overview/how-it-works.adoc[How a build works]: each phase of a `debaser build`, and what can stop it.
-* xref:overview/concepts.adoc[Key concepts]: the terms the rest of the guide uses.
-* xref:user/index.adoc[User guide]: keep a patched build of a project, from the first patch list to recovering from a stopped run.
-* xref:recipe-author/index.adoc[Recipe author guide]: write the recipe that tells debaser how to check, build, and install a project.
+* If you keep a patched build: start with the xref:user/index.adoc[User guide]; xref:user/install.adoc[Install debaser] and xref:user/first-build.adoc[Your first build] are your first two pages.
+* If you teach debaser a project: start with the xref:recipe-author/index.adoc[Recipe author guide]; xref:recipe-author/quickstart.adoc[Quickstart: write a recipe] walks you through a first recipe.
+* If you want the background first: xref:overview/why.adoc[Why debaser] explains where the approach comes from, xref:overview/how-it-works.adoc[How a build works] walks one build, and xref:overview/concepts.adoc[Key concepts] defines the terms.
 
 include::ROOT:partial$baseline-note.adoc[]
