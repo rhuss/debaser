@@ -18,7 +18,7 @@ use crate::live::term::{Tone, paint};
 use crate::plugins::sources::parse::source_key;
 use crate::run::propose::compute_proposal;
 use crate::run::r#where::refuse_while_running;
-use crate::views::propose::{Verdict, hint, render, verdict};
+use crate::views::propose::{Verdict, hint, render, verdict, why_unchanged};
 
 /// The option combinations `move` takes (FR-006).
 fn check_options(o: &Options) -> Result<()> {
@@ -219,7 +219,7 @@ pub fn proposed(
         )));
     }
     if moved.is_empty() {
-        return Ok(with(&verdict(
+        let best = verdict(
             "the current order is already the best order found",
             if p.counts.proposed == 0 {
                 Verdict::Good
@@ -227,7 +227,8 @@ pub fn proposed(
                 Verdict::Warn
             },
             color,
-        )));
+        );
+        return Ok(with(&format!("{best}{}", why_unchanged(&p, color))));
     }
     let mut lines = shown.clone();
     lines.push(String::new());

@@ -401,12 +401,18 @@ fn a_failing_harness_at_an_acceptance_check_offers_its_own_call_to_run_by_hand()
         .unwrap_or_else(|| panic!("no fix block in {out}"));
     let cmd = h.path.display().to_string();
     assert!(
-        fix.starts_with(&format!("    cd {} && {cmd} ", w.clone.display())),
+        fix.starts_with(&format!(
+            "    cd {} && ( export DEBASER_TASK=acceptance DEBASER_PROMPT=",
+            w.clone.display()
+        )),
         "{fix}"
     );
+    assert!(fix.contains(&format!(" {cmd} ")), "{fix}");
     let prompt = fix
         .split_whitespace()
-        .find(|t| t.ends_with("-acceptance.md"))
+        // The env assignments (DEBASER_TASK=, DEBASER_PROMPT=) are not paths;
+        // a path containing '=' stays a candidate.
+        .find(|t| t.ends_with("-acceptance.md") && !t.starts_with("DEBASER_"))
         .unwrap_or_else(|| panic!("no acceptance prompt in {fix}"));
     assert!(std::path::Path::new(prompt).is_file(), "{prompt}");
     let log = out

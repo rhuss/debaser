@@ -4,7 +4,7 @@ debaser stopped: merge conflict in right
     debaser continue
 
   Or let an agent do it:
-    cd <ROOT>/clone-debaser && /nonexistent/harness <DIR>/reports/20261104-100000/fix-conflict.md
+    cd <ROOT>/clone-debaser && ( export DEBASER_TASK=conflict DEBASER_PROMPT=<DIR>/reports/20261104-100000/fix-conflict.md; exec /nonexistent/harness <DIR>/reports/20261104-100000/fix-conflict.md )
 
   Undo the run: debaser rollback
 

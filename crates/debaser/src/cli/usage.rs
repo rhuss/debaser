@@ -69,6 +69,13 @@ commands:
   import <file> [--into <dir>] [--branch <name>] [--yes] [--json]
                         create a patch list from an exported file, cloning
                         upstream outside a clone; prints what to run next
+  config [<key path>] [--json]
+                        show every setting, its value and whether it is a
+                        built-in default or set
+  config set <key> <value>
+                        change one setting; a command is split like a shell
+                        command line
+  config unset <key>    return one setting to its built-in default
 
 options:
   --dir <path>          debaser's directory (default: <git-common-dir>/debaser,

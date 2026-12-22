@@ -428,7 +428,7 @@ pub fn accept_loop(ctx: &Context, run: &mut RunState) -> Result<Accepted> {
                 on_activity: on_activity.as_deref(),
             },
         )?;
-        let verdict = judge(&call, h.timeout_seconds, || {
+        let verdict = judge(&call, h.timeout, || {
             accept_fix(&repo, &at, &before, &exclude, &leftovers)
         })?;
         harness_end(ctx, &live, call.usage, &verdict);
@@ -498,8 +498,15 @@ pub fn accept_loop(ctx: &Context, run: &mut RunState) -> Result<Accepted> {
     });
     view.details = details();
     // No fix prompt is written for an acceptance check: the harness's own prompt is run by hand.
-    let by_hand = last_call(run, HarnessTask::Acceptance, &p.display)
-        .map(|u| rerun(ctx, &ctx.repo, &h, &call_files(&run.report_dir, u.call, u.kind).prompt));
+    let by_hand = last_call(run, HarnessTask::Acceptance, &p.display).map(|u| {
+        rerun(
+            ctx,
+            HarnessTask::Acceptance.as_str(),
+            &ctx.repo,
+            &h,
+            &call_files(&run.report_dir, u.call, u.kind).prompt,
+        )
+    });
     let tries = failed_tries(run, HarnessTask::Acceptance, &p.display);
     harness_cause(ctx, &mut view, &h, &tries, broken.as_ref(), by_hand.as_deref());
     view.by_hand = Some(fix_by_hand(!view.fix.is_empty()));

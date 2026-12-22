@@ -208,7 +208,7 @@ pub struct StubHarness {
     pub body: Option<String>,
     pub kind: Option<String>,
     pub attempts: Option<u32>,
-    pub timeout_seconds: Option<f64>,
+    pub timeout: Option<f64>,
 }
 
 /// `false` switches a recipe table off, a table sets it.
@@ -1334,8 +1334,8 @@ impl World {
         if let Some(n) = h.attempts {
             harness.insert("attempts".into(), serde_json::json!(n));
         }
-        if let Some(t) = h.timeout_seconds {
-            harness.insert("timeout_seconds".into(), serde_json::json!(t));
+        if let Some(t) = h.timeout {
+            harness.insert("timeout".into(), serde_json::json!(t));
         }
         let mut top = serde_json::Map::new();
         top.insert("harness".into(), serde_json::Value::Object(harness));
@@ -1361,7 +1361,7 @@ impl World {
     fn key_for(&self, key: &str) -> String {
         match (self.format, key) {
             (Format::V1, "base_recipe") => "recipe".into(),
-            (Format::V1, "timeout_seconds") => "timeoutSeconds".into(),
+            (Format::V1, "timeout") => "timeoutSeconds".into(),
             _ => key.into(),
         }
     }
@@ -1917,14 +1917,14 @@ mod tests {
     fn patch_list_edits_wait_for_the_file_and_use_the_binarys_key_names() {
         for (format, recipe_key, timeout_key) in [
             (Format::V1, "recipe", "timeoutSeconds"),
-            (Format::V2, "base_recipe", "timeout_seconds"),
+            (Format::V2, "base_recipe", "timeout"),
         ] {
             let mut w = World::new(format).unwrap();
             let set: toml::Table = toml::from_str("base_recipe = \"bun-ts\"\nrebase = \"off\"").unwrap();
             w.apply(&Action::PatchList(set)).unwrap();
             w.apply(&Action::StubHarness(StubHarness {
                 script: vec!["take_theirs".into(), "keep_args".into()],
-                timeout_seconds: Some(5.0),
+                timeout: Some(5.0),
                 ..Default::default()
             }))
             .unwrap();

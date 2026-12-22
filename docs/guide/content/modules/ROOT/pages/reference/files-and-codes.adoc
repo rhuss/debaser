@@ -72,6 +72,7 @@ xref:user/patch-list.adoc#where[Where the patch list lives] explains both settin
 
 |`patches.json`
 |The patch list and the per-project settings, see xref:reference/patches-json.adoc[`patches.json`].
+`debaser config` reads and changes every setting without an editor; the harness keys are `harness.kind`, the optional `harness.command`, and `harness.timeout` (a duration such as `15m`, in place of the old `timeout_seconds`).
 
 |`recipe.toml`
 |The local recipe, when you write one, see xref:reference/recipe-toml.adoc[Recipe file].

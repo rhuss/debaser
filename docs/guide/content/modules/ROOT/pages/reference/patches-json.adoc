@@ -217,7 +217,9 @@ See xref:user/patch-list.adoc#pin-a-release[Pin a release and share the list].
 [#harness]
 == `harness`
 
-When `harness` is present, it needs `command`.
+A `harness` section may name an agent, set the limits, or both.
+A `harness` value that is not an object: `harness must be an object`.
+With neither `kind` nor `command` it sets only the limits.
 See xref:recipe-author/harness.adoc[Setting up the harness].
 
 [cols="1,1,2,3",options="header"]
@@ -226,22 +228,27 @@ See xref:recipe-author/harness.adoc[Setting up the harness].
 
 |`harness.command`
 |array of strings
-|required
-|The agent command, one element per argument.
+|the `kind`'s built-in call
+|The agent command, one element per argument; it replaces the built-in call.
 `+{prompt_file}+` in an argument becomes the prompt file's path.
-Empty or not strings: `harness.command must be a non-empty array of strings`.
+Empty, not strings, or an empty program name: `harness.command must be a non-empty array of strings`.
+Arguments after the program may be empty strings.
+A `plain` kind without a command: `harness.command is required when kind is plain`.
 
 |`harness.kind`
 |string
-|`plain`
-|The adapter: `claude`, `codex`, `pi`, `opencode`, or `plain`.
+|none; `plain` when a command is set without a kind
+|The agent and adapter: `claude`, `codex`, `pi`, `opencode`, or `plain`.
+A named kind with no command runs its built-in call.
 Other values: `harness.kind must be one of claude, codex, pi, opencode, plain`.
 
-|`harness.timeout_seconds`
-|number
-|`900`
-|Seconds one agent call may run.
-Must be positive: `harness.timeout_seconds must be a positive number`.
+|`harness.timeout`
+|duration string or whole number
+|`15m`
+|How long one agent call may run: whole seconds (`900`), or integer `s`, `m` and `h` units, also combined (`90s`, `10m`, `1h30m`).
+The file keeps the value as written.
+Zero, negative, fractions, days, other units and values above 4294967295 seconds: `harness.timeout must be a duration: 900, 90s, 10m or 1h30m`.
+The old key is refused by name: `harness.timeout_seconds is now harness.timeout`.
 The value applies to every task, including those in `harness.tasks`; a task entry cannot set its own.
 
 |`harness.attempts`
@@ -250,24 +257,28 @@ The value applies to every task, including those in `harness.tasks`; a task entr
 |The most attempts the agent gets on one problem.
 Must be positive: `harness.attempts must be a positive number`.
 debaser rounds a fraction down, and a value that rounds down below 1 is refused: `harness.attempts must be at least 1`.
+A value above 4294967295: `harness.attempts must be at most 4294967295`.
 The value applies to every task, including those in `harness.tasks`; a task entry cannot set its own.
 
 |`harness.tasks`
 |object
 |none: every task uses the top-level `command` and `kind`
 |Keys: `conflict` (merge conflicts), `check` (failing recipe steps), `acceptance` (failing acceptance checks), `rebase` (own-branch rebases).
+Each entry names a `kind`, a `command`, or both; an entry that names neither counts as none, so the task uses the top-level harness.
 Other keys: `harness.tasks.<name> is not a task (conflict, check, acceptance, rebase)`.
+A limit in a task entry is refused: `harness.tasks.<task>.timeout is not a task setting (kind, command)`.
 See xref:recipe-author/harness.adoc#per-task[A different agent per task].
 
 |`harness.tasks.<task>.command`
 |array of strings
-|required in a task entry
+|the task's `kind`'s built-in call
 |As `harness.command`; the message names the task: `harness.tasks.<task>.command must be a non-empty array of strings`.
 
 |`harness.tasks.<task>.kind`
 |string
-|`plain`, not the top-level `kind`
+|`plain` for an entry with a command only; not the top-level `kind`
 |As `harness.kind`.
+A `plain` kind without a command: `harness.tasks.<task>.command is required when kind is plain`.
 |===
 
 [#publish]
@@ -485,7 +496,7 @@ The keys are in the order debaser writes them (see <<what-writes-the-file>>).
   "harness": { <7>
     "command": ["claude", "-p", "Follow the instructions in {prompt_file}", "--allowedTools", "Read,Edit,Bash(bun test:*)"],
     "kind": "claude",
-    "timeout_seconds": 900,
+    "timeout": "15m",
     "attempts": 3,
     "tasks": {
       "rebase": { "command": ["codex", "exec", "--sandbox", "workspace-write", "Follow the instructions in {prompt_file}"], "kind": "codex" } <8>

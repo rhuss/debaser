@@ -6,6 +6,7 @@
 
 pub mod add;
 pub mod build;
+pub mod config;
 pub mod continue_cmd;
 pub mod export;
 pub mod import;
@@ -70,6 +71,7 @@ pub fn run(verb: &Verb, ctx: &mut Context, o: &Options) -> Result<Outcome> {
         "trust" => trust::run(ctx),
         "pin" => pin::run(ctx, o),
         "export" => export::run(ctx, o),
+        "config" => config::run(ctx, o),
         name => Err(Error::msg(format!("{name} is not ported to this build yet"))),
     }
 }

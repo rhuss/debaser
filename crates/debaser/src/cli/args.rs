@@ -144,8 +144,9 @@ impl Verb {
 use Opt::*;
 
 /// Every command, as `src/cli/commands/index.ts:110-122` lists them, plus
-/// `push` (spec 013), and `pin`, `export` and `import` (spec 014).
-pub const VERBS: [Verb; 16] = [
+/// `push` (spec 013), `pin`, `export` and `import` (spec 014), and `config`
+/// (spec 015).
+pub const VERBS: [Verb; 17] = [
     Verb {
         name: "add",
         accepts: &[Pin, Upstream, Description, After, Before],
@@ -262,6 +263,14 @@ pub const VERBS: [Verb; 16] = [
         name: "import",
         accepts: &[Into, Branch, Yes, Json],
         positionals: 1,
+        locks: false,
+    },
+    // `config [<key path>]`, `config set <key> <value>`, `config unset <key>`.
+    // Reading takes no lock; `set`/`unset` take it themselves (spec 015, R5).
+    Verb {
+        name: "config",
+        accepts: &[Json],
+        positionals: 3,
         locks: false,
     },
 ];

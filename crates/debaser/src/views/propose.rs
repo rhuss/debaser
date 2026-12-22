@@ -80,31 +80,35 @@ fn counts(current: usize, proposed: usize, color: bool) -> String {
 
 pub fn render(p: &Proposal, names: &[String], color: bool) -> Vec<String> {
     let entry = |index: usize, at: usize, tone: Option<Tone>| Cell::toned(format!("{} {}", at + 1, names[index]), tone);
-    // A patch that conflicts with upstream is red; one in a conflict no order avoids, yellow.
-    let trouble = |index: usize| {
+    // A patch that conflicts with upstream is red: it needs a rebase whatever the order.
+    let tone = |index: usize, otherwise: Option<Tone>| {
         if p.upstream.iter().any(|u| u.index == index) {
             Some(Tone::Red)
-        } else if p.unavoidable.iter().any(|u| u.a == index || u.b == index) {
-            Some(Tone::Yellow)
         } else {
-            None
+            otherwise
         }
     };
+    // On a terminal an unchanged order is one column: two equal ones only hide that nothing moved.
+    let unchanged = color && p.proposed == p.current;
     let rows: Vec<Vec<Cell>> = p
         .current
         .iter()
         .enumerate()
         .map(|(at, &index)| {
-            let kept = p.proposed[at] == index;
-            let (current, proposed) = (index, p.proposed[at]);
-            let current_tone = trouble(current).or(if kept { Some(Tone::Dim) } else { None });
-            // A moved patch stays cyan on the proposed side unless upstream conflicts with it.
-            let proposed_tone = match trouble(proposed) {
-                Some(Tone::Red) => Some(Tone::Red),
-                _ if !kept => Some(Tone::Cyan),
-                t => t.or(Some(Tone::Dim)),
+            if unchanged {
+                return vec![entry(index, at, tone(index, None))];
+            }
+            let proposed = p.proposed[at];
+            // Rows that kept their place are dimmed; a moved patch is cyan on the proposed side.
+            let (current_tone, proposed_tone) = if proposed == index {
+                (Some(Tone::Dim), Some(Tone::Dim))
+            } else {
+                (None, Some(Tone::Cyan))
             };
-            vec![entry(current, at, current_tone), entry(proposed, at, proposed_tone)]
+            vec![
+                entry(index, at, tone(index, current_tone)),
+                entry(proposed, at, tone(proposed, proposed_tone)),
+            ]
         })
         .collect();
     let mut lines = vec![
@@ -115,9 +119,14 @@ pub fn render(p: &Proposal, names: &[String], color: bool) -> Vec<String> {
         ),
         String::new(),
     ];
+    let header: &[&str] = if unchanged {
+        &["ORDER (unchanged)"]
+    } else {
+        &["CURRENT", "PROPOSED"]
+    };
     lines.extend(indent(
         table(
-            &["CURRENT", "PROPOSED"],
+            header,
             &rows,
             TableOpts {
                 color,
@@ -186,6 +195,21 @@ pub fn verdict(text: &str, v: Verdict, color: bool) -> String {
     }
 }
 
+/// Why the current order stays when nothing moved, dimmed after the verdict on
+/// a terminal: the pairs that conflict whatever the order. Empty off a terminal.
+pub fn why_unchanged(p: &Proposal, color: bool) -> String {
+    let n = p.unavoidable.len();
+    if !color || n == 0 {
+        return String::new();
+    }
+    let pairs = if n == 1 {
+        "1 pair conflicts whatever the order".to_string()
+    } else {
+        format!("{n} pairs conflict whatever the order")
+    };
+    paint(&format!(" ({pairs})"), Some(Tone::Dim), true)
+}
+
 /// `before`, the command `command` in bold, then `after`; the rest dimmed.
 pub fn hint(before: &str, command: &str, after: &str, color: bool) -> String {
     format!(
@@ -229,6 +253,20 @@ mod tests {
     }
 
     #[test]
+    fn an_unchanged_order_is_one_column_on_a_terminal_and_two_in_plain_output() {
+        let mut p = proposal();
+        p.proposed = p.current.clone();
+        let colored = render(&p, &names(), true);
+        assert!(colored.iter().any(|l| l.contains("ORDER (unchanged)")));
+        assert!(!colored.iter().any(|l| l.contains("PROPOSED")));
+        assert!(colored.iter().any(|l| l.contains("1 a") && !l.contains("1 a        ")));
+        assert_eq!(why_unchanged(&p, false), "");
+        assert!(why_unchanged(&p, true).contains("(1 pair conflicts whatever the order)"));
+        let plain = render(&p, &names(), false);
+        assert!(plain.contains(&"  CURRENT        PROPOSED".to_string()), "{plain:?}");
+    }
+
+    #[test]
     fn plain_output_has_no_escape_codes_and_reads_as_before() {
         let lines = render(&proposal(), &names(), false);
         assert!(lines.iter().all(|l| !l.contains('\x1b')));
@@ -253,10 +291,10 @@ mod tests {
         // Row 3 kept its place but conflicts with upstream: red on both sides.
         let kept = lines.iter().find(|l| l.contains("3 c")).unwrap();
         assert!(kept.contains("\x1b[31m3 c"), "{kept:?}");
-        // Row 1 moved: the proposed side is cyan; a, in a conflict no order avoids, is yellow.
+        // Row 1 moved: plain on the current side, cyan on the proposed side.
         let moved = lines.iter().find(|l| l.contains("1 a")).unwrap();
+        assert!(moved.contains("1 a") && !moved.contains("\x1b[2m1 a"), "{moved:?}");
         assert!(moved.contains("\x1b[36m1 b"), "{moved:?}");
-        assert!(moved.contains("\x1b[33m1 a"), "{moved:?}");
         // The proposed count, lower than the current one, is green (#9ece6a).
         assert!(lines.last().unwrap().contains("\x1b[38;2;158;206;106m1"));
         assert!(verdict("done", Verdict::Good, true).contains('✓'));
