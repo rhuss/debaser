@@ -1253,6 +1253,7 @@ mod tests {
                     patch: "#231".into(),
                     others: vec!["#232".into()],
                 }]),
+                unattributed: None,
             },
             Fix {
                 step: "test".into(),
@@ -1266,6 +1267,7 @@ mod tests {
                     patch: "#233".into(),
                     others: vec!["#234".into()],
                 }]),
+                unattributed: None,
             },
         ];
         assert_eq!(attribution_summary_for_fixes(&fixes), "clashes: 2 groups");
@@ -1285,6 +1287,7 @@ mod tests {
             log: Some(log.display().to_string()),
             acceptance: None,
             attribution: None,
+            unattributed: None,
         });
         let sink_events = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let captured = sink_events.clone();

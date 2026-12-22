@@ -1,5 +1,7 @@
 //! Which patches a failure points at (port of `src/steps/attribute.ts`).
 
+pub mod search;
+
 use std::path::Path;
 
 use crate::core::context::Context;

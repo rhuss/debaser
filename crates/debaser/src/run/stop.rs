@@ -189,6 +189,7 @@ fn blame(ctx: &Context, run: &RunState, f: &StepFailure, known: Option<StopFailu
                 patch: patch.clone(),
                 others: Vec::new(),
             }],
+            unattributed: None,
         });
     }
     ctx.progress(&format!("working out which patches {} fails on", f.step));
@@ -199,6 +200,7 @@ fn blame(ctx: &Context, run: &RunState, f: &StepFailure, known: Option<StopFailu
         head: at,
         log: log_text,
         attribution,
+        unattributed: None,
     })
 }
 
