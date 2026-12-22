@@ -863,6 +863,12 @@ impl World {
             ("GIT_AUTHOR_DATE", date.clone()),
             ("GIT_COMMITTER_DATE", date),
             ("GIT_CONFIG_NOSYSTEM", "1".into()),
+            // On macOS, git composes its arguments when this is on, and `git init`
+            // turns it on there. A merge message with combining marks then gets
+            // other bytes, and so another commit ID, than on Linux.
+            ("GIT_CONFIG_COUNT", "1".into()),
+            ("GIT_CONFIG_KEY_0", "core.precomposeunicode".into()),
+            ("GIT_CONFIG_VALUE_0", "false".into()),
         ]
         .into_iter()
         .map(|(k, v)| (k.to_string(), v))

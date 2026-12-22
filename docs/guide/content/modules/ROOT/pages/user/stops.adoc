@@ -195,10 +195,16 @@ With no harness configured for failing steps, the run stops with exit 3.
 
 The stop names the step, its command, and its log.
 Before it stops, debaser works out which patches to blame.
-It takes each merged patch that touches a file the failure names and runs the step with that patch alone on upstream.
-The `caused by:` line then reads `<patch> fails alone on upstream` for a patch that fails by itself.
-When no patch fails alone, the line reads `<patch> and <patch> only together` when several patches touch the named files, or `<patch> together with the other patches` when only one does.
-When no merged patch touches a file the failure names, the line is missing.
+It finds the merge that brought the failure in, runs that patch alone on upstream, and, when it passes there, looks for the patch it clashes with.
+xref:recipe-author/harness-verification.adoc#handoffs[Handoffs per patch] explains the steps.
+The `caused by:` line names every result:
+
+* `<patch> fails alone on upstream` for a patch that fails by itself.
+* `<patch> and <patch> only together` for patches that fail only when both are merged.
+Several clashes are listed one after the other, for example `#1 fails alone on upstream; #2 and #3 only together`.
+* `<patch> together with the other patches` when debaser found the patch, but not which other one it clashes with.
+* `not attributed: <reason>` when debaser can name no patch, for example because the failure did not reproduce.
+
 The blamed patches get a handoff each, and the stop writes a prompt for an agent with the run's patches and the end of the log.
 
 To go on, fix the failure in the build directory and let `debaser continue` commit the fix.

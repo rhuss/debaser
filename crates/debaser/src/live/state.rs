@@ -12,7 +12,7 @@ use crate::core::runstate::{
 };
 use crate::core::text::{js_round, js_trim};
 use crate::live::events::{
-    BeginCommand, HarnessState, ItemState, Links, RetryWhy, RunEvent, Stage, StageState, Upstream,
+    AttributePhase, BeginCommand, HarnessState, ItemState, Links, RetryWhy, RunEvent, Stage, StageState, Upstream,
 };
 use crate::live::term::Tone;
 use crate::plugins::harness::{HarnessKind, Usage};
@@ -537,17 +537,25 @@ pub fn apply(state: &LiveState, event: &RunEvent, now_ms: u64) -> LiveState {
         }
         RunEvent::AttributeProgress {
             step,
+            phase,
             patch,
+            other,
             index,
             total,
         } => {
             let st = stage_of(&mut next, Stage::Attribute);
-            st.summary = Some(match (patch, index, total) {
-                (Some(patch), Some(index), Some(total)) => {
-                    format!("{step}: patch {index} of {total} · {patch}")
-                }
-                (_, _, Some(0)) => format!("{step}: not attributed"),
-                _ => format!("working out which patches the {step} fix answered"),
+            let patch = patch.as_deref().unwrap_or_default();
+            let other = other.as_deref().unwrap_or_default();
+            let place = match (index, total) {
+                (Some(index), Some(total)) => format!(" {index} of {total}"),
+                _ => String::new(),
+            };
+            st.summary = Some(match phase {
+                Some(AttributePhase::Reproduce) => format!("{step}: reproducing"),
+                Some(AttributePhase::Search) => format!("{step}: merge{place} · {patch}"),
+                Some(AttributePhase::Alone) => format!("{step}: {patch} alone"),
+                Some(AttributePhase::Pair) => format!("{step}: pair{place} · {patch} + {other}"),
+                None => format!("working out which patches the {step} fix answered"),
             });
             next
         }
@@ -1859,31 +1867,44 @@ mod tests {
         let initial = initial();
         assert!(!initial.stages.iter().any(|s| s.name == Stage::Attribute));
         let started = apply(&initial, &stage(Stage::Attribute, StageState::Start), 10);
-        let progress = RunEvent::AttributeProgress {
-            step: "test".into(),
-            patch: Some("#231".into()),
-            index: Some(2),
-            total: Some(5),
-        };
-        let s = apply(&started, &progress, 20);
-        assert_eq!(s.stages.last().map(|st| st.name), Some(Stage::Attribute));
-        assert_eq!(
-            stage_view(&s, Stage::Attribute).summary.as_deref(),
-            Some("test: patch 2 of 5 · #231")
-        );
-        let no_candidate = apply(
-            &started,
-            &RunEvent::AttributeProgress {
+        assert_eq!(started.stages.last().map(|st| st.name), Some(Stage::Attribute));
+        assert_eq!(initial.stages.len() + 1, started.stages.len());
+    }
+
+    #[test]
+    fn the_attribute_row_names_the_phase_and_what_is_tried() {
+        let started = apply(&initial(), &stage(Stage::Attribute, StageState::Start), 10);
+        let row = |phase, patch: Option<&str>, other: Option<&str>, place: Option<(usize, usize)>| {
+            let progress = RunEvent::AttributeProgress {
                 step: "test".into(),
-                patch: None,
-                index: None,
-                total: Some(0),
-            },
-            30,
+                phase,
+                patch: patch.map(String::from),
+                other: other.map(String::from),
+                index: place.map(|(index, _)| index),
+                total: place.map(|(_, total)| total),
+            };
+            let s = apply(&started, &progress, 20);
+            stage_view(&s, Stage::Attribute).summary.clone().unwrap()
+        };
+        assert_eq!(
+            row(None, None, None, None),
+            "working out which patches the test fix answered"
         );
         assert_eq!(
-            stage_view(&no_candidate, Stage::Attribute).summary.as_deref(),
-            Some("test: not attributed")
+            row(Some(AttributePhase::Reproduce), None, None, None),
+            "test: reproducing"
+        );
+        assert_eq!(
+            row(Some(AttributePhase::Search), Some("#93"), None, Some((2, 11))),
+            "test: merge 2 of 11 · #93"
+        );
+        assert_eq!(
+            row(Some(AttributePhase::Alone), Some("#170"), None, None),
+            "test: #170 alone"
+        );
+        assert_eq!(
+            row(Some(AttributePhase::Pair), Some("#170"), Some("#93"), Some((1, 3))),
+            "test: pair 1 of 3 · #170 + #93"
         );
     }
 

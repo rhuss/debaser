@@ -460,3 +460,39 @@ Ideas captured from code reviews for future brainstorming.
 - **Summary**: A publish target on another remote whose branch matches the integration or upstream branch needs a placeholder branch first, because a new target starts on origin.
 
 > Letting `config set publish.remote` come before the branch would remove the detour.
+
+### one-list-of-failed-tests
+
+- **Source**: deep-review
+- **Date**: 2026-12-22
+- **Reference**: 016-attribution-precision
+- **Summary**: `ParsedFailure` holds the failed tests twice, as `failed_tests` and as `failures`, and only parser tests read the first.
+
+> One list whose entries may lack a file would keep a new parser from filling only half of it.
+
+### reuse-attribution-results-of-the-same-tree
+
+- **Source**: deep-review
+- **Date**: 2026-12-22
+- **Reference**: 016-attribution-precision
+- **Summary**: An attribution can run the step on the same tree up to three times (reproduction, last merge, first patch alone).
+
+> Comparing tree ids would save these runs, but the spec asks for them, so it needs a sentence first.
+
+### attribution-error-after-a-finished-build
+
+- **Source**: deep-review
+- **Date**: 2026-12-22
+- **Reference**: 016-attribution-precision
+- **Summary**: An error while attributing (a full disk, for example) ends a finished build before its report is written.
+
+> Reporting the fix as not attributed and going on would keep the report and the handoffs.
+
+### unused-attribution-run-times
+
+- **Source**: deep-review
+- **Date**: 2026-12-22
+- **Reference**: 016-attribution-precision
+- **Summary**: The time of every attribution run is still saved to the timing history, and nothing reads it from there.
+
+> Drop the items when the history is written, or say that they are kept for diagnosis.

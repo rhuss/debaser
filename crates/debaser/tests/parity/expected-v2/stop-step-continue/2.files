@@ -1,4 +1,4 @@
-file fix-typecheck.md 1451
+file fix-typecheck.md 1411
 # Fix a failing step in a patched widget build
 
 debaser rebuilt this checkout (the current directory) from upstream plus a
@@ -9,7 +9,7 @@ merges are committed.
 - Step: typecheck
 - Command: `sh -c ! grep -rqs BROKEN --include=*.txt .`
 - What fails: see the output below
-- Cause: not worked out: no merged patch touches the files the failure names
+- Cause: bad fails alone on upstream
 - Attempt: by hand, after the run stopped
 - Build directory: <ROOT>/clone-debaser
 
@@ -37,6 +37,46 @@ authors get handoffs for the lasting fix.
 - Do not edit any patch branch.
 - You are working in the build directory <ROOT>/clone-debaser. Do not run debaser yourself. When the command passes, stop and say briefly what was wrong and what you changed; the user then runs `debaser continue`, which commits the fix and verifies the build again.
 
+file handoffs/bad.md 798
+# Handoff: bad
+
+- Kind: build-drift
+- Patch: about bad (branch bad)
+- Upstream: 881959f base
+- Build directory: <ROOT>/clone-debaser
+
+## Problem
+
+`sh -c ! grep -rqs BROKEN --include=*.txt .` (typecheck) failed in the patched build:
+
+```text
+$ sh -c ! grep -rqs BROKEN --include=*.txt .
+```
+
+## Cause
+
+upstream main moved on
+
+## Fix applied in the patched build
+
+none; the patched build stopped on it
+
+## Prompt
+
+Run this in the checkout of branch bad:
+
+> With this branch merged alone onto the latest upstream main, `sh -c ! grep -rqs BROKEN --include=*.txt .` fails. Update the branch onto upstream main and fix it.
+>
+> Changes go into this patch's branch, never into the integration branch,
+> which is regenerated on every build. Commit the fix on branch bad and
+> push it so the PR picks it up.
+
+path isolated/attribute-stop-alone-0cf6726-install.log
+path isolated/attribute-stop-alone-0cf6726-typecheck.log
+path isolated/attribute-stop-at-0cf6726-install.log
+path isolated/attribute-stop-at-0cf6726-typecheck.log
+path isolated/attribute-stop-reproduce-full-install.log
+path isolated/attribute-stop-reproduce-full-typecheck.log
 path isolated/upstream-install.log
 path isolated/upstream-typecheck.log
 path result.json

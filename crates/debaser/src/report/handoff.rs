@@ -76,7 +76,8 @@ fn unique(values: impl Iterator<Item = String>) -> Vec<String> {
 }
 
 /// One handoff per patch (FR-026): several problems of one patch become one
-/// file, each problem, cause, fix and task in turn.
+/// file, each problem, cause, fix and task in turn. A problem several of them
+/// share (one failure, several clashes) is shown once.
 pub fn combine(list: Vec<Handoff>) -> Vec<Handoff> {
     let mut groups: Vec<Vec<Handoff>> = Vec::new();
     for h in list {
@@ -91,14 +92,19 @@ pub fn combine(list: Vec<Handoff>) -> Vec<Handoff> {
             if group.len() == 1 {
                 return group.into_iter().next().unwrap_or_else(|| unreachable!());
             }
+            let problems = unique(group.iter().map(|h| h.problem.clone()));
+            let problem = if let [one] = problems.as_slice() {
+                one.clone()
+            } else {
+                let numbered = problems.iter().enumerate().map(|(i, problem)| {
+                    let kinds = group.iter().filter(|h| h.problem == *problem).map(|h| h.kind.clone());
+                    format!("{}. ({}) {problem}", i + 1, unique(kinds).join(", "))
+                });
+                numbered.collect::<Vec<_>>().join("\n\n")
+            };
             Handoff {
                 kind: unique(group.iter().map(|h| h.kind.clone())).join(", "),
-                problem: group
-                    .iter()
-                    .enumerate()
-                    .map(|(i, h)| format!("{}. ({}) {}", i + 1, h.kind, h.problem))
-                    .collect::<Vec<_>>()
-                    .join("\n\n"),
+                problem,
                 cause: unique(group.iter().map(|h| h.cause.clone())).join("; "),
                 fix: unique(group.iter().map(|h| h.fix.clone())).join("\n\n"),
                 task: unique(group.iter().map(|h| h.task.clone())).join("\n>\n> "),
@@ -401,6 +407,35 @@ mod tests {
         assert_eq!(mine.fix, "none");
         assert_eq!(mine.task, "task 1\n>\n> task 3\n>\n> task 4");
         assert_eq!(combined[1], handoff("other", "build-clash", 2));
+    }
+
+    #[test]
+    fn a_problem_several_entries_share_is_shown_once_with_every_cause_and_task() {
+        let entry = |kind: &str, n: u32, problem: &str| Handoff {
+            problem: problem.into(),
+            cause: format!("cause {n}"),
+            ..handoff("mine", kind, n)
+        };
+        let clashes = vec![
+            entry("build-clash", 1, "`test` failed"),
+            entry("build-clash", 2, "`test` failed"),
+        ];
+        let mine = &combine(clashes.clone())[0];
+        assert_eq!(mine.problem, "`test` failed");
+        assert_eq!(mine.kind, "build-clash");
+        assert_eq!(mine.cause, "cause 1; cause 2");
+        assert_eq!(mine.task, "task 1\n>\n> task 2");
+        let mut all = vec![
+            entry("rebase", 3, "conflicts"),
+            entry("build-drift", 4, "`test` failed"),
+        ];
+        all.extend(clashes);
+        let mine = &combine(all)[0];
+        assert_eq!(
+            mine.problem,
+            "1. (rebase) conflicts\n\n2. (build-drift, build-clash) `test` failed"
+        );
+        assert_eq!(mine.cause, "cause 3; cause 4; cause 1; cause 2");
     }
 
     #[test]

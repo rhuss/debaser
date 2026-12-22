@@ -179,10 +179,12 @@ Without `artifact.path`, it is `debaser-output` in that tree.
 |On a full run, the step's `tests` list.
 Without `tests`, it becomes nothing, so the test runner runs all tests.
 On the rerun of a failing step, the failing test files, when debaser narrows the rerun to them (see <<failure-parsers-and-the-flaky-rerun>>).
+Also the failing test files when debaser looks for the patches a failure belongs to (see xref:recipe-author/harness-verification.adoc#handoffs[Handoffs per patch]).
 |===
 
 The tree a step runs in is usually the build directory.
-When debaser reruns a step on plain upstream (the fetched upstream commit without any patches merged), or runs it with one patch alone on upstream to find the patch that broke it, it runs the step in a throwaway worktree.
+When debaser reruns a step on plain upstream (the fetched upstream commit without any patches merged), it runs the step in a throwaway worktree.
+It does the same when it runs the step at earlier merges, or with one or two patches on upstream, to find the patches that broke it.
 When it runs the steps on one of xref:user/own-branches.adoc[your own branches] after rebasing it, it uses the worktree it rebased that branch in.
 `+{root}+` and `+{artifact}+` follow the tree.
 

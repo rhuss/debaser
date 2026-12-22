@@ -56,6 +56,7 @@ pub fn commit_agent_fix(
         log: Some(log.to_string()),
         acceptance: acceptance.map(String::from),
         attribution: None,
+        unattributed: None,
     });
     event(&mut run.events, "agent-fix", acceptance, Some(step), Some(sha));
     run.harness.current = None;

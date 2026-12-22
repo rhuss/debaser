@@ -2184,7 +2184,9 @@ pub fn done_line(ok: bool, artifact: Option<&str>, width: usize, color: bool) ->
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::live::events::{BeginCommand, HarnessState, ItemState, Links, RunEvent, StageState, Upstream};
+    use crate::live::events::{
+        AttributePhase, BeginCommand, HarnessState, ItemState, Links, RunEvent, StageState, Upstream,
+    };
     use crate::live::state::{apply, initial, rebase_item, rebase_summary};
     use crate::plugins::harness::{HarnessKind, Usage};
     use crate::timings::{Command, Estimate, HistoryRun};
@@ -4962,14 +4964,16 @@ mod tests {
     }
 
     #[test]
-    fn a_running_attribute_stage_shows_the_fix_and_candidate() {
+    fn a_running_attribute_stage_shows_the_phase_and_the_patch() {
         let state = running(B::default());
         let state = apply(&state, &stage(Stage::Attribute, StageState::Start), NOW);
         let state = apply(
             &state,
             &RunEvent::AttributeProgress {
                 step: "test".into(),
+                phase: Some(AttributePhase::Search),
                 patch: Some("#231".into()),
+                other: None,
                 index: Some(2),
                 total: Some(5),
             },
@@ -4981,7 +4985,7 @@ mod tests {
             .collect();
         assert!(
             lines.iter().any(|line| line.contains("attribute"))
-                && lines.iter().any(|line| line.contains("test: patch 2 of 5 · #231")),
+                && lines.iter().any(|line| line.contains("test: merge 2 of 5 · #231")),
             "{lines:#?}"
         );
 
@@ -5011,7 +5015,9 @@ mod tests {
             &crowded,
             &RunEvent::AttributeProgress {
                 step: "test".into(),
+                phase: Some(AttributePhase::Search),
                 patch: Some("#231".into()),
+                other: None,
                 index: Some(1),
                 total: Some(5),
             },
@@ -5036,7 +5042,9 @@ mod tests {
             &busy,
             &RunEvent::AttributeProgress {
                 step: "test".into(),
+                phase: Some(AttributePhase::Search),
                 patch: Some("#231".into()),
+                other: None,
                 index: Some(1),
                 total: Some(5),
             },
@@ -5074,7 +5082,9 @@ mod tests {
             &crowded,
             &RunEvent::AttributeProgress {
                 step: "test".into(),
+                phase: Some(AttributePhase::Search),
                 patch: Some("#231".into()),
+                other: None,
                 index: Some(1),
                 total: Some(5),
             },

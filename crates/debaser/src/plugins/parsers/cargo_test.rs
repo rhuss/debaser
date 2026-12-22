@@ -89,6 +89,7 @@ impl FailureParser for CargoTest {
             implicated_paths: files.clone(),
             failed_files: files,
             failed_tests: tests,
+            failures: Vec::new(),
             summary,
             narrowed_args: None,
         }
@@ -177,6 +178,7 @@ mod tests {
             "2 tests fail (rewrite::podman_ps, hooks::read_config): 10 passed, 2 failed"
         );
         assert_eq!(parsed.narrowed_args, None);
+        assert_eq!(parsed.failures, []);
     }
 
     #[test]

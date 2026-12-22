@@ -91,11 +91,11 @@ fn an_agent_fix_for_a_patch_that_fails_alone_on_upstream_hands_off_build_drift_t
 }
 
 #[test]
-fn an_agent_fix_touching_a_single_patch_that_passes_alone_names_the_other_merged_patches_as_its_clash() {
+fn an_agent_fix_for_two_patches_that_fail_only_together_hands_each_a_clash_with_the_other() {
     let mut w = world();
     branch(&mut w, "a", &[("a.txt", "a\n")]);
     branch(&mut w, "b", &[("b.txt", "b\n")]);
-    // Fails with both merged; the output names only a.txt, so only a is implicated.
+    // Fails with both merged, and names only a.txt: b is found by its merge.
     let extra = harness_with_typecheck(
         &w,
         "echo ok > ok.txt",
@@ -104,13 +104,15 @@ fn an_agent_fix_touching_a_single_patch_that_passes_alone_names_the_other_merged
     configure(&w, &["a", "b"], extra);
     let result = run(&mut w, &["build"]);
     assert_eq!(result.code, 0, "{}", result.all());
-    assert_eq!(handoffs(&w), ["a.md"]);
+    assert_eq!(handoffs(&w), ["a.md", "b.md"]);
     let text = handoff(&w, "a.md");
     assert!(text.contains("clashes with: b"), "{text}");
+    let text = handoff(&w, "b.md");
+    assert!(text.contains("clashes with: a"), "{text}");
 }
 
 #[test]
-fn an_agent_fix_that_no_patch_is_named_for_runs_nothing_to_attribute_it_and_hands_off_nothing() {
+fn an_agent_fix_whose_failure_names_no_patch_is_attributed_by_the_merge_it_came_in_with() {
     let mut w = world();
     branch(&mut w, "a", &[("a.txt", "a\n")]);
     branch(&mut w, "b", &[("b.txt", "b\n")]);
@@ -123,44 +125,76 @@ fn an_agent_fix_that_no_patch_is_named_for_runs_nothing_to_attribute_it_and_hand
     configure(&w, &["a", "b"], extra);
     let result = run(&mut w, &["build"]);
     assert_eq!(result.code, 0, "{}", result.all());
-    assert!(
-        result
-            .err
-            .contains("the typecheck fix changed or the failure names; not attributed"),
-        "{}",
-        result.err
+    assert_eq!(handoffs(&w), ["a.md"]);
+    let text = handoff(&w, "a.md");
+    assert!(text.contains("- Kind: build-drift\n"), "{text}");
+}
+
+#[test]
+fn an_agent_fix_for_a_failure_that_does_not_reproduce_hands_off_nothing_and_says_so() {
+    let mut w = world();
+    branch(&mut w, "a", &[("a.txt", "a\n")]);
+    // Fails in the checkout only: never in the throwaway worktrees.
+    let extra = harness_with_typecheck(
+        &w,
+        "echo ok > ok.txt",
+        "case $PWD in */isolated-*) exit 0;; esac; test -f ok.txt || { echo \"a.txt broke\"; false; }",
     );
-    assert!(!result.err.contains("alone on upstream ("), "{}", result.err);
+    configure(&w, &["a"], extra);
+    let result = run(&mut w, &["build"]);
+    assert_eq!(result.code, 0, "{}", result.all());
+    assert_eq!(
+        attribution_lines(&result.err),
+        [
+            "working out which patches the typecheck fix answered",
+            "running typecheck on the tree before the fix",
+            "the typecheck failure did not reproduce; not attributed",
+        ]
+    );
     assert!(handoffs(&w).is_empty());
     let text = report(&w);
     assert!(
-        Regex::new(r"typecheck \(agent\): ok\.txt \(no merged patch .*; no handoff\)")
-            .unwrap()
-            .is_match(&text),
+        text.contains("typecheck (agent): ok.txt (the failure did not reproduce; no handoff)\n"),
         "{text}"
     );
 }
 
 #[test]
-fn a_stop_whose_failure_names_no_file_says_so_without_mentioning_a_fix() {
+fn a_stop_whose_failure_names_no_file_is_attributed_without_mentioning_a_fix() {
     let mut w = world();
     branch(&mut w, "a", &[("a.txt", "BROKEN\n")]);
     // The default typecheck stub fails silently (grep -q), so the log names no file.
     configure(&w, &["a"], Extra::default());
     let result = run(&mut w, &["build"]);
     assert_eq!(result.code, 3, "{}", result.all());
-    assert!(
-        result
-            .err
-            .contains("no merged patch touches a file the typecheck failure names; not attributed"),
-        "{}",
-        result.err
+    assert_eq!(
+        attribution_lines(&result.err),
+        [
+            "working out which patches typecheck fails on",
+            "running typecheck on the stopped tree",
+            "running typecheck at the merge of a (run 1 of at most 1)",
+            "running typecheck with a alone on upstream",
+        ]
     );
-    assert!(!result.err.contains("fix changed"), "{}", result.err);
+    assert!(
+        result.all().contains("  Caused by    a fails alone on upstream\n"),
+        "{}",
+        result.all()
+    );
+    assert_eq!(handoffs(&w), ["a.md"]);
+}
+
+/// debaser's own lines from the start of the attribution to the end of the
+/// command, without the prefix.
+fn attribution_lines(err: &str) -> Vec<&str> {
+    err.lines()
+        .filter_map(|l| l.strip_prefix("debaser: "))
+        .skip_while(|l| !l.starts_with("working out which patches"))
+        .collect()
 }
 
 #[test]
-fn attribution_says_which_patch_it_runs_alone_and_how_many_are_left() {
+fn attribution_of_a_step_that_takes_no_tests_says_which_merge_it_tries() {
     let mut w = world();
     branch(&mut w, "fine", &[("fine.txt", "fine\n")]);
     branch(&mut w, "bad", &[("bad.txt", "BROKEN\n")]);
@@ -168,13 +202,119 @@ fn attribution_says_which_patch_it_runs_alone_and_how_many_are_left() {
     configure(&w, &["fine", "bad"], extra);
     let result = run(&mut w, &["build"]);
     assert_eq!(result.code, 0, "{}", result.all());
-    assert!(
-        result
-            .err
-            .contains("running typecheck with bad alone on upstream (1 of 1, 0 left)"),
-        "{}",
-        result.err
+    assert_eq!(
+        attribution_lines(&result.err),
+        [
+            "working out which patches the typecheck fix answered",
+            "running typecheck on the tree before the fix",
+            "running typecheck at the merge of bad (run 1 of at most 2)",
+            "running typecheck at the merge of fine (run 2 of at most 2)",
+            "running typecheck with bad alone on upstream",
+        ]
     );
+}
+
+/// Prints what `bun test` prints for test files of `<name>|<shell condition>` lines.
+const BUN: &str = r#"[ $# -gt 0 ] || set -- *.test.ts
+code=0
+for file in "$@"; do
+  printf '%s:\n' "$file"
+  while IFS='|' read -r name condition; do
+    [ -n "$condition" ] || continue
+    if eval "$condition"; then echo "(pass) $name"; else echo "(fail) $name"; code=1; fi
+  done < "$file"
+done
+exit $code
+"#;
+
+/// Four patches that touch the file of a test that fails with a.txt and b.txt
+/// together, and another test file that always passes.
+fn narrowed_clash(w: &mut World, harness: Option<&str>) {
+    let spots = ["one", "two", "three", "four"];
+    let text = |changed: Option<&str>| {
+        let mut text = "a and b|[ -e ok.txt ] || ! { [ -e a.txt ] && [ -e b.txt ]; }\n".to_string();
+        for spot in spots {
+            let mark = if changed == Some(spot) { " changed" } else { "" };
+            text.push_str(&format!("-\n-\n-\n-\n{spot}{mark}\n"));
+        }
+        text
+    };
+    upstream_moves(w, &[("x.test.ts", &text(None)), ("y.test.ts", "fine|true\n")]);
+    git(w, &w.clone, &["fetch", "-q", "upstream"]);
+    for (name, spot) in ["c", "a", "d", "b"].into_iter().zip(spots) {
+        let own = format!("{name}.txt");
+        branch(w, name, &[(&own, "x\n"), ("x.test.ts", &text(Some(spot)))]);
+    }
+    let mut recipe = with_step("test", &["sh", "-c", BUN, "bun", "{tests}"]);
+    recipe.steps.iter_mut().find(|s| s.name == "test").unwrap().parser = Some("bun-test".into());
+    let extra = match harness {
+        Some(body) => Extra::list(json!({ "harness": stub_harness(w, body).config(json!({})) })),
+        None => Extra::default(),
+    };
+    configure(
+        w,
+        &["c", "a", "d", "b"],
+        Extra {
+            recipe: Some(recipe),
+            ..extra
+        },
+    );
+}
+
+/// What a narrowed attribution says after its reproduction line.
+const NARROWED: [&str; 7] = [
+    "running test at the merge of c (1 of 4)",
+    "running test at the merge of a (2 of 4)",
+    "running test at the merge of d (3 of 4)",
+    "running test at the merge of b (4 of 4)",
+    "running test with b alone on upstream",
+    "running test with b and c on upstream (1 of 3)",
+    "running test with b and a on upstream (2 of 3)",
+];
+
+#[test]
+fn a_fixed_build_hands_the_two_clashing_patches_of_four_their_handoffs_from_narrowed_runs() {
+    let mut w = world();
+    narrowed_clash(&mut w, Some("echo ok > ok.txt"));
+    let result = run(&mut w, &["build"]);
+    assert_eq!(result.code, 0, "{}", result.all());
+    let lines = attribution_lines(&result.err);
+    assert_eq!(
+        lines[..2],
+        [
+            "working out which patches the test fix answered",
+            "running test on the tree before the fix, only the failing files",
+        ]
+    );
+    assert_eq!(lines[2..], NARROWED);
+    assert_eq!(handoffs(&w), ["a.md", "b.md"]);
+    assert!(handoff(&w, "a.md").contains("clashes with: b"));
+    assert!(handoff(&w, "b.md").contains("clashes with: a"));
+}
+
+#[test]
+fn a_stop_says_the_same_as_a_fix_apart_from_its_tree_and_names_the_two() {
+    let mut w = world();
+    narrowed_clash(&mut w, None);
+    let result = run(&mut w, &["build"]);
+    assert_eq!(result.code, 3, "{}", result.all());
+    let lines = attribution_lines(&result.err);
+    assert_eq!(
+        lines[..2],
+        [
+            "working out which patches test fails on",
+            "running test on the stopped tree, only the failing files",
+        ]
+    );
+    assert_eq!(lines[2..], NARROWED);
+    assert!(
+        result.all().contains("  Caused by    a and b only together\n"),
+        "{}",
+        result.all()
+    );
+    assert_eq!(handoffs(&w), ["a.md", "b.md"]);
+    let text = report(&w);
+    assert!(text.contains("caused by: a and b only together"), "{text}");
 }
 
 #[test]
@@ -197,7 +337,7 @@ fn a_patch_gets_one_handoff_per_run_holding_every_problem_it_has() {
     assert_eq!(result.code, 0, "{}", result.all());
     assert_eq!(handoffs(&w), ["stale.md"]);
     let text = handoff(&w, "stale.md");
-    for part in ["- Kind: rebase, build-clash\n", "1. (rebase)", "2. (build-clash)"] {
+    for part in ["- Kind: rebase, build-drift\n", "1. (rebase)", "2. (build-drift)"] {
         assert!(text.contains(part), "{part}:\n{text}");
     }
 }

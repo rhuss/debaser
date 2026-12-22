@@ -7,6 +7,8 @@ A **dropped** row gives the reason.
 The TypeScript tree was removed after the port (FR-026), so this table is frozen at one row per test; the file paths in the Reference column name files of debaser 0.1.x (last in commit `4a26da8`).
 `cargo xtask inventory check` checks this table and `docs/behavior-contract.md`, including that neither lost a row.
 
+Spec 016 changed attribution, so the rows about it name the tests of the new behavior (see `docs/behavior-contract.md`).
+
 | Reference | Status | Covered by or reason |
 |---|---|---|
 | scripts/release/cli.test.ts :: parse-tag prints the version and refuses a malformed tag | carried | release::tests::parse_tag_prints_the_version_and_refuses_a_malformed_tag |
@@ -322,10 +324,10 @@ The TypeScript tree was removed after the port (FR-026), so this table is frozen
 | tests/integration/handoffs.test.ts :: patches that only clash with each other get a note and no handoff, however resolved | carried | handoffs::patches_that_only_clash_with_each_other_get_a_note_and_no_handoff_however_resolved + parity:harness-conflict-resolved + parity:stop-conflict-continue |
 | tests/integration/handoffs.test.ts :: an agent fix for a patch that fails alone on upstream hands off build drift to that patch | carried | handoffs::an_agent_fix_for_a_patch_that_fails_alone_on_upstream_hands_off_build_drift_to_that_patch + parity:harness-check-fixed |
 | tests/integration/handoffs.test.ts :: an agent fix for patches that only fail together hands off a clash naming each other | carried | parity:harness-handoff-clash |
-| tests/integration/handoffs.test.ts :: an agent fix touching a single patch that passes alone names the other merged patches as its clash | carried | handoffs::an_agent_fix_touching_a_single_patch_that_passes_alone_names_the_other_merged_patches_as_its_clash |
-| tests/integration/handoffs.test.ts :: an agent fix that no patch is named for runs nothing to attribute it and hands off nothing | carried | handoffs::an_agent_fix_that_no_patch_is_named_for_runs_nothing_to_attribute_it_and_hands_off_nothing |
-| tests/integration/handoffs.test.ts :: a stop whose failure names no file says so without mentioning a fix | carried | handoffs::a_stop_whose_failure_names_no_file_says_so_without_mentioning_a_fix + parity:stop-step-continue |
-| tests/integration/handoffs.test.ts :: attribution says which patch it runs alone and how many are left | carried | handoffs::attribution_says_which_patch_it_runs_alone_and_how_many_are_left + parity:harness-check-fixed |
+| tests/integration/handoffs.test.ts :: an agent fix touching a single patch that passes alone names the other merged patches as its clash | carried | handoffs::an_agent_fix_for_two_patches_that_fail_only_together_hands_each_a_clash_with_the_other + steps::attribute::tests::with_no_candidate_the_found_patch_names_the_patches_merged_before_it |
+| tests/integration/handoffs.test.ts :: an agent fix that no patch is named for runs nothing to attribute it and hands off nothing | carried | handoffs::an_agent_fix_whose_failure_names_no_patch_is_attributed_by_the_merge_it_came_in_with + handoffs::an_agent_fix_for_a_failure_that_does_not_reproduce_hands_off_nothing_and_says_so |
+| tests/integration/handoffs.test.ts :: a stop whose failure names no file says so without mentioning a fix | carried | handoffs::a_stop_whose_failure_names_no_file_is_attributed_without_mentioning_a_fix + parity:stop-step-continue |
+| tests/integration/handoffs.test.ts :: attribution says which patch it runs alone and how many are left | carried | handoffs::attribution_of_a_step_that_takes_no_tests_says_which_merge_it_tries + parity:harness-check-fixed |
 | tests/integration/handoffs.test.ts :: a stopped and continued run keeps one set of handoffs | carried | parity:harness-handoff-continue |
 | tests/integration/handoffs.test.ts :: a patch gets one handoff per run, holding every problem it has | carried | handoffs::a_patch_gets_one_handoff_per_run_holding_every_problem_it_has |
 | tests/integration/harness.test.ts :: a harness resolution that passes the checks is committed with a trailer | carried | parity:harness-conflict-resolved + harness::a_harness_resolution_that_passes_the_checks_is_committed_with_a_trailer |

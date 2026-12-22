@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 use regex_lite::Regex;
 
 use super::generic::named_paths;
-use super::{FailureParser, JS_SPACE, ParsedFailure, js_lines, js_trim, regex, unique};
+use super::{FailedTest, FailureParser, JS_SPACE, ParsedFailure, js_lines, js_trim, regex, unique};
 
 /// A failed test in `bun test` output.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -105,6 +105,13 @@ impl FailureParser for BunTest {
         ParsedFailure {
             implicated_paths: unique(files.iter().chain(&named).map(String::as_str)),
             failed_tests: failures.iter().map(|f| f.name.clone()).collect(),
+            failures: failures
+                .iter()
+                .map(|f| FailedTest {
+                    file: f.file.clone(),
+                    name: f.name.clone(),
+                })
+                .collect(),
             summary: parts.join("; "),
             narrowed_args: narrowable.then(|| files.clone()),
             failed_files: files,
@@ -168,6 +175,35 @@ mod tests {
             ]
         );
         assert_eq!(test_failures("$ bun test src\n 5 pass\n"), []);
+    }
+
+    #[test]
+    fn the_failures_hold_every_failed_test_with_its_file_timeouts_included() {
+        let test = |file: Option<&str>, name: &str| FailedTest {
+            file: file.map(String::from),
+            name: name.into(),
+        };
+        assert_eq!(
+            BunTest.parse(&bun_log(), "/r").failures,
+            [
+                test(Some("src/bindings.test.ts"), "no preset binds a key twice"),
+                test(
+                    Some("src/release.test.ts"),
+                    "an installed release runs the current release"
+                ),
+                test(
+                    Some("src/voice/link.test.ts"),
+                    "heartbeats renew the presence > on the watch connection"
+                ),
+            ]
+        );
+        // An error outside the tests does not hide the tests that failed.
+        assert_eq!(
+            BunTest
+                .parse("(fail) loose [1ms]\nsrc/a.test.ts:\n(fail) t [1ms]\n 1 error\n", "/r")
+                .failures,
+            [test(None, "loose"), test(Some("src/a.test.ts"), "t")]
+        );
     }
 
     #[test]

@@ -363,10 +363,24 @@ xref:overview/concepts.adoc[Key concepts] explains what a handoff is for.
 A patch with several problems gets one file that lists each problem with its kind.
 A stopped run that you continue writes the set again.
 
-To find the patches behind a failing step, debaser looks for merged patches that changed a file the fix also changed or the failure output names.
-These are the implicated patches.
-debaser runs the failing step with each implicated patch merged alone onto upstream.
-It does this at a stop on a failing step, and for an agent's fix when it writes the report.
+debaser works out which patches a failing step belongs to at a stop on that step, and for an agent's fix when it writes the report.
+It does this in throwaway worktrees, in four parts:
+
+. It reproduces the failure on the tree it happened on: the commit before the fix, or the commit the run stopped at.
+. It looks for the merge that brought the failure in.
+. It runs the patch of that merge alone on upstream.
+When the step fails there, the patch does not fit the new upstream.
+. When it passes, another patch is involved.
+debaser runs the found patch in pairs, each time with one patch merged before it that touches a file the failure names, until a pair fails.
+
+These runs are fast when the step takes a list of tests, with `+{tests}+` as an argument of its own, and its parser names the failing test files, as `bun-test` does.
+debaser then runs only those files, at one merge after the other, and follows each failing test on its own.
+Another test that fails on the way does not count.
+Otherwise, or when the failing files alone do not reproduce the failure, debaser runs the full step and halves the merges with each run, so 11 merges take at most 4 runs.
+A full step only passes or fails, so debaser cannot tell an unrelated failure from the original one there.
+
+The steps before the failing one run each time, because the failing step can need what they leave behind.
+Their own result does not count.
 
 A handoff has one of these kinds:
 
@@ -384,13 +398,18 @@ A handoff has one of these kinds:
 |A step failed in the patched build, and it fails with this patch merged alone onto upstream.
 
 |`build-clash`
-|A step failed in the patched build, and no implicated patch fails alone: the patches fail only together.
+|A step failed in the patched build, and the patches named in the handoff fail only together.
+When no pair of patches shows the failure, the handoff names the found patch and every patch merged before it that touches a file the failure names.
+Without such a patch, it names all patches merged before it.
+When no merge shows the failure, it names the merged patches that touch a file the failure names, or, for a single such patch, the other merged patches.
 
 |`acceptance`
 |The patch's acceptance check failed in the patched build.
 |===
 
-A fix that no merged patch can be tied to gets no handoff; the report notes this next to the fix commit.
+A patch can be in several clashes, and then its handoff lists each of them.
+A fix that no merged patch can be tied to gets no handoff.
+The report gives the reason next to the fix commit, for example `(the failure did not reproduce; no handoff)`.
 
 The handoff's `Fix applied in the patched build` section shows the fix commit with its changed files, or `none` with a short note, for example `none; the patched build stopped on it`.
 Its prompt asks for the change in the patch's own branch, never in the integration branch.
