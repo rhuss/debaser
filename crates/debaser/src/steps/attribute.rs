@@ -470,10 +470,12 @@ impl Search<'_> {
         let selected = run_selected(self.ctx, self.run, &name, base, refs, self.step, tests);
         if let (Some(timing), Some(key)) = (self.timing.as_deref_mut(), key) {
             let took = Some(timings::end_item(timing, &key, ms(), 0) as f64);
-            if tests.is_some() {
-                self.latest_narrowed = took;
-            } else {
-                self.latest_full = took;
+            // Where the refs conflicted nothing ran, so it is no measure for a run.
+            let ran = selected.as_ref().is_ok_and(|s| s.outcome != Isolated::Conflict);
+            match tests {
+                _ if !ran => {}
+                Some(_) => self.latest_narrowed = took,
+                None => self.latest_full = took,
             }
         }
         selected
@@ -1509,6 +1511,36 @@ exit $code
         let expected: Vec<Option<f64>> = runs.iter().zip(&took).map(|(n, ms)| Some(n * ms)).collect();
         assert_eq!(left, expected);
         assert_eq!(heard[1].1, None, "nothing is guessed before the first narrowed run");
+    }
+
+    #[test]
+    fn a_pair_that_conflicts_does_not_change_the_time_per_run() {
+        // Slow enough to tell a run from a merge that did not work out.
+        let x = tests_file(&format!("slow|sleep 0.5\n{A_AND_B}"));
+        let mut w = world(
+            "attribute-live-conflict",
+            &[("x.test.ts", &x), ("shared.txt", "0\n")],
+            vec![
+                patch("c", &[("shared.txt", "c\n"), ("x.test.ts", &touched(&x, 1))]),
+                patch("a", &[("a.txt", "a\n"), ("x.test.ts", &touched(&x, 2))]),
+                patch(
+                    "b",
+                    &[("b.txt", "b\n"), ("shared.txt", "b\n"), ("x.test.ts", &touched(&x, 3))],
+                ),
+            ],
+            vec![bun_step()],
+        );
+        let log = w.failed();
+        let heard = live(&mut w, "test", &log);
+        let (last, left) = heard.last().unwrap();
+        assert_eq!(
+            *last,
+            progress("test", (Some(AttributePhase::Pair), "b", "a", Some((2, 2))))
+        );
+        let took = durations(&w);
+        assert_eq!(took.len(), 7);
+        // Nothing ran for b and c: the run of b alone is still the latest.
+        assert_eq!(*left, Some(took[4]));
     }
 
     #[test]
