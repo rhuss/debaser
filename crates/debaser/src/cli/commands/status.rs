@@ -15,6 +15,7 @@ use crate::core::patchlist::{PatchList, PublishTarget, RebaseMode, Source};
 use crate::core::paths::{Env, Paths};
 use crate::core::runstate::{HeldWhy, RebaseOutcome, RebaseResult, load_run};
 use crate::core::tree::config_info;
+use crate::git::git::is_ancestor;
 use crate::git::git::{GitOpts, fetch, first_line, git, git_with, rev_parse, short_ids};
 use crate::git::query::RepoSnapshot;
 use crate::git::refs;
@@ -29,14 +30,16 @@ use crate::rebase::own_block::{Entry, PathStyle, RunKind, commits_of, in_list_or
 use crate::rebase::push::{build_waiting, push_command, waiting};
 use crate::rebase::select::{SelectEnv, SelectOpts, select};
 use crate::report::report::last_build_result;
+use crate::run::base::{fetch_base, known_base};
 use crate::run::common::short;
 use crate::run::fetch::JOBS;
 use crate::run::known::known_commits;
+use crate::run::merged_state::{merged_after_pin, merged_on_upstream};
 use crate::run::r#where::{span, where_stopped};
 use crate::views::config::config_header;
 use crate::views::list::{kind_tone, patch_link};
 use crate::views::names::{NameMode, Names};
-use crate::views::status::{Own, Published, Row, RunInfo, Running, View, Wait, render};
+use crate::views::status::{Own, PinView, Published, Row, RunInfo, Running, View, Wait, render};
 
 /// The commands that can run an in-worktree rebase check.
 const REBASING: [&str; 3] = ["build", "rebase", "continue"];
@@ -264,7 +267,11 @@ pub fn run(ctx: &Context, o: &Options) -> Result<Outcome> {
     let list = ctx.list_of()?;
     let remote = ctx.upstream_remote()?;
     let name = format!("{remote}/{}", list.upstream.branch);
+    // `--fetch` fetches the tracked branch; under a pin, `fetch_base` fetches
+    // it together with the pinned commit and its tag, as a build does (spec
+    // 014, R6), so the plain fetch would only repeat it.
     if o.fetch
+        && list.upstream.pin.is_none()
         && let Some(failed) = fetch(
             &ctx.repo,
             &remote,
@@ -272,6 +279,14 @@ pub fn run(ctx: &Context, o: &Options) -> Result<Outcome> {
         )
     {
         ctx.progress(&format!("warning: cannot fetch {name}: {failed}"));
+    }
+    // Under a pin, `--fetch` fetches the pinned commit too, and warns about
+    // the base as a build does (spec 014, R6).
+    if o.fetch && list.upstream.pin.is_some() {
+        match fetch_base(ctx, list, "status") {
+            Ok(base) => base.warn(ctx),
+            Err(e) => ctx.progress(&format!("warning: {e}")),
+        }
     }
     // The published branch too, with a publish target (FR-019); a failure is a warning likewise.
     let mut publish_fetched = false;
@@ -297,7 +312,23 @@ pub fn run(ctx: &Context, o: &Options) -> Result<Outcome> {
         ctx.snapshot()?
     };
     let run = load_run(&ctx.dir)?;
-    let upstream = snap.commit(&format!("refs/remotes/{name}"));
+    let tracked = snap.commit(&format!("refs/remotes/{name}"));
+    // What the patches are checked against: the pin when pinned (spec 014,
+    // FR-007, FR-008), not known while the pinned commit is not local.
+    let known = known_base(ctx, list)?;
+    let upstream = match &known.pin {
+        Some(_) => known.tip.clone(),
+        None => tracked.clone(),
+    };
+    let pin_view = known.pin.as_ref().map(|pin| {
+        let both = upstream.as_deref().zip(tracked.as_deref());
+        PinView {
+            named: pin.named(),
+            missing: upstream.is_none(),
+            newer: both.map(|(p, t)| crate::git::git::count(&ctx.repo, &format!("{p}..{t}")) as u64),
+            on_branch: both.map(|(p, t)| is_ancestor(&ctx.repo, p, t)),
+        }
+    });
     let built = snap.commit(&format!("refs/heads/{}", list.branch));
     // Links and kind colors on a terminal (spec 013, FR-018 to FR-020).
     let names = Names::new(if ctx.color { NameMode::Terminal } else { NameMode::Plain }, list, snap);
@@ -327,6 +358,7 @@ pub fn run(ctx: &Context, o: &Options) -> Result<Outcome> {
         }),
         upstream_name: name.clone(),
         upstream_tip: upstream.clone(),
+        pin: pin_view.clone(),
         home: ctx.env.get("HOME").cloned().unwrap_or_default(),
         ..View::default()
     };
@@ -344,6 +376,8 @@ pub fn run(ctx: &Context, o: &Options) -> Result<Outcome> {
             config: list,
             env: &ctx.env,
             upstream,
+            // The snapshot's tracked tip, only under a pin (spec 014).
+            tracked: known.pin.as_ref().and(tracked.as_deref()),
             upstream_remote: &remote,
         };
         let mode = list.rebase.unwrap_or(RebaseMode::All);
@@ -453,6 +487,27 @@ pub fn run(ctx: &Context, o: &Options) -> Result<Outcome> {
                     .find(|x| x.get("display").and_then(Value::as_str) == Some(k.display.as_str()))
             });
             let field = |name: &str| known.and_then(|x| x.get(name)).and_then(Value::as_str);
+            // Under a pin: merged into the tracked branch, but not into the
+            // pin (FR-008). The patch's selected commit decides first: a
+            // patch pinned to a commit the pin already contains is skipped
+            // as merged, so the PR's newer merge commit never marks it
+            // after-pin; the badge stays for a patch whose selected commit
+            // and merge commit are both outside the pin.
+            let merged_after_pin = pin_view.is_some()
+                && tracked.as_deref().is_some_and(|tracked| {
+                    let pr_merged = match &p.source {
+                        Source::Pr { repo, number } => pr_info(repo, *number, &ctx.env).is_some_and(|i| {
+                            merged_on_upstream(i.state, repo, &list.upstream.repo)
+                                && p.pin.as_deref().is_none_or(|c| !is_ancestor(&ctx.repo, c, upstream))
+                                && merged_after_pin(&ctx.repo, i.merge_commit.as_deref(), upstream, tracked)
+                        }),
+                        _ => false,
+                    };
+                    pr_merged
+                        || sha
+                            .as_deref()
+                            .is_some_and(|s| merged_after_pin(&ctx.repo, Some(s), upstream, tracked))
+                });
             v.rows.push(Row {
                 patch: k.display.clone(),
                 url: patch_link(&p.source, fork.as_deref()),
@@ -467,6 +522,7 @@ pub fn run(ctx: &Context, o: &Options) -> Result<Outcome> {
                 // Upstream commits the patch lacks: with one merge base the
                 // same count as from the merge base, without asking for it.
                 behind: sha.as_ref().map(|s| count(ctx, s, upstream)),
+                merged_after_pin,
             });
         }
         v.note = own.note;
@@ -487,7 +543,7 @@ pub fn run(ctx: &Context, o: &Options) -> Result<Outcome> {
         .rows
         .iter()
         .map(|r| {
-            json!({
+            let mut row = json!({
                 "display": r.patch,
                 "pr": r.pr,
                 "pinned": r.pinned,
@@ -498,7 +554,14 @@ pub fn run(ctx: &Context, o: &Options) -> Result<Outcome> {
                 "behind": r.behind,
                 "checks": r.checks,
                 "acceptance": r.acceptance,
-            })
+            });
+            // Only for a patch merged upstream after the pin, so other rows keep their shape.
+            if r.merged_after_pin
+                && let Value::Object(fields) = &mut row
+            {
+                fields.insert("mergedAfterPin".into(), json!(true));
+            }
+            row
         })
         .collect();
     let mut json = json!({
@@ -507,12 +570,21 @@ pub fn run(ctx: &Context, o: &Options) -> Result<Outcome> {
         "running": v.running,
         "upstream": {
             "name": name,
-            "tip": upstream,
+            "tip": tracked,
             "newCommitsSinceBuild": v.since_build.flatten(),
         },
         "patches": rows,
         "note": v.note,
     });
+    // Only when pinned, under `upstream` (spec 014, FR-007); `upstream.tip` stays the branch tip.
+    if let (Some(pin), Some(view)) = (&known.pin, &pin_view)
+        && let Some(Value::Object(up)) = json.get_mut("upstream")
+    {
+        up.insert(
+            "pin".into(),
+            json!({ "commit": pin.commit, "tag": pin.tag, "newerCommits": view.newer, "onBranch": view.on_branch }),
+        );
+    }
     // Last, only when the build branch waits for a push (contracts/json.md).
     if let (Some((branch, commit)), Value::Object(doc)) = (&unpushed, &mut json) {
         doc.insert("unpushedBuild".into(), json!({ "branch": branch, "commit": commit }));

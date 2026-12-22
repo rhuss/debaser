@@ -331,6 +331,7 @@ mod tests {
             repo: "acme/widget".into(),
             remote: "upstream".into(),
             branch: "main".into(),
+            pin: None,
         });
         let md = Names::of_target(NameMode::Markdown, "github.com/me/widget", &list);
         assert_eq!(

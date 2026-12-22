@@ -4,6 +4,7 @@
 //! it. It reads what waits as `status` does, without fetching, and writes no
 //! report: a refused push keeps its log under `reports/push-<stamp>/`.
 
+use crate::run::base::known_base;
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -147,7 +148,9 @@ pub fn run(ctx: &mut Context, o: &Options) -> Result<Outcome> {
         return Err(Error::msg("there is no origin remote to push to"));
     }
     let remote = ctx.upstream_remote()?;
-    let upstream = snap.commit(&format!("refs/remotes/{remote}/{}", list.upstream.branch));
+    // The base as `status` reads it: the pin when pinned (spec 014).
+    let base = known_base(ctx, &list)?;
+    let upstream = base.tip.clone();
     // The names a push may be given: every own branch of the list (a pinned
     // one never waits), the head branches of own PRs, and the build branch.
     let mut known: BTreeSet<String> = list
@@ -170,6 +173,7 @@ pub fn run(ctx: &mut Context, o: &Options) -> Result<Outcome> {
                     config: &list,
                     env: &ctx.env,
                     upstream,
+                    tracked: base.tracked.as_deref(),
                     upstream_remote: &remote,
                 },
                 RebaseMode::All,

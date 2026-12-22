@@ -2,21 +2,19 @@
 
 use crate::core::context::Context;
 use crate::core::errors::Result;
-use crate::git::git::{git, rev_parse};
+use crate::git::git::git;
 use crate::recipes::resolve::{EffectiveRecipe, ResolveInput, resolve_recipe};
 use crate::recipes::trust::repo_layer;
 
 /// Resolves the effective recipe for this checkout and sets it on the context.
 /// With the upstream tip, base detection and the repository recipe read that
-/// commit (FR-042); without it, the last fetched upstream, else the checkout.
+/// commit (FR-042); without it, the last fetched upstream (the pin when
+/// pinned and present, spec 014), else the checkout.
 /// With `peek`, an untrusted repository recipe is left out instead of asked about.
 pub fn load_recipe<'c>(ctx: &'c mut Context, tip: Option<&str>, peek: bool) -> Result<&'c EffectiveRecipe> {
     let at = match tip {
         Some(t) => Some(t.to_string()),
-        None => {
-            let branch = &ctx.list_of()?.upstream.branch;
-            rev_parse(&ctx.repo, &format!("refs/remotes/{}/{branch}", ctx.upstream_remote()?))
-        }
+        None => crate::run::base::known_base(ctx, ctx.list_of()?)?.tip,
     };
     let repo_layer = match &at {
         Some(at) => repo_layer(ctx, at, peek)?,
@@ -59,6 +57,7 @@ mod tests {
             repo: "acme/widget".into(),
             remote: "upstream".into(),
             branch: "main".into(),
+            pin: None,
         }));
         ctx
     }

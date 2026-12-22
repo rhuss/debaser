@@ -1091,6 +1091,23 @@ impl World {
         Ok(self.named(change, sha))
     }
 
+    /// An annotated tag `name` on `commit` in upstream (`github/acme/widget.git`),
+    /// made in the seed and pushed (spec 014).
+    pub fn tag(&self, name: &str, commit: &str) -> Res<()> {
+        let seed = self.seed.clone();
+        self.git(&seed, &["tag", "-a", "-m", name, name, commit])?;
+        self.git(&seed, &["push", "-q", "origin", &format!("refs/tags/{name}")])?;
+        Ok(())
+    }
+
+    /// Moves upstream's tag `name` to `commit` (a forced, annotated retag).
+    pub fn move_tag(&self, name: &str, commit: &str) -> Res<()> {
+        let seed = self.seed.clone();
+        self.git(&seed, &["tag", "-f", "-a", "-m", name, name, commit])?;
+        self.git(&seed, &["push", "-q", "-f", "origin", &format!("refs/tags/{name}")])?;
+        Ok(())
+    }
+
     /// Writes `<dir>/recipe.toml`, the user's local recipe.
     pub fn write_local_recipe(&self, text: &str) -> Res<()> {
         let dir = self.dir();
@@ -1220,6 +1237,32 @@ impl World {
         }
         self.env.insert("PATH".into(), path.join(":"));
         Ok(())
+    }
+
+    /// A `git` on the world's `PATH` that plays a build ignoring the
+    /// anonymous probe's config isolation (spec 014, FR-013): under the
+    /// probe's environment, whose mark is `GIT_CONFIG_SYSTEM` at
+    /// `/dev/null`, which nothing else sets, its `git config
+    /// --show-origin --get-regexp` reports one identity-bearing entry read
+    /// from the config file `origin`, as Apple's git reads its
+    /// CommandLineTools file despite the variable; every other call goes
+    /// to the real git, so only the probe's self-verification sees the
+    /// difference.
+    pub fn git_ignoring_the_isolation(&self, origin: &Path) -> Res<()> {
+        let git = self.root.join("bin/git");
+        write_exec(
+            &git,
+            &format!(
+                "#!/bin/sh\n\
+                 if [ \"${{GIT_CONFIG_SYSTEM:-}}\" = /dev/null ] && [ \"$1\" = config ]; then\n\
+                 \tprintf 'file:%s\\tcredential.helper osxkeychain\\n' {}\n\
+                 \texit 0\n\
+                 fi\n\
+                 exec {} \"$@\"\n",
+                shq(&origin.display().to_string()),
+                shq(&self.real_git.display().to_string()),
+            ),
+        )
     }
 
     /// A copy of `dir` (as symlinks) without `gh`.

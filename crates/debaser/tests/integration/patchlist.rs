@@ -33,7 +33,8 @@ fn the_first_add_creates_the_patch_list_from_the_upstream_remote_and_upstream_ov
         Upstream {
             repo: "acme/widget".into(),
             remote: "upstream".into(),
-            branch: "main".into()
+            branch: "main".into(),
+            pin: None,
         }
     );
     assert_eq!(list.branch, "debaser");

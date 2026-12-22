@@ -390,6 +390,7 @@ mod tests {
             repo: "acme/widget".into(),
             remote: "upstream".into(),
             branch: "main".into(),
+            pin: None,
         });
         let origin = |url: &str| {
             Names::of_target(NameMode::Plain, &repository_of(url), &list)

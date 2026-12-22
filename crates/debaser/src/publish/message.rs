@@ -15,11 +15,16 @@ fn folded(text: &str) -> String {
 /// The message of the publish commit of the build `r`.
 pub fn render(r: &BuildRecord) -> String {
     let n = r.patches.len();
+    // A pinned build names its tag (spec 014, FR-007), made visible: the tag
+    // can come from outside (a shared file).
+    let at = match r.upstream.pin.as_ref().and_then(|p| p.tag.clone()) {
+        Some(tag) => crate::core::text::visible(&tag),
+        None => short(Some(&r.upstream.commit)),
+    };
     let mut out = vec![
         format!(
-            "debaser: {}@{} with {n} {}",
+            "debaser: {}@{at} with {n} {}",
             r.upstream.repo,
-            short(Some(&r.upstream.commit)),
             if n == 1 { "patch" } else { "patches" }
         ),
         String::new(),
@@ -27,8 +32,15 @@ pub fn render(r: &BuildRecord) -> String {
             "Upstream: {} {} {}",
             r.upstream.repo, r.upstream.branch, r.upstream.commit
         ),
-        String::new(),
     ];
+    if let Some(pin) = &r.upstream.pin {
+        out.push(match &pin.tag {
+            // The tag can come from outside (a shared file), so it is written made visible.
+            Some(tag) => format!("Pinned: {} {}", crate::core::text::visible(tag), pin.commit),
+            None => format!("Pinned: {}", pin.commit),
+        });
+    }
+    out.push(String::new());
     if r.patches.is_empty() {
         out.push("Patches, in merge order: none".into());
     } else {
@@ -76,6 +88,7 @@ mod tests {
                 repo: "acme/widget".into(),
                 branch: "main".into(),
                 commit: "4f2c1a9e0d5b7c3a2f1e9d8c7b6a5f4e3d2c1b0a".into(),
+                pin: None,
             },
             patches,
         }
@@ -89,6 +102,32 @@ mod tests {
             commit: commit.into(),
             pinned,
         }
+    }
+
+    /// Spec 014: a pinned build names its tag in the subject and the pin in the body.
+    #[test]
+    fn a_pinned_build_names_its_tag_and_pin() {
+        let mut r = record(Vec::new());
+        r.upstream.pin = Some(crate::core::patchlist::UpstreamPin {
+            commit: r.upstream.commit.clone(),
+            tag: Some("v1.2.3".into()),
+        });
+        let text = render(&r);
+        assert!(text.starts_with(
+            "debaser: acme/widget@v1.2.3 with 0 patches\n\nUpstream: acme/widget main 4f2c1a9e0d5b7c3a2f1e9d8c7b6a5f4e3d2c1b0a\nPinned: v1.2.3 4f2c1a9e0d5b7c3a2f1e9d8c7b6a5f4e3d2c1b0a\n\nPatches"
+        ), "{text}");
+        r.upstream.pin.as_mut().unwrap().tag = None;
+        let text = render(&r);
+        assert!(
+            text.starts_with("debaser: acme/widget@4f2c1a9 with 0 patches\n"),
+            "{text}"
+        );
+        assert!(
+            text.contains("\nPinned: 4f2c1a9e0d5b7c3a2f1e9d8c7b6a5f4e3d2c1b0a\n\n"),
+            "{text}"
+        );
+        r.upstream.pin = None;
+        assert!(!render(&r).contains("Pinned:"));
     }
 
     /// The contract's example, byte for byte: a display that differs from its

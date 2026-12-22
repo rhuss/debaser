@@ -355,6 +355,7 @@ mod tests {
             repo: "tals/corgi".into(),
             remote: "upstream".into(),
             branch: "main".into(),
+            pin: None,
         })
     }
 

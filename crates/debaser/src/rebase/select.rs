@@ -38,8 +38,23 @@ pub struct SelectEnv<'a> {
     pub env: &'a Env,
     /// The upstream commit to rebase onto.
     pub upstream: &'a str,
+    /// The tracked branch tip when the list is pinned (`upstream` is the
+    /// pin; spec 014, research R3).
+    pub tracked: Option<&'a str>,
     /// The remote upstream came from.
     pub upstream_remote: &'a str,
+}
+
+/// Whether the branch at `from` is up to date on `e.upstream`: on top of it,
+/// or under a pin, its own commits start right at the pin (research R3).
+/// Under a pin without the tracked tip nothing can tell the branch's own
+/// commits from upstream commits newer than the pin, so only a rebase onto
+/// the pin does (FR-004): such a branch is never current here.
+fn current_on_base(e: &SelectEnv, from: &str) -> bool {
+    match e.tracked {
+        Some(tracked) => crate::rebase::cut::cut_point(e.repo, from, e.upstream, tracked) == e.upstream,
+        None => e.config.upstream.pin.is_none() && is_ancestor(e.repo, e.upstream, from),
+    }
 }
 
 /// What [`select`] decided: branches to rebase, branches left alone, and why
@@ -431,10 +446,11 @@ fn assess(e: &SelectEnv, mode: RebaseMode, o: &Assess) -> Result<Decision> {
     };
     // A branch on top of upstream, or one the mode leaves alone, stays as it is
     // wherever it is checked out: `--in-worktree` rewrites only what needs it.
-    if is_ancestor(e.repo, e.upstream, &from) {
+    if current_on_base(e, &from) {
         return Ok(current(None));
     }
-    if mode == RebaseMode::Conflicting && !conflicts {
+    // Under a pin a branch not cut at the pin carries newer upstream commits: always rebased.
+    if mode == RebaseMode::Conflicting && !conflicts && e.tracked.is_none() && e.config.upstream.pin.is_none() {
         return Ok(current(Some("behind upstream, but merges cleanly")));
     }
     let target = |worktree: Option<String>| RebaseTarget {
@@ -479,7 +495,7 @@ fn assess(e: &SelectEnv, mode: RebaseMode, o: &Assess) -> Result<Decision> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::patchlist::{Patch, Upstream, create};
+    use crate::core::patchlist::{Patch, Upstream, UpstreamPin, create};
     use crate::git::git::tests::Repo;
 
     fn commit(r: &Repo, file: &str, text: &str, message: &str) -> String {
@@ -518,6 +534,7 @@ mod tests {
             repo: "acme/widget".into(),
             remote: "upstream".into(),
             branch: "main".into(),
+            pin: None,
         });
         list.patches = vec![Patch {
             source: Source::Branch { name: "mine".into() },
@@ -538,9 +555,75 @@ mod tests {
             config: list,
             env: &env,
             upstream,
+            tracked: None,
             upstream_remote: "upstream",
         };
         select(&e, RebaseMode::All, o).unwrap()
+    }
+
+    /// Spec 014: under a pin, a branch on a newer upstream tip is not up to
+    /// date (it carries commits newer than the pin), in every mode; one cut at
+    /// the pin is. Without the tracked tip nothing can tell the two apart, so
+    /// a pinned branch is never current then: always rebased (FR-004).
+    #[test]
+    fn under_a_pin_a_branch_is_current_exactly_when_it_is_cut_at_the_pin() {
+        let (r, mut list, _, _, upstream) = older_copy();
+        list.patches[0].source = Source::Branch { name: "newer".into() };
+        let base = r.run(&["rev-parse", "main~1"]);
+        r.run(&["checkout", "-q", "-b", "newer", &upstream]);
+        let on_newer = commit(&r, "n.txt", "n\n", "N");
+        r.run(&["checkout", "-q", "-b", "onpin", &base]);
+        let on_pin = commit(&r, "p.txt", "p\n", "P");
+        r.run(&["checkout", "-q", "main"]);
+        let snap = RepoSnapshot::load(&r.dir).unwrap();
+        let env = Env::new();
+        let e = |tracked| SelectEnv {
+            repo: &r.dir,
+            snap: &snap,
+            config: &list,
+            env: &env,
+            upstream: &base,
+            tracked,
+            upstream_remote: "upstream",
+        };
+        // Unpinned on `base`, a branch on the newer tip counts as on top of it.
+        assert!(current_on_base(&e(None), &on_newer));
+        assert!(!current_on_base(&e(Some(upstream.as_str())), &on_newer));
+        assert!(current_on_base(&e(Some(upstream.as_str())), &on_pin));
+        // Pinned without the tracked tip: never current, not even on the pin.
+        let mut with_pin = list.clone();
+        with_pin.upstream.pin = Some(UpstreamPin {
+            commit: base.clone(),
+            tag: None,
+        });
+        let pinned_env = SelectEnv {
+            repo: &r.dir,
+            snap: &snap,
+            config: &with_pin,
+            env: &env,
+            upstream: &base,
+            tracked: None,
+            upstream_remote: "upstream",
+        };
+        assert!(!current_on_base(&pinned_env, &on_newer));
+        assert!(!current_on_base(&pinned_env, &on_pin));
+        // The conflicting mode's "merges cleanly" shortcut is off under a pin.
+        // With the tracked tip known the branch is rebased behind it; without
+        // a pin and without the tip a branch on top of upstream stays current.
+        let behind_tracked = select(
+            &e(Some(upstream.as_str())),
+            RebaseMode::Conflicting,
+            &SelectOpts::default(),
+        )
+        .unwrap();
+        assert_eq!(behind_tracked.targets.len(), 1, "{behind_tracked:?}");
+        let unpinned = select(&e(None), RebaseMode::Conflicting, &SelectOpts::default()).unwrap();
+        assert!(unpinned.targets.is_empty(), "{unpinned:?}");
+        // Pinned without the tracked tip, the shortcut never says current
+        // (FR-004): the branch is rebased onto the pin even though it merges
+        // cleanly, so no upstream commit newer than the pin rides along.
+        let pinned = select(&pinned_env, RebaseMode::Conflicting, &SelectOpts::default()).unwrap();
+        assert_eq!(pinned.targets.len(), 1, "{pinned:?}");
     }
 
     /// The worktree `wt` with `mine` checked out, as git lists it.

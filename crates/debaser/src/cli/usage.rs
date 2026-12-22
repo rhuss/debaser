@@ -60,6 +60,15 @@ commands:
   recipe [--json]       print the effective recipe and the layer of each value
   recipe schema         print the JSON Schema of recipe files
   trust                 trust the recipe committed in the project's repository
+  pin [<tag>|<commit>] [--json]
+                        build on an upstream tag or commit instead of the
+                        branch head; without one, show the pin
+  pin --clear           follow the upstream branch head again
+  export [--output <file>]
+                        write the patch list as one file others can import
+  import <file> [--into <dir>] [--branch <name>] [--yes] [--json]
+                        create a patch list from an exported file, cloning
+                        upstream outside a clone; prints what to run next
   config [<key path>] [--json]
                         show every setting, its value and whether it is a
                         built-in default or set

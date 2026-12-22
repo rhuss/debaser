@@ -12,7 +12,6 @@ use crate::core::errors::{Exit, Result};
 use crate::core::json::JsNumber;
 use crate::core::paths::Paths;
 use crate::core::tree::config_info;
-use crate::git::git::rev_parse;
 use crate::recipes::load::load_recipe;
 use crate::recipes::resolve::EffectiveRecipe;
 use crate::recipes::trust::{REPO_RECIPE_PATH, load_trust, read_repo_recipe};
@@ -25,10 +24,8 @@ pub const SCHEMA: &str = include_str!("../../../../../schemas/recipe-2.json");
 
 pub fn run(ctx: &mut Context, _o: &Options) -> Result<Outcome> {
     let list = ctx.list_of()?.clone();
-    let tip = rev_parse(
-        &ctx.repo,
-        &format!("refs/remotes/{}/{}", ctx.upstream_remote()?, list.upstream.branch),
-    );
+    // The base builds read the recipe at: the pin when pinned (spec 014).
+    let tip = crate::run::base::known_base(ctx, &list)?.tip;
     // Read only: an untrusted project recipe is shown as such, never asked about.
     let r = load_recipe(ctx, tip.as_deref(), true)?.clone();
     let repo = match &tip {

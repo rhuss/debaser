@@ -1,6 +1,7 @@
 //! The build engine.
 
 pub mod accept;
+pub mod base;
 pub mod build;
 pub mod common;
 pub mod end;

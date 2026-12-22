@@ -144,7 +144,8 @@ pub fn fetched(name: &str, ctx: &FetchContext, failed: Option<String>) -> Result
             notes.push("rebased earlier, push pending; using the local branch".into());
         } else if !git::is_ancestor(repo, pushed, &local) {
             // A name git would read as an option gets neither a move nor commands to copy.
-            match git::valid_branch_name(repo, name).then(|| compare(repo, pushed, &local)) {
+            match (!name.starts_with('-') && git::valid_branch_name(repo, name)).then(|| compare(repo, pushed, &local))
+            {
                 // An older copy of what was fetched: merged at origin's commit, as
                 // a branch behind it is. The fetch never moves the branch (FR-006);
                 // whatever moves it, or keeps it, reports it.

@@ -32,6 +32,8 @@ Its keys are `snake_case`, like those of the other files debaser stores.
 |`upstream`
 |object
 |The upstream the build is based on: `repo` (`owner/repo`), `branch`, and `commit`, the fetched upstream commit.
+When the patch list is pinned, `commit` is the pinned commit, and `pin` holds the pin as `commit` and `tag` (`null` for a commit pin).
+An unpinned build has no `pin` key.
 
 |`commit`
 |string

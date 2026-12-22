@@ -492,6 +492,7 @@ mod tests {
             repo: "acme/widget".into(),
             remote: "upstream".into(),
             branch: "main".into(),
+            pin: None,
         });
         let names = Names::of_target(NameMode::Terminal, "github.com/me/widget", &list);
         let got = lines(
@@ -1015,6 +1016,7 @@ mod tests {
             repo: "acme/widget".into(),
             remote: "upstream".into(),
             branch: "main".into(),
+            pin: None,
         });
         let patch = |name: &str| Patch {
             source: Source::Branch { name: name.into() },
