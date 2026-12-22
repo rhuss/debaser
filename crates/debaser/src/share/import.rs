@@ -20,7 +20,7 @@ use crate::git::git::{
 };
 use crate::plugins::sources::github::github_base;
 use crate::plugins::sources::parse::display;
-use crate::recipes::trust::{load_trust, read_repo_recipe, runs_of, shown_arg};
+use crate::recipes::trust::{load_trust, read_repo_recipe, runs_of_shown, shown_arg};
 use crate::recipes::validate::{LayerKind, parse_recipe};
 use crate::share::export::{prompt_path_problem, without_links};
 use crate::share::format::{Problem, SharedList, SharedSource, parse};
@@ -222,8 +222,10 @@ pub fn commands(list: &SharedList) -> Result<Vec<String>> {
     let mut out = Vec::new();
     if let Some(recipe) = &list.recipe {
         let file = parse_recipe(&recipe.text, "recipe.toml", LayerKind::Local)?;
-        // The prompts follow with their text, not only their file names.
-        out.extend(runs_of(&file));
+        // The prompts follow with their text, not only their file names. The
+        // steps show their argument boundaries (FR-021), unlike the trust
+        // question's parity-pinned rendering.
+        out.extend(runs_of_shown(&file));
         for (name, over) in file.prompts.iter().flat_map(|p| p.iter()) {
             let line = match (&over.text, &over.file) {
                 (Some(text), _) => format!("agent prompt {}: {text}", name.as_str()),

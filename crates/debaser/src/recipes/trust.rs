@@ -148,12 +148,13 @@ pub fn shown_arg(arg: &str) -> String {
     if plain { arg.to_string() } else { format!("{arg:?}") }
 }
 
-/// What a recipe would run or write, its prompts left out. `{tests}` is
-/// filled by the rule a full run uses ([`crate::steps::commands::expand_tests`]):
-/// with the step's own scope, or nothing when the step names none, so a step
-/// without one shows the command that runs every test. `{artifact}` and
-/// `{root}` stay as written: only a run knows them.
-pub fn runs_of(recipe: &RecipeFile) -> Vec<String> {
+/// The runs of a recipe, their prompts left out, each argument through
+/// `show`. `{tests}` is filled by the rule a full run uses
+/// ([`crate::steps::commands::expand_tests`]): with the step's own scope, or
+/// nothing when the step names none, so a step without one shows the command
+/// that runs every test. `{artifact}` and `{root}` stay as written: only a
+/// run knows them.
+fn runs_with(recipe: &RecipeFile, show: fn(&str) -> String) -> Vec<String> {
     let mut all: Vec<String> = recipe
         .steps
         .iter()
@@ -163,14 +164,14 @@ pub fn runs_of(recipe: &RecipeFile) -> Vec<String> {
                 .run
                 .iter()
                 .flat_map(|arg| crate::steps::commands::expand_tests(arg, s.tests.as_deref().unwrap_or(&[])))
-                .map(|arg| shown_arg(&arg))
+                .map(|arg| show(&arg))
                 .collect();
             format!("{}: {}", s.name, run.join(" "))
         })
         .collect();
     if let Some(a) = &recipe.artifact {
         if let Some(command) = a.after_install.as_ref().filter(|c| !c.is_empty()) {
-            let run: Vec<String> = command.iter().map(|arg| shown_arg(arg)).collect();
+            let run: Vec<String> = command.iter().map(|arg| show(arg)).collect();
             all.push(format!("after_install: {}", run.join(" ")));
         }
         if let Some(to) = &a.install_to {
@@ -178,6 +179,22 @@ pub fn runs_of(recipe: &RecipeFile) -> Vec<String> {
         }
     }
     all.iter().map(|c| visible(c)).collect()
+}
+
+/// What a recipe would run or write, its prompts left out, as the trust
+/// question and the reports show it: plain arguments, the run's
+/// [`expand_tests`](crate::steps::commands::expand_tests) output joined with
+/// spaces. The parity recordings pin this rendering to the reference
+/// implementation's, so it must not change shape.
+pub fn runs_of(recipe: &RecipeFile) -> Vec<String> {
+    runs_with(recipe, str::to_string)
+}
+
+/// The same runs as the import confirmation shows them (spec 014, FR-021):
+/// each argument through [`shown_arg`], so two argument lists that run
+/// differently never read the same.
+pub fn runs_of_shown(recipe: &RecipeFile) -> Vec<String> {
+    runs_with(recipe, shown_arg)
 }
 
 /// Records `sha256` as trusted for the patch list's upstream.
@@ -384,8 +401,7 @@ mod tests {
             commands_of(&recipe),
             [
                 "t: echo a\\u202eb",
-                // The escape stays visible, quoted as its own argument.
-                "after_install: reload \"\\u{1b}[2J\"",
+                "after_install: reload \\u001b[2J",
                 "installs the build at: bin/x",
                 "agent prompt from: .debaser/./handoff.md",
             ]
@@ -410,14 +426,13 @@ mod tests {
             [
                 "test: bun test src --timeout 60000".to_string(),
                 "all: bun test".to_string(),
-                "quoted: sh -c \"bun test 'a test.ts' src\"".to_string(),
+                "quoted: sh -c bun test 'a test.ts' src".to_string(),
             ]
         );
     }
 
     /// The question shows the command a run executes: every step's line is
-    /// the run's [`expand`] output, each argument shown as the confirmation
-    /// shows it, so the two cannot drift apart.
+    /// exactly the run's [`expand`] output, so the two cannot drift apart.
     #[test]
     fn the_tests_placeholder_fills_the_same_in_the_question_and_a_full_run() {
         let recipe = parse_recipe(
@@ -442,14 +457,14 @@ mod tests {
                 tests: None,
             };
             let full = crate::steps::commands::expand(&step.run, &vars, step.tests.as_deref());
-            let shown: Vec<String> = full.iter().map(|arg| shown_arg(arg)).collect();
-            assert_eq!(line, &format!("{}: {}", step.name, shown.join(" ")), "{}", step.name);
+            assert_eq!(line, &format!("{}: {}", step.name, full.join(" ")), "{}", step.name);
         }
     }
 
     /// Recipe steps and `after_install` keep their argument boundaries in the
-    /// confirmation, as acceptance checks do: two argument lists that run
-    /// differently never read the same.
+    /// import confirmation, as acceptance checks do: two argument lists that
+    /// run differently never read the same there, while the trust question
+    /// keeps its parity-pinned plain rendering.
     #[test]
     fn steps_and_after_install_show_their_argument_boundaries() {
         let recipe = parse_recipe(
@@ -462,11 +477,20 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            runs_of(&recipe),
+            runs_of_shown(&recipe),
             [
                 "apart: sh -c echo safe".to_string(),
                 "joined: sh -c \"echo safe\"".to_string(),
                 "after_install: sh -c \"./install.sh >log\" \"\"".to_string(),
+                "installs the build at: dist/widget-custom".to_string(),
+            ]
+        );
+        assert_eq!(
+            runs_of(&recipe),
+            [
+                "apart: sh -c echo safe".to_string(),
+                "joined: sh -c echo safe".to_string(),
+                "after_install: sh -c ./install.sh >log ".to_string(),
                 "installs the build at: dist/widget-custom".to_string(),
             ]
         );
