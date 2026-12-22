@@ -46,11 +46,12 @@ fn upstream_commit(w: &World, f: Files, message: &str) -> String {
 }
 
 /// Writes the newest build report (v2 envelope, the shape `result_keys` in
-/// src/report/report.rs reads) marking exactly `display` `skipped-merged`.
-fn report_marks_merged(w: &World, display: &str, source: &Value) {
+/// src/report/report.rs reads) marking exactly `display` `skipped-merged`;
+/// `tip`, when given, is the upstream base it records having run on.
+fn report_marks_merged(w: &World, display: &str, source: &Value, tip: Option<&str>) {
     let stamp = dir_of(w).join("reports/20261201-100000");
     fs::create_dir_all(&stamp).unwrap();
-    let result = json!({
+    let mut result = json!({
         "command": "build",
         "outcome": "success",
         "patches": [
@@ -59,6 +60,9 @@ fn report_marks_merged(w: &World, display: &str, source: &Value) {
             { "state": "merged" }
         ],
     });
+    if let Some(tip) = tip {
+        result["upstream"] = json!({ "ref": "refs/debaser/upstream_pin", "tip": tip });
+    }
     fs::write(
         stamp.join("result.json"),
         json!({ "version": 2, "result": result }).to_string(),
@@ -283,7 +287,7 @@ fn no_gh_at_all_falls_back_to_the_build_report_with_one_note() {
         repo: UPSTREAM_REPO.into(),
         number: 190,
     });
-    report_marks_merged(&w, "acme/widget#190", &source);
+    report_marks_merged(&w, "acme/widget#190", &source, None);
     let was = load(&w);
     gh_missing(&mut w);
     let note =
@@ -439,7 +443,7 @@ fn a_merged_answer_without_a_merge_commit_takes_part_with_the_note() {
         repo: UPSTREAM_REPO.into(),
         number: 230,
     });
-    report_marks_merged(&w, "acme/widget#230", &source);
+    report_marks_merged(&w, "acme/widget#230", &source, None);
     let r = run(&mut w, &["move", "--propose"]);
     assert_eq!(r.code, 0, "{}", r.all());
     assert!(!r.out.contains("skipped (in upstream already"), "{}", r.out);
@@ -546,4 +550,68 @@ fn no_pr_no_gh_call_no_note() {
         "gh is asked without an upstream PR: {:?}",
         gh_calls(&w)
     );
+}
+
+/// FR-008 after `pin --clear`: a report of a build under a pin counts only
+/// where the effective base contains its recorded one, so its
+/// `skipped-merged` marks stop skipping a PR that `main` still needs; once
+/// the release is merged into `main`, the same report counts again.
+#[test]
+fn a_pinned_builds_report_stops_counting_after_the_pin_is_cleared() {
+    let mut w = world();
+    let head = pull_request(&mut w, UPSTREAM_REPO, 240, &[("pr240.txt", "240\n")]);
+    pull_request(&mut w, UPSTREAM_REPO, 241, &[("other.txt", "other\n")]);
+    // A release branch with the PR's content squashed into it, tagged `v9.0.0`.
+    git(&w, &w.seed, &["checkout", "-q", "-b", "rel"]);
+    let squash = commit(&w, &w.seed, &[("pr240.txt", "240\n")], "squash: #240");
+    git(&w, &w.seed, &["checkout", "-q", "main"]);
+    tag(&w, "v9.0.0", &squash);
+    configure(&w, &["#240", "#241"], Extra::default());
+    assert_eq!(run(&mut w, &["pin", "v9.0.0"]).code, 0);
+    no_gh(&mut w);
+    assert_eq!(run(&mut w, &["move", "--propose", "--fetch"]).code, 0);
+    // A build on the pin found the PR merged: the report says so, and while
+    // the list is pinned its marks count.
+    let source = json!(Source::Pr {
+        repo: UPSTREAM_REPO.into(),
+        number: 240,
+    });
+    report_marks_merged(&w, "acme/widget#240", &source, Some(&squash));
+    let pinned = run(&mut w, &["move", "--propose"]);
+    assert_eq!(pinned.code, 0, "{}", pinned.all());
+    assert!(
+        matches(
+            &pinned.out,
+            r"skipped \(in upstream already; they keep their place\):\n +acme/widget#240$"
+        ),
+        "{}",
+        pinned.out
+    );
+    // After `pin --clear` the base is the tracked `main`, which does not
+    // contain the release: the report says nothing about it, so the PR that
+    // `main` still needs takes part again.
+    assert_eq!(run(&mut w, &["pin", "--clear"]).code, 0);
+    let unpinned = run(&mut w, &["move", "--propose"]);
+    assert_eq!(unpinned.code, 0, "{}", unpinned.all());
+    assert!(
+        !unpinned.out.contains("skipped (in upstream already"),
+        "{}",
+        unpinned.out
+    );
+    assert!(unpinned.out.contains("acme/widget#240"), "{}", unpinned.out);
+    // Once the release is merged into `main`, the same report counts again.
+    git(&w, &w.seed, &["merge", "-q", "--no-edit", "rel"]);
+    git(&w, &w.seed, &["push", "-q", "origin", "main"]);
+    git(&w, &w.clone, &["fetch", "-q", "upstream"]);
+    let merged = run(&mut w, &["move", "--propose"]);
+    assert_eq!(merged.code, 0, "{}", merged.all());
+    assert!(
+        matches(
+            &merged.out,
+            r"skipped \(in upstream already; they keep their place\):\n +acme/widget#240$"
+        ),
+        "{}",
+        merged.out
+    );
+    assert_ne!(head, squash, "the squash is a different commit than the PR head");
 }

@@ -182,6 +182,21 @@ When the upstream branch has not been fetched yet, the status line has no upstre
 `debaser status` then prints no patch table.
 It also prints no table when the patch list exists but holds no patches.
 
+[#pinned]
+=== A pinned upstream
+
+When the patch list is pinned, the status line names the pin instead of the branch tip, for example `upstream upstream/main pinned at v1.2.3 (3f2a1b0), 12 newer upstream commits`.
+The count is the number of commits on the upstream branch tip that the pin does not contain.
+They are information: a pinned build never takes them, and the count never advances the commit a pinned build starts from, so nothing needs to be done about them.
+A pull request or a fork branch based on a newer upstream can still bring such commits along, with a warning that names them.
+`, off the tracked branch` follows when the pin is not on the upstream branch, such as a tag on a release branch.
+Before the pinned commit was fetched, for example right after `debaser import`, the line ends in `not fetched yet` and the patch checks wait; `status --fetch` fetches the pin.
+
+The patch checks run against the pinned commit.
+A pull request that upstream merged after the pin is still needed by a pinned build, and its UPSTREAM column says `merged upstream after the pin`.
+
+In `status --json`, `upstream.pin` holds `commit`, `tag`, `newerCommits` and `onBranch`, only when the list is pinned; `upstream.tip` stays the branch tip.
+
 === Upstream commits since the last build
 
 Above the table, a line counts the upstream commits since the last build, for example `3 upstream commits since the last build`.

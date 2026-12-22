@@ -52,3 +52,19 @@
    means nobody accepted them yet. Naming a branch accepts its fixes; never
    run its `command`, which pushes them unasked. Pass `--accept-fixes` only
    when the user said so.
+
+## Build on a release, or share the patch list
+
+- `debaser pin <tag|commit>` makes builds start from that upstream commit
+  instead of the branch head; `debaser pin --json` shows the pin and
+  `debaser pin --clear` removes it. Change the pin only when the user asks.
+  `status --json` has `upstream.pin` only when the list is pinned.
+
+- `debaser export --output <file>` writes the patch list as one shared file.
+  It stops when an own branch was never pushed; report the `debaser push`
+  command it names instead of pushing unasked.
+
+- `debaser import <file> --json` creates a patch list from such a file and
+  prints the next commands in `next`; it never builds. Pass `--yes` only
+  after the user reviewed the commands the file brings, which `import`
+  lists when it refuses without a terminal.

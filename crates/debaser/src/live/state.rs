@@ -1948,6 +1948,8 @@ mod tests {
             UpstreamTip {
                 r#ref: "refs/remotes/upstream/main".into(),
                 tip: "170454d0000".into(),
+                tracked: None,
+                pin: None,
             },
             Phase::Merge { cursor: 2 },
         );

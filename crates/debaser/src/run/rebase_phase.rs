@@ -19,7 +19,7 @@ use crate::core::runstate::{
     HarnessTask, Phase, PushOutcome, RebaseOutcome, RebaseResult, RebaseStop, Replaced, RunState, Start, Stop,
     UpstreamTip, clear_run, load_run,
 };
-use crate::git::git::{current_branch, fetch_remote, head, must, require_version, short_of};
+use crate::git::git::{current_branch, head, must, require_version, short_of};
 use crate::git::merge::unmerged_files;
 use crate::harness::invoke::call_files;
 use crate::harness::select::{Task, configured, harness_for};
@@ -28,6 +28,7 @@ use crate::live::events::{BeginCommand, ItemState, RunEvent, Stage, StageState};
 use crate::live::state::{rebase_item, rebase_summary};
 use crate::proc::interrupt::on_interrupt;
 use crate::publish::target::published_own_branch;
+use crate::rebase::cut::{several_bases, several_bases_warning};
 use crate::rebase::fix_block;
 use crate::rebase::origin_copy::{take_planned, take_selected, unmoved_note};
 use crate::rebase::own_block::{self, RunKind};
@@ -38,12 +39,14 @@ use crate::rebase::rebase::{
 use crate::rebase::select::{SelectEnv, SelectOpts, select};
 use crate::recipes::load::load_recipe;
 use crate::report::report::write_report;
+use crate::run::base::{fetch_base, newer_than_pin, newer_warning};
 use crate::run::common::{
-    end_item, event, load_run_recipe, ms, new_report_dir, plural, run_name_mode, run_names, save, short, stage,
-    start_item, work,
+    end_item, event, load_run_recipe, ms, new_report_dir, plural, run_name_mode, run_names, save, stage, start_item,
+    work,
 };
 use crate::run::end::end_run;
 use crate::run::ending::{self, Extra};
+use crate::run::fetch::set_base;
 use crate::run::finish::record_timings;
 use crate::run::harness_common::{Broken, failed_tries, harness_cause, last_call};
 use crate::run::live;
@@ -61,6 +64,7 @@ fn env_of<'a>(ctx: &'a Context, run: &RunState) -> Result<Env<'a>> {
         repo: ctx.repo.clone(),
         work_dir: work(ctx),
         upstream: run.upstream.tip.clone(),
+        tracked: run.upstream.tracked.clone(),
         report_dir: run.report_dir.clone(),
         harness: harness_for(ctx, Task::Rebase)?,
     })
@@ -91,7 +95,9 @@ pub fn before_build(ctx: &Context, run: &mut RunState, mode: RebaseMode, in_work
     clean_leftovers(&ctx.repo, &work(ctx));
     if mode == RebaseMode::Off {
         // Every patch was fetched: older copies move now, before the reset (FR-006).
-        return take_planned(ctx, run);
+        take_planned(ctx, run)?;
+        warn_newer_own(ctx, run);
+        return Ok(());
     }
     let e = env_of(ctx, run)?;
     stage(ctx, Stage::Rebase, StageState::Start, None);
@@ -110,6 +116,7 @@ pub fn before_build(ctx: &Context, run: &mut RunState, mode: RebaseMode, in_work
             config: ctx.list_of()?,
             env: &ctx.env,
             upstream: &run.upstream.tip,
+            tracked: run.upstream.tracked.as_deref(),
             upstream_remote: &remote,
         },
         mode,
@@ -124,6 +131,7 @@ pub fn before_build(ctx: &Context, run: &mut RunState, mode: RebaseMode, in_work
     if let Some(note) = &chosen.note {
         event(&mut run.events, "rebase-note", None, None, Some(note.clone()));
     }
+    warn_several_bases(&ctx.repo, run, &chosen.targets);
     crate::rebase::fixes::attach(&ctx.repo, &record, &snap, &mut chosen.results);
     live::branch_marks(ctx, &own_branches(&chosen))?;
     run.rebased = Some(chosen.results.clone());
@@ -163,7 +171,65 @@ pub fn before_build(ctx: &Context, run: &mut RunState, mode: RebaseMode, in_work
     let rebased = run.rebased.clone().unwrap_or_default();
     stage(ctx, Stage::Rebase, StageState::Done, Some(&rebase_summary(&rebased)));
     plan_own_branches(run, &rebased);
+    warn_newer_own(ctx, run);
     Ok(())
+}
+
+/// Under a pin, an own branch that keeps a tip not based on the pin (rebase
+/// mode `off`, a rebase that failed) brings the upstream commits it was
+/// based on: merged all the same, with a warning (FR-004a, research R4).
+/// Without the tracked tip nothing can count those commits, or tell them
+/// from the branch's own, so each own branch warns that upstream commits
+/// newer than the pin may have come along.
+fn warn_newer_own(ctx: &Context, run: &mut RunState) {
+    let pin = run.upstream.tip.clone();
+    let mut warnings = Vec::new();
+    for p in run.plan.iter().filter(|p| p.skip.is_none()) {
+        let (Source::Branch { .. }, Some(commit)) = (&p.source, &p.commit) else {
+            continue;
+        };
+        match run.upstream.tracked.as_deref() {
+            Some(tracked) => {
+                let n = newer_than_pin(&ctx.repo, commit, &pin, tracked);
+                if n > 0 {
+                    warnings.push((p.display.clone(), newer_warning(&p.display, n)));
+                }
+            }
+            None if run.upstream.pin.is_some() => warnings.push((
+                p.display.clone(),
+                format!(
+                    "{} may bring upstream commits newer than the pin: the tracked branch tip is unknown",
+                    p.display
+                ),
+            )),
+            None => {}
+        }
+    }
+    for (patch, warning) in warnings {
+        event(&mut run.events, "base-warning", Some(&patch), None, Some(warning));
+    }
+}
+
+/// Under a pin, an own branch to rebase whose history has several merge
+/// bases with upstream (criss-cross) is cut at one of them, which can bring
+/// an upstream commit newer than the pin: rebased all the same, with a
+/// warning (spec 014, research R3).
+fn warn_several_bases(repo: &Path, run: &mut RunState, targets: &[crate::core::runstate::RebaseTarget]) {
+    let Some(tracked) = run.upstream.tracked.clone() else {
+        return;
+    };
+    let pin = run.upstream.tip.clone();
+    for t in targets {
+        if several_bases(repo, &t.from, &pin, &tracked) {
+            event(
+                &mut run.events,
+                "base-warning",
+                Some(&t.patch),
+                None,
+                Some(several_bases_warning(&t.branch)),
+            );
+        }
+    }
 }
 
 /// `r` with [`keep_review`] applied, the record read only when it applies.
@@ -471,6 +537,8 @@ pub fn rebase_command(
         UpstreamTip {
             r#ref: format!("refs/remotes/{remote}/{}", list.upstream.branch),
             tip: String::new(),
+            tracked: None,
+            pin: None,
         },
         Phase::Rebase {
             targets: Vec::new(),
@@ -488,7 +556,8 @@ pub fn rebase_command(
     live::begin(ctx, &run, live::stages_for(ctx, &run, true))?;
     start_item(&mut run, "fetch");
     ctx.progress(&format!("fetching {remote} {}", list.upstream.branch));
-    run.upstream.tip = fetch_remote(&repo, &remote, &list.upstream.branch)?;
+    let base = fetch_base(ctx, &list, "rebase")?;
+    set_base(&mut run, &base, &remote, &list.upstream.branch);
     let tip = run.upstream.tip.clone();
     load_run_recipe(ctx, &mut run, &tip)?;
     run.report_dir = new_report_dir(ctx, "")?;
@@ -502,6 +571,7 @@ pub fn rebase_command(
             config: &list,
             env: &ctx.env,
             upstream: &tip,
+            tracked: run.upstream.tracked.as_deref(),
             upstream_remote: &remote,
         },
         mode.or(list.rebase).unwrap_or(RebaseMode::All),
@@ -520,6 +590,7 @@ pub fn rebase_command(
     if let Some(note) = &chosen.note {
         event(&mut run.events, "rebase-note", None, None, Some(note.clone()));
     }
+    warn_several_bases(&repo, &mut run, &chosen.targets);
     crate::rebase::fixes::attach(&repo, &record, &snap, &mut chosen.results);
     live::branch_marks(ctx, &own_branches(&chosen))?;
     run.rebased = Some(chosen.results.clone());
@@ -601,7 +672,7 @@ fn rebase_run_lines(
         .collect();
     let mut out = vec![format!(
         "debaser: rebased own branches onto upstream {}",
-        short(Some(&run.upstream.tip))
+        run.upstream.named()
     )];
     if shown.is_empty() {
         out.push("  nothing to rebase".into());
@@ -609,6 +680,12 @@ fn rebase_run_lines(
         out.extend(shown.iter().map(|l| format!("  {l}")));
     }
     out.extend(notes.iter().cloned());
+    out.extend(
+        run.events
+            .iter()
+            .filter(|e| e.kind == "base-warning")
+            .map(|e| format!("  warning: {}", e.detail.as_deref().unwrap_or_default())),
+    );
     out.extend(pushed.lines.iter().cloned());
     out.extend(handoffs.iter().map(|p| format!("  handoff: {p}")));
     out.extend(block.iter().cloned());
@@ -929,6 +1006,8 @@ mod tests {
             UpstreamTip {
                 r#ref: "refs/remotes/upstream/main".into(),
                 tip: "c".repeat(40),
+                tracked: None,
+                pin: None,
             },
             Phase::Report,
         );

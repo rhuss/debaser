@@ -887,6 +887,7 @@ mod tests {
             repo: "acme/widget".into(),
             remote: "upstream".into(),
             branch: "main".into(),
+            pin: None,
         }));
         let planned = |pin: Option<String>| PlannedPatch {
             source: Source::Branch { name: "local".into() },

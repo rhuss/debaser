@@ -219,7 +219,7 @@ fn counted_note(kind: &str, detail: &str) -> bool {
     match kind {
         // A pending push's note: the waiting, pushed or fixes item covers its branch.
         "note" => !detail.starts_with("rebased earlier, push pending"),
-        "rebase-note" | "skipped-merged" | "closed-warning" => true,
+        "rebase-note" | "skipped-merged" | "closed-warning" | "base-warning" => true,
         // A divergence's warning is the divergence item's.
         "warning" => !detail.starts_with("diverged from origin/"),
         _ => false,
@@ -604,6 +604,7 @@ mod tests {
             repo: "acme/widget".into(),
             remote: "upstream".into(),
             branch: "main".into(),
+            pin: None,
         });
         Names::of_target(NameMode::Plain, "/tmp/fork", &list)
     }

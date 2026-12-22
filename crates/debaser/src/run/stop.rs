@@ -459,6 +459,7 @@ mod tests {
             repo: "acme/widget".into(),
             remote: "upstream".into(),
             branch: "main".into(),
+            pin: None,
         });
         list.harness = harness;
         ctx.list = Some(list);

@@ -45,6 +45,14 @@ pub fn patches() -> Value {
     )
 }
 
+/// The JSON Schema (draft 2020-12) of a shared patch list file, version 1 (spec 014).
+pub fn shared() -> Value {
+    with_id(
+        serde_json::to_value(schemars::schema_for!(crate::share::format::SharedList)).expect("a schema is JSON"),
+        crate::share::format::SCHEMA_URL,
+    )
+}
+
 /// Aligns the generated harness definitions with the loader, which refuses
 /// shapes `Option` fields make schemars allow: an explicit `null` for a
 /// `command` or a `timeout` never loads (the key stays optional, but its
@@ -188,7 +196,11 @@ mod tests {
 
     #[test]
     fn both_schemas_are_draft_2020_12_with_their_published_id_second() {
-        for (schema, id) in [(recipe(), RECIPE_ID), (patches(), PATCHES_ID)] {
+        for (schema, id) in [
+            (recipe(), RECIPE_ID),
+            (patches(), PATCHES_ID),
+            (shared(), crate::share::format::SCHEMA_URL),
+        ] {
             let keys: Vec<&String> = schema.as_object().unwrap().keys().take(2).collect();
             assert_eq!(keys, ["$schema", "$id"]);
             assert_eq!(schema["$schema"], "https://json-schema.org/draft/2020-12/schema");

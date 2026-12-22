@@ -18,6 +18,7 @@ pub mod report;
 pub mod run;
 #[cfg(feature = "schema")]
 pub mod schemas;
+pub mod share;
 pub mod steps;
 pub mod timings;
 pub mod views;

@@ -16,11 +16,12 @@ use crate::core::order::{Counts, Fixed, PairResult, Participant, Proposal, Why, 
 use crate::core::patchlist::Source;
 use crate::core::paths::Paths;
 use crate::core::runstate::Event;
-use crate::git::git::{fetch_remote, is_ancestor, rev_parse};
+use crate::git::git::{is_ancestor, rev_parse};
 use crate::git::merge::{merge_onto, merge_tree_check};
 use crate::github::gh::{PrLookup, lookup_pr};
 use crate::plugins::sources::parse::{display, source_key};
 use crate::report::report::{last_build_result, result_keys};
+use crate::run::base::{fetch_base, known_base};
 use crate::run::fetch::fetch_patch;
 use crate::run::known::known_commits;
 use crate::run::merged_state::{
@@ -44,8 +45,22 @@ fn count(n: usize, one: &str, many: &str) -> String {
 }
 
 /// The patches the newest build report found merged upstream, by `source_key`.
-fn merged_upstream(ctx: &Context) -> BTreeSet<String> {
-    last_build_result(&Paths::new(&ctx.dir).reports())
+/// Only a report whose recorded base the effective base `base` contains tells
+/// what that base contains (FR-008): under a pin, a build on the pin or on a
+/// base it contains; unpinned, on the tracked branch tip or on a base it
+/// contains, so the marks of a build under an earlier pin stop counting once
+/// `pin --clear` moves the base to a branch that does not contain it. A
+/// report that records no base is read as before: trusted without a pin,
+/// refused under one.
+fn merged_upstream(ctx: &Context, base: Option<&str>, pinned: bool) -> BTreeSet<String> {
+    let reports = Paths::new(&ctx.dir).reports();
+    let result = last_build_result(&reports).filter(|r| match r.pointer("/upstream/tip") {
+        Some(serde_json::Value::String(tip)) => {
+            base.is_some_and(|b| tip.as_str() == b || is_ancestor(&ctx.repo, tip, b))
+        }
+        _ => !pinned,
+    });
+    result
         .map(|r| result_keys(&r, "skipped-merged").into_iter().collect())
         .unwrap_or_default()
 }
@@ -180,8 +195,12 @@ fn commits(ctx: &Context, fetch: bool) -> Result<Commits> {
             .iter()
             .map(|k| k.r#ref.as_deref().and_then(|r| rev_parse(repo, r)))
             .collect();
-        let upstream = rev_parse(repo, &format!("refs/remotes/{remote}/{}", list.upstream.branch));
-        let merged = merged_upstream(ctx);
+        // The base a build merges onto: the pin when pinned (spec 014, FR-008).
+        let base = known_base(ctx, list)?;
+        let upstream = base.tip.clone();
+        // The newest report's merged marks are checked against that base
+        // (FR-008), pin or tracked branch tip as the list has it.
+        let merged = merged_upstream(ctx, base.tip.as_deref(), base.pin.is_some());
         let mut missing: Vec<String> = Vec::new();
         if upstream.is_none() {
             missing.push(format!("upstream ({remote}/{})", list.upstream.branch));
@@ -251,7 +270,8 @@ fn commits(ctx: &Context, fetch: bool) -> Result<Commits> {
         Some(&format!("{remote} {}", list.upstream.branch)),
     );
     ctx.meter("fetch", 0, list.patches.len() + 1);
-    let upstream = fetch_remote(repo, &remote, &list.upstream.branch)?;
+    let base = fetch_base(ctx, list, "propose")?;
+    let upstream = base.tip.clone();
     let mut events: Vec<Event> = Vec::new();
     let (mut commit, mut skip) = (Vec::new(), Vec::new());
     for (at, p) in list.patches.iter().enumerate() {
@@ -280,6 +300,9 @@ fn commits(ctx: &Context, fetch: bool) -> Result<Commits> {
             count(list.patches.len(), "patch", "patches")
         )),
     );
+    // A moved tag or an unreachable upstream, after the fetch task as the
+    // patches' warnings below.
+    base.warn(ctx);
     for e in &events {
         let label = if e.kind.ends_with("warning") { "warning" } else { "note" };
         let patch = e.patch.as_ref().map(|p| format!("{p}: ")).unwrap_or_default();

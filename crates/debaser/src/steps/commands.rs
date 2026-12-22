@@ -29,23 +29,36 @@ pub fn word(text: &str) -> String {
     }
 }
 
+/// One argument of a step's command with `{tests}` filled by the rule every
+/// filler of the placeholder uses ([`expand`] for a run, the trust question's
+/// listing in `crate::recipes::trust`): a whole `{tests}` argument becomes one
+/// argument per file of `tests` (none, so all tests run, when a step names no
+/// scope), and inside a longer argument the files join as shell words.
+pub fn expand_tests(arg: &str, tests: &[String]) -> Vec<String> {
+    if arg == "{tests}" {
+        return tests.to_vec();
+    }
+    let words = tests.iter().map(|t| word(t)).collect::<Vec<_>>().join(" ");
+    vec![arg.replace("{tests}", &words)]
+}
+
 /// A command with `{artifact}`, `{root}` and `{tests}` filled. `{tests}` as a
 /// whole argument becomes one argument per file, and on a full run the step's
 /// `full_run` scope (nothing, so all tests, when the step names none); inside
-/// a longer argument it becomes shell words.
+/// a longer argument it becomes shell words, by the rule [`expand_tests`]
+/// holds, so the command the trust question shows is the command a run
+/// executes.
 pub fn expand(run: &[String], vars: &Vars, full_run: Option<&[String]>) -> Vec<String> {
     let tests: &[String] = vars.tests.as_deref().unwrap_or(full_run.unwrap_or(&[]));
-    let words = tests.iter().map(|t| word(t)).collect::<Vec<_>>().join(" ");
     let mut out = Vec::new();
     for arg in run {
         if arg == "{tests}" {
+            // The scope's files are arguments already; the run's own
+            // placeholders never apply to them.
             out.extend(tests.iter().cloned());
         } else {
-            out.push(
-                arg.replace("{artifact}", &vars.artifact)
-                    .replace("{root}", &vars.root)
-                    .replace("{tests}", &words),
-            );
+            let filled = arg.replace("{artifact}", &vars.artifact).replace("{root}", &vars.root);
+            out.extend(expand_tests(&filled, tests));
         }
     }
     out

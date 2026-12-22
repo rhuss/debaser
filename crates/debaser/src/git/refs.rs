@@ -54,6 +54,15 @@ pub fn unpushed_build() -> String {
     format!("{ROOT}/unpushed_build")
 }
 
+/// The pinned upstream commit, kept from garbage collection (spec 014, R2);
+/// `_` keeps it apart from the patch refs as in [`built`].
+pub const UPSTREAM_PIN: &str = "refs/debaser/upstream_pin";
+/// The upstream tag `tag` as the remote last had it, for moved-tag detection
+/// (spec 014, R2); `_` keeps it apart from the patch refs as in [`built`].
+pub fn upstream_tag(tag: &str) -> String {
+    format!("{ROOT}/upstream_tags/{tag}")
+}
+
 /// What a ref must hold before an update.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Old {
@@ -118,6 +127,26 @@ pub fn try_update_refs(cwd: &Path, updates: &[RefUpdate], message: &str) -> Resu
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_pin_refs_never_collide_with_patch_refs() {
+        use super::*;
+        assert_eq!(UPSTREAM_PIN, format!("{ROOT}/upstream_pin"));
+        assert_eq!(upstream_tag("v1.2.3"), "refs/debaser/upstream_tags/v1.2.3");
+        // A patch ref's first part below refs/debaser/ is a GitHub owner, which
+        // cannot hold `_`.
+        for owner_part in [UPSTREAM_PIN.to_string(), upstream_tag("v1")] {
+            let first = owner_part
+                .trim_start_matches("refs/debaser/")
+                .split('/')
+                .next()
+                .unwrap()
+                .to_string();
+            assert!(first.contains('_'), "{first}");
+            assert!(!pull("acme/widget", 1).contains(&first));
+            assert!(!fork_head("other/widget", "main").contains(&first));
+        }
+    }
+
     use super::*;
     use crate::git::git::tests::Repo;
 

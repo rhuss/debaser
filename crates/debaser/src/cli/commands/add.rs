@@ -85,6 +85,7 @@ fn bootstrap(ctx: &Context, upstream_option: Option<&str>) -> Result<PatchList> 
         } else {
             "main".into()
         },
+        pin: None,
     }))
 }
 

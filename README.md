@@ -153,6 +153,8 @@ debaser add someone/project:topic     # a branch of another repository
 debaser add my-branch "My change"     # your own branch, with a description
 debaser build                       # build it
 debaser status                        # what needs attention, without changing anything
+debaser pin v1.2.3                    # build on a release instead of the branch head
+debaser export --output build.json    # share the list; `debaser import build.json` rebuilds it
 ```
 
 ## Patch list
@@ -198,6 +200,25 @@ The list also holds the integration branch name (default `debaser`, with
 or `off`), the harness settings, the build directory (`tree`), optional
 per-patch acceptance checks, and an optional publish target (`publish`, see
 [Publishing to an append-only branch](#publishing-to-an-append-only-branch)).
+
+`pin <tag|commit>` makes every build start from that upstream commit instead
+of the branch tip: patches merge onto it, own branches are rebased onto it with
+only their own commits (a branch with several merge bases with upstream is cut
+at git's own pick, and the rebase warns that a newer upstream commit may have
+come along), and status, reports, the manifest and the publish message name it.
+`pin` shows the pin, and `pin --clear` follows the branch head again. The pin
+lives in `upstream.pin` of `patches.json`.
+
+`export` writes the list as one portable file (`schemas/shared-1.json`): the
+upstream URL and pin, the integration branch, the live patches with own
+branches as branches of your public fork (push them first), and the local
+recipe with its prompt files; never credentials, the harness, the publish
+target or retired patches. An absolute local path inside the recipe text or a
+prompt file travels as it is, with a warning that the receiver may need to
+change it. `import <file>` turns such a file into a
+patch list: outside a clone it clones upstream, inside a clone of the same
+upstream it adopts it. It asks before importing the commands the file brings
+(`--yes` without a terminal), never builds, and prints what to run next.
 
 ## Build directory
 
@@ -394,6 +415,9 @@ and how many commits that debaser did not publish sit on top of it;
 | `status [--fetch] [--json]` | show each patch and upstream drift, read only |
 | `recipe [--json]` | print the effective recipe with each value's layer |
 | `trust` | trust the project's own recipe |
+| `pin [<tag>\|<commit>] [--json]` / `pin --clear` | show, set or clear the upstream pin builds start from |
+| `export [--output <file>]` | write the patch list as one shared file |
+| `import <file> [--into <dir>] [--branch <name>] [--yes] [--json]` | create a patch list from a shared file |
 | `config [<key path>] [--json]` | show every setting with its effective value and source, read only |
 | `config set <key> <value>` / `config unset <key>` | change one setting, or return it to its built-in default |
 
