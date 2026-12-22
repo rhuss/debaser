@@ -1,55 +1,69 @@
 = How a build works
 
 // Sources:
-// debaser:src/run/build.ts:30-157
-// debaser:src/core/context.ts:46-52
-// debaser:src/recipes/resolve.ts:98-107
-// debaser:src/run/fetch.ts:11-82
-// debaser:src/git/git.ts:5
-// debaser:src/git/git.ts:90-95
-// debaser:src/git/git.ts:149-153
-// debaser:src/git/refs.ts:4-6
-// debaser:src/plugins/sources/pr.ts:20,26
-// debaser:src/plugins/sources/fork-branch.ts:36,40
-// debaser:src/plugins/sources/branch.ts:17-27
-// debaser:src/git/merge.ts:3-5
-// debaser:src/run/common.ts:18-19
-// debaser:src/run/common.ts:47-53
-// debaser:src/run/common.ts:71-74
-// debaser:src/run/mergeloop.ts:35-83
-// debaser:src/run/harness-merge.ts:25-29,82-90
-// debaser:src/run/verifyloop.ts:22-109
-// debaser:src/steps/isolated.ts:15-62
-// debaser:src/run/harness-fix.ts:22-26,42-71
-// debaser:src/run/accept.ts:86-227
-// debaser:src/run/finish.ts:28-93
-// debaser:src/run/finish.ts:112
-// debaser:src/run/rebase-phase.ts:49-93
-// debaser:src/run/rebase-phase.ts:115-116
-// debaser:src/rebase/rebase.ts:102-105,229-232
-// debaser:src/core/patchlist.ts:9,136-138,188
-// debaser:src/cli/commands/index.ts:63-67
-// debaser:src/cli/commands/index.ts:79
-// debaser:src/cli/main.ts:34-35,83-87,92-98
-// debaser:src/core/lock.ts:25-58
-// debaser:src/core/errors.ts:1-25
-// debaser:src/run/where.ts:23-44
-// debaser:src/run/stop.ts:22-56
-// debaser:src/core/paths.ts:4-16,36
-// debaser:src/core/paths.ts:32
-// debaser:src/cli/main.ts:63
-// debaser:src/rebase/rebase.ts:78-87
-// debaser:src/rebase/rebase.ts:569-585
-// debaser:src/report/handoff.ts:100-121
-// debaser:src/run/rebase-phase.ts:104-124
-// debaser:src/run/harness-fix.ts:33-40
-// debaser:src/harness/select.ts:11-21
-// debaser:src/live/render.ts:939
-// debaser:src/report/report.ts:99,132
+// debaser:crates/debaser/src/run/build.rs:44-58
+// debaser:crates/debaser/src/run/build.rs:71-76
+// debaser:crates/debaser/src/run/build.rs:112-151
+// debaser:crates/debaser/src/run/build.rs:154-194
+// debaser:crates/debaser/src/core/errors.rs:9-29
+// debaser:crates/debaser/src/live/render.rs:1529-1544
+// debaser:crates/debaser/src/live/render.rs:1676-1707
+// debaser:crates/debaser/src/live/render.rs:2160-2182
+// debaser:crates/debaser/src/run/finish.rs:105-108
 // visual:build-regular
-// debaser:crates/debaser/src/run/finish.rs:153-184
-// debaser:crates/debaser/src/run/rebase_phase.rs:308-400
-// debaser:crates/debaser/src/rebase/push.rs:117-200
+// debaser:crates/debaser/src/cli/main.rs:248-255
+// debaser:crates/debaser/src/core/lock.rs:61-64,105-119
+// debaser:crates/debaser/src/run/where.rs:38-51
+// debaser:crates/debaser/src/run/where.rs:54-70
+// debaser:crates/debaser/src/git/git.rs:146-148
+// debaser:crates/debaser/src/run/preflight.rs:35-70
+// debaser:crates/debaser/src/core/context.rs:166-180
+// debaser:crates/debaser/src/run/fetch.rs:1-21
+// debaser:crates/debaser/src/run/fetch.rs:74-105
+// debaser:crates/debaser/src/run/fetch.rs:232-254
+// debaser:crates/debaser/src/run/fetch.rs:315-372
+// debaser:crates/debaser/src/git/refs.rs:11-18
+// debaser:crates/debaser/src/plugins/sources/pr.rs:60-75
+// debaser:crates/debaser/src/plugins/sources/fork_branch.rs:205-237
+// debaser:crates/debaser/src/plugins/sources/branch.rs:1-6
+// debaser:crates/debaser/src/recipes/load.rs:9-35
+// debaser:crates/debaser/src/recipes/format.rs:18-19
+// debaser:crates/debaser/src/run/rebase_phase.rs:87-101
+// debaser:crates/debaser/src/run/rebase_phase.rs:299-364
+// debaser:crates/debaser/src/run/rebase_phase.rs:395-480
+// debaser:crates/debaser/src/rebase/rebase.rs:747-770
+// debaser:crates/debaser/src/rebase/select.rs:129-149
+// debaser:crates/debaser/src/core/patchlist.rs:239-246
+// debaser:crates/debaser/src/cli/args.rs:317-322
+// debaser:crates/debaser/src/report/handoff.rs:29-44
+// debaser:crates/debaser/src/run/mergeloop.rs:85-171
+// debaser:crates/debaser/src/run/common.rs:85-93
+// debaser:crates/debaser/src/git/merge.rs:9-36
+// debaser:crates/debaser/src/run/harness_merge.rs:34-51
+// debaser:crates/debaser/src/run/verifyloop.rs:84-88
+// debaser:crates/debaser/src/run/verifyloop.rs:136-229
+// debaser:crates/debaser/src/run/verifyloop.rs:230-277
+// debaser:crates/debaser/src/steps/isolated.rs:28-56
+// debaser:crates/debaser/src/steps/isolated.rs:164-180
+// debaser:crates/debaser/src/run/harness_fix.rs:30-64
+// debaser:crates/debaser/src/run/harness_fix.rs:68-85
+// debaser:crates/debaser/src/run/harness_fix.rs:107-193
+// debaser:crates/debaser/src/run/stop.rs:166-235
+// debaser:crates/debaser/src/steps/attribute.rs:1-3
+// debaser:crates/debaser/src/run/accept.rs:176-203
+// debaser:crates/debaser/src/run/accept.rs:204-274
+// debaser:crates/debaser/src/run/accept.rs:279-350
+// debaser:crates/debaser/src/run/accept.rs:475-520
+// debaser:crates/debaser/src/run/finish.rs:43-152
+// debaser:crates/debaser/src/run/finish.rs:153-232
+// debaser:crates/debaser/src/rebase/push.rs:162-206
+// debaser:crates/debaser/src/rebase/push.rs:295-300
+// debaser:crates/debaser/src/report/report.rs:588-602
+// debaser:crates/debaser/src/report/report.rs:1020-1030
+// debaser:crates/debaser/src/run/common.rs:165-178
+// debaser:crates/debaser/src/core/paths.rs:95-111
+// debaser:crates/debaser/src/run/end.rs:13-33
+// debaser:crates/debaser/src/run/stop.rs:43-139
 
 `debaser build` runs its phases in a fixed order.
 It fetches upstream and the patches, rebases your own branches, resets the integration branch, and merges the patches onto it.
@@ -59,12 +73,13 @@ xref:overview/concepts.adoc[Key concepts] defines the terms this page uses.
 
 A run that gets through every phase ends with a summary like this one:
 
-image::visuals/build-regular.svg["Output of a successful debaser build: the installed artifact, a timeline of the fetch, rebase, merge, verify, and accept phases, one current branch, two merged patches, the report path, and the path of the installed artifact",role=expand]
+image::visuals/build-regular.svg["Output of a successful debaser build: the installed artifact, a timeline of the fetch, rebase, merge, verify, and accept phases, one current branch, two merged patches, a details line with the report path, and the path of the installed artifact",role=expand]
 
 The first line of the summary names what was built, the upstream commit it was built on, the number of merged patches, and how long the run took.
 What was built is the installed artifact, as a path relative to the build directory, or the integration branch when nothing is installed.
 Below the timeline, the summary lists the time of each phase, the branches (one current), and the patches (two merged).
-The last lines give the report path and the path of the installed artifact.
+The details line gives the report's path and points to `--verbose`, which shows the run's full summary.
+The last line says the build is done and gives the path of the installed artifact.
 
 == The phases
 
@@ -92,7 +107,7 @@ What stops it: a refusal, with exit 1 and nothing changed.
 === Fetch
 
 debaser fetches the upstream branch first.
-Then it fetches each patch of the patch list in order.
+Then it fetches the patches, several at a time, and reports each one in the order of the patch list.
 A pull request or a branch of another repository is fetched into a private ref under `refs/debaser/`; a pull request lands in `refs/debaser/<owner>/<repo>/pull/<number>`.
 debaser uses your own branches as they are, as the local branch or the copy on `origin`.
 debaser reads the project's own recipe (`.debaser/recipe.toml`) from the fetched upstream, never from a patch.
@@ -153,6 +168,7 @@ An accepted fix becomes its own commit, and the steps run again from the first o
 
 What stops it: a step that fails on plain upstream too stops the run with exit 4, before any agent is asked.
 A step that fails only with the patches stops the run with exit 3 when no harness is set up, and with exit 5 when the agent cannot fix the step.
+Such a stop names which merged patches the failure points at: one that fails alone on plain upstream, or a group that fails only together.
 
 === Acceptance checks
 
@@ -178,8 +194,8 @@ When the build output does not exist, debaser warns and installs nothing.
 When the recipe names no install path, debaser installs nothing.
 The branch `<branch>-prev` moves to where the integration branch was when the run started, so `debaser rollback` finds the previous integration branch next to the previous installed artifact.
 
-When the recipe sets an after-install command (`artifact.after_install`), it runs next.
-A failing after-install command is a warning; the build itself succeeded.
+When the recipe sets an after-build command (`artifact.after_install`), it runs next.
+A failing after-build command is a warning; the build itself succeeded.
 After that, when you pass `--push`, debaser pushes the integration branch to `origin` with `--force-with-lease`.
 
 What stops it: nothing, not even a failed push.
