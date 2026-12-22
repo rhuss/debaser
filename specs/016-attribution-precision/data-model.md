@@ -8,7 +8,7 @@
 |---|---|---|
 | `unattributed` | `"not-reproduced"`, `"no-patch-named"` or `"unclear"`, absent otherwise | why `attribution` is empty |
 
-Absent in older state files. An absent value with an empty attribution reads as `no-patch-named`. The field is left out when empty, so other state files do not change.
+Absent in older state files. An absent value with an empty attribution is from before this feature, which searched no merges; it is worded `no merged patch touches a file the failure names`. The field is left out when empty, so other state files do not change.
 
 | Case with nothing handed off | Reason |
 |---|---|
