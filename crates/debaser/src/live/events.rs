@@ -47,6 +47,31 @@ impl Stage {
     }
 }
 
+/// What an attribution is doing (spec 016).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttributePhase {
+    /// Running the step on the tree the failure happened on.
+    Reproduce,
+    /// Looking for the merge that brought the failure in.
+    Search,
+    /// Running the found patch alone on upstream.
+    Alone,
+    /// Running the found patch with another one on upstream.
+    Pair,
+}
+
+impl AttributePhase {
+    /// The phase's name in the event log.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            AttributePhase::Reproduce => "reproduce",
+            AttributePhase::Search => "search",
+            AttributePhase::Alone => "alone",
+            AttributePhase::Pair => "pair",
+        }
+    }
+}
+
 /// The command a live view shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BeginCommand {
@@ -185,12 +210,14 @@ pub enum RunEvent {
     Log { text: String },
     /// A new estimate.
     Estimate { estimate: Estimate },
-    /// Progress while a finished build attributes one agent fix. Candidate
-    /// fields are absent while candidates are being discovered or when none
-    /// are implicated; `index` is one-based when present.
+    /// Progress while a finished build attributes one agent fix: the phase
+    /// (absent before the first run), the patch being tried, the `other` one
+    /// of a pair, and where in the phase it is, one-based, when that is known.
     AttributeProgress {
         step: String,
+        phase: Option<AttributePhase>,
         patch: Option<String>,
+        other: Option<String>,
         index: Option<usize>,
         total: Option<usize>,
     },

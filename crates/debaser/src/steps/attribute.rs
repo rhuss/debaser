@@ -10,12 +10,13 @@ use crate::core::context::Context;
 use crate::core::errors::Result;
 use crate::core::runstate::{Attribution, AttributionKind, RunState, Unattributed};
 use crate::git::merge::files_touched_by_merge;
+use crate::live::events::AttributePhase;
 use crate::plugins::parsers::generic::failure_text;
 use crate::plugins::parsers::registry::for_step;
 use crate::plugins::parsers::{FailedTest, FailureParser, unique};
 use crate::recipes::format::Step;
 use crate::run::common::ms;
-use crate::run::live::attribute_progress;
+use crate::run::live::{Trying, attribute_progress};
 use crate::steps::isolated::{Isolated, Selected, run_selected};
 use crate::timings::{self, Timing};
 
@@ -117,7 +118,10 @@ fn attribute_inner(
         parser: for_step(step.parser.map(|p| p.as_str())),
         merged,
         counting: Counting::Step,
+        latest_narrowed: None,
+        latest_full: None,
     };
+    search.show(Trying::default());
     if !search.reproduce(before, &text)? {
         return nothing(Unattributed::NotReproduced);
     }
@@ -224,6 +228,9 @@ struct Search<'a> {
     parser: &'static dyn FailureParser,
     merged: &'a [Merged],
     counting: Counting,
+    /// How long the latest narrowed and the latest full run took.
+    latest_narrowed: Option<f64>,
+    latest_full: Option<f64>,
 }
 
 impl Search<'_> {
@@ -237,15 +244,20 @@ impl Search<'_> {
         } else {
             "on the stopped tree"
         };
+        let reproducing = Trying {
+            phase: Some(AttributePhase::Reproduce),
+            ..Trying::default()
+        };
         let name = &self.step.name;
         let failures = self.parser.parse(text, &self.ctx.repo.display().to_string()).failures;
         let files = files_of(&failures);
         if !files.is_empty() && self.step.run.iter().any(|arg| arg == "{tests}") {
             self.say(
                 &format!("running {name} {tree}, only the failing files"),
-                None,
-                None,
-                None,
+                Trying {
+                    narrowed: true,
+                    ..reproducing.clone()
+                },
             );
             let selected = self.isolated("reproduce", before, &[], Some(&files))?;
             let again = self.failures_in(&selected);
@@ -260,7 +272,7 @@ impl Search<'_> {
                 return Ok(true);
             }
         }
-        self.say(&format!("running {name} {tree}"), None, None, None);
+        self.say(&format!("running {name} {tree}"), reproducing);
         let selected = self.isolated("reproduce-full", before, &[], None)?;
         Ok(selected.outcome == Isolated::Failed)
     }
@@ -295,9 +307,7 @@ impl Search<'_> {
                 let n = point + 1;
                 self.say(
                     &format!("running {step} at the merge of {} ({n} of {total})", m.display),
-                    Some(m),
-                    Some(n),
-                    Some(total),
+                    self.trying(AttributePhase::Search, m, Some((n, total))),
                 );
                 let failing = self.failing(&format!("at-{}", short(m)), &m.merge, &[], open)?;
                 Ok(failing.unwrap_or_default())
@@ -313,9 +323,7 @@ impl Search<'_> {
                     "running {step} at the merge of {} (run {n} of at most {total})",
                     m.display
                 ),
-                Some(m),
-                Some(n),
-                Some(total),
+                self.trying(AttributePhase::Search, m, Some((n, total))),
             );
             let failing = self.failing(&format!("at-{}", short(m)), &m.merge, &[], &[0])?;
             Ok(failing.is_some_and(|f| !f.is_empty()))
@@ -340,9 +348,7 @@ impl Search<'_> {
         let tip = self.run.upstream.tip.clone();
         self.say(
             &format!("running {step} with {} alone on upstream", patch.display),
-            Some(patch),
-            None,
-            None,
+            self.trying(AttributePhase::Alone, patch, None),
         );
         let alone = self.failing(
             &format!("alone-{}", short(patch)),
@@ -386,9 +392,10 @@ impl Search<'_> {
                         i + 1,
                         others.len()
                     ),
-                    Some(patch),
-                    Some(i + 1),
-                    Some(others.len()),
+                    Trying {
+                        other: Some(other.display.clone()),
+                        ..self.trying(AttributePhase::Pair, patch, Some((i + 1, others.len())))
+                    },
                 );
                 let refs = [other.r#ref.clone(), patch.r#ref.clone()];
                 let failing = self
@@ -462,25 +469,46 @@ impl Search<'_> {
         });
         let selected = run_selected(self.ctx, self.run, &name, base, refs, self.step, tests);
         if let (Some(timing), Some(key)) = (self.timing.as_deref_mut(), key) {
-            timings::end_item(timing, &key, ms(), 0);
+            let took = Some(timings::end_item(timing, &key, ms(), 0) as f64);
+            if tests.is_some() {
+                self.latest_narrowed = took;
+            } else {
+                self.latest_full = took;
+            }
         }
         selected
     }
 
-    /// Says what runs next, in plain output and, in a finished build, in the live view.
-    fn say(&self, line: &str, patch: Option<&Merged>, index: Option<usize>, total: Option<usize>) {
+    /// Says what runs next, in plain output and in the live view.
+    fn say(&self, line: &str, trying: Trying) {
         self.ctx.progress(line);
+        self.show(Trying {
+            latest: if trying.narrowed {
+                self.latest_narrowed
+            } else {
+                self.latest_full
+            },
+            ..trying
+        });
+    }
+
+    /// Shows progress in the live view of a finished build; a stop has none.
+    fn show(&self, trying: Trying) {
         if let Some(timing) = self.timing.as_deref() {
             let mut current = self.run.clone();
             current.timing = timing.clone();
-            attribute_progress(
-                self.ctx,
-                &current,
-                &self.step.name,
-                patch.map(|m| m.display.clone()),
-                index,
-                total,
-            );
+            attribute_progress(self.ctx, &current, &self.step.name, trying);
+        }
+    }
+
+    /// The next run of `phase` with `patch`.
+    fn trying(&self, phase: AttributePhase, patch: &Merged, place: Option<(usize, usize)>) -> Trying {
+        Trying {
+            phase: Some(phase),
+            patch: Some(patch.display.clone()),
+            place,
+            narrowed: matches!(self.counting, Counting::Tests { .. }),
+            ..Trying::default()
         }
     }
 }
@@ -528,6 +556,7 @@ mod tests {
     use super::*;
     use crate::cli::output::Captured;
     use crate::git::git::tests::Repo;
+    use crate::live::events::{AttributePhase, RunEvent};
     use crate::recipes::format::{ParserName, Step};
     use crate::steps::isolated::tests::{build_of, step};
     use AttributionKind::{BuildClash, BuildDrift};
@@ -1391,6 +1420,134 @@ exit $code
             assert!((3..=4).contains(&searched), "{name}: {searched}");
             assert_eq!(w.said().len(), 1 + searched + 1, "{:?}", w.said());
         }
+    }
+
+    type Progress = (
+        Option<AttributePhase>,
+        &'static str,
+        &'static str,
+        Option<(usize, usize)>,
+    );
+
+    /// Attributes live, as a finished build does; each progress event and the
+    /// time left that followed it.
+    fn live(w: &mut World, step: &str, log: &Path) -> Vec<(RunEvent, Option<f64>)> {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let sink = seen.clone();
+        w.ctx.sink = Some(Box::new(move |event| sink.lock().unwrap().push(event)));
+        w.run.timing.open.insert("attribute".into(), 0);
+        let head = w.repo.run(&["rev-parse", "HEAD"]);
+        attribute_live(&w.ctx, &mut w.run, 1, step, &w.merged, &head, log).unwrap();
+        let mut all: Vec<(RunEvent, Option<f64>)> = Vec::new();
+        for event in seen.lock().unwrap().iter() {
+            match event {
+                RunEvent::AttributeProgress { .. } => all.push((event.clone(), None)),
+                RunEvent::Estimate { estimate } => all.last_mut().unwrap().1 = estimate.left_ms,
+                _ => {}
+            }
+        }
+        all
+    }
+
+    fn progress(step: &str, (phase, patch, other, place): Progress) -> RunEvent {
+        let name = |n: &str| (!n.is_empty()).then(|| n.to_string());
+        RunEvent::AttributeProgress {
+            step: step.into(),
+            phase,
+            patch: name(patch),
+            other: name(other),
+            index: place.map(|(index, _)| index),
+            total: place.map(|(_, total)| total),
+        }
+    }
+
+    /// How long the runs of an attribution took, in order.
+    fn durations(w: &World) -> Vec<f64> {
+        let items = w.run.timing.items.iter();
+        items
+            .filter(|(key, _)| key.starts_with("attribute-rerun:"))
+            .map(|(_, ms)| *ms as f64)
+            .collect()
+    }
+
+    #[test]
+    fn the_live_view_hears_every_phase_and_the_time_the_narrowed_runs_need() {
+        use AttributePhase::{Alone, Pair, Reproduce, Search};
+        // Slow enough to be measured in whole milliseconds.
+        let x = tests_file(&format!("slow|sleep 0.02\n{A_AND_B}"));
+        let mut w = world(
+            "attribute-live",
+            &[("x.test.ts", &x)],
+            vec![
+                patch("c", &[("x.test.ts", &touched(&x, 1))]),
+                patch("a", &[("a.txt", "a\n"), ("x.test.ts", &touched(&x, 2))]),
+                patch("b", &[("b.txt", "b\n"), ("x.test.ts", &touched(&x, 3))]),
+            ],
+            vec![bun_step()],
+        );
+        // The upstream rerun was a full run: no measure for a narrowed one.
+        w.run.timing.items.insert("step:test:upstream:000000".into(), 60_000);
+        let log = w.failed();
+        let heard = live(&mut w, "test", &log);
+        let expected: [Progress; 8] = [
+            (None, "", "", None),
+            (Some(Reproduce), "", "", None),
+            (Some(Search), "c", "", Some((1, 3))),
+            (Some(Search), "a", "", Some((2, 3))),
+            (Some(Search), "b", "", Some((3, 3))),
+            (Some(Alone), "b", "", None),
+            (Some(Pair), "b", "c", Some((1, 2))),
+            (Some(Pair), "b", "a", Some((2, 2))),
+        ];
+        let events: Vec<RunEvent> = heard.iter().map(|(event, _)| event.clone()).collect();
+        assert_eq!(events, expected.map(|p| progress("test", p)));
+        let took = durations(&w);
+        assert_eq!(took.len(), 7);
+        // The latest run's time for each run still possible in the phase.
+        let left: Vec<Option<f64>> = heard[2..].iter().map(|(_, left)| *left).collect();
+        let runs = [3.0, 2.0, 1.0, 1.0, 2.0, 1.0];
+        let expected: Vec<Option<f64>> = runs.iter().zip(&took).map(|(n, ms)| Some(n * ms)).collect();
+        assert_eq!(left, expected);
+        assert_eq!(heard[1].1, None, "nothing is guessed before the first narrowed run");
+    }
+
+    #[test]
+    fn a_full_run_is_estimated_from_the_upstream_rerun_until_one_ran() {
+        let mut w = world(
+            "attribute-live-full",
+            &[],
+            vec![patch("a", &[("a.txt", "a\n")]), patch("b", &[("b.txt", "b\n")])],
+            vec![step("check", "sleep 0.02; [ ! -e b.txt ]")],
+        );
+        for (key, ms) in [("000000", 90_000), ("000001", 60_000)] {
+            w.run.timing.items.insert(format!("step:check:upstream:{key}"), ms);
+        }
+        let log = w.log("trouble\n");
+        let heard = live(&mut w, "check", &log);
+        let took = durations(&w);
+        let left: Vec<Option<f64>> = heard.iter().map(|(_, left)| *left).collect();
+        assert_eq!(
+            left[1..],
+            [Some(60_000.0), Some(2.0 * took[0]), Some(took[1]), Some(took[2]),]
+        );
+    }
+
+    #[test]
+    fn a_stop_sends_no_live_progress() {
+        let mut w = world(
+            "attribute-live-stop",
+            &[],
+            vec![patch("a", &[("a.txt", "a\n")])],
+            vec![step("check", "[ ! -e a.txt ]")],
+        );
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let sink = seen.clone();
+        w.ctx.sink = Some(Box::new(move |event| sink.lock().unwrap().push(event)));
+        let head = w.repo.run(&["rev-parse", "HEAD"]);
+        attribute(&w.ctx, &w.run, None, "check", &w.merged, &head, &w.log("trouble\n")).unwrap();
+        let seen = seen.lock().unwrap();
+        let shown = |event: &RunEvent| !matches!(event, RunEvent::Log { .. });
+        assert!(!seen.iter().any(shown), "{seen:?}");
     }
 
     #[test]

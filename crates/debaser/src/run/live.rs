@@ -15,7 +15,7 @@ use crate::core::errors::Result;
 use crate::core::paths::file_url;
 use crate::core::runstate::RunState;
 use crate::git::git::{git, rev_parse};
-use crate::live::events::{BeginCommand, Links, RunEvent, Stage, StageState, Upstream};
+use crate::live::events::{AttributePhase, BeginCommand, Links, RunEvent, Stage, StageState, Upstream};
 use crate::live::state::{FromRun, Planning, from_run, live_estimate, stages_of};
 use crate::live::term::Tone;
 use crate::plugins::harness::HarnessKind;
@@ -75,24 +75,38 @@ pub fn send_estimate(ctx: &Context, run: &mut RunState) -> Result<()> {
     Ok(())
 }
 
-/// Sends fix-level attribution progress and grows the estimate for the
-/// remaining candidate reruns when comparable history is available.
-pub fn attribute_progress(
-    ctx: &Context,
-    run: &RunState,
-    step: &str,
-    patch: Option<String>,
-    index: Option<usize>,
-    total: Option<usize>,
-) {
+/// The run an attribution is about to start (spec 016), for the `attribute` row.
+#[derive(Debug, Clone, Default)]
+pub struct Trying {
+    /// `None` before the first run.
+    pub phase: Option<AttributePhase>,
+    pub patch: Option<String>,
+    /// The other patch of a pair.
+    pub other: Option<String>,
+    /// The run's place among the most the phase can take, one-based.
+    pub place: Option<(usize, usize)>,
+    /// Whether it runs only the failing files.
+    pub narrowed: bool,
+    /// How long this attribution's latest run of the same kind took.
+    pub latest: Option<f64>,
+}
+
+/// Sends an attribution's progress, and the estimate with the runs still
+/// possible in its phase (FR-013). Before the first full run the latest
+/// plain-upstream rerun stands in for it; before the first narrowed one
+/// nothing is guessed.
+pub fn attribute_progress(ctx: &Context, run: &RunState, step: &str, trying: Trying) {
     if ctx.sink.is_none() {
         return;
     }
+    let (index, total) = trying.place.unzip();
     signal(
         ctx,
         RunEvent::AttributeProgress {
             step: step.to_string(),
-            patch,
+            phase: trying.phase,
+            patch: trying.patch,
+            other: trying.other,
             index,
             total,
         },
@@ -102,37 +116,21 @@ pub fn attribute_progress(
         return;
     };
     let mut estimate = live_estimate(run, list, &step_names(ctx), history, &Planning::default());
-    let Some(total) = total else {
-        signal(ctx, RunEvent::Estimate { estimate });
-        return;
-    };
-    let remaining = match index {
-        Some(index) => total.saturating_sub(index).saturating_add(1),
-        None => total,
-    };
-    let upstream_prefix = format!("step:{step}:upstream:");
-    let current_rerun = run
-        .timing
-        .items
-        .iter()
-        .rfind(|(key, _)| key.starts_with(&upstream_prefix))
-        .map(|(_, duration)| *duration as f64);
-    let per_patch = current_rerun.or_else(|| timings::attribute_rerun_latest(history, run.command));
-    let stage_estimate = if run.timing.open.contains_key("attribute") {
+    if trying.phase.is_some() && run.timing.open.contains_key("attribute") {
+        let upstream_prefix = format!("step:{step}:upstream:");
+        let upstream = run
+            .timing
+            .items
+            .iter()
+            .rfind(|(key, _)| !trying.narrowed && key.starts_with(&upstream_prefix))
+            .map(|(_, duration)| *duration as f64);
+        let runs = trying.place.map_or(1, |(index, total)| total.saturating_sub(index) + 1);
+        let runs_ms = trying.latest.or(upstream).map_or(0.0, |ms| ms * runs as f64);
+        // The runs stand in for what history says of the whole stage.
         let keys = ["attribute".to_string()];
-        timings::estimate(history, run.command, &keys, &timings::Items::new(), 0).total_ms
-    } else {
-        None
-    };
-    if run.timing.open.contains_key("attribute") {
-        let prior_left = (estimate.left_ms.unwrap_or(0.0) - stage_estimate.unwrap_or(0.0)).max(0.0);
-        let remaining_ms = if remaining > 0 {
-            per_patch.map_or(0.0, |duration| duration * remaining as f64)
-        } else {
-            0.0
-        };
-        let left_ms = prior_left + remaining_ms;
-        if estimate.total_ms.is_some() || remaining_ms > 0.0 {
+        let stage_ms = timings::estimate(history, run.command, &keys, &timings::Items::new(), 0).total_ms;
+        let left_ms = (estimate.left_ms.unwrap_or(0.0) - stage_ms.unwrap_or(0.0)).max(0.0) + runs_ms;
+        if estimate.total_ms.is_some() || runs_ms > 0.0 {
             estimate.total_ms = Some(run.timing.active_ms as f64 + left_ms);
             estimate.left_ms = Some(left_ms);
         }

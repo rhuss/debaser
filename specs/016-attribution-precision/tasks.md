@@ -56,8 +56,8 @@
 **Independent Test**: plain output and live events of one walk with a pair check match contracts/progress.md.
 
 - [x] T012 [US3] Test in `integration/handoffs.rs` that the plain lines of a whole attribution match contracts/progress.md and are the same after a fix and at a stop, apart from the reproduction line
-- [ ] T013 [US3] Add the phase and the other patch to `AttributeProgress` in `live/events.rs`, and follow it in `live/event_log.rs`, `live/state.rs` and `live/render.rs`, with tests; no row at a stop (FR-013, FR-014)
-- [ ] T014 [US3] Estimate from the runs still possible and the latest run of the same kind in `run/live.rs`; remove `attribute_rerun_latest` from `timings/mod.rs` (R7)
+- [x] T013 [US3] Add the phase and the other patch to `AttributeProgress` in `live/events.rs`, and follow it in `live/event_log.rs`, `live/state.rs` and `live/render.rs`, with tests; no row at a stop (FR-013, FR-014)
+- [x] T014 [US3] Estimate from the runs still possible and the latest run of the same kind in `run/live.rs`; remove `attribute_rerun_latest` from `timings/mod.rs` (R7)
 
 ## Phase 6: Polish
 

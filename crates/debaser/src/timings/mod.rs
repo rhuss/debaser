@@ -42,7 +42,7 @@ pub struct Timing {
     pub active_ms: u64,
     /// Finished items: `fetch`, `rebase:<branch>`, `merge:<patch>` (without its harness
     /// calls), `step:<name>` and its upstream reruns, `attribute` for stage time,
-    /// `attribute-rerun:<sequence>:<fix>:<step>:<candidate>` for per-patch estimates, `after-build`,
+    /// `attribute-rerun:<sequence>:<fix>:<step>:<run>` for each run of an attribution, `after-build`,
     /// `push`. An item run again adds to its time.
     pub items: Items,
     /// Each harness call's duration, in order.
@@ -372,21 +372,6 @@ pub fn harness_median(h: &History, command: Command) -> Option<f64> {
     median(tail(&without_outliers(&calls), WINDOW))
 }
 
-/// The latest duration for one isolated attribution rerun, if history has a
-/// finished run that recorded candidate timings.
-pub fn attribute_rerun_latest(h: &History, command: Command) -> Option<f64> {
-    let rerun = |key: &str| key.starts_with("attribute-rerun:");
-    let run = h
-        .runs
-        .iter()
-        .rev()
-        .find(|r| r.command == command && !r.partial && r.items.keys().any(|key| rerun(key)))?;
-    run.items
-        .iter()
-        .rfind(|(key, _)| rerun(key))
-        .map(|(_, &duration)| duration as f64)
-}
-
 #[cfg(test)]
 mod tests {
     use std::sync::atomic::{AtomicU32, Ordering};
@@ -519,18 +504,6 @@ mod tests {
         // Another command's runs are no history for this one.
         let e = estimate(&history(merges()), Command::Rebase, &keys(&["fetch"]), &done(&[]), 0);
         assert_eq!(e.total_ms, None);
-    }
-
-    #[test]
-    fn attribute_rerun_estimate_uses_the_latest_candidate_timing() {
-        let hist = history(vec![past(&[
-            ("attribute", 80_000),
-            ("attribute-rerun:000000:000001:test:#231", 1_000),
-            ("attribute-rerun:000001:000001:test:#232", 3_000),
-        ])]);
-        assert_eq!(attribute_rerun_latest(&hist, Command::Build), Some(3_000.0));
-        let no_candidates = history(vec![past(&[("attribute", 500)])]);
-        assert_eq!(attribute_rerun_latest(&no_candidates, Command::Build), None);
     }
 
     #[test]

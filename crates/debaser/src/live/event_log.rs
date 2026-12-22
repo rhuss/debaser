@@ -187,13 +187,17 @@ pub fn to_json(event: &RunEvent) -> Value {
         }
         RunEvent::AttributeProgress {
             step,
+            phase,
             patch,
+            other,
             index,
             total,
         } => {
             m.insert("t".into(), json!("attributeProgress"));
             m.insert("step".into(), json!(step));
+            put(&mut m, "phase", &phase.map(|p| p.as_str()));
             put(&mut m, "patch", patch);
+            put(&mut m, "other", other);
             put(&mut m, "index", index);
             put(&mut m, "total", total);
         }
@@ -221,7 +225,7 @@ pub fn to_json(event: &RunEvent) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::live::events::Stage;
+    use crate::live::events::{AttributePhase, Stage};
 
     #[test]
     fn events_are_written_one_json_object_per_line() {
@@ -249,21 +253,36 @@ mod tests {
     }
 
     #[test]
-    fn attribute_progress_is_logged_with_its_optional_candidate_fields() {
+    fn attribute_progress_is_logged_with_the_fields_it_has() {
         assert_eq!(
             to_json(&RunEvent::AttributeProgress {
                 step: "test".into(),
+                phase: Some(AttributePhase::Pair),
                 patch: Some("#231".into()),
+                other: Some("#228".into()),
                 index: Some(2),
                 total: Some(5),
             }),
             json!({
                 "t": "attributeProgress",
                 "step": "test",
+                "phase": "pair",
                 "patch": "#231",
+                "other": "#228",
                 "index": 2,
                 "total": 5
             })
+        );
+        assert_eq!(
+            to_json(&RunEvent::AttributeProgress {
+                step: "test".into(),
+                phase: None,
+                patch: None,
+                other: None,
+                index: None,
+                total: None,
+            }),
+            json!({ "t": "attributeProgress", "step": "test" })
         );
     }
 }
