@@ -401,4 +401,31 @@ pub(crate) mod tests {
         assert!(!repo.dir.join(".git/debaser/work/isolated-one").exists());
         assert_eq!(worktrees(&repo), 0);
     }
+
+    #[test]
+    fn merges_that_do_not_apply_on_the_base_never_run_the_step() {
+        let repo = upstream("isolated-conflict");
+        let (ctx, run, _) = build_of(&repo, vec![step("check", "test -e a.txt")]);
+        repo.run(&["checkout", "-q", "-b", "other", &run.upstream.tip]);
+        repo.write("a.txt", "other\n");
+        repo.run(&["commit", "-q", "-am", "other"]);
+        let other = repo.run(&["rev-parse", "HEAD"]);
+        repo.run(&["checkout", "-q", "main"]);
+        repo.write("a.txt", "mine\n");
+        repo.run(&["commit", "-q", "-am", "mine"]);
+        let mine = repo.run(&["rev-parse", "HEAD"]);
+        let tip = run.upstream.tip.clone();
+        assert_eq!(
+            run_isolated(&ctx, &run, "upstream", &tip, &[other.clone(), mine], "check").unwrap(),
+            Isolated::Conflict
+        );
+        assert_eq!(
+            run_isolated(&ctx, &run, "upstream", &tip, &[], "check").unwrap(),
+            Isolated::Passed
+        );
+        assert_eq!(
+            run_isolated(&ctx, &run, "upstream", &tip, &[other], "check").unwrap(),
+            Isolated::Passed
+        );
+    }
 }

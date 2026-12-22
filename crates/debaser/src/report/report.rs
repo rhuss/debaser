@@ -353,16 +353,18 @@ pub fn write_report(
             continue;
         }
         let step = fix.step.clone();
-        let files = fix.files.clone();
+        // The tree the fix found failing, not the finished one.
+        let before = format!("{}^", fix.commit);
         let log = fix.log.clone().unwrap_or_default();
         ctx.progress(&format!("working out which patches the {step} fix answered"));
         let merged = merged_patches(run);
         let found = if attribute_started {
-            attribute_live(ctx, run, i + 1, &step, &merged, &files, Path::new(&log))?
+            attribute_live(ctx, run, i + 1, &step, &merged, &before, Path::new(&log))?
         } else {
-            attribute(ctx, run, &step, &merged, &files, Path::new(&log))?
+            attribute(ctx, run, Some(i + 1), &step, &merged, &before, Path::new(&log))?
         };
-        run.fixes[i].attribution = Some(found);
+        run.fixes[i].attribution = Some(found.found);
+        run.fixes[i].unattributed = found.unattributed;
         save(ctx, run)?;
     }
     if attribute_started {

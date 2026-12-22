@@ -193,14 +193,14 @@ fn blame(ctx: &Context, run: &RunState, f: &StepFailure, known: Option<StopFailu
         });
     }
     ctx.progress(&format!("working out which patches {} fails on", f.step));
-    let attribution = attribute(ctx, run, &f.step, &merged_patches(run), &[], &log)?;
+    let attributed = attribute(ctx, run, None, &f.step, &merged_patches(run), &at, &log)?;
     Ok(StopFailure {
         step: f.step.clone(),
         acceptance: None,
         head: at,
         log: log_text,
-        attribution,
-        unattributed: None,
+        attribution: attributed.found,
+        unattributed: attributed.unattributed,
     })
 }
 
