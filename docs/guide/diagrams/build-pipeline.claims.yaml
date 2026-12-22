@@ -4,218 +4,218 @@ claims:
   - id: title
     kind: label
     elements: [title]
-    text: The diagram shows one run of `debaser build`, whose function runs preflight, fetch, reset, merge, verify, accept and finish in that order.
-    sources: ["debaser:src/run/build.ts:48-50"]
+    text: The diagram shows one run of `debaser build`, whose run function covers preflight, fetch, rebase own branches, reset, merge, verify, accept and finish in that order.
+    sources: ["debaser:crates/debaser/src/run/build.rs:1-4"]
 
   # --- phases (user blue) ------------------------------------------------------
   - id: phase-lock
     kind: label
     elements: [p_lock]
-    text: build is a locking command; main.ts takes the checkout's run lock before the handler runs, then build refuses a run in progress and runs its preflight checks.
-    sources: ["debaser:src/cli/main.ts:35,83-87", "debaser:src/core/lock.ts:25-27", "debaser:src/run/build.ts:50-57"]
+    text: build is a locking command; the cli takes the checkout's run lock before the command's handler runs, then build refuses a run in progress and runs its preflight checks.
+    sources: ["debaser:crates/debaser/src/cli/args.rs:174-189", "debaser:crates/debaser/src/cli/main.rs:248-255", "debaser:crates/debaser/src/core/lock.rs:1-4", "debaser:crates/debaser/src/run/build.rs:49-58"]
   - id: phase-fetch
     kind: label
     elements: [p_fetch]
     text: The fetch stage fetches the upstream branch, then each patch of the patch list.
-    sources: ["debaser:src/run/build.ts:95-104"]
+    sources: ["debaser:crates/debaser/src/run/build.rs:116-119", "debaser:crates/debaser/src/run/fetch.rs:83-105"]
   - id: phase-rebase
     kind: label
     elements: [p_rebase]
     text: build's rebase phase rebases the own branches before the reset; it is skipped with rebase mode off and never stops a build.
-    sources: ["debaser:src/run/rebase-phase.ts:49-55", "debaser:src/run/build.ts:113"]
+    sources: ["debaser:crates/debaser/src/run/rebase_phase.rs:87-101", "debaser:crates/debaser/src/run/build.rs:112-133"]
   - id: phase-reset
     kind: label
     elements: [p_reset]
     text: The integration branch is reset to the fetched upstream tip with git checkout -B.
-    sources: ["debaser:src/run/build.ts:115-117"]
+    sources: ["debaser:crates/debaser/src/run/build.rs:142-151"]
   - id: phase-merge
     kind: label
     elements: [p_merge]
     text: The merge loop merges the planned patches in order onto the reset branch.
-    sources: ["debaser:src/run/mergeloop.ts:35-37"]
+    sources: ["debaser:crates/debaser/src/run/mergeloop.rs:85-91"]
   - id: phase-verify
     kind: label
     elements: [p_verify]
     text: The verify stage runs the recipe's steps in order on the merged tree.
-    sources: ["debaser:src/run/verifyloop.ts:22-26", "debaser:src/live/state.ts:318-330"]
+    sources: ["debaser:crates/debaser/src/run/verifyloop.rs:84-88"]
   - id: phase-accept
     kind: label
     elements: [p_accept]
     text: The accept stage runs every live patch's acceptance check between verify and finish.
-    sources: ["debaser:src/run/accept.ts:86-89"]
+    sources: ["debaser:crates/debaser/src/run/accept.rs:176-190"]
   - id: phase-install
     kind: label
     elements: [p_install]
     text: After every check passed, the build output replaces the installed artifact, and the installed artifact from the run's start is kept as <target>.prev (when the recipe names an artifact install path).
-    sources: ["debaser:src/run/finish.ts:38-51", "debaser:src/run/common.ts:71-74"]
+    sources: ["debaser:crates/debaser/src/run/finish.rs:67-90", "debaser:crates/debaser/src/run/common.rs:226-236"]
   - id: phase-after-build
     kind: label
     elements: [p_after]
     text: The after-build command runs only when the recipe sets one; its failure is a warning, the build itself succeeded.
-    sources: ["debaser:src/run/finish.ts:62-71"]
+    sources: ["debaser:crates/debaser/src/run/finish.rs:57,123-152"]
   - id: phase-report
     kind: label
     elements: [p_report]
     text: The run writes its report, which carries the final exit code.
-    sources: ["debaser:src/run/finish.ts:88-89"]
+    sources: ["debaser:crates/debaser/src/run/finish.rs:205-216"]
 
   # --- phase order arrows ------------------------------------------------------
   - id: flow-lock-fetch
     kind: connects
     elements: [a_lock_fetch]
     text: The fetch starts after the lock and the preflight checks.
-    sources: ["debaser:src/cli/main.ts:83-87", "debaser:src/run/build.ts:57,95-97"]
+    sources: ["debaser:crates/debaser/src/cli/main.rs:248-255", "debaser:crates/debaser/src/run/build.rs:58,116-119"]
   - id: flow-fetch-rebase
     kind: connects
     elements: [a_fetch_rebase]
     text: The rebase phase runs after the fetch.
-    sources: ["debaser:src/run/build.ts:104,113"]
+    sources: ["debaser:crates/debaser/src/run/build.rs:119-133"]
   - id: flow-rebase-reset
     kind: connects
     elements: [a_rebase_reset]
     text: The reset follows the rebase phase.
-    sources: ["debaser:src/run/build.ts:113-117"]
+    sources: ["debaser:crates/debaser/src/run/build.rs:133-151"]
   - id: flow-reset-merge
     kind: connects
     elements: [a_reset_merge]
     text: After the reset, proceed starts with the merge phase.
-    sources: ["debaser:src/run/build.ts:117,124,128-131"]
+    sources: ["debaser:crates/debaser/src/run/build.rs:151-165"]
   - id: flow-merge-verify
     kind: connects
     elements: [a_merge_verify]
     text: A merge loop that did not stop moves the run to verify.
-    sources: ["debaser:src/run/build.ts:130-134"]
+    sources: ["debaser:crates/debaser/src/run/build.rs:156-172"]
   - id: flow-verify-accept
     kind: connects
     elements: [a_verify_accept]
     text: A verify loop that did not stop moves the run to accept.
-    sources: ["debaser:src/run/build.ts:138-142"]
+    sources: ["debaser:crates/debaser/src/run/build.rs:166-174"]
   - id: flow-accept-install
     kind: connects
     elements: [a_accept_install]
     text: When every acceptance check passed, the run goes to finish, which installs the build.
-    sources: ["debaser:src/run/build.ts:144-156", "debaser:src/run/finish.ts:38-51"]
+    sources: ["debaser:crates/debaser/src/run/build.rs:174-193", "debaser:crates/debaser/src/run/finish.rs:46-72"]
   - id: flow-install-after
     kind: connects
     elements: [a_install_after]
     text: finish runs the after-build command after the install.
-    sources: ["debaser:src/run/finish.ts:42-51,62-71"]
+    sources: ["debaser:crates/debaser/src/run/finish.rs:70-152"]
   - id: flow-after-report
     kind: connects
     elements: [a_after_report]
     text: The report is written after the after-build command.
-    sources: ["debaser:src/run/finish.ts:62-71,88-89"]
+    sources: ["debaser:crates/debaser/src/run/finish.rs:123-152,205-211"]
 
   # --- Git refs and branches (platform gray) -----------------------------------
   - id: ref-debaser
     kind: label
     elements: [r_refs]
     text: debaser fetches pull requests and branches of other repositories into private refs under refs/debaser/ (a PR into refs/debaser/<repo>/pull/<n>); own branches are used as the local branch or origin's copy.
-    sources: ["debaser:src/git/refs.ts:4-6", "debaser:src/run/fetch.ts:11-12", "debaser:src/plugins/sources/pr.ts:20,26", "debaser:src/plugins/sources/fork-branch.ts:36,40", "debaser:src/plugins/sources/branch.ts:17-27"]
+    sources: ["debaser:crates/debaser/src/git/refs.rs:1-18", "debaser:crates/debaser/src/plugins/sources/pr.rs:60-75", "debaser:crates/debaser/src/plugins/sources/fork_branch.rs:205-227", "debaser:crates/debaser/src/plugins/sources/branch.rs:92-132"]
   - id: fetch-writes-refs
     kind: connects
     elements: [a_fetch_refs]
     text: The fetch writes pull requests and branches of other repositories into private refs under refs/debaser/.
-    sources: ["debaser:src/run/fetch.ts:11-28", "debaser:src/git/refs.ts:4-7", "debaser:src/plugins/sources/pr.ts:20,26", "debaser:src/plugins/sources/fork-branch.ts:36,40"]
+    sources: ["debaser:crates/debaser/src/run/fetch.rs:224-232", "debaser:crates/debaser/src/run/fetch.rs:376-381", "debaser:crates/debaser/src/plugins/sources/pr.rs:60-70", "debaser:crates/debaser/src/plugins/sources/fork_branch.rs:217-227"]
   - id: ref-own
     kind: label
     elements: [r_own]
     text: The own branches are the branches the rebase phase rebases.
-    sources: ["debaser:src/run/rebase-phase.ts:49-51"]
+    sources: ["debaser:crates/debaser/src/run/rebase_phase.rs:87-90"]
   - id: rebase-moves-own
     kind: connects
     elements: [a_rebase_own]
     text: The rebase phase rebases the own branches, and the patches naming them get their new tips.
-    sources: ["debaser:src/run/rebase-phase.ts:49-51,84-92"]
+    sources: ["debaser:crates/debaser/src/run/rebase_phase.rs:141-174", "debaser:crates/debaser/src/run/rebase_phase.rs:299-304"]
   - id: ref-integration
     kind: label
     elements: [r_int]
     text: The integration branch is the branch debaser resets and builds (list.branch).
-    sources: ["debaser:src/run/build.ts:55-56,117"]
+    sources: ["debaser:crates/debaser/src/run/build.rs:52-57", "debaser:crates/debaser/src/run/build.rs:142-151"]
   - id: reset-integration
     kind: connects
     elements: [a_reset_int]
     text: The reset points the integration branch at the fetched upstream tip.
-    sources: ["debaser:src/run/build.ts:115-117"]
+    sources: ["debaser:crates/debaser/src/run/build.rs:142-151"]
   - id: merge-onto-integration
     kind: connects
     elements: [a_merge_int]
     text: The patches are merged onto the reset integration branch.
-    sources: ["debaser:src/run/mergeloop.ts:35-36"]
+    sources: ["debaser:crates/debaser/src/run/mergeloop.rs:85-114"]
 
   # --- coding agent (governance orange) ----------------------------------------
   - id: agent
     kind: label
     elements: [agent]
-    text: The harness runs a coding agent; it is optional, the configured harness for a task is null without any.
-    sources: ["debaser:src/harness/select.ts:7,11-13"]
+    text: The harness runs a coding agent; it is optional, the configured harness for a task is None without any.
+    sources: ["debaser:crates/debaser/src/harness/select.rs:48-55", "debaser:crates/debaser/src/harness/select.rs:116-135"]
   - id: agent-conflict
     kind: connects
     elements: [a_conflict]
     text: A merge conflict that no recorded resolution replays goes to the conflict harness; an accepted resolution lets the merge loop go on.
-    sources: ["debaser:src/run/mergeloop.ts:35-36,75-76", "debaser:src/run/harness-merge.ts:25-29"]
+    sources: ["debaser:crates/debaser/src/run/mergeloop.rs:123-147", "debaser:crates/debaser/src/run/harness_merge.rs:45-51"]
   - id: agent-failing-step
     kind: connects
     elements: [a_failstep]
     text: A step failing only on the patched tree goes to the check harness; after an accepted fix the steps run again from the first.
-    sources: ["debaser:src/run/verifyloop.ts:94-98", "debaser:src/run/harness-fix.ts:42-47"]
+    sources: ["debaser:crates/debaser/src/run/verifyloop.rs:257-262", "debaser:crates/debaser/src/run/harness_fix.rs:106-110"]
   - id: agent-failing-check
     kind: connects
     elements: [a_failcheck]
     text: The first failing acceptance check goes to the acceptance harness; an accepted fix sends the run back to verify.
-    sources: ["debaser:src/run/accept.ts:134-140,188-192"]
+    sources: ["debaser:crates/debaser/src/run/accept.rs:279-307", "debaser:crates/debaser/src/run/accept.rs:451-460", "debaser:crates/debaser/src/run/build.rs:174-183"]
 
   # --- stop exits (admin red) --------------------------------------------------
   - id: exit-2
     kind: label
     elements: [x2]
-    text: Exit 2 is a stop at an unresolved merge conflict.
-    sources: ["debaser:src/core/errors.ts:6-7"]
+    text: Exit 2 is a stop at an unresolved merge conflict; the `rebase` command also stops with it at a rebase conflict.
+    sources: ["debaser:crates/debaser/src/core/errors.rs:16-17"]
   - id: exit-2-arrow
     kind: connects
     elements: [a_x2]
-    text: Without a conflict harness (resolveConflict returns null), the merge loop stops with exit 2.
-    sources: ["debaser:src/run/mergeloop.ts:75-79", "debaser:src/run/harness-merge.ts:25-29"]
+    text: Without a conflict harness (resolve_conflict returns NoHarness), the merge loop stops with exit 2.
+    sources: ["debaser:crates/debaser/src/run/mergeloop.rs:143-167", "debaser:crates/debaser/src/run/harness_merge.rs:48-51"]
   - id: exit-3
     kind: label
     elements: [x3]
     text: Exit 3 is a stop at a step that fails only on the patched tree.
-    sources: ["debaser:src/core/errors.ts:8-9"]
+    sources: ["debaser:crates/debaser/src/core/errors.rs:18-19"]
   - id: exit-3-arrow
     kind: connects
     elements: [a_x3]
-    text: Without a check harness (fixStep returns null), a step that passes on plain upstream stops the run with exit 3.
-    sources: ["debaser:src/run/verifyloop.ts:94-108", "debaser:src/run/harness-fix.ts:42-47"]
+    text: Without a check harness (fix_step returns NoHarness), a step that passes on plain upstream stops the run with exit 3.
+    sources: ["debaser:crates/debaser/src/run/verifyloop.rs:257-277", "debaser:crates/debaser/src/run/harness_fix.rs:106-110"]
   - id: exit-4
     kind: label
     elements: [x4]
     text: Exit 4 means the step fails on plain upstream too.
-    sources: ["debaser:src/core/errors.ts:10-11"]
+    sources: ["debaser:crates/debaser/src/core/errors.rs:20-21"]
   - id: exit-4-arrow
     kind: connects
     elements: [a_x4]
     text: A step that failed twice runs on plain upstream; when it fails there too the run stops with exit 4, before any harness is asked.
-    sources: ["debaser:src/run/verifyloop.ts:78-92"]
+    sources: ["debaser:crates/debaser/src/run/verifyloop.rs:207-255"]
   - id: exit-6
     kind: label
     elements: [x6]
     text: Exit 6 is a stop at a failing acceptance check with no accepted fix.
-    sources: ["debaser:src/core/errors.ts:14-15"]
+    sources: ["debaser:crates/debaser/src/core/errors.rs:24-25"]
   - id: exit-6-arrow
     kind: connects
     elements: [a_x6]
     text: Without an acceptance harness, a failing acceptance check stops the run with exit 6.
-    sources: ["debaser:src/run/accept.ts:134-140,219-226"]
+    sources: ["debaser:crates/debaser/src/run/accept.rs:279-327"]
   - id: exit-5
     kind: label
     elements: [x5]
-    text: Exit 5 is the harness out of attempts (errors.ts also counts the fix bound and a harness that kept failing to run).
-    sources: ["debaser:src/core/errors.ts:12-13"]
+    text: Exit 5 is the harness out of attempts (errors.rs also counts the fix bound and a harness that kept failing to run).
+    sources: ["debaser:crates/debaser/src/core/errors.rs:22-23"]
   - id: exit-5-arrow
     kind: connects
     elements: [a_x5]
     text: The conflict, check, and acceptance harness each stop the run with exit 5 when they cannot fix it.
-    sources: ["debaser:src/run/harness-merge.ts:82-90", "debaser:src/run/harness-fix.ts:67-71", "debaser:src/run/accept.ts:140-143,203-206"]
+    sources: ["debaser:crates/debaser/src/run/harness_merge.rs:143-203", "debaser:crates/debaser/src/run/harness_fix.rs:113-193", "debaser:crates/debaser/src/run/accept.rs:328-350,475-520"]
 
   # --- legend ------------------------------------------------------------------
   - id: legend
