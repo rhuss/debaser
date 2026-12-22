@@ -10,7 +10,9 @@ debaser stopped: the harness could not fix typecheck in 2 attempts
   Undo the run: debaser rollback
 
   Step         typecheck
+  Caused by    bad fails alone on upstream
   Command      sh -c ! grep -rqs BROKEN --include=*.txt .
   Log          <DIR>/reports/20261104-100000/steps/typecheck.log
   Build dir    <ROOT>/clone-debaser
   Report       <DIR>/reports/20261104-100000/report.md
+  Handoffs     <DIR>/reports/20261104-100000/handoffs/ (1 file)

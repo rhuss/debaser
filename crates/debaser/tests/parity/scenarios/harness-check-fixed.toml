@@ -3,6 +3,7 @@
 # from upstream again and asks for a new fix.
 id = "harness-check-fixed"
 title = "the harness fixes a failing check as its own commit, attributed to the patch that fails alone"
+tags = ["attribution"]
 covers = ["contract:35", "contract:44", "contract:70"]
 
 [world]

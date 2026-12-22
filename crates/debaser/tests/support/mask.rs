@@ -261,6 +261,35 @@ pub fn cut_stop_block(input: &[u8]) -> Vec<u8> {
     input.to_vec()
 }
 
+/// What debaser prints first when it attributes a failure, before 0.1.2 and now.
+const ATTRIBUTION: &[u8] = b"debaser: working out which patches ";
+
+/// Whether the output shows an attribution, plain or in a terminal's log.
+pub fn shows_attribution(input: &[u8]) -> bool {
+    let text = &ATTRIBUTION[b"debaser: ".len()..];
+    input.windows(text.len()).any(|w| w == text)
+}
+
+/// Standard error without its attribution (`attribution` scenarios, spec 016,
+/// compared with 0.1.x): from its first line to the stop block, or to the end
+/// when there is none. The reruns' step output in between has no prefix, so
+/// cutting debaser's own lines would not be enough. A stream without an
+/// attribution comes back as it is.
+pub fn cut_attribution(input: &[u8]) -> Vec<u8> {
+    let mut cutting = false;
+    drop_lines(input, |line| {
+        cutting = line.starts_with(ATTRIBUTION) || (cutting && !stop_starts_at(line));
+        cutting
+    })
+}
+
+/// Standard output without its `handoff:` lines (`attribution` scenarios
+/// compared with 0.1.x, the runs after one that attributed): a failure that is
+/// attributed now, and was not before, has a handoff to name.
+pub fn drop_handoff_lines(input: &[u8]) -> Vec<u8> {
+    drop_lines(input, |line| line.starts_with(b"  handoff: "))
+}
+
 /// The output of a plain `move --propose` without the notes spec 010 added
 /// (`propose-note` scenarios): the unavailable-states note and the
 /// unreadable-PR note, one stdout line each, and the merged-away progress
@@ -502,6 +531,34 @@ pub fn collapse_carriage_returns(input: &[u8]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_attribution_is_cut_up_to_the_stop_block_or_the_end() {
+        let run = "debaser: running test\nfailed\n";
+        let tried =
+            "debaser: working out which patches test fails on\ndebaser: running test with a alone\nstep output\n";
+        let stop = "debaser stopped: test failed\n  Step  test\n";
+        let cut = |text: String| String::from_utf8(cut_attribution(text.as_bytes())).unwrap();
+        assert_eq!(cut(format!("{run}{tried}{stop}")), format!("{run}{stop}"));
+        assert_eq!(cut(format!("{run}{tried}")), run);
+        assert_eq!(cut(format!("{run}{stop}")), format!("{run}{stop}"));
+        // Two fixes attributed one after the other.
+        assert_eq!(cut(format!("{run}{tried}{tried}")), run);
+        assert!(shows_attribution(tried.as_bytes()));
+        assert!(shows_attribution(
+            b"\x1b[2m  working out which patches the test fix answered"
+        ));
+        assert!(!shows_attribution(run.as_bytes()));
+    }
+
+    #[test]
+    fn only_the_lines_that_name_a_handoff_are_dropped() {
+        let out = b"  report: <DIR>/report.md\n  handoff: <DIR>/handoffs/bad.md\nhandoff: kept\n";
+        assert_eq!(
+            drop_handoff_lines(out),
+            b"  report: <DIR>/report.md\nhandoff: kept\n".to_vec()
+        );
+    }
 
     #[test]
     fn a_plain_stop_is_cut_from_its_first_line_to_the_end() {

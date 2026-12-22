@@ -2,6 +2,7 @@
 # and each gets a build-clash handoff naming the other.
 id = "harness-handoff-clash"
 title = "an agent fix for patches that only fail together hands off a clash naming each other"
+tags = ["attribution"]
 covers = ["contract:45"]
 
 [world]

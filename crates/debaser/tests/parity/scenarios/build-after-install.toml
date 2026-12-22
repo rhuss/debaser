@@ -2,7 +2,7 @@
 # successful build only.
 id = "build-after-install"
 title = "the artifact is installed and the after-install command runs, but not after a stopped build"
-tags = ["stop-layout"]
+tags = ["stop-layout", "attribution"]
 covers = ["contract:12"]
 
 [world]

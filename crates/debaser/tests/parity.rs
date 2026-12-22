@@ -11,12 +11,18 @@
 //!   `tests/parity/expected/<id>/`.
 //! - **record v2** (`DEBASER_PARITY_RECORD_V2=1`, used by
 //!   `cargo xtask parity record --v2`): writes the subject's (Rust) results of
-//!   the `recipe-format` and `stop-layout` scenarios to
-//!   `tests/parity/expected-v2/<id>/`.
+//!   the tagged scenarios (`scenario::TAGS`) to `tests/parity/expected-v2/<id>/`.
 //!
 //! A `stop-layout` scenario (spec 007) is compared with its 0.1.2 recording
 //! after the stop block is cut out of standard output and standard error,
 //! without its terminal frames; `expected-v2/` pins its whole new output.
+//!
+//! An `attribution` scenario (spec 016) is compared after the attribution is
+//! cut out of standard error, and from its first run that attributes on without
+//! `report.md` and the report files, as a later `continue` or `rollback` reports
+//! the same result again. The terminal output of the runs that attribute and the
+//! `handoff:` lines of the runs after them are left out too. `expected-v2/` pins
+//! it all.
 //!
 //! Only the ids in `tests/parity/enabled.txt` run, unless `DEBASER_PARITY_ALL=1`
 //! (record mode runs every scenario). Arguments filter by id as libtest's do
@@ -60,7 +66,7 @@ enum Mode {
     Compare(Bin),
     Check,
     Record(Bin),
-    /// the subject's results of `recipe-format` and `stop-layout` scenarios into `expected-v2/`
+    /// the subject's results of the tagged scenarios into `expected-v2/`
     RecordV2,
 }
 
@@ -464,12 +470,30 @@ fn frames_diff(a: &[u8], b: &[u8]) -> String {
 /// The differences between `a` (`-`) and `b` (`+`) for run `n`;
 /// `reference`: `a` is the 0.1.x recording, so what spec 013 changed on
 /// purpose is masked (research R13).
-fn compare_run(sc: &Scenario, n: usize, a: &RunRecord, b: &RunRecord, how: Strictness, reference: bool) -> Vec<String> {
+fn compare_run(
+    sc: &Scenario,
+    n: usize,
+    a: &[RunRecord],
+    b: &[RunRecord],
+    how: Strictness,
+    reference: bool,
+) -> Vec<String> {
     let label = format!("run {} ({})", n + 1, sc.run[n].label());
     let mut out = Vec::new();
     if how == Strictness::Nothing {
         return out;
     }
+    // `attribution`: other runs of the step, and other patches named.
+    let attribution = reference && sc.attribution();
+    let attributed = |n: usize| {
+        [&a[n], &b[n]]
+            .iter()
+            .any(|r| mask::shows_attribution(&r.stderr) || r.pty.as_deref().is_some_and(mask::shows_attribution))
+    };
+    let attributes = attribution && attributed(n);
+    // A later run reports the stored result of an earlier attribution again.
+    let after_attribution = attribution && (0..n).any(attributed);
+    let (a, b) = (&a[n], &b[n]);
     if a.code != b.code {
         out.push(format!("{label}: exit code {} became {}", a.code, b.code));
     }
@@ -493,14 +517,20 @@ fn compare_run(sc: &Scenario, n: usize, a: &RunRecord, b: &RunRecord, how: Stric
         }
     };
     for (what, x, y) in [("stdout", &a.stdout, &b.stdout), ("stderr", &a.stderr, &b.stderr)] {
-        let (x, y) = (shape(x), shape(y));
+        let (x, y) = if attribution && what == "stderr" {
+            (shape(&mask::cut_attribution(x)), shape(&mask::cut_attribution(y)))
+        } else if after_attribution && what == "stdout" {
+            (shape(&mask::drop_handoff_lines(x)), shape(&mask::drop_handoff_lines(y)))
+        } else {
+            (shape(x), shape(y))
+        };
         if x != y {
             out.push(format!("{label}: {}", bytes_diff(what, &x, &y)));
         }
     }
     match (&a.pty, &b.pty) {
         // The stop's frames and the short ending are new; expected-v2/ pins them.
-        _ if how == Strictness::StopLayout || ending => {}
+        _ if how == Strictness::StopLayout || ending || attributes => {}
         (Some(x), Some(y)) => {
             let terminal = |t: &[u8]| shape(&mask::collapse_carriage_returns(t));
             let (x, y) = (terminal(x), terminal(y));
@@ -518,7 +548,7 @@ fn compare_run(sc: &Scenario, n: usize, a: &RunRecord, b: &RunRecord, how: Stric
         (None, None) => {}
         _ => out.push(format!("{label}: only one side ran on a terminal")),
     }
-    if how == Strictness::RepoRecipe {
+    if how == Strictness::RepoRecipe || attributes || after_attribution {
         return out;
     }
     // 0.1.x wrote names bare, without Markdown links; an `ending` scenario's
@@ -547,7 +577,7 @@ fn compare_run(sc: &Scenario, n: usize, a: &RunRecord, b: &RunRecord, how: Stric
 
 fn compare(sc: &Scenario, a: &[RunRecord], b: &[RunRecord], how: Strictness, reference: bool) -> Vec<String> {
     (0..sc.run.len())
-        .flat_map(|n| compare_run(sc, n, &a[n], &b[n], how, reference))
+        .flat_map(|n| compare_run(sc, n, a, b, how, reference))
         .collect()
 }
 
@@ -582,7 +612,7 @@ fn reference_expectations(sc: &Scenario, records: &[RunRecord]) -> Vec<String> {
 }
 
 /// The full Rust output pinned in `expected-v2/` for `recipe-format`,
-/// `stop-layout`, `propose-note`, `own-block` and `ending` scenarios.
+/// `stop-layout`, `propose-note`, `own-block`, `ending` and `attribution` scenarios.
 fn expected_v2(sc: &Scenario, subject: &Bin, records: &[RunRecord]) -> Res<Vec<String>> {
     let dir = parity_dir().join("expected-v2").join(&sc.id);
     if subject.format != Format::V2 || !sc.pins_v2() {
@@ -598,6 +628,7 @@ fn expected_v2(sc: &Scenario, subject: &Bin, records: &[RunRecord]) -> Res<Vec<S
                 | Strictness::OwnBlock
                 | Strictness::Ending
         ) || sc.ending()
+            || sc.attribution()
         {
             return Err(format!(
                 "no recorded results in {}; record them with cargo xtask parity record --v2",
