@@ -286,11 +286,12 @@ impl Unattributed {
 }
 
 /// Why `attribution` is empty, in words; `None` when it names a patch. A state
-/// without a reason is from before spec 016, which had only one.
+/// without a reason is from before spec 016, which only looked at the files the
+/// patches touch.
 pub fn unattributed_words(attribution: &[Attribution], why: Option<Unattributed>) -> Option<&'static str> {
     attribution
         .is_empty()
-        .then(|| why.unwrap_or(Unattributed::NoPatchNamed).words())
+        .then(|| why.map_or("no merged patch touches a file the failure names", Unattributed::words))
 }
 
 /// Who made a fix.

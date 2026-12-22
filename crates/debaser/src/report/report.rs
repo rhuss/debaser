@@ -1334,7 +1334,7 @@ mod tests {
         write_report(&w.ctx, &mut w.run, Exit::Ok, &["built".into()], None, &names).unwrap();
         let md = report(&w);
         assert!(
-            md.contains("a.txt (no merge shows the failure and no merged patch touches a file it names; no handoff)"),
+            md.contains("a.txt (no merged patch touches a file the failure names; no handoff)"),
             "{md}"
         );
     }
