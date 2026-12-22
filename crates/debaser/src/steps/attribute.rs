@@ -208,8 +208,8 @@ fn picked<'a>(merged: &'a [Merged], candidates: &[bool]) -> Vec<&'a Merged> {
 
 /// What counts as the failure in every run after the reproduction (FR-003).
 enum Counting {
-    /// These tests, in runs limited to their files.
-    Tests(Vec<FailedTest>),
+    /// These tests, in runs limited to the `files` of the reproduction.
+    Tests { files: Vec<String>, tests: Vec<FailedTest> },
     /// The full step, as one test that fails where the step does.
     Step,
 }
@@ -256,7 +256,7 @@ impl Search<'_> {
                 }
             }
             if !counting.is_empty() {
-                self.counting = Counting::Tests(counting);
+                self.counting = Counting::Tests { files, tests: counting };
                 return Ok(true);
             }
         }
@@ -287,7 +287,7 @@ impl Search<'_> {
     fn first_failing(&mut self) -> Result<Vec<Option<usize>>> {
         let merged = self.merged;
         let step = self.step.name.clone();
-        if let Counting::Tests(tests) = &self.counting {
+        if let Counting::Tests { tests, .. } = &self.counting {
             let wanted: Vec<usize> = (0..tests.len()).collect();
             let total = merged.len();
             return search::walk(total, &wanted, |point, open| {
@@ -412,17 +412,12 @@ impl Search<'_> {
         Ok(())
     }
 
-    /// Runs the step on `base` with `refs` merged, limited to the files of the
-    /// `open` tests when narrowed: those of them that fail there, or `None`
-    /// when the refs don't merge cleanly.
+    /// Runs the step on `base` with `refs` merged, limited to the failing files
+    /// when narrowed: which of the `open` tests fail there, or `None` when the
+    /// refs don't merge cleanly.
     fn failing(&mut self, what: &str, base: &str, refs: &[String], open: &[usize]) -> Result<Option<Vec<usize>>> {
         let files = match &self.counting {
-            Counting::Tests(tests) => {
-                let wanted: Vec<FailedTest> = open.iter().map(|i| tests[*i].clone()).collect();
-                // A test whose file is not known can be in any of them.
-                let any = wanted.iter().any(|t| t.file.is_none());
-                Some(files_of(if any { tests } else { &wanted }))
-            }
+            Counting::Tests { files, .. } => Some(files.clone()),
             Counting::Step => None,
         };
         let selected = self.isolated(what, base, refs, files.as_deref())?;
@@ -430,7 +425,7 @@ impl Search<'_> {
             Isolated::Conflict => None,
             Isolated::Passed => Some(Vec::new()),
             Isolated::Failed => Some(match &self.counting {
-                Counting::Tests(tests) => {
+                Counting::Tests { tests, .. } => {
                     let failed = self.failures_in(&selected);
                     open.iter().copied().filter(|i| failed.contains(&tests[*i])).collect()
                 }
@@ -833,6 +828,20 @@ exit $code
             w.attribute("test", &w.failed()),
             found(&[drift("c"), clash("a", &["b"]), clash("b", &["a"])])
         );
+    }
+
+    #[test]
+    fn every_run_keeps_all_the_failing_files_of_the_reproduction() {
+        // `two` fails only when the other file, whose test is found first, runs before it.
+        let first = tests_file("one|touch mark; [ ! -e a.txt ]");
+        let second = tests_file("two|! { [ -e mark ] && [ -e b.txt ]; }");
+        let w = world(
+            "attribute-same-files",
+            &[("x.test.ts", &first), ("y.test.ts", &second)],
+            vec![patch("a", &[("a.txt", "a\n")]), patch("b", &[("b.txt", "b\n")])],
+            vec![bun_step()],
+        );
+        assert_eq!(w.attribute("test", &w.failed()), found(&[drift("a"), drift("b")]));
     }
 
     #[test]
@@ -1293,6 +1302,95 @@ exit $code
                 format!("attribute-rerun:000005:000001:test:attribute-1-alone-{merge}"),
             ]
         );
+    }
+
+    /// The commands `step` ran, by the first line of each log, without repeats.
+    fn commands(w: &World, step: &str) -> Vec<String> {
+        let dir = Path::new(&w.run.report_dir).join("isolated");
+        let mut all: Vec<String> = w
+            .runs(step)
+            .iter()
+            .map(|name| std::fs::read_to_string(dir.join(format!("{name}-{step}.log"))).unwrap())
+            .map(|text| text.lines().next().unwrap().to_string())
+            .collect();
+        all.sort();
+        all.dedup();
+        all
+    }
+
+    #[test]
+    fn after_a_narrowed_reproduction_every_run_is_limited_to_the_failing_files() {
+        let x = tests_file(A_AND_B);
+        let y = tests_file("no c|[ ! -e c.txt ]");
+        let w = world(
+            "attribute-narrowed",
+            &[("x.test.ts", &x), ("y.test.ts", &y), ("z.test.ts", "fine|true\n")],
+            vec![
+                patch("a", &[("a.txt", "a\n"), ("x.test.ts", &touched(&x, 1))]),
+                patch("b", &[("b.txt", "b\n"), ("x.test.ts", &touched(&x, 2))]),
+                patch("c", &[("c.txt", "c\n")]),
+            ],
+            vec![bun_step()],
+        );
+        let log = w.failed();
+        assert!(std::fs::read_to_string(&log).unwrap().contains("z.test.ts:"));
+        assert_eq!(w.attribute("test", &log).found.len(), 3);
+        assert_eq!(commands(&w, "test"), ["$ sh bun.sh x.test.ts y.test.ts"]);
+        // An error bun reports next to the failing tests does not stop the narrowing.
+        let mut text = std::fs::read_to_string(&log).unwrap();
+        text.push_str("broken.test.ts:\n# Unhandled error between tests\n 1 error\n");
+        assert_eq!(w.attribute("test", &w.log(&text)).found.len(), 3);
+        assert_eq!(commands(&w, "test"), ["$ sh bun.sh x.test.ts y.test.ts"]);
+    }
+
+    #[test]
+    fn a_narrowed_run_that_does_not_reproduce_falls_back_to_the_full_step() {
+        // y's test fails only after x's, which passes and so is not in the narrowed run.
+        let w = world(
+            "attribute-fallback",
+            &[
+                ("x.test.ts", "leaves a mark|touch mark\n"),
+                ("y.test.ts", "trips|! { [ -e mark ] && [ -e b.txt ]; }\n"),
+            ],
+            vec![patch("a", &[("a.txt", "a\n")]), patch("b", &[("b.txt", "b\n")])],
+            vec![bun_step()],
+        );
+        assert_eq!(w.attribute("test", &w.failed()), found(&[drift("b")]));
+        assert_eq!(
+            w.said(),
+            [
+                "running test on the tree before the fix, only the failing files",
+                "running test on the tree before the fix",
+                "running test at the merge of b (run 1 of at most 2)",
+                "running test at the merge of a (run 2 of at most 2)",
+                "running test with b alone on upstream",
+            ]
+        );
+        assert_eq!(commands(&w, "test"), ["$ sh bun.sh", "$ sh bun.sh y.test.ts"]);
+    }
+
+    #[test]
+    fn a_step_without_a_list_of_tests_searches_11_merges_in_at_most_4_runs() {
+        let names = ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9", "p10", "p11"];
+        let files = [
+            "f1.txt", "f2.txt", "f3.txt", "f4.txt", "f5.txt", "f6.txt", "f7.txt", "f8.txt", "f9.txt", "f10.txt",
+            "f11.txt",
+        ];
+        let patches = names.iter().zip(files).map(|(n, f)| patch(n, &[(f, "x\n")])).collect();
+        let mut w = world("attribute-eleven", &[], patches, vec![]);
+        for (name, file) in names.iter().zip(files) {
+            // The parser names a test and its file, but the step has no place for it.
+            let check = format!("[ ! -e {file} ] || {{ printf 'x.test.ts:\\n(fail) t\\n'; exit 1; }}");
+            w.ctx.recipe.as_mut().unwrap().steps = vec![Step {
+                parser: Some(ParserName::BunTest),
+                ..step("check", &check)
+            }];
+            let log = w.log("x.test.ts:\n(fail) t\n");
+            assert_eq!(w.attribute("check", &log), found(&[drift(name)]));
+            let searched = w.said().iter().filter(|l| l.contains("at the merge of")).count();
+            assert!((3..=4).contains(&searched), "{name}: {searched}");
+            assert_eq!(w.said().len(), 1 + searched + 1, "{:?}", w.said());
+        }
     }
 
     #[test]

@@ -37,8 +37,8 @@
 
 - [x] T006 [US1] Write failing unit tests in `steps/attribute.rs` with a `bun-test` step backed by a `sh` stub that prints bun's format: the 2 of 4 clash (SC-001), drift, an unrelated failing test is not drift (SC-002), two tests from different merges, a patch in two pairs, no confirmed pair, no candidate, first merged patch passing alone and conflicting alone, no merge shows it (FR-018, all its branches), typecheck failing from the third merge on, a step no longer in the recipe (nothing runs), a missing log (full step), and every row of the reason table in data-model.md
 - [x] T007 [US1] Implement reproduce, search, alone and pair in `steps/attribute.rs`, returning the attributed patches and the reason when there are none (FR-001 to FR-009, FR-018). Follow the interfaces, run names and reasons in data-model.md. Print the plain lines of contracts/progress.md, since the unit tests assert them. Return early for a step that is not in the recipe
-- [ ] T008 [US1] Pass the tree and store the reason in both callers: the fix commit's parent in `report/report.rs`, the current head in `run/stop.rs`; carry it through `run/resume.rs` (FR-001, FR-011)
-- [ ] T009 [US1] Name every result in `cause` in `run/stop.rs`, count pairs as separate groups in `attribution_summary` in `report/report.rs`, both through `clash_groups`. In `combine` in `report/handoff.rs` show an identical problem once, with a test. Give the actual reason in `report.md` (fixes and stops), the stop block and the agent prompt, with tests (FR-017, FR-019, contracts/progress.md)
+- [x] T008 [US1] Pass the tree and store the reason in both callers: the fix commit's parent in `report/report.rs`, the current head in `run/stop.rs`; carry it through `run/resume.rs` (FR-001, FR-011)
+- [x] T009 [US1] Name every result in `cause` in `run/stop.rs`, count pairs as separate groups in `attribution_summary` in `report/report.rs`, both through `clash_groups`. In `combine` in `report/handoff.rs` show an identical problem once, with a test. Give the actual reason in `report.md` (fixes and stops), the stop block and the agent prompt, with tests (FR-017, FR-019, contracts/progress.md)
 
 **Checkpoint**: verdicts are right for both callers.
 
@@ -46,7 +46,7 @@
 
 **Independent Test**: the commands recorded by a stub step after the reproduction hold only the failing files.
 
-- [ ] T010 [US2] Test the narrowing in `steps/attribute.rs` and fix what the tests show: a stub that logs its arguments shows only failing files after a narrowed reproduction (SC-003); fall back to the full step when the narrowed run does not reproduce; not reproduced at all; an unhandled error in the log next to failing tests; a step without `{tests}` and 11 merges stays within 4 search runs (SC-004)
+- [x] T010 [US2] Test the narrowing in `steps/attribute.rs` and fix what the tests show: a stub that logs its arguments shows only failing files after a narrowed reproduction (SC-003); fall back to the full step when the narrowed run does not reproduce; not reproduced at all; an unhandled error in the log next to failing tests; a step without `{tests}` and 11 merges stays within 4 search runs (SC-004)
 - [ ] T011 [US2] Update `integration/handoffs.rs` for the new behavior (a failure that names no file is now attributed, R6; the single-patch clash hands off both `a` and `b`; `stale` becomes `rebase, build-drift`; the "runs nothing" and "how many are left" tests get new assertions and names), and add an end-to-end build and a stop with a narrowed clash
 
 **Checkpoint**: cost is bounded as specified.

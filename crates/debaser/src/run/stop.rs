@@ -7,7 +7,7 @@ use crate::cli::outcome::Outcome;
 use crate::core::context::Context;
 use crate::core::errors::{Exit, Result};
 use crate::core::paths::{Env, resolve};
-use crate::core::runstate::{Attribution, AttributionKind, RunState, Stop, StopFailure};
+use crate::core::runstate::{Attribution, AttributionKind, RunState, Stop, StopFailure, unattributed_words};
 use crate::git::git::head;
 use crate::git::snapshot::snapshot;
 use crate::harness::prompts::{Var, fill, template};
@@ -18,7 +18,7 @@ use crate::report::report::write_report;
 use crate::run::common::{merged_patches, save, upstream_line};
 use crate::run::end::end_run;
 use crate::run::stop_view::{ByHand, Command, Detail, StopView};
-use crate::steps::attribute::attribute;
+use crate::steps::attribute::{attribute, clash_groups};
 use crate::steps::commands::word;
 
 /// A failing step a run stops at: what it ran and its output. `acceptance`
@@ -67,6 +67,10 @@ pub fn stop(
     run.stop_failure = blamed.clone();
     save(ctx, run)?;
     let why = blamed.as_ref().and_then(|b| cause(&b.attribution));
+    let why_not = blamed
+        .as_ref()
+        .and_then(|b| unattributed_words(&b.attribution, b.unattributed))
+        .map(|words| format!("not attributed: {words}"));
     let failing = match &blamed {
         Some(b) => summary_of(ctx, &b.step, Path::new(&b.log))?,
         None => None,
@@ -77,6 +81,8 @@ pub fn stop(
     }
     if let Some(why) = &why {
         reason.push(format!("caused by: {why}"));
+    } else if let Some(why_not) = &why_not {
+        reason.push(why_not.clone());
     }
     reason.extend(report_reason.iter().skip(1).cloned());
     let handoffs = write_report(
@@ -97,7 +103,7 @@ pub fn stop(
             Some(_) => view.details.push(Detail::new("Failing", failing)),
         }
     }
-    if let Some(why) = why {
+    if let Some(why) = why.or(why_not) {
         view.details.push(Detail::new("Caused by", why));
     }
     add_places(ctx, run, &mut view, &handoffs);
@@ -204,25 +210,28 @@ fn blame(ctx: &Context, run: &RunState, f: &StepFailure, known: Option<StopFailu
     })
 }
 
-/// The patches a failure points at, in a few words; `None` when none does.
+/// The patches a failure points at, in a few words, each result on its own:
+/// first the drift, then every clash (spec 016, FR-017). `None` when none does.
 pub fn cause(attribution: &[Attribution]) -> Option<String> {
     let drift: Vec<&str> = attribution
         .iter()
         .filter(|a| a.kind == AttributionKind::BuildDrift)
         .map(|a| a.patch.as_str())
         .collect();
+    let mut parts = Vec::new();
     if !drift.is_empty() {
         let verb = if drift.len() > 1 { "fail" } else { "fails" };
-        return Some(format!("{} {verb} alone on upstream", drift.join(", ")));
+        parts.push(format!("{} {verb} alone on upstream", drift.join(", ")));
     }
-    match attribution {
-        [] => None,
-        [one] => Some(format!("{} together with the other patches", one.patch)),
-        many => Some(format!(
-            "{} only together",
-            many.iter().map(|a| a.patch.as_str()).collect::<Vec<_>>().join(" and ")
-        )),
-    }
+    parts.extend(
+        clash_groups(attribution)
+            .iter()
+            .map(|group| match group.handed.as_slice() {
+                [one] => format!("{one} together with the other patches"),
+                many => format!("{} only together", many.join(" and ")),
+            }),
+    );
+    (!parts.is_empty()).then(|| parts.join("; "))
 }
 
 /// The last 200 lines of a log, as the prompts quote it.
@@ -259,6 +268,10 @@ fn agent_hint(
     let tree = ctx.repo.display().to_string();
     let stopped_log = Path::new(&stopped.log);
     let failing = summary_of(ctx, &stopped.step, stopped_log)?.unwrap_or_else(|| "see the output below".into());
+    let cause = match unattributed_words(&stopped.attribution, stopped.unattributed) {
+        Some(words) => format!("not worked out: {words}"),
+        None => why.unwrap_or_default().to_string(),
+    };
     let text = fill(
         template(PromptName::Check, &recipe.prompts),
         &[
@@ -267,10 +280,7 @@ fn agent_hint(
             ("step", Var::from(&f.step)),
             ("command", Var::from(&f.command)),
             ("failing", Var::from(failing)),
-            (
-                "cause",
-                Var::from(why.unwrap_or("not worked out: no merged patch touches the files the failure names")),
-            ),
+            ("cause", Var::from(cause)),
             ("attempt", Var::from("by hand, after the run stopped")),
             ("patches", Var::from(merged_lines(run))),
             ("log", Var::from(&stopped.log)),
@@ -425,9 +435,16 @@ mod tests {
         }
     }
 
+    fn clash(patch: &str, others: &[&str]) -> Attribution {
+        Attribution {
+            others: others.iter().map(|o| o.to_string()).collect(),
+            ..attribution(AttributionKind::BuildClash, patch)
+        }
+    }
+
     #[test]
-    fn the_cause_names_drifted_patches_else_the_clashing_ones() {
-        use AttributionKind::{BuildClash, BuildDrift};
+    fn the_cause_names_drifted_patches_first_then_each_clash_on_its_own() {
+        use AttributionKind::BuildDrift;
         assert_eq!(cause(&[]), None);
         assert_eq!(
             cause(&[attribution(BuildDrift, "#1")]).as_deref(),
@@ -438,12 +455,32 @@ mod tests {
             Some("#1, #2 fail alone on upstream")
         );
         assert_eq!(
-            cause(&[attribution(BuildClash, "#1")]).as_deref(),
+            cause(&[clash("#1", &["#2", "#3"])]).as_deref(),
             Some("#1 together with the other patches")
         );
         assert_eq!(
-            cause(&[attribution(BuildClash, "#1"), attribution(BuildClash, "#2")]).as_deref(),
+            cause(&[clash("#1", &["#2"]), clash("#2", &["#1"])]).as_deref(),
             Some("#1 and #2 only together")
+        );
+        assert_eq!(
+            cause(&[
+                clash("#1", &["#2", "#3"]),
+                clash("#2", &["#1", "#3"]),
+                clash("#3", &["#1", "#2"])
+            ])
+            .as_deref(),
+            Some("#1 and #2 and #3 only together")
+        );
+        assert_eq!(
+            cause(&[
+                attribution(BuildDrift, "#1"),
+                clash("#2", &["#3"]),
+                clash("#3", &["#2"]),
+                clash("#4", &["#5"]),
+                clash("#5", &["#4"]),
+            ])
+            .as_deref(),
+            Some("#1 fails alone on upstream; #2 and #3 only together; #4 and #5 only together")
         );
     }
 

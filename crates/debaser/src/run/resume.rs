@@ -270,6 +270,21 @@ mod tests {
     }
 
     #[test]
+    fn a_users_fix_keeps_why_the_stop_was_not_attributed() {
+        let odd = "case $PWD in */isolated-*) ;; *) exit 1;; esac";
+        let mut w = merged("resume-unattributed", None, &[("test", odd)]);
+        assert_eq!(verify_loop(&w.ctx, &mut w.run).unwrap().unwrap().code, Exit::Step);
+        w.repo.write("b.txt", "fixed\n");
+        commit_user_fix(&w.ctx, &mut w.run).unwrap();
+        let fix = w.run.fixes.last().unwrap();
+        assert_eq!(fix.attribution, Some(Vec::new()));
+        assert_eq!(
+            fix.unattributed,
+            Some(crate::core::runstate::Unattributed::NotReproduced)
+        );
+    }
+
+    #[test]
     fn an_interrupted_acceptance_phase_commits_tracked_changes_as_a_fix_of_the_last_step() {
         let mut w = merged("resume-accept", None, &[("build", "true"), ("test", "true")]);
         w.run.phase = Phase::Accept { cursor: 0 };

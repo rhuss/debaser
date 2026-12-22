@@ -294,7 +294,7 @@ pub fn verify_loop(ctx: &Context, run: &mut RunState) -> Result<Option<Outcome>>
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::core::runstate::{AttributionKind, Fix};
+    use crate::core::runstate::{AttributionKind, Fix, Unattributed};
     use crate::recipes::resolve::EffectiveDependencies;
     use crate::run::mergeloop::merge_loop;
     use crate::run::mergeloop::tests::{World, plan, world};
@@ -472,6 +472,48 @@ pub(crate) mod tests {
         assert_eq!(failure.attribution[0].kind, AttributionKind::BuildDrift);
         assert!(failure.log.ends_with("/steps/test-failed-1.log"));
         assert!(err(&w).contains("debaser: working out which patches test fails on\n"));
+    }
+
+    #[test]
+    fn a_stop_nothing_is_attributed_for_says_why() {
+        // Fails in the checkout only, so not on the stopped tree elsewhere.
+        let mut w = merged(
+            "verify-unattributed",
+            None,
+            &[(
+                "test",
+                "case $PWD in */isolated-*) ;; *) echo 'b.txt is odd'; exit 1;; esac",
+            )],
+        );
+        let outcome = verify_loop(&w.ctx, &mut w.run).unwrap().unwrap();
+        let failure = w.run.stop_failure.clone().unwrap();
+        assert_eq!(failure.attribution, []);
+        assert_eq!(failure.unattributed, Some(Unattributed::NotReproduced));
+        assert!(
+            err(&w).ends_with(
+                "debaser: running test on the stopped tree\ndebaser: the test failure did not reproduce; not attributed\n"
+            ),
+            "{}",
+            err(&w)
+        );
+        assert!(
+            outcome
+                .lines
+                .contains(&"  Caused by    not attributed: the failure did not reproduce".to_string()),
+            "{:?}",
+            outcome.lines
+        );
+        let report = w.run.report_dir.clone();
+        let md = std::fs::read_to_string(format!("{report}/report.md")).unwrap();
+        assert!(
+            md.contains("test failed; not attributed: the failure did not reproduce; command: "),
+            "{md}"
+        );
+        let prompt = std::fs::read_to_string(format!("{report}/fix-test.md")).unwrap();
+        assert!(
+            prompt.contains("- Cause: not worked out: the failure did not reproduce"),
+            "{prompt}"
+        );
     }
 
     #[test]

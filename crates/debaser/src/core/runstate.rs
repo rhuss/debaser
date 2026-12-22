@@ -285,6 +285,14 @@ impl Unattributed {
     }
 }
 
+/// Why `attribution` is empty, in words; `None` when it names a patch. A state
+/// without a reason is from before spec 016, which had only one.
+pub fn unattributed_words(attribution: &[Attribution], why: Option<Unattributed>) -> Option<&'static str> {
+    attribution
+        .is_empty()
+        .then(|| why.unwrap_or(Unattributed::NoPatchNamed).words())
+}
+
 /// Who made a fix.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
