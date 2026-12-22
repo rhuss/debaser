@@ -47,7 +47,7 @@
 **Independent Test**: the commands recorded by a stub step after the reproduction hold only the failing files.
 
 - [x] T010 [US2] Test the narrowing in `steps/attribute.rs` and fix what the tests show: a stub that logs its arguments shows only failing files after a narrowed reproduction (SC-003); fall back to the full step when the narrowed run does not reproduce; not reproduced at all; an unhandled error in the log next to failing tests; a step without `{tests}` and 11 merges stays within 4 search runs (SC-004)
-- [ ] T011 [US2] Update `integration/handoffs.rs` for the new behavior (a failure that names no file is now attributed, R6; the single-patch clash hands off both `a` and `b`; `stale` becomes `rebase, build-drift`; the "runs nothing" and "how many are left" tests get new assertions and names), and add an end-to-end build and a stop with a narrowed clash
+- [x] T011 [US2] Update `integration/handoffs.rs` for the new behavior (a failure that names no file is now attributed, R6; the single-patch clash hands off both `a` and `b`; `stale` becomes `rebase, build-drift`; the "runs nothing" and "how many are left" tests get new assertions and names), and add an end-to-end build and a stop with a narrowed clash
 
 **Checkpoint**: cost is bounded as specified.
 
@@ -55,7 +55,7 @@
 
 **Independent Test**: plain output and live events of one walk with a pair check match contracts/progress.md.
 
-- [ ] T012 [US3] Test in `integration/handoffs.rs` that the plain lines of a whole attribution match contracts/progress.md and are the same after a fix and at a stop, apart from the reproduction line
+- [x] T012 [US3] Test in `integration/handoffs.rs` that the plain lines of a whole attribution match contracts/progress.md and are the same after a fix and at a stop, apart from the reproduction line
 - [ ] T013 [US3] Add the phase and the other patch to `AttributeProgress` in `live/events.rs`, and follow it in `live/event_log.rs`, `live/state.rs` and `live/render.rs`, with tests; no row at a stop (FR-013, FR-014)
 - [ ] T014 [US3] Estimate from the runs still possible and the latest run of the same kind in `run/live.rs`; remove `attribute_rerun_latest` from `timings/mod.rs` (R7)
 
