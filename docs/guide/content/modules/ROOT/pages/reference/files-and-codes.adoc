@@ -28,6 +28,7 @@
 // debaser:src/run/rebase-phase.ts:50-55,170-176,198-204,228-240,275-298,314-321
 // debaser:src/steps/isolated.ts:15-30,33-60
 // debaser:src/steps/attribute.ts:41
+// debaser:crates/debaser/src/steps/attribute.rs
 // debaser:src/steps/run.ts:66-77
 // debaser:src/rebase/rebase.ts:50-67,104-120,188-216,526-538,565-590,660-680,762-791
 // debaser:src/harness/invoke.ts:33-58
@@ -145,9 +146,11 @@ A rollback of a stopped run restores the installed artifact from it.
 |A throwaway worktree in which debaser runs a failing step on xref:overview/concepts.adoc#plain-upstream[plain upstream], the fetched upstream commit without any patches merged.
 debaser removes it after use.
 
-|`isolated-attribute-<commit>`
-|A throwaway worktree in which debaser runs a failing step on upstream plus one patch, to find the patches a failure belongs to.
-`<commit>` is the first seven characters of the patch's merge commit.
+|`isolated-attribute-<n>-<run>`
+|A throwaway worktree in which debaser runs a failing step to find the patches a failure belongs to.
+`<n>` is the number of the fix, or `stop` at a stop.
+`<run>` is `reproduce` or `reproduce-full` for the tree the failure happened on, `at-<commit>` for an earlier merge, `alone-<commit>` for one patch on upstream, and `pair-<commit>-<commit>` for two.
+`<commit>` is the first seven characters of a patch's merge commit.
 debaser removes it after use.
 
 |`rebase-<branch>`
@@ -255,6 +258,7 @@ The result line follows.
 After a build that exits 0, it reads `Result: built <installed artifact or branch> with <n> patches.` (`patch` when `<n>` is 1).
 After a rebase run that exits 0, it reads `Result: rebased own branches onto upstream <commit>.`
 After exit 1, it reads `Result: failed (exit 1): <reason>`, and after any other exit `Result: stopped (exit <code>): <reason>`.
+For a stop on a failing step, the reason includes `caused by: <patches>`, or `not attributed: <reason>` when no patch could be named.
 A section without entries shows `none`; `Rebased branches` shows `no own branch needed a rebase` instead.
 `Pushes`, `Agent fixes to review`, and `Own branches` are left out when they have no entry, and the report of a stopped run has no `Pushes` and no `Agent fixes to review`.
 The Build and Rebase columns say when a section appears in the report of a build run and of a rebase run.
@@ -315,7 +319,7 @@ Pull requests, own branches, the integration branch, and commits known to be on 
 |no
 
 |`Fix commits`
-|Each fix commit with `(agent)` or `(user)` and its files
+|Each fix commit with `(agent)` or `(user)` and its files, and the reason when an agent's fix led to no handoff
 |yes
 |no
 

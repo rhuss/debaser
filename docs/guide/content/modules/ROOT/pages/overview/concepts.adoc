@@ -183,6 +183,7 @@ If the harness's command cannot run, debaser prints a warning and carries on as 
 
 [[live-view]]live view::
 The progress card that debaser redraws in place on a color terminal while `debaser build`, `debaser rebase`, or `debaser continue` runs.
+After a finished build in which an agent fixed a failing step, its `attribute` row shows how debaser works out which patches the failure belongs to: reproducing it, trying a merge, or running a patch alone or a pair on upstream.
 With `--json`, or without a color terminal, debaser prints plain progress lines instead.
 
 [[report]]report::

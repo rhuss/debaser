@@ -61,9 +61,9 @@
 
 ## Phase 6: Polish
 
-- [ ] T015 Add the independent parity tag `attribution` as R8 describes, in `tests/support/scenario.rs`, `tests/parity.rs` and `xtask/src/parity.rs`, tag the 16 scenarios R8 lists, record them with `cargo xtask parity record --v2`, and review every changed recording by eye (R8)
-- [ ] T016 [P] Update `docs/behavior-contract.md`, `docs/test-inventory.md` and the guide pages `recipe-author/steps.adoc`, `recipe-author/harness-verification.adoc`, `reference/files-and-codes.adoc`, `user/stops.adoc` (the lines about blame) and `overview/concepts.adoc` (entry `live-view`) (FR-016), one sentence per line in AsciiDoc. In the inventory tables keep the reference column and the row counts, which `cargo xtask inventory check` freezes
-- [ ] T017 [P] Mark FR-058 in `specs/001-standalone-patch-build-tool/spec.md`, and FR-003, FR-005, FR-009, US3, SC-005 and the first edge case in `specs/012-attribute-stage/spec.md` as superseded by spec 016, to the extent FR-015 names
+- [x] T015 Add the independent parity tag `attribution` as R8 describes, in `tests/support/scenario.rs`, `tests/parity.rs` and `xtask/src/parity.rs`, tag the 16 scenarios R8 lists, record them with `cargo xtask parity record --v2`, and review every changed recording by eye (R8)
+- [x] T016 [P] Update `docs/behavior-contract.md`, `docs/test-inventory.md` and the guide pages `recipe-author/steps.adoc`, `recipe-author/harness-verification.adoc`, `reference/files-and-codes.adoc`, `user/stops.adoc` (the lines about blame) and `overview/concepts.adoc` (entry `live-view`) (FR-016), one sentence per line in AsciiDoc. In the inventory tables keep the reference column and the row counts, which `cargo xtask inventory check` freezes
+- [x] T017 [P] Mark FR-058 in `specs/001-standalone-patch-build-tool/spec.md`, and FR-003, FR-005, FR-009, US3, SC-005 and the first edge case in `specs/012-attribute-stage/spec.md` as superseded by spec 016, to the extent FR-015 names
 - [ ] T018 Time a complete narrowed and a complete bisected attribution end to end on a fixture with 11 merged patches, and record both under "Measured" in `quickstart.md` (SC-005)
 - [ ] T019 Run `cargo fmt --check`, clippy as CI does, `cargo xtask lint`, `cargo xtask inventory check`, `cargo xtask schema --check`, `cargo xtask schema check-guide` and `cargo test-all`; compare failures with the baseline, and list every test that cannot be verified here
 
