@@ -9,6 +9,7 @@
 // debaser:crates/debaser/src/live/render.rs:1529-1544
 // debaser:crates/debaser/src/live/render.rs:1676-1707
 // debaser:crates/debaser/src/live/render.rs:2160-2182
+// debaser:crates/debaser/src/cli/commands/mod.rs:217-221
 // debaser:crates/debaser/src/run/finish.rs:105-108
 // visual:build-regular
 // debaser:crates/debaser/src/cli/main.rs:248-255
@@ -39,7 +40,7 @@
 // debaser:crates/debaser/src/run/mergeloop.rs:85-171
 // debaser:crates/debaser/src/run/common.rs:85-93
 // debaser:crates/debaser/src/git/merge.rs:9-36
-// debaser:crates/debaser/src/run/harness_merge.rs:34-51
+// debaser:crates/debaser/src/run/harness_merge.rs:34-51,143-203
 // debaser:crates/debaser/src/run/verifyloop.rs:84-88
 // debaser:crates/debaser/src/run/verifyloop.rs:136-229
 // debaser:crates/debaser/src/run/verifyloop.rs:230-277
@@ -78,7 +79,7 @@ image::visuals/build-regular.svg["Output of a successful debaser build: the inst
 The first line of the summary names what was built, the upstream commit it was built on, the number of merged patches, and how long the run took.
 What was built is the installed artifact, as a path relative to the build directory, or the integration branch when nothing is installed.
 Below the timeline, the summary lists the time of each phase, the branches (one current), and the patches (two merged).
-The details line gives the report's path and points to `--verbose`, which shows the run's full summary.
+The details line gives the report's path and points to `--verbose`, which shows the run's details.
 The last line says the build is done and gives the path of the installed artifact.
 
 == The phases
