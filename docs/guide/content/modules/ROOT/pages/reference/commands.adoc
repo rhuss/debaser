@@ -1,85 +1,103 @@
 = Commands
 
 // Sources:
-// debaser:src/cli/usage.ts:1-43
-// debaser:src/cli/args.ts:3-28
-// debaser:src/cli/main.ts:35-108
-// debaser:src/cli/main.ts:110-129
-// debaser:src/cli/commands/index.ts:44-86
-// debaser:src/cli/commands/index.ts:101-182
-// debaser:src/cli/commands/add.ts:16-77
-// debaser:src/cli/commands/remove.ts:11-26
-// debaser:src/cli/commands/list.ts:13-33
-// debaser:src/cli/commands/build.ts:8-12
-// debaser:src/cli/commands/rebase.ts:10-17
-// debaser:src/cli/commands/continue.ts:8-12
-// debaser:src/cli/commands/rollback.ts:8-11
-// debaser:src/cli/commands/status.ts:66-74
-// debaser:src/cli/commands/recipe.ts:12-41
-// debaser:src/cli/commands/trust.ts:10-28
-// debaser:src/core/paths.ts:4-16
-// debaser:src/core/context.ts:41-45
-// debaser:src/core/patchlist.ts:9-10
-// debaser:src/core/lock.ts:45-52
-// debaser:src/git/git.ts:80-96
-// debaser:src/run/build.ts:87-99
-// debaser:src/run/rebase-phase.ts:104-117
-// debaser:src/run/rebase-phase.ts:173-177
-// debaser:src/run/rebase-phase.ts:258-261
-// debaser:src/run/common.ts:77-85
-// debaser:src/run/resume.ts:28-32
-// debaser:src/run/finish.ts:38
-// debaser:src/run/finish.ts:72-76
-// debaser:src/run/rollback.ts:23-39
-// debaser:src/run/rollback.ts:60-79
-// debaser:src/run/rollback.ts:142-145
-// debaser:src/run/end.ts:10-18
-// debaser:src/recipes/load.ts:9-24
-// debaser:src/recipes/trust.ts:69-107
-// debaser:src/rebase/rebase.ts:94
-// debaser:src/rebase/rebase.ts:228-247
-// debaser:src/live/worker.ts:18-21
-// debaser:src/live/worker.ts:50-61
-// debaser:src/live/live.ts:119
-// debaser:src/views/list.ts:32-72
-// debaser:crates/debaser/src/cli/args.rs:125-210
-// debaser:crates/debaser/src/cli/commands/publish.rs:1-55
-// debaser:crates/debaser/src/cli/commands/build.rs:1-40
-// debaser:crates/debaser/src/cli/args.rs:150-225
-// debaser:crates/debaser/src/cli/usage.rs:1-80
-// debaser:crates/debaser/src/cli/commands/push.rs:1-283
-// debaser:crates/debaser/src/cli/commands/status.rs:300-315
-// debaser:crates/debaser/src/views/names.rs:1-158
-// debaser:crates/debaser/src/live/render.rs:1424-1508
+// debaser:crates/debaser/src/cli/usage.rs:9-97
+// debaser:crates/debaser/src/cli/args.rs:12-53
+// debaser:crates/debaser/src/cli/args.rs:127-281
+// debaser:crates/debaser/src/cli/args.rs:283-357
+// debaser:crates/debaser/src/cli/main.rs:53-93
+// debaser:crates/debaser/src/cli/main.rs:96-154
+// debaser:crates/debaser/src/cli/main.rs:178-257
+// debaser:crates/debaser/src/cli/commands/mod.rs:116-173
+// debaser:crates/debaser/src/cli/commands/mod.rs:250-339
+// debaser:crates/debaser/src/cli/outcome.rs:12-28
+// debaser:crates/debaser/src/ask/mod.rs:19-121
+// debaser:crates/debaser/src/ask/mod.rs:290-343
+// debaser:crates/debaser/src/cli/commands/add.rs:28-90
+// debaser:crates/debaser/src/cli/commands/add.rs:146-242
+// debaser:crates/debaser/src/cli/commands/remove.rs:14-67
+// debaser:crates/debaser/src/cli/commands/move_cmd.rs:23-48
+// debaser:crates/debaser/src/cli/commands/move_cmd.rs:71-130
+// debaser:crates/debaser/src/cli/commands/move_cmd.rs:132-258
+// debaser:crates/debaser/src/cli/commands/list.rs:19-94
+// debaser:crates/debaser/src/cli/commands/build.rs:10-29
+// debaser:crates/debaser/src/cli/commands/rebase.rs:11-24
+// debaser:crates/debaser/src/cli/commands/continue_cmd.rs:10-14
+// debaser:crates/debaser/src/cli/commands/rollback.rs:8-11
+// debaser:crates/debaser/src/run/rollback.rs:1-19
+// debaser:crates/debaser/src/cli/commands/publish.rs:18-57
+// debaser:crates/debaser/src/cli/commands/push.rs:41-137
+// debaser:crates/debaser/src/cli/commands/push.rs:139-347
+// debaser:crates/debaser/src/cli/commands/status.rs:265-305
+// debaser:crates/debaser/src/cli/commands/recipe.rs:20-66
+// debaser:crates/debaser/src/cli/commands/trust.rs:16-71
+// debaser:crates/debaser/src/cli/commands/pin.rs:72-148
+// debaser:crates/debaser/src/cli/commands/pin.rs:159-263
+// debaser:crates/debaser/src/cli/commands/export.rs:14-79
+// debaser:crates/debaser/src/cli/commands/import.rs:14-56
+// debaser:crates/debaser/src/cli/commands/config.rs:31-77
+// debaser:crates/debaser/src/cli/commands/config.rs:139-238
+// debaser:crates/debaser/src/cli/commands/config.rs:240-332
+// debaser:crates/debaser/src/cli/commands/config.rs:376-400
+// debaser:crates/debaser/src/core/paths.rs:97-120
+// debaser:crates/debaser/src/core/context.rs:128-157
+// debaser:crates/debaser/src/core/lock.rs:60-125
+// debaser:crates/debaser/src/core/errors.rs:10-31
+// debaser:crates/debaser/src/core/errors.rs:135-146
+// debaser:crates/debaser/src/core/patchlist.rs:442-453
+// debaser:crates/debaser/src/git/git.rs:140-175
+// debaser:crates/debaser/src/run/where.rs:54-79
+// debaser:crates/debaser/src/run/resume.rs:37-80
+// debaser:crates/debaser/src/run/build.rs:100-115
+// debaser:crates/debaser/src/run/rebase_phase.rs:395-435
+// debaser:crates/debaser/src/recipes/load.rs:14-38
+// debaser:crates/debaser/src/recipes/trust.rs:268-300
+// debaser:crates/debaser/src/share/export.rs:336-590
+// debaser:crates/debaser/src/share/export.rs:595-660
+// debaser:crates/debaser/src/share/credentials.rs:10-26
+// debaser:crates/debaser/src/share/local_paths.rs:23-40
+// debaser:crates/debaser/src/share/import.rs:267-288
+// debaser:crates/debaser/src/views/names.rs:19-159
+// debaser:crates/debaser/src/views/list.rs:16-66
+// debaser:crates/debaser/src/live/view.rs:34-40
+// debaser:crates/debaser/src/live/render.rs:1476-1545
+// debaser:crates/debaser/src/report/report.rs:384-395
+// debaser:crates/debaser/src/report/report.rs:1051-1052
+// debaser:crates/debaser/src/report/report.rs:1129-1140
+// debaser:crates/debaser/src/run/end.rs:13-31
+// debaser:crates/debaser/src/publish/record.rs:172-190
+// debaser:crates/debaser/src/publish/mod.rs:280-320
+// debaser:crates/debaser/src/cli/agent-help.md:1-70
+// debaser:crates/debaser/build.rs:1-11
 
 A debaser command line has the form `debaser [--dir <path>] <command> [options]`.
-`debaser --help` prints the usage text.
-debaser accepts a few options that the usage text leaves out.
-The <<global-options,global options table>> says which forms `--help` lists, and the <<options,options table>> marks the others "(not in `--help`)".
+`debaser --help` prints the usage text, which lists every command with its options and the global options.
 
 [#global-options]
 == Global options
 
-[cols="2,5,1",options="header"]
+[cols="2,5",options="header"]
 |===
-|Option |Effect |In `--help`
+|Option |Effect
 
 |`--dir <path>`, `--dir=<path>`
 |Sets the xref:overview/concepts.adoc#data-directory[data directory].
 debaser finds the option anywhere on the command line, before or after the command.
 Without `--dir`, debaser uses the `DEBASER_DIR` environment variable when it is set, else `<git-common-dir>/debaser`.
 A relative path in `--dir` or `DEBASER_DIR` counts from the current directory.
-|yes
 
 |`--version`, `-V`
 |Prints `debaser {debaser-version}` and exits 0.
+A version in development prints with the commit it was built from as build metadata, and `.dirty` added when the crate's sources differ from that commit.
 With `--verbose`, a second line gives the time the binary's sources were last compiled, in UTC, for example `built: 2026-12-14 14:37:50 UTC`.
 When `SOURCE_DATE_EPOCH` is set at build time, it gives that time instead, so a build can be reproduced.
-|`--version` only
 
 |`--help`, `-h`, `help`
 |Prints the usage text on standard output and exits 0.
-|`--help` only
+
+|`--agent-help`
+|Prints the agent workflow for adding a pull request and rebuilding, on standard output, and exits 0.
+Needs no repository.
 |===
 
 == How debaser reads a command line
@@ -112,9 +130,9 @@ Command options have no short forms.
 
 For example, `debaser --dir /tmp/db build --rebase=conflicting --push` and `debaser build --push --dir /tmp/db --rebase conflicting` mean the same.
 
-`--version`, `--help`, and their short forms work only in place of the command.
-After a command, `--version` and `--help` are leftover words, so `debaser build --help` is a usage error.
-`add` and `remove` take `-V` and `-h` as positionals, for example as `<source>`.
+`--version`, `--help`, `--agent-help`, and their short forms work only in place of the command.
+After a command, `--version`, `--help` and `--agent-help` are leftover words, so `debaser build --help` is a usage error.
+The commands that take positionals (`add`, `remove`, `move`, `pin`, `import`, `push`, `config`) take `-V` and `-h` as positionals, for example as `<source>`.
 
 A usage error prints `debaser: <message>` and the usage text on standard error, and exits 1.
 Running `debaser` without a command also prints the usage text on standard error and exits 1.
@@ -132,22 +150,25 @@ The refusal `not inside a git repository` always goes to standard error as a pla
 |Requirement |Applies to |Refusal
 
 |A Git repository
-|every command except `import`
+|every command except `import` and `recipe schema`
 |`not inside a git repository`
 
 |A patch list
-|every command except `add` and `import`
+|every command except `add`, `import`, and `recipe schema`
 |`+there is no patch list yet; add a patch first with `debaser add <source>`+`
 
 |Git {debaser-git-min} or newer
-|commands that take the lock
+|the commands that take the lock at start
 |`git {debaser-git-min} or newer is required (found <version>)`
 
 |A free run lock
-|commands that take the lock
+|the commands that take the lock
 |`another debaser command is running in this checkout: <command> (pid <pid>, since <time>)`, or `another debaser command is starting in this checkout (<path>)` while another command is still taking the lock
 |===
 
+The commands that take the lock at start are `add`, `remove`, `move`, `build`, `rebase`, `continue`, `rollback`, `publish`, `push`, `trust`, and `pin`.
+`config set`, `config unset`, and `import` in the clone it writes to take the lock as well, without the git version check.
+`config` words the missing patch list its own way: `no patch list yet; create one with debaser add <source>`.
 debaser releases the lock when the command ends, also after Ctrl-C, a hangup, or a kill.
 xref:user/headless.adoc#one-run-at-a-time[Running headless] covers the lock for scheduled runs, and xref:reference/files-and-codes.adoc[Files, exit codes, and environment] gives its file and every exit code.
 
@@ -163,20 +184,39 @@ When standard input is not a terminal, debaser asks nothing; xref:user/headless.
 |`add <source> [description]`
 |`--pin <sha>` +
 `--upstream <owner>/<repo>` +
-`--description <text>`
+`--description <text>` +
+`--after <patch>` +
+`--before <patch>`
 |Lock: yes +
 JSON: no
 |Terminal questions: none.
 The first `add` creates the patch list.
-See xref:user/patch-list.adoc#add-a-patch[Add a patch].
+`--after` and `--before` insert the new patch at that place instead of appending, and refuse while a run is stopped or running.
+See xref:user/patch-list.adoc#add-a-patch[Add a patch] and xref:user/patch-list.adoc#order[Order].
 
 |`remove <source>`
-|`--reason <text>`
+|`--reason <text>` +
+`--index <n>`
 |Lock: yes +
 JSON: no
 |Asks for the reason when `--reason` is missing; without a terminal, the command refuses.
+`--index <n>` retires the patch at that position, as `debaser list` numbers it; a bare number as the source stays a pull request.
 Moves the patch to the retired patches with the date and the reason.
 See xref:user/patch-list.adoc#retire[Retire a patch].
+
+|`move [<patch>]`
+|`--after <patch>` +
+`--before <patch>` +
+`--propose` +
+`--yes` +
+`--fetch`
+|Lock: yes +
+JSON: no
+|Changes the merge order of the patch list; `<patch>` names a patch by its position in `debaser list` or by its source.
+Without a patch and without `--propose`, asks numbered questions on a terminal and saves the new order when it changed; off a terminal that form is refused.
+`move --propose` test-merges the patches in memory and proposes an order with fewer conflicts, which `--yes` applies without asking; `--fetch` fetches first.
+Never resolves conflicts and never builds; every form refuses while a run is stopped or running.
+See xref:user/patch-list.adoc#order[Order].
 
 |`list`
 |`--verbose` +
@@ -217,7 +257,7 @@ See xref:user/first-build.adoc[Your first build] and xref:user/build-directory.a
 `--accept-fixes`
 |Lock: yes +
 JSON: yes
-|Asks the same questions as `build`, answered by the same options.
+|Asks to trust a new or changed project recipe and to force-push your rebased own branches, answered by the same options as `build`.
 Only rebases your own branches onto upstream.
 `rebase --skip-branch` is another spelling of `continue --skip-branch`.
 See xref:user/own-branches.adoc[Rebasing your own branches].
@@ -275,8 +315,7 @@ Only reads; fetches only with `--fetch`.
 See xref:user/status.adoc[Reading status].
 
 |`recipe`
-|`--json` +
-`--trust-recipe`
+|`--json`
 |Lock: no +
 JSON: yes
 |Terminal questions: none.
@@ -317,9 +356,10 @@ See xref:user/patch-list.adoc#pin-a-release[Pin a release and share the list].
 |`export`
 |`--output <file>`
 |Lock: no +
-JSON: always; without `--output` on standard output, with `--output` in the file
+JSON: the shared file itself, always; without `--output` on standard output, with `--output` in the file
 |Terminal questions: none.
-Writes the patch list as one shared file (`schemas/shared-1.json`) on standard output, or to `--output <file>`, and standard output then says only where the file was written.
+Writes the patch list as one shared file (`schemas/shared-1.json`) on standard output, or to `--output <file>`; with `--output`, standard output says how many patches it exported and to which file.
+`--output` refuses a destination that would overwrite debaser's own state, however the path is spelled.
 Fetches nothing; stops when an own branch has no pushed copy on a public fork.
 Checks the fork the way a receiver reads it, without credentials, and stops for a fork that is not publicly readable.
 Stops when the local recipe or a prompt file it inlines holds a URL with credentials or a GitHub or GitLab token, naming the file and line.
@@ -357,6 +397,7 @@ A value that would leave the patch list unable to load is refused and nothing is
 A publish target on the upstream branch, or on the integration branch `--push` force-pushes, is refused by the same rule `build` applies.
 `branch` does not change while a run is stopped.
 Neither does the publish target while the stopped run was started with `--publish`: the saved consent covers the target the run started with.
+Changing `branch` warns that existing worktrees keep their checkout: switch the build worktree to the new branch, or set another path as `tree`.
 Setting `branch` to a name whose own refs (`<name>` or `<name>-prev`) already hold commits the upstream does not have is refused, because a build resets the branch and replaces its backup; rename the ref or set another branch.
 
 |`config unset <key>`
@@ -393,15 +434,51 @@ Once the patch list exists, `add` ignores the option.
 |the repository of the `upstream` remote
 
 |`--description <text>`
-|`add` (not in `--help`)
+|`add`
 |Sets the description of the patch.
 It wins over the second positional.
 |the second positional, else the pull request title or the branch name
+
+|`--after <patch>`, `--before <patch>`
+|`add`
+|Inserts the new patch after (or before) the patch named, instead of appending it at the end.
+A `<patch>` names a patch by its position in `debaser list` or by its source.
+|at the end of the list
 
 |`--reason <text>`
 |`remove`
 |Sets the reason stored with the retired patch.
 |asked on a terminal
+
+|`--index <n>`
+|`remove`
+|Retires the patch at this position, as `debaser list` numbers it, instead of by its source.
+A bare number given as the source stays a pull request.
+|by source
+
+|`--after <patch>`, `--before <patch>`
+|`move`
+|Moves the patch given as the positional after (or before) the named patch.
+The two options cannot be combined.
+|-
+
+|`--propose`
+|`move`
+|Test-merges the patches in memory and proposes an order with fewer conflicts; asks before it saves that order.
+Takes no patch, `--after` or `--before`.
+See xref:user/patch-list.adoc#order[Order].
+|off
+
+|`--yes`
+|`move`
+|Applies the proposed order without asking.
+Off a terminal, the proposal ends with the hint to run `debaser move --propose --yes`.
+|asked on a terminal
+
+|`--fetch`
+|`move`
+|Fetches before the proposal works out its order, instead of working on the commits of the last fetch.
+|the commits of the last fetch
 
 |`--verbose`
 |`list`
@@ -409,7 +486,7 @@ It wins over the second positional.
 |retired patches only counted
 
 |`--retired`
-|`list` (not in `--help`)
+|`list`
 |Shows only the retired patches.
 |off
 
@@ -417,23 +494,6 @@ It wins over the second positional.
 |`build`, `rebase`, `continue`
 |In the live view on a terminal with at least 20 rows, shows the full log with the view pinned above it.
 At the end of the run, the live view prints the details in place of the short ending (see xref:user/first-build.adoc#end-of-run[What the end of a run tells you]).
-|off
-
-|`--verbose`
-|`status`
-|Gives the hints for each branch, each with its `debaser push <branch>` command, and the `agent fixes to review:` block, in place of the short hints a terminal with colors shows.
-Without such a terminal, `status` gives these hints anyway.
-See xref:user/status.adoc#hints[Hints].
-|short hints on a terminal
-
-|`--verbose`
-|`rollback`
-|On a color terminal, shows the output of the recipe's dependencies step in place of the checklist.
-|off
-
-|`--json`
-|`list`, `build`, `rebase`, `status`, `recipe`, `publish`
-|Prints JSON on standard output (see <<json>>).
 |off
 
 |`--push`
@@ -466,7 +526,7 @@ See xref:user/own-branches.adoc#in-worktree[Rebase a branch in its own worktree]
 |off
 
 |`--trust-recipe`
-|`build`, `rebase` (not in `--help`), `continue` (not in `--help`)
+|`build`, `rebase`, `continue`
 |Trusts a new or changed project recipe without asking, and records the trust.
 See xref:recipe-author/recipes.adoc#trust[Trust the project's recipe].
 |asked on a terminal, else refused
@@ -493,12 +553,29 @@ A usage error with `build` without a publish target.
 See xref:user/publish.adoc#take-over[Take over an existing branch].
 |asked on a terminal, else refused
 
+|`--verbose`
+|`status`
+|Gives the hints for each branch, each with its `debaser push <branch>` command, and the `agent fixes to review:` block, in place of the short hints a terminal with colors shows.
+Without such a terminal, `status` gives these hints anyway.
+See xref:user/status.adoc#hints[Hints].
+|short hints on a terminal
+
 |`--fetch`
 |`status`
 |Fetches the upstream branch first, and the published branch when the patch list has a publish target; a failed fetch prints a warning and the command goes on.
 Under a pin, it fetches the pinned commit too.
 See xref:user/status.adoc#fetch[Check against the latest upstream].
 |no fetch
+
+|`--json`
+|`list`, `build`, `rebase`, `status`, `recipe`, `publish`, `pin`, `import`, `config`
+|Prints JSON on standard output (see <<json>>).
+|off
+
+|`--verbose`
+|`rollback`
+|On a color terminal, shows the output of the recipe's dependencies step in place of the checklist.
+|off
 
 |`--clear`
 |`pin`
@@ -554,7 +631,7 @@ With `--verbose`, the details follow the counts instead (see xref:user/first-bui
 |Color and no `--verbose`.
 
 |Checklist
-|`rollback` with color and without `--verbose`.
+|`rollback` with color and without `--verbose`, and `move --propose` with color.
 
 |Links and kind colors
 |Color.
@@ -578,7 +655,8 @@ Output without color carries no escape codes.
 
 With `--json`, standard output holds only the JSON, and the summary lines go to standard error.
 A command that ends in an error before it has a result, such as a refusal, prints no JSON; the message goes to standard error.
-`push` takes no `--json`: the option is a usage error there.
+`push`, `move`, `add`, `remove`, `continue`, `rollback`, `trust` and `export` take no `--json`: the option is a usage error there.
+`config set` and `config unset` refuse it with a message of their own: `--json` is a read flag.
 
 [cols="2,5",options="header"]
 |===
@@ -594,9 +672,20 @@ A command that ends in an error before it has a result, such as a refusal, print
 |The effective recipe with the layer of each value; xref:recipe-author/recipes.adoc#see-the-effective-recipe[See the effective recipe].
 
 |`build --json`, `rebase --json`
-|The run's `result.json`; xref:user/headless.adoc#json[Running headless] and xref:reference/files-and-codes.adoc[Files, exit codes, and environment].
+|The run's result document, the `result` object inside the `result.json` envelope; the file holds `"version": 2` with the document under its `"result"` key.
+xref:user/headless.adoc#json[Running headless] and xref:reference/files-and-codes.adoc[Files, exit codes, and environment] describe it.
 With a publish target, a build's result has a `publication` object.
 
 |`publish --json`
 |The `publication` object alone, without a report; xref:user/publish.adoc#ci[Publish from a nightly CI job].
+
+|`pin --json`
+|The pin as `pin` (its `commit` and `tag`, or `null` without a pin) and the branch builds follow as `following`; xref:user/patch-list.adoc#pin-a-release[Pin a release and share the list].
+
+|`import --json`
+|The `directory` the patch list landed in, whether that clone was made (`cloned`), how many `patches` it holds, the `pin`, and the commands to run next (`next`); xref:user/patch-list.adoc#import-a-shared-list[Import a shared list].
+
+|`config --json`
+|Every setting as `{value, source}`: its effective value and whether it is `set` or a built-in `default`, in display order; a key path filters the document to that subtree.
+The keys are the key paths in xref:reference/patches-json.adoc[`patches.json`].
 |===
