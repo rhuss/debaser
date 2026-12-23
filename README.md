@@ -232,8 +232,8 @@ The first build creates it and records it as `"tree": "../corgi-debaser"` in
 server in your own checkout while a build runs, and you can start debaser from
 any worktree of the project.
 
-The build output and the installed artifact (the recipe's `artifact.output`
-and `artifact.install`) live in the build directory too, unless the recipe
+The build output and the installed artifact (the recipe's `artifact.path`
+and `artifact.install_to`) live in the build directory too, unless the recipe
 gives an absolute path. Stops name the build directory: resolve a conflict or
 fix a step there, then run `debaser continue` from wherever you are.
 
@@ -261,11 +261,11 @@ build   /…/corgi-debaser
 
 A recipe tells debaser how to check and build a project: named steps run in
 order, the install step and the files that trigger it, the build output and
-where to install it, an after-build command and prompt overrides. Recipes are
+where to install it, an after-install command and prompt overrides. Recipes are
 TOML and come in four layers, each extending the one below:
 
 1. a generic recipe shipped with debaser (`bun-ts`, `rust-cargo`), detected from
-   the project's files or named with `recipe` in the patch list;
+   the project's files or named with `base_recipe` in the patch list;
 2. a project recipe shipped with debaser, matched by the upstream repository;
 3. a recipe the project commits at `.debaser/recipe.toml`, read from the
    fetched upstream tip and used only after you trust it (`debaser trust`, a
@@ -274,19 +274,19 @@ TOML and come in four layers, each extending the one below:
 
 Steps merge by name: a step with an inherited name replaces it in place, a new
 one goes `before` or `after` a named step (or at the end), and
-`steps_replace = true` drops the inherited list. `after_build = []` switches
-an inherited after-build command off. `debaser recipe` prints the
+`replace_steps = true` drops the inherited list. `after_install = []` under
+`[artifact]` switches an inherited after-install command off. `debaser recipe` prints the
 effective recipe with the layer of every value, and where each layer came
 from (built-in, the committed file at its upstream commit, or the local
 override's path).
 
 Steps get `DEBASER_PATCHES`, `DEBASER_FORK_URL`, `DEBASER_COMMIT` and
 `DEBASER_MANIFEST` (a JSON manifest with the same data), so a project can stamp
-its build. Placeholders in step commands: `{output}` (the build output path),
+its build. Placeholders in step commands: `{artifact}` (the build output path),
 `{root}` (the tree) and `{tests}` (the failing test files on a flaky rerun and
 when debaser looks for the patches behind a failure; on a full run, the step's
 `tests` list, or nothing when it has none). The
-`after_build` command is different: it runs as written in the build directory,
+`after_install` command is different: it runs as written in the build directory,
 with no placeholders filled, no timeout, and none of the `DEBASER_*` step
 variables.
 
