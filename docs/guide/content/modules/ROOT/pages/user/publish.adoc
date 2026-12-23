@@ -1,22 +1,30 @@
 = Publishing to an append-only branch
 
 // Sources:
-// debaser:crates/debaser/src/core/patchlist.rs:262-275
-// debaser:crates/debaser/src/publish/mod.rs:1-380
-// debaser:crates/debaser/src/publish/target.rs:1-110
-// debaser:crates/debaser/src/publish/marker.rs:1-125
-// debaser:crates/debaser/src/publish/observed.rs:1-75
-// debaser:crates/debaser/src/git/remotes.rs:23-45
-// debaser:crates/debaser/src/publish/message.rs:1-60
-// debaser:crates/debaser/src/publish/record.rs:1-170
-// debaser:crates/debaser/src/publish/summary.rs:1-150
-// debaser:crates/debaser/src/run/build.rs:41-110
-// debaser:crates/debaser/src/run/fetch.rs:80-125
-// debaser:crates/debaser/src/run/finish.rs:160-300
-// debaser:crates/debaser/src/run/preflight.rs:70-90
-// debaser:crates/debaser/src/run/rollback.rs:284-325
-// debaser:crates/debaser/src/cli/commands/publish.rs:1-55
-// debaser:crates/debaser/src/rebase/select.rs:144-200
+// debaser:README.md:356-374
+// debaser:crates/debaser/src/core/patchlist.rs:320-332,367-370,581-599
+// debaser:crates/debaser/src/core/runstate.rs:688-757
+// debaser:crates/debaser/src/publish/mod.rs:35-36,47-59,117-149,168-214,244-423
+// debaser:crates/debaser/src/publish/target.rs:12-38,60-108
+// debaser:crates/debaser/src/publish/marker.rs:1-124
+// debaser:crates/debaser/src/publish/message.rs:15-73
+// debaser:crates/debaser/src/publish/record.rs:1-8,61-75,116-183
+// debaser:crates/debaser/src/publish/summary.rs:14-21,44-161
+// debaser:crates/debaser/src/git/remotes.rs:23-45,198-205
+// debaser:crates/debaser/src/cli/commands/publish.rs:1-57
+// debaser:crates/debaser/src/cli/args.rs:72-75
+// debaser:crates/debaser/src/ask/mod.rs:49-56,84-96
+// debaser:crates/debaser/src/run/build.rs:44-70,101-111,138-150
+// debaser:crates/debaser/src/run/fetch.rs:126-161
+// debaser:crates/debaser/src/run/finish.rs:117-151,185-204,235-316
+// debaser:crates/debaser/src/run/preflight.rs:68-86
+// debaser:crates/debaser/src/run/rollback.rs:284-322
+// debaser:crates/debaser/src/run/where.rs:55-79
+// debaser:crates/debaser/src/run/mergeloop.rs:95-103
+// debaser:crates/debaser/src/rebase/select.rs:166-227
+// debaser:crates/debaser/src/rebase/push.rs:66-69,168-178
+// debaser:crates/debaser/src/views/config.rs:39-61
+// debaser:crates/debaser/src/report/report.rs:1050-1053
 
 Every `debaser build` recreates the integration branch from the upstream tip, so its history is rewritten on each build.
 That suits your own patched tool, but not a branch that others build from.
@@ -34,7 +42,7 @@ A publish commit has exactly the build's content.
 Its first parent is the published head, the commit the published branch pointed at before; its second parent is the build, the integration branch tip.
 When the published branch does not exist yet, debaser creates it with a publish commit whose only parent is the build.
 
-Because the published head is the first parent, `git log --first-parent` on the published branch shows one commit per publish.
+Because the published head is the first parent, `git log --first-parent` on the published branch shows each publish as one commit.
 Because the build is the second parent, `git blame` still reaches the commit of the patch that introduced a line.
 A patch you retire disappears from the next publish's content without a revert commit.
 
@@ -80,7 +88,7 @@ A publish remote with several push URLs is refused when debaser fetches the publ
 [#build]
 == Publish a build
 
-`debaser build --publish` publishes at the end of a fully successful build: every recipe step and acceptance check passed, and the build output was installed when the recipe names one.
+`debaser build --publish` publishes at the end of a fully successful build: every recipe step and acceptance check passed, and the build output was installed when the recipe names one to install.
 A failing after-install command stays a warning and does not stop the publish.
 A run that stops publishes only once `debaser continue` finishes it.
 debaser remembers `--publish` with the stopped run, so `debaser continue` publishes without the flag.
@@ -111,7 +119,7 @@ The last line of the summary says what happened:
 |0
 
 |`not published: <reason>`
-|The build ran without `--publish`, and debaser could not offer the publish: the published branch could not be fetched, or the build output was not installed.
+|The build ran without `--publish`, and debaser could not offer the publish: the published branch could not be fetched, the build output was not installed, or the build could not be recorded for `debaser publish`.
 |0
 
 |`not published: you declined`
@@ -144,9 +152,9 @@ The rebase phase never rebases or pushes the published branch, even when it is o
 
 A publish replaces the published branch's content with the build.
 Commits that someone pushed straight onto the branch, or the history of a branch that debaser never published to, would vanish from its content.
-debaser therefore publishes without asking only when the published head is a publish commit of this patch list.
+debaser therefore asks for consent only when the published branch exists and its head is not a publish commit of this patch list.
 
-Otherwise debaser lists the commits it did not publish, the 20 newest with a count of the rest, and what the build changes relative to the published head:
+It then lists the commits it did not publish, the 20 newest with a count of the rest, and what the build changes relative to the published head:
 
 [source,text]
 ----
@@ -156,14 +164,18 @@ debaser:   the build changes downstream/main: 0 files added, 1 removed, 0 change
 debaser:     removed: deploy/hotfix.yaml
 ----
 
-It then publishes only with consent:
+On a branch debaser never published to, the first line instead reads `debaser never published to <remote>/<branch>; it has <n> commits that the build does not contain:`.
+When the build already contains every commit on such a branch, it reads `debaser never published to <remote>/<branch>; its head <commit> is not a debaser publish`.
+
+The publish goes ahead only with consent:
 
 * On a terminal, the question reads `Publish <build> to <remote>/<branch>, replacing what debaser did not publish? [y/N]`.
-The list comes right above it, as part of the question (without the `debaser:` prefix), so the live view shows it too.
+The list comes right above it as part of the question, without the `debaser:` prefix, so the live view (the progress card debaser redraws on a color terminal) shows it too.
 debaser asks it instead of the plain publish question, even when you did not pass `--publish`.
 * `--adopt` gives the consent up front, and implies `--publish`.
 With `debaser build --adopt`, it covers the commits that were on the branch when the build started; commits pushed while the build ran need consent again.
 * Without a terminal and without `--adopt`, `debaser build --publish` refuses right after it fetches the published branch and upstream, before it creates the build directory or fetches any patch, and changes nothing.
+The refusal lists the commits, counted against the upstream tip, and ends with `add their change as a patch, or run build --adopt to publish over them (it lists what the build changes first)`.
 
 When the published head already has the build's content, debaser publishes nothing and needs no consent, since nothing would be lost.
 
@@ -251,7 +263,7 @@ The `publication` object in `result.json` and in `--json` records what the run d
 |===
 
 A run without a publish target has no `publication` key.
-After an exit 1 with `"outcome": "refused"`, every later run refuses the same way until someone checks the listed commits and runs `debaser publish --adopt`, or adds those changes as patches.
+After an exit 1 with `"outcome": "refused"`, every later run of the job refuses the same way, until someone checks the listed commits and runs `debaser publish --adopt` once (see <<take-over>> for what to decide first).
 
 [#publish-later]
 == Publish later with `debaser publish`
@@ -264,7 +276,7 @@ When the after-build command committed on the integration branch, that tip still
 For any other tip of the integration branch, such as a commit made by hand in the build directory, it refuses with `only a build debaser finished can be published; build again`.
 * It refuses while a run is stopped or running: finish the run with `debaser continue` or undo it with `debaser rollback` first.
 * `--adopt` gives consent for the commits it finds on the published branch.
-* `--json` prints the `publication` object described above.
+* `--json` prints the `publication` object described above, alone and without a report.
 * It writes no report and leaves the reports of earlier builds as they are.
 
 `debaser rollback` never touches the published branch.
@@ -303,7 +315,9 @@ Debaser-Upstream: example/widget
 ----
 
 * The subject names the upstream repository, the short upstream commit, and the number of merged patches.
-* The body lists the full upstream commit and each merged patch in merge order, with the commit that was merged and its description; a pinned patch says `(pinned)`.
+A build on a pinned upstream (xref:user/patch-list.adoc#pin-a-release[Pin a release and share the list]) names the pin's tag in the subject, or the pinned commit when the pin names no tag.
+* The body lists the full upstream commit and each merged patch in merge order, with the commit that was merged and, when the patch has one, its description; a pinned patch says `(pinned)`.
+A pinned build adds a `Pinned: <tag> <commit>` line right after the upstream line, or `Pinned: <commit>` for a pin without a tag.
 Patches the build skipped, for example because upstream already contains them, are not listed.
 * The trailers name the build commit, the integration branch, and the upstream repository.
 debaser reads them from the remote branch to recognize its own publishes, so a fresh clone on a CI runner recognizes them too.
