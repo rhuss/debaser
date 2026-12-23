@@ -1,65 +1,72 @@
 = Key concepts
 
 // Sources:
-// debaser:src/core/patchlist.ts:9-33
-// debaser:src/core/patchlist.ts:81-95
-// debaser:src/core/patchlist.ts:113-118
-// debaser:src/core/context.ts:46-52
-// debaser:src/rebase/rebase.ts:76-90
-// debaser:src/rebase/rebase.ts:91-143
-// debaser:src/run/rebase-phase.ts:104-120
-// debaser:src/plugins/sources/types.ts:1-5
-// debaser:src/plugins/sources/pr.ts:7-18
-// debaser:src/github/gh.ts:14-38
-// debaser:src/plugins/sources/fork-branch.ts:23-34
-// debaser:src/plugins/sources/branch.ts:7-30
-// debaser:src/run/fetch.ts:44-62
-// debaser:src/run/build.ts:69
-// debaser:src/run/build.ts:115-117
-// debaser:src/run/mergeloop.ts:35-83
-// debaser:src/run/finish.ts:42-55
-// debaser:src/run/finish.ts:72-91
-// debaser:src/run/rollback.ts:58-70
-// debaser:src/run/rollback.ts:96
-// debaser:src/run/rollback.ts:129
-// debaser:src/run/rollback.ts:141-171
-// debaser:src/core/tree.ts:1-3
-// debaser:src/core/tree.ts:22-25
-// debaser:src/core/tree.ts:62
-// debaser:README.md:74-82
-// debaser:src/core/tree.ts:32-50
-// debaser:src/core/paths.ts:4-39
-// debaser:src/run/common.ts:46-54
-// debaser:src/run/common.ts:66-74
-// debaser:src/recipes/resolve.ts:98-139
-// debaser:src/recipes/trust.ts:12
-// debaser:src/recipes/trust.ts:69-100
-// debaser:src/recipes/types.ts:5
-// debaser:src/run/verifyloop.ts:19
-// debaser:src/run/verifyloop.ts:51
-// debaser:src/run/verifyloop.ts:78-93
-// debaser:src/steps/isolated.ts:15-19
-// debaser:src/steps/isolated.ts:48-57
-// debaser:src/cli/commands/index.ts:101-110
-// debaser:src/live/screen.ts:1-4
-// debaser:src/run/accept.ts:25-38
-// debaser:src/run/accept.ts:86-105
-// debaser:src/views/status.ts:133-138
-// debaser:src/plugins/harness/registry.ts:8
-// debaser:src/harness/select.ts:7-52
-// debaser:src/core/runstate.ts:111-112
-// debaser:src/core/runstate.ts:174-180
-// debaser:src/run/common.ts:25-28
-// debaser:src/run/stop.ts:22-34
-// debaser:src/run/stop.ts:50-53
-// debaser:src/run/rebase-phase.ts:204
-// debaser:src/report/report.ts:99-136
-// debaser:src/report/report.ts:281-296
-// debaser:src/report/handoff.ts:13
-// debaser:src/report/handoff.ts:30-39
-// debaser:src/report/handoff.ts:84-99
-// debaser:src/report/handoff.ts:141-152
-// debaser:src/prompts/handoff.md:1-28
+// debaser:crates/debaser/src/timings/mod.rs:74-89
+// debaser:crates/debaser/src/core/runstate.rs:1-5,759-766,867-899
+// debaser:crates/debaser/src/run/finish.rs:208-213
+// debaser:crates/debaser/src/run/rollback.rs:164-170
+// debaser:crates/debaser/src/core/patchlist.rs:334-377
+// debaser:README.md:160-178
+// debaser:crates/debaser/src/core/patchlist.rs:267-284
+// debaser:crates/debaser/src/core/context.rs:166-180
+// debaser:README.md:146-147
+// debaser:crates/debaser/src/rebase/select.rs:78-90
+// debaser:crates/debaser/src/plugins/sources/branch.rs:1-3,100-133
+// debaser:crates/debaser/src/run/rebase_phase.rs:395-431
+// debaser:crates/debaser/src/run/finish.rs:43-47,153-184
+// debaser:crates/debaser/src/core/patchlist.rs:40-77,460-469
+// debaser:crates/debaser/src/plugins/sources/pr.rs:1-2
+// debaser:crates/debaser/src/plugins/sources/fork_branch.rs:1-3
+// debaser:crates/debaser/src/rebase/select.rs:129-136,176-203,249-260
+// debaser:README.md:329-335
+// debaser:crates/debaser/src/core/patchlist.rs:101-125
+// debaser:README.md:169-170
+// debaser:crates/debaser/src/core/patchlist.rs:280-301
+// debaser:README.md:204-210
+// debaser:crates/debaser/src/cli/commands/pin.rs:1-3
+// debaser:crates/debaser/src/core/patchlist.rs:30-33,348-350
+// debaser:crates/debaser/src/run/build.rs:139-151
+// debaser:crates/debaser/src/run/mergeloop.rs:85-88
+// debaser:crates/debaser/src/core/patchlist.rs:320-332,367-370
+// debaser:README.md:341-396
+// debaser:crates/debaser/src/run/build.rs:127-131
+// debaser:crates/debaser/src/run/finish.rs:43-101
+// debaser:crates/debaser/src/run/rollback.rs:94-96,246-283
+// debaser:crates/debaser/src/core/tree.rs:1-4,39-64
+// debaser:README.md:223-258
+// debaser:crates/debaser/src/core/paths.rs:97-111,113-178
+// debaser:README.md:442-460
+// debaser:crates/debaser/src/git/refs.rs:1-5
+// debaser:crates/debaser/src/core/tree.rs:66-92
+// debaser:crates/debaser/src/run/common.rs:211-236
+// debaser:crates/debaser/src/rebase/push.rs:43-76
+// debaser:crates/debaser/src/recipes/resolve.rs:33-52
+// debaser:crates/debaser/src/recipes/format.rs:93-111
+// debaser:crates/debaser/src/recipes/resolve.rs:90-139
+// debaser:crates/debaser/src/recipes/trust.rs:22-24,266-269
+// debaser:README.md:260-273
+// debaser:crates/debaser/src/recipes/format.rs:113-124
+// debaser:crates/debaser/src/run/verifyloop.rs:67-70,84-88,207-277
+// debaser:crates/debaser/src/steps/isolated.rs:20-36
+// debaser:crates/debaser/src/core/patchlist.rs:80-99,121-124
+// debaser:crates/debaser/src/run/accept.rs:57-67,176-178
+// debaser:crates/debaser/src/views/status.rs:460-470
+// debaser:README.md:293-309
+// debaser:crates/debaser/src/steps/attribute.rs:1-3
+// debaser:crates/debaser/src/live/events.rs:50-60
+// debaser:crates/debaser/src/core/runstate.rs:271-306
+// debaser:crates/debaser/src/run/stop.rs:68-87
+// debaser:crates/debaser/src/core/patchlist.rs:145-159,161-212,214-232
+// debaser:crates/debaser/src/plugins/harness/registry.rs:18-21
+// debaser:crates/debaser/src/harness/select.rs:114-131
+// debaser:crates/debaser/src/core/context.rs:128-131
+// debaser:crates/debaser/src/cli/commands/mod.rs:46-53,116-121
+// debaser:crates/debaser/src/live/screen.rs:1-4
+// debaser:crates/debaser/src/run/live.rs:78-98
+// debaser:crates/debaser/src/report/report.rs:1-8,284-292,1061-1090
+// debaser:crates/debaser/src/run/common.rs:163-177
+// debaser:crates/debaser/src/report/handoff.rs:1-3,31-49
+// debaser:crates/debaser/src/prompts/handoff.md:1-28
 
 Every later page of this guide uses the terms below with one fixed meaning.
 The term run comes first, because the other entries refer to it.
@@ -77,7 +84,7 @@ A finished run removes that state, and so does a run undone with `debaser rollba
 
 [[patch-list]]patch list::
 The ordered list of changes that debaser merges onto upstream, stored as `patches.json` in the data directory.
-The same file holds the upstream settings, the name of the integration branch, and optional settings such as the rebase mode, the build directory's location, and the harness.
+The same file holds the upstream settings, the name of the integration branch, and optional settings such as the rebase mode, the build directory's location, the harness, and the publish target.
 
 [[upstream]]upstream::
 The original GitHub repository that the integration branch follows, named as `owner/repo` in the patch list's `upstream.repo`.
@@ -105,8 +112,9 @@ If the GitHub CLI cannot tell which repository a pull request comes from, debase
 Every other patch is someone else's, and debaser merges it as fetched.
 
 [[pin]]pin::
-A full commit SHA set on a patch.
-debaser merges exactly that commit and never rebases a pinned patch.
+A full commit SHA that fixes a patch, or the upstream, at one commit.
+A pinned patch is merged at exactly that commit and never rebased.
+A pin on the upstream, set with `debaser pin <tag or commit>` and cleared with `pin --clear`, makes every build start from that commit instead of following the upstream branch.
 
 == What debaser builds and where
 
@@ -114,6 +122,14 @@ debaser merges exactly that commit and never rebases a pinned patch.
 The branch that debaser builds, named by `branch` in the patch list (default `debaser`).
 Each build resets it to the fetched upstream commit and merges the patches onto it again.
 A change that should last therefore belongs on the patch's branch.
+
+[[publish-target]]publish target::
+The remote and branch that debaser publishes a fully successful build to, named by the `publish` setting of the patch list.
+The remote defaults to `origin`, and the branch must differ from the upstream branch and the integration branch.
+The published branch only ever moves forward.
+A build publishes to it only when you ask, with `debaser build --publish` or afterwards with `debaser publish`.
+Without the setting, debaser publishes nothing.
+xref:user/publish.adoc[Publishing to an append-only branch] explains how publishing works.
 
 [[previous-build]]previous build::
 The state a successful build replaced, kept for `debaser rollback`.
@@ -153,7 +169,7 @@ debaser resolves relative `artifact` paths against the build directory and uses 
 [[recipe-layers]]recipe layers::
 debaser assembles the effective recipe from up to four layers, each one extending the one below it.
 From the bottom, they are a base recipe for the type of project, a built-in recipe for a known upstream, the project's own `.debaser/recipe.toml` at the fetched upstream commit, and the local `recipe.toml` in the data directory.
-The project's own recipe takes effect only after you trust it, either at debaser's prompt on the terminal or with `--trust-recipe`.
+The project's own recipe takes effect only after you trust it: at debaser's prompt on the terminal, with `--trust-recipe`, or with `debaser trust`.
 xref:recipe-author/recipes.adoc[Recipes and their layers] explains how the layers combine.
 
 [[recipe-step]]recipe step::
@@ -172,6 +188,12 @@ It checks that the build still does what the patch is for.
 Acceptance checks run after every step has passed, in the build directory, with `DEBASER_ARTIFACT` set to the build output when the recipe names one.
 The expected exit code defaults to 0, and `debaser status` shows the result in its PATCH CHECK column.
 
+[[attribution]]attribution::
+How debaser names the merged patches that a failing recipe step or acceptance check points at.
+It reproduces the failure and finds the merge that brought it in.
+Then it runs that patch alone on plain upstream and, when it passes there, looks for the patch it clashes with by running pairs.
+A stop carries the result in its `caused by:` line, or in `not attributed:` with a reason when no patch can be named.
+
 [[harness]]harness::
 The configured integration that hands work to a xref:index.adoc[coding agent], set in the `harness` section of `patches.json`.
 The agent is the command-line program that the harness runs and that does the work.
@@ -183,7 +205,7 @@ If the harness's command cannot run, debaser prints a warning and carries on as 
 
 [[live-view]]live view::
 The progress card that debaser redraws in place on a color terminal while `debaser build`, `debaser rebase`, or `debaser continue` runs.
-After a finished build in which an agent fixed a failing step, its `attribute` row shows how debaser works out which patches the failure belongs to: reproducing it, trying a merge, or running a patch alone or a pair on upstream.
+After a finished build in which an agent fixed a failing step, its `attribute` row shows the <<attribution,attribution>> at work.
 With `--json`, or without a color terminal, debaser prints plain progress lines instead.
 
 [[report]]report::
