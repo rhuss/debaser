@@ -31,14 +31,17 @@
 // debaser:crates/debaser/src/cli/commands/status.rs:265-305
 // debaser:crates/debaser/src/cli/commands/recipe.rs:20-66
 // debaser:crates/debaser/src/cli/commands/trust.rs:16-71
+// debaser:crates/debaser/src/cli/commands/pin.rs:44-58
 // debaser:crates/debaser/src/cli/commands/pin.rs:72-148
 // debaser:crates/debaser/src/cli/commands/pin.rs:159-263
 // debaser:crates/debaser/src/cli/commands/export.rs:14-79
 // debaser:crates/debaser/src/cli/commands/import.rs:14-56
 // debaser:crates/debaser/src/cli/commands/config.rs:31-77
+// debaser:crates/debaser/src/cli/commands/config.rs:80-135
 // debaser:crates/debaser/src/cli/commands/config.rs:139-238
 // debaser:crates/debaser/src/cli/commands/config.rs:240-332
 // debaser:crates/debaser/src/cli/commands/config.rs:376-400
+// debaser:crates/debaser/src/cli/commands/config.rs:521-528
 // debaser:crates/debaser/src/core/paths.rs:97-120
 // debaser:crates/debaser/src/core/context.rs:128-157
 // debaser:crates/debaser/src/core/lock.rs:60-125
@@ -50,6 +53,7 @@
 // debaser:crates/debaser/src/run/resume.rs:37-80
 // debaser:crates/debaser/src/run/build.rs:100-115
 // debaser:crates/debaser/src/run/rebase_phase.rs:395-435
+// debaser:crates/debaser/src/run/propose.rs:187-317
 // debaser:crates/debaser/src/recipes/load.rs:14-38
 // debaser:crates/debaser/src/recipes/trust.rs:268-300
 // debaser:crates/debaser/src/share/export.rs:336-590
@@ -57,6 +61,7 @@
 // debaser:crates/debaser/src/share/credentials.rs:10-26
 // debaser:crates/debaser/src/share/local_paths.rs:23-40
 // debaser:crates/debaser/src/share/import.rs:267-288
+// debaser:crates/debaser/src/share/import.rs:479-484
 // debaser:crates/debaser/src/views/names.rs:19-159
 // debaser:crates/debaser/src/views/list.rs:16-66
 // debaser:crates/debaser/src/live/view.rs:34-40
@@ -372,7 +377,7 @@ See xref:user/patch-list.adoc#share-the-list[Share the list].
 `--branch <name>` +
 `--yes` +
 `--json`
-|Lock: when it adopts a clone +
+|Lock: in the clone it writes to +
 JSON: yes
 |Asks before it imports the commands and agent prompts the file brings, which `--yes` answers; without a terminal and without `--yes`, it refuses and lists them.
 Runs without a repository: outside a clone it clones upstream, inside a clone of the same upstream it adopts that clone.
@@ -443,6 +448,7 @@ It wins over the second positional.
 |`add`
 |Inserts the new patch after (or before) the patch named, instead of appending it at the end.
 A `<patch>` names a patch by its position in `debaser list` or by its source.
+The two options cannot be combined.
 |at the end of the list
 
 |`--reason <text>`
