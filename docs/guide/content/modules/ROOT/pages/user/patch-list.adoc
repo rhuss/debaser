@@ -36,6 +36,8 @@
 // debaser:crates/debaser/src/views/list.rs:16-158
 // debaser:crates/debaser/src/views/config.rs:35-64
 // debaser:crates/debaser/src/views/status.rs:103-125
+// debaser:crates/debaser/src/views/status.rs:340-342,449-456
+// debaser:crates/debaser/src/cli/commands/status.rs:511-519
 // debaser:crates/debaser/src/cli/commands/mod.rs:315-335
 // debaser:crates/debaser/src/core/paths.rs:97-121
 // debaser:crates/debaser/src/core/context.rs:153-157
