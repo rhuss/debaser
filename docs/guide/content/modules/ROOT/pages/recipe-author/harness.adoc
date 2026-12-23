@@ -420,7 +420,7 @@ command -v <agent>
 // expect: exit 0
 
 . Set the agent with `debaser config set`.
-`debaser config set harness.kind <kind>` runs the kind's built-in call, and `debaser config set harness.command '<command line>'` replaces it with your own command.
+`debaser config set harness.kind <kind>` makes debaser run the kind's built-in call, and `debaser config set harness.command '<command line>'` replaces it with your own command.
 The command value is split into arguments the way a shell splits a command line, so quote the arguments that contain spaces.
 Copy the example for your agent from <<example-commands>>, and adjust the granted tools and permissions.
 When a command is already set, setting the kind keeps the command and prints a warning; `debaser config unset harness.command` removes it and brings the built-in call back.
@@ -437,6 +437,14 @@ debaser config
 `debaser config set harness.timeout 30m` bounds one call of the agent, and `debaser config set harness.attempts 2` the attempts per problem.
 A task's own agent is `debaser config set harness.tasks.<task>.<leaf>`, with `<task>` one of `conflict`, `check`, `acceptance`, `rebase` and `<leaf>` either `kind` or `command`, for example `debaser config set harness.tasks.rebase.kind pi`.
 `debaser config unset <key>` returns a key to its built-in default.
++
+Check: the harness settings list the timeout and attempts rows, each saying whether the value is set or a built-in default.
++
+[source,bash]
+----
+debaser config
+----
+// expect: contains "timeout" and contains "attempts"
 
 . Or write the whole section by hand.
 Open `patches.json` in a text editor, add a `harness` key at the top level of the object, next to `patches`, and save the file.
