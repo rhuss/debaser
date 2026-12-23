@@ -12,22 +12,23 @@
 // debaser:crates/debaser/src/publish/record.rs:25-183
 // debaser:crates/debaser/src/publish/observed.rs:1-110
 // debaser:crates/debaser/src/rebase/fixes.rs:24-118
-// debaser:crates/debaser/src/report/report.rs:225-276,385-394,590-1087
+// debaser:crates/debaser/src/report/report.rs:197-276,292-300,385-394,436-445,590-1087
+// debaser:crates/debaser/src/report/handoff.rs:50-54
 // debaser:crates/debaser/src/report/manifest.rs:113-149
 // debaser:crates/debaser/src/run/common.rs:100-107,151-178
 // debaser:crates/debaser/src/run/base.rs:82-130
 // debaser:crates/debaser/src/run/build.rs:126-149
 // debaser:crates/debaser/src/run/finish.rs:59-215,236-316
 // debaser:crates/debaser/src/run/rollback.rs:159-168,223,246-291
-// debaser:crates/debaser/src/run/verifyloop.rs:136-140,217-255,277
-// debaser:crates/debaser/src/run/accept.rs:188-202,322,345,516
+// debaser:crates/debaser/src/run/verifyloop.rs:136-140,217-262,277
+// debaser:crates/debaser/src/run/accept.rs:188-202,218-248,322,345,516
 // debaser:crates/debaser/src/run/harness_fix.rs:66-85,132,188,232-241
 // debaser:crates/debaser/src/run/harness_merge.rs:198
 // debaser:crates/debaser/src/run/harness_resume.rs:57,101
 // debaser:crates/debaser/src/run/mergeloop.rs:167
 // debaser:crates/debaser/src/run/resume.rs:135
-// debaser:crates/debaser/src/run/stop.rs:70-117,141-211,257-348
-// debaser:crates/debaser/src/run/rebase_phase.rs:95,284-286,400-440,633,736,898,921,972
+// debaser:crates/debaser/src/run/stop.rs:55-117,141-211,257-348
+// debaser:crates/debaser/src/run/rebase_phase.rs:86-97,284-286,400-440,505-600,633,736,898,921,960,972
 // debaser:crates/debaser/src/steps/isolated.rs:98-137
 // debaser:crates/debaser/src/steps/attribute.rs:241-278,297-332,338-420,455-482,523-525
 // debaser:crates/debaser/src/steps/run.rs:93-123
@@ -39,10 +40,10 @@
 // debaser:crates/debaser/src/harness/select.rs:41,83,103-112
 // debaser:crates/debaser/src/plugins/sources/github.rs:5-34
 // debaser:crates/debaser/src/git/refs.rs:11-64
-// debaser:crates/debaser/src/git/upstream.rs:1-75
-// debaser:crates/debaser/src/git/git.rs:14-100,300-340,415-425
+// debaser:crates/debaser/src/git/upstream.rs:1-125
+// debaser:crates/debaser/src/git/git.rs:14-100,300-340,358-364,415-425
 // debaser:crates/debaser/src/git/rebase.rs:26-81
-// debaser:crates/debaser/src/github/gh.rs:80-89,141-163
+// debaser:crates/debaser/src/github/gh.rs:16-33,80-89,141-163
 // debaser:crates/debaser/src/proc/interrupt.rs:185-213,247-278
 // debaser:crates/debaser/src/publish/mod.rs:351
 // debaser:crates/debaser/src/share/import.rs:335-343,403-421,444,476-484,514-556
@@ -52,7 +53,8 @@
 // debaser:crates/debaser/src/cli/commands/config.rs:160,212
 // debaser:crates/debaser/src/cli/commands/pin.rs:80-182
 // debaser:crates/debaser/src/cli/commands/push.rs:139-347
-// debaser:crates/debaser/src/cli/commands/status.rs:362,395-397
+// debaser:crates/debaser/src/cli/commands/status.rs:284-291,362,395-397
+// debaser:crates/debaser/src/cli/commands/trust.rs:16-26
 // debaser:crates/debaser/src/views/names.rs:89-141
 
 This page lists the files debaser keeps, what a run's report holds, the Git refs debaser writes, the exit codes, and the environment variables debaser reads and sets.
@@ -86,7 +88,7 @@ It holds `version` (`2`) and `trusted`, which has one entry per upstream reposit
 |`run.json`
 |The state of the current run, with `version` `2`.
 Besides the progress of the run, it holds the upstream commit the run builds on, and under a pin also the pin and the tip of the tracked branch.
-For a failing recipe step, it holds the patches the failure was attributed to, or the reason for naming none in `unattributed`: `not-reproduced`, `no-patch-named`, or `unclear`.
+For a recipe step that fails with the patches and passes on plain upstream, it holds the patches the failure was attributed to, or the reason for naming none in `unattributed`: `not-reproduced`, `no-patch-named`, or `unclear`.
 It stays after a stop and after an interruption, for `debaser continue` and `debaser rollback`.
 debaser removes it when a build or rebase run finishes, after a rollback, and when the reset at the start of a build fails.
 
@@ -144,7 +146,8 @@ The ref of a branch that the patch list names by Git URL holds the URL in the sa
 
 |`artifact.start`
 |A copy of the installed artifact as the build found it.
-A finished build copies this file to `<installed artifact>.prev` and then deletes `artifact.start`.
+A finished build that installs its output copies this file to `<installed artifact>.prev`.
+Every finished build deletes `artifact.start`.
 A rollback of a stopped run restores the installed artifact from it.
 
 |`isolated-upstream`
@@ -160,7 +163,7 @@ debaser removes it after use.
 
 |`rebase-<branch>`
 |A throwaway worktree for rebasing the branch of one xref:overview/concepts.adoc#own-patch[own patch].
-At the start of a rebase phase (the part of a build or of `debaser rebase` that rebases own patches onto upstream), debaser removes `rebase-*` directories that an interrupted run left behind.
+Every build, every `debaser rebase`, and the rollback of a rebase run remove `rebase-*` directories that an interrupted run left behind.
 
 |`todo-editor.sh`
 |The script debaser gives Git as `GIT_SEQUENCE_EDITOR`, see <<set>>.
@@ -237,7 +240,7 @@ When a failing acceptance check stops the run, `<step>` is `acceptance`.
 |The output of the recipe steps that debaser runs in an `isolated-<name>` worktree under `work/`.
 
 |`rebase/<branch>-<step>.log`, `rebase/<branch>-<step>-flaky.log`
-|The output of the recipe steps run on a rebased branch, and the failed first run of a step.
+|The output of the recipe steps run on a rebased branch, and the failed first run of a step that passed on its rerun.
 
 |`rebase/<branch>-push.log`
 |The output of a refused push of a rebased branch.
@@ -265,7 +268,7 @@ The result line follows.
 After a build that exits 0, it reads `Result: built <installed artifact or branch> with <n> patches.` (`patch` when `<n>` is 1).
 After a rebase run that exits 0, it reads `Result: rebased own branches onto upstream <commit>.`
 After exit 1, it reads `Result: failed (exit 1): <reason>`, and after any other exit `Result: stopped (exit <code>): <reason>`.
-For a stop on a failing step, the reason includes `caused by: <patches>`, or `not attributed: <reason>` when no patch could be named.
+For a stop on a recipe step that fails with the patches and passes on plain upstream, the reason includes `caused by: <patches>`, or `not attributed: <reason>` when no patch could be named.
 A section without entries shows `none`; `Rebased branches` shows `no own branch needed a rebase` instead.
 `Pushes`, `Agent fixes to review`, and `Own branches` are left out when they have no entry, and the report of a stopped run has no `Pushes` and no `Agent fixes to review`.
 The Build and Rebase columns say when a section appears in the report of a build run and of a rebase run.
@@ -377,7 +380,7 @@ Pull requests, own branches, the integration branch, and commits known to be on 
 The file is an envelope: `version` is `2`, and `result` holds the document that `build --json` and `rebase --json` print, which has its own `version`, `1`.
 xref:user/headless.adoc#json[The JSON result] lists the top-level keys of the document, including the pin under `upstream`.
 The patches a failure was attributed to are not a key of their own; the `checks` value of a patch and `report.md` show them.
-`patches` holds one entry per patch of the run, then one per xref:reference/patches-json.adoc#retired-entries[retired patch].
+In a build run, `patches` holds one entry per patch of the run, then one per xref:reference/patches-json.adoc#retired-entries[retired patch]; in a rebase run, it holds only the retired patches.
 
 [cols="1,4",options="header"]
 |===
@@ -412,7 +415,7 @@ The patches a failure was attributed to are not a key of their own; the `checks`
 |With `fixes`: `true` when the fixes are accepted, `false` for a branch held back for review (see xref:user/own-branches.adoc#fix-review[Review the agent's fixes before they are pushed])
 
 |`merges`
-|`true` when the patch's commit merges cleanly onto the upstream commit of the run alone, `false` when it conflicts; absent when debaser could not check it
+|`true` when the patch's commit merges cleanly onto the upstream commit of the run alone, `false` when it conflicts; absent for a skipped patch and when debaser could not check it
 
 |`checks`
 |Merged patches only, for the recipe steps: `fail` when the stop blames the patch, `pass` after exit 0 or when the recipe steps passed and an acceptance check stopped the run, `unknown` otherwise
@@ -461,7 +464,8 @@ For a build run, each entry of `steps` has `name`, `log` (the path of `steps/<na
 [#refs]
 == Git refs
 
-debaser writes its own refs under `refs/debaser/` and two branches under `refs/heads/`, and with a publish target the remote-tracking ref of the published branch when the publish remote fetches from where it pushes.
+debaser writes its own refs under `refs/debaser/` and two branches under `refs/heads/`, the integration branch and its backup.
+A fetch also updates the remote-tracking ref of the upstream branch, and a rebase or a move to origin's copy moves your own branches.
 
 [cols="2,4",options="header"]
 |===
@@ -478,14 +482,20 @@ debaser writes its own refs under `refs/debaser/` and two branches under `refs/h
 
 |`refs/debaser/upstream_pin`
 |Only under a xref:user/patch-list.adoc#pin-a-release[pin]: the pinned upstream commit, so that Git's garbage collection keeps it.
-`debaser pin` and the fetch of a build or rebase write it; `debaser pin --clear` deletes it.
+`debaser pin` writes it, and so does every command that fetches the pinned commit, such as `build`, `rebase`, `trust`, and `status --fetch`.
+`debaser pin --clear` deletes it.
 
 |`refs/debaser/upstream_tags/<tag>`
-|Only under a pin set by tag: the tag as `upstream` last had it, which shows debaser that a tag has moved.
+|Under a pin set by tag: the tag as `upstream` last had it, which shows debaser that a tag has moved.
 `debaser pin` keeps only the tag of the pin in force, and `debaser pin --clear` deletes it.
 
 |`refs/debaser/upstream_pin_candidate`
 |A scratch ref while `debaser pin` checks a full commit id; deleted right after the fetch
+
+|`refs/debaser/upstream_heads/<branch>`
+|Scratch copies of upstream's branches while debaser checks whether upstream still provides a pinned commit that the clone already has.
+For the same check, debaser copies all of upstream's tags to `refs/debaser/upstream_tags/`.
+It deletes both sets when the check ends.
 
 |`refs/debaser/rebase-backup/<branch>`
 |The tip the branch had before debaser rebased it
@@ -546,7 +556,7 @@ A failed fetch or reset. +
 Any other error that ends the command. +
 Also a finished build or rebase whose push of a rebased branch was refused, a finished build whose push of the integration branch failed, and a finished build whose publish was refused or failed; each writes a report. +
 `debaser publish` with a refused or failed publish. +
-`debaser push` with a refused or failed push, or when it refuses to start: a run is stopped or in progress, a name is neither an own branch of the patch list nor the build branch, `fixes.json` cannot be read, or there is no `origin` remote.
+`debaser push` with a refused or failed push, or when it refuses to start: a run is stopped or in progress, a name is neither an own branch of the patch list nor the integration branch, `fixes.json` cannot be read, or there is no `origin` remote.
 
 |xref:user/stops.adoc#exit-2[2]
 |A merge conflict.
