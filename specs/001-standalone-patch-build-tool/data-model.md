@@ -11,6 +11,7 @@ All persistent data lives in debaser's directory (`<git-common-dir>/debaser/` by
 ├── trust.json              # TrustStore (FR-042)
 ├── run.json                # RunState, present only while a run is running or stopped
 ├── lock                    # RunLock (FR-001b), present while a mutating command runs
+├── run.lock                # the file a mutating command locks, never deleted
 ├── timings.json            # TimingHistory (FR-048)
 ├── manifest.json           # BuildManifest (FR-045), rewritten before each build
 ├── work/                   # throwaway worktrees: isolated-<name>/, rebase-<slug>/
@@ -155,7 +156,7 @@ A failed reset discards the run (no `run.json`). A signal leaves `run.json` in i
 
 ## RunLock (`lock`)
 
-`{pid, command, startedAt}`; created exclusively; taken over when `pid` is dead (research R12).
+`{pid, command, startedAt}`; created exclusively; taken over when `pid` is dead (research R12). Only the command that holds the operating system's file lock on `run.lock` creates it or takes it over, so two commands never take over the same stale one.
 
 ## Report (`result.json` and `report.md`)
 

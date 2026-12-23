@@ -446,7 +446,8 @@ Only one command that changes things runs per checkout at a time; `status`,
 ├── patches.json      your patch list
 ├── recipe.toml       optional local recipe override
 ├── trust.json        trusted project-recipe fingerprints
-├── lock              held by the command that changes things
+├── lock              names the command that changes things while it runs
+├── run.lock          the lock itself, held by that command and never deleted
 ├── run.json          a running or stopped run
 ├── timings.json      timing history for the live view's estimates
 ├── manifest.json     the last build's manifest

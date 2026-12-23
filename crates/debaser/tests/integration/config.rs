@@ -1398,3 +1398,56 @@ fn a_build_compares_taken_over_refs_with_the_upstream_the_run_fetched() {
     assert!(built.err.contains("release-prev holds commits"), "{}", built.all());
     assert_eq!(git(&w, &w.clone, &["rev-parse", "release-prev"]), theirs);
 }
+
+/// Several writers that find a lock left by a dead process: each one either
+/// has its edit in the file or was refused, none loses it (issue #24).
+#[test]
+fn concurrent_config_writers_after_a_stale_lock_lose_no_accepted_edit() {
+    let w = world();
+    let edits = [
+        ("harness.attempts", "4"),
+        ("harness.timeout", "20m"),
+        ("tree", "../elsewhere"),
+        ("rebase", "conflicting"),
+    ];
+    let mut ended = std::process::Command::new("true").spawn().unwrap();
+    ended.wait().unwrap();
+    let stale = format!(
+        "{{\"pid\":{},\"command\":\"build\",\"startedAt\":\"2026-12-01T10:00:00.000Z\"}}\n",
+        ended.id()
+    );
+    let program = std::path::PathBuf::from(env!("CARGO_BIN_EXE_debaser"));
+    for _ in 0..25 {
+        configure_tree(&w, &[], Extra::default());
+        fs::write(dir_of(&w).join("lock"), &stale).unwrap();
+        let outcomes: Vec<_> = std::thread::scope(|s| {
+            let runs: Vec<_> = edits
+                .iter()
+                .map(|(key, value)| {
+                    let (w, program) = (&w, &program);
+                    s.spawn(move || {
+                        let inv = crate::support::world::Invocation::new(&["config", "set", key, value]);
+                        w.run(program, &inv).unwrap()
+                    })
+                })
+                .collect();
+            runs.into_iter().map(|r| r.join().unwrap()).collect()
+        });
+        let list = json_of(&read(dir_of(&w).join("patches.json")));
+        let mut accepted = 0;
+        for ((key, value), outcome) in edits.iter().zip(&outcomes) {
+            let err = String::from_utf8_lossy(&outcome.stderr);
+            if outcome.status != crate::support::world::Status::Code(0) {
+                assert!(err.contains("another debaser command is"), "{key}: {err}");
+                continue;
+            }
+            accepted += 1;
+            let saved = &list[key.split('.').next().unwrap()];
+            let saved = key.split('.').nth(1).map_or(saved, |leaf| &saved[leaf]);
+            let shown = saved.as_str().map_or_else(|| saved.to_string(), str::to_string);
+            assert_eq!(&shown, value, "{key} was accepted and lost: {list}");
+        }
+        assert!(accepted > 0);
+        assert!(!dir_of(&w).join("lock").exists());
+    }
+}
