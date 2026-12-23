@@ -378,6 +378,32 @@ fn a_rebased_branch_whose_check_passes_only_when_run_again_moves_with_a_flaky_wa
 }
 
 #[test]
+fn only_test_files_inside_the_tree_narrow_the_rerun_of_a_rebased_branch() {
+    for (printed, rerun) in [
+        ("src/a.test.ts", "src/a.test.ts"),
+        ("--preload=/x.test.ts", ""),
+        ("/x.test.ts", ""),
+        ("../x.test.ts", ""),
+    ] {
+        let mut w = world();
+        branch(&mut w, "mine", &[("mine.txt", "mine\n")]);
+        upstream_moves(&mut w, &[("up.txt", "up\n")]);
+        let tried = text(&fresh(&w, "names").join("tried"));
+        let mut recipe = test_step(&format!(
+            "[ -e \"{tried}\" ] && {{ echo \"$*\" > \"{tried}\"; exit; }}; touch \"{tried}\"; \
+             echo '{printed}:'; echo '(fail) x [1.00ms]'; exit 1"
+        ));
+        let step = recipe.steps.iter_mut().find(|s| s.name == "test").unwrap();
+        step.parser = Some("bun-test".into());
+        step.run.extend(["sh".into(), "{tests}".into()]);
+        configure_own(&w, &["mine"], Extra::recipe(recipe));
+        let result = run(&mut w, &["rebase"]);
+        code(&result, 0);
+        assert_eq!(read(&tried).trim(), rerun, "{printed}");
+    }
+}
+
+#[test]
 fn inside_build_an_unresolved_rebase_conflict_keeps_the_old_tip_and_the_run_goes_on_to_merge_it() {
     let mut w = world();
     let old = base_branch(&mut w, "stale", "STALE");

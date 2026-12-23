@@ -16,7 +16,7 @@ use crate::run::harness_fix::{Fixed, fix_by_hand, fix_step, step_details};
 use crate::run::live::{send_estimate, step_links};
 use crate::run::stop::{StepFailure, stop, summary_of};
 use crate::run::stop_view::{ByHand, Command, StopView};
-use crate::steps::commands::expand;
+use crate::steps::commands::{expand, narrowed};
 use crate::steps::install::{install_needed, mark_installed};
 use crate::steps::isolated::{Isolated, run_isolated};
 use crate::steps::run::{StepRun, run_with_retry};
@@ -140,12 +140,11 @@ pub fn verify_loop(ctx: &Context, run: &mut RunState) -> Result<Option<Outcome>>
             .join(format!("{name}-flaky-{}.log", flaky_count + 1));
         let root = ctx.repo.display().to_string();
         let again = |failed_log: &str| -> Result<Option<Vec<String>>> {
-            match parser.parse(failed_log, &root).narrowed_args {
-                Some(narrowed) if !narrowed.is_empty() && step.run.iter().any(|a| a == "{tests}") => {
-                    step_command(ctx, step, Some(narrowed)).map(Some)
-                }
-                _ => Ok(None),
-            }
+            let files = parser.parse(failed_log, &root).narrowed_args;
+            files
+                .and_then(|files| narrowed(step, files))
+                .map(|files| step_command(ctx, step, Some(files)))
+                .transpose()
         };
         let on_retry = || {
             ctx.progress(&format!(
@@ -378,6 +377,27 @@ pub(crate) mod tests {
         let keep = flaky.detail.clone().unwrap();
         assert!(keep.ends_with("/steps/test-flaky-1.log"));
         assert!(std::fs::read_to_string(keep).unwrap().ends_with("first\n"));
+    }
+
+    #[test]
+    fn only_test_files_inside_the_tree_narrow_the_rerun_of_a_failing_step() {
+        for (printed, rerun) in [
+            ("src/a.test.ts", "src/a.test.ts"),
+            ("--preload=/x.test.ts", ""),
+            ("/x.test.ts", ""),
+            ("src/../../x.test.ts", ""),
+        ] {
+            let mut w = merged("verify-names", None, &[("test", "")]);
+            let step = &mut w.ctx.recipe.as_mut().unwrap().steps[0];
+            step.parser = Some(crate::recipes::format::ParserName::BunTest);
+            step.run[2] = format!(
+                "[ -e .ran ] && {{ echo \"$*\" > .ran; exit; }}; touch .ran; echo '{printed}:'; echo '(fail) x [1.00ms]'; exit 1"
+            );
+            step.run.extend(["sh".into(), "{tests}".into()]);
+            assert!(verify_loop(&w.ctx, &mut w.run).unwrap().is_none());
+            let args = std::fs::read_to_string(w.repo.dir.join(".ran")).unwrap();
+            assert_eq!(args.trim(), rerun, "{printed}");
+        }
     }
 
     #[test]

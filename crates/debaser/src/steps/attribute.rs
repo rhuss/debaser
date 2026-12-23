@@ -17,6 +17,7 @@ use crate::plugins::parsers::{FailedTest, FailureParser, unique};
 use crate::recipes::format::Step;
 use crate::run::common::ms;
 use crate::run::live::{Trying, attribute_progress};
+use crate::steps::commands::narrowed;
 use crate::steps::isolated::{Isolated, Selected, run_selected};
 use crate::timings::{self, Timing};
 
@@ -250,8 +251,7 @@ impl Search<'_> {
         };
         let name = &self.step.name;
         let failures = self.parser.parse(text, &self.ctx.repo.display().to_string()).failures;
-        let files = files_of(&failures);
-        if !files.is_empty() && self.step.run.iter().any(|arg| arg == "{tests}") {
+        if let Some(files) = narrowed(self.step, files_of(&failures)) {
             self.say(
                 &format!("running {name} {tree}, only the failing files"),
                 Trying {
@@ -1483,6 +1483,24 @@ exit $code
             ]
         );
         assert_eq!(commands(&w, "test"), ["$ sh bun.sh", "$ sh bun.sh y.test.ts"]);
+    }
+
+    #[test]
+    fn a_failing_file_that_is_no_path_inside_the_tree_leaves_the_step_unnarrowed() {
+        let w = world(
+            "attribute-names",
+            &[("y.test.ts", "trips|[ ! -e b.txt ]\n")],
+            vec![patch("b", &[("b.txt", "b\n")])],
+            vec![bun_step()],
+        );
+        for printed in ["--preload=/x.test.ts", "/x.test.ts", "../x.test.ts"] {
+            let log = w.log(&format!(
+                "$ sh bun.sh\ny.test.ts:\n(fail) trips [0.10ms]\n{printed}:\n(fail) x [0.10ms]\n"
+            ));
+            assert_eq!(w.attribute("test", &log), found(&[drift("b")]));
+            assert_eq!(w.said()[0], "running test on the tree before the fix", "{printed}");
+        }
+        assert!(commands(&w, "test").iter().all(|c| c == "$ sh bun.sh"));
     }
 
     #[test]

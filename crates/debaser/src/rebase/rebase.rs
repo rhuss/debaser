@@ -39,7 +39,7 @@ use crate::report::manifest::step_env;
 use crate::run::common::{plural, step_vars};
 use crate::run::harness_common::{activity, harness_end, harness_start, record_use};
 use crate::run::leftover::Leftovers;
-use crate::steps::commands::expand;
+use crate::steps::commands::{expand, narrowed};
 use crate::steps::run::{StepRun, run_with_retry};
 
 /// What rebasing needs from a run: the checkout, debaser's work directory, the
@@ -779,12 +779,11 @@ fn finish(e: &Env, run: &mut RunState, t: &RebaseTarget, tree: &Path, how: Rebas
             ))
         };
         let again = |failed_log: &str| -> Result<Option<Vec<String>>> {
-            match parser.parse(failed_log, &root).narrowed_args {
-                Some(narrowed) if !narrowed.is_empty() && check.run.iter().any(|a| a == "{tests}") => {
-                    command(Some(narrowed)).map(Some)
-                }
-                _ => Ok(None),
-            }
+            let files = parser.parse(failed_log, &root).narrowed_args;
+            files
+                .and_then(|files| narrowed(check, files))
+                .map(|files| command(Some(files)))
+                .transpose()
         };
         let on_retry = || {
             ctx.progress(&format!(
