@@ -51,6 +51,9 @@
 // debaser:crates/debaser/src/run/rollback.rs:244-323
 // debaser:crates/debaser/src/core/tree.rs:157-175
 // debaser:crates/debaser/src/run/where.rs:11-79
+// debaser:crates/debaser/src/cli/commands/add.rs:145-152
+// debaser:crates/debaser/src/cli/commands/move_cmd.rs:70-76
+// debaser:crates/debaser/src/cli/commands/pin.rs:80-87
 // debaser:crates/debaser/src/run/build.rs:44-51
 // debaser:crates/debaser/src/core/lock.rs:61-155
 // debaser:crates/debaser/src/share/import.rs:479-484
@@ -477,7 +480,7 @@ When debaser rejects a resolution from the agent, it makes Git forget that resol
 == One command at a time
 
 While a run is stopped or was interrupted, `debaser build` and `debaser rebase` refuse to start another one.
-So do `add`, `move`, and `pin`, because `debaser continue` resumes against the patches the stopped run planned.
+So do `move`, `add` with `--after` or `--before`, and `pin` when it sets or clears a pin, because `debaser continue` resumes against the patches the stopped run planned.
 In plain output, the refusal looks like this:
 
 [source,text]
