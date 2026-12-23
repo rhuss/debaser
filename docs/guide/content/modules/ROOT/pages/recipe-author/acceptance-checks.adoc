@@ -1,48 +1,54 @@
 = Acceptance checks
 
 // Sources:
-// debaser:README.md:129-130
-// debaser:src/core/patchlist.ts:11-12
-// debaser:src/core/patchlist.ts:59-79
-// debaser:src/core/patchlist.ts:81-95
-// debaser:src/core/patchlist.ts:119
-// debaser:src/core/patchlist.ts:169-184
-// debaser:src/cli/main.ts:92-98
-// debaser:src/core/paths.ts:4-16
-// debaser:src/core/paths.ts:27-36
-// debaser:src/run/accept.ts:25-84
-// debaser:src/run/accept.ts:86-227
-// debaser:src/run/common.ts:66-69
-// debaser:src/steps/commands.ts:11-23
-// debaser:src/report/manifest.ts:52-64
-// debaser:src/cli/commands/add.ts:75-76
-// debaser:src/cli/commands/remove.ts:21-24
-// debaser:src/core/tree.ts:125-128,149-152
-// debaser:src/core/errors.ts:1-5
-// debaser:src/report/report.ts:16
-// debaser:src/harness/select.ts:11-22
-// debaser:src/harness/select.ts:41-52
-// debaser:src/run/harness-fix.ts:23-40
-// debaser:src/run/build.ts:136-156
-// debaser:src/run/finish.ts:28-56
-// debaser:src/run/finish.ts:109-128
-// debaser:src/run/stop.ts:24-53
-// debaser:src/run/stop.ts:66-76
-// debaser:src/report/handoff.ts:31-37
-// debaser:src/report/handoff.ts:141-166
-// debaser:src/prompts/handoff.md:1-20
-// debaser:src/report/report.ts:129-134
-// debaser:src/report/report.ts:168-224
-// debaser:src/report/report.ts:237-258
-// debaser:src/core/runstate.ts:71-74
-// debaser:src/views/list.ts:56
-// debaser:src/cli/commands/list.ts:29
-// debaser:src/views/status.ts:132-138
-// debaser:src/cli/main.ts:61-68
-// debaser:src/core/runstate.ts:25
-// debaser:src/harness/verify.ts:41-51
-// debaser:src/run/resume.ts:127-139
-// debaser:src/prompts/acceptance.md:1-34
+// debaser:README.md:293-311
+// debaser:crates/debaser/src/core/patchlist.rs:16
+// debaser:crates/debaser/src/core/patchlist.rs:80-99
+// debaser:crates/debaser/src/core/patchlist.rs:104-125
+// debaser:crates/debaser/src/core/patchlist.rs:442-452
+// debaser:crates/debaser/src/core/patchlist.rs:461-470
+// debaser:crates/debaser/src/core/patchlist.rs:494-498
+// debaser:crates/debaser/src/core/patchlist.rs:754-757
+// debaser:crates/debaser/src/core/patchlist.rs:820-860
+// debaser:crates/debaser/src/run/accept.rs:57-138
+// debaser:crates/debaser/src/run/accept.rs:176-274
+// debaser:crates/debaser/src/run/accept.rs:275-306
+// debaser:crates/debaser/src/run/accept.rs:307-327
+// debaser:crates/debaser/src/run/accept.rs:328-350
+// debaser:crates/debaser/src/run/accept.rs:351-460
+// debaser:crates/debaser/src/run/accept.rs:475-521
+// debaser:crates/debaser/src/run/build.rs:155-193
+// debaser:crates/debaser/src/run/finish.rs:43-90
+// debaser:crates/debaser/src/run/finish.rs:384-415
+// debaser:crates/debaser/src/report/manifest.rs:113-150
+// debaser:crates/debaser/src/run/common.rs:212-224
+// debaser:crates/debaser/src/steps/commands.rs:51-66
+// debaser:crates/debaser/src/core/paths.rs:15-17
+// debaser:crates/debaser/src/cli/main.rs:61-64
+// debaser:crates/debaser/src/proc/mod.rs:424-432
+// debaser:crates/debaser/src/core/tree.rs:177-183
+// debaser:crates/debaser/src/cli/commands/add.rs:217-232
+// debaser:crates/debaser/src/cli/commands/remove.rs:58-64
+// debaser:crates/debaser/src/core/errors.rs:13-25
+// debaser:crates/debaser/src/run/stop.rs:166-235
+// debaser:crates/debaser/src/run/stop.rs:237-247
+// debaser:crates/debaser/src/harness/select.rs:48-135
+// debaser:crates/debaser/src/prompts/acceptance.md:1-34
+// debaser:crates/debaser/src/run/harness_fix.rs:32-66
+// debaser:crates/debaser/src/run/harness_fix.rs:68-85
+// debaser:crates/debaser/src/run/resume.rs:204-241
+// debaser:crates/debaser/src/report/handoff.rs:286-364
+// debaser:crates/debaser/src/prompts/handoff.md:1-28
+// debaser:crates/debaser/src/report/report.rs:553-573
+// debaser:crates/debaser/src/report/report.rs:688-698
+// debaser:crates/debaser/src/report/report.rs:755-785
+// debaser:crates/debaser/src/report/report.rs:790-798
+// debaser:crates/debaser/src/report/report.rs:852-882
+// debaser:crates/debaser/src/report/report.rs:964-1014
+// debaser:crates/debaser/src/views/list.rs:104-118
+// debaser:crates/debaser/src/cli/commands/list.rs:66-79
+// debaser:crates/debaser/src/views/status.rs:415-467
+// debaser:crates/debaser/src/cli/commands/status.rs:145-158
 
 The recipe steps tell you that the combined build works.
 An acceptance check tells you that one patch still does what it is for.
@@ -75,7 +81,7 @@ Without it, debaser expects `0`.
 
 |`match`
 |string
-|A regular expression in JavaScript syntax that must match the check's output.
+|A regular expression that must be found in the check's output.
 debaser searches the standard output and the standard error of the command together.
 
 |`timeout`
@@ -186,7 +192,7 @@ An acceptance check passes when all of these hold:
 * The command ends before its `timeout`.
 * The command ends with the exit code from `exit`.
 * With `match`, the pattern is found in the combined output.
-debaser compiles the pattern with the `m` flag, so `^` and `$` match at the start and end of each line, not only of the whole output.
+debaser compiles the pattern in multiline mode, so `^` and `$` match at the start and end of each line, not only of the whole output.
 
 An acceptance check that runs past its timeout is killed together with its process group.
 A command that cannot start, for example because its program does not exist, fails too, and its log holds the error.
@@ -237,7 +243,7 @@ Either stop with exit 5 writes a handoff for each failing acceptance check, as a
 xref:user/stops.adoc#exit-5[Exit 5: the agent gives up] explains how to go on.
 
 A harness command that is not executable counts as no harness.
-debaser warns with `warning: harness <executable> is not executable; continuing without it` and goes on as in <<without-harness>>.
+debaser warns once per command with `warning: harness <executable> is not executable; continuing without it` and goes on as in <<without-harness>>.
 
 xref:recipe-author/harness.adoc[Setting up the harness] shows how to configure the harness and its `tasks`, and xref:recipe-author/harness-verification.adoc[What the agent is asked and how its work is checked] how debaser judges the agent's fix.
 
@@ -246,7 +252,9 @@ xref:recipe-author/harness.adoc[Setting up the harness] shows how to configure t
 
 Without a harness, the run stops with exit 6.
 In plain output, the stop starts with `debaser stopped: the acceptance check of <patch> fails`, naming the patch of the first failing acceptance check.
-Below it, `failing acceptance checks:` lists all failing checks, `command:` gives the check's command, and `log:` its log.
+Its `Checks` line lists every failing check, its `Command` and `Log` lines give the first one's command and log, and its `Caused by` line names the patch directly, as `<patch> fails alone on upstream`.
+No run on xref:overview/concepts.adoc#plain-upstream[plain upstream] happened: the check is the patch's own, so the failure points at the patch, and the line reuses the wording of a patch that fails by itself.
+The stop writes no prompt for an agent.
 
 debaser writes a handoff for each failing acceptance check, in the report's `handoffs` directory.
 It has the kind `acceptance` and the cause `the build no longer does what this patch is for`.

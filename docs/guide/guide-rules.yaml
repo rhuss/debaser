@@ -251,11 +251,28 @@ rules:
       - 'leftovers'
       - 'project_name'
   - glob: content/modules/ROOT/pages/recipe-author/acceptance-checks.adoc
+    # Ruling for the 2026-12-22 evolve run (Task 23): the page now cites the
+    # Rust target (crates/debaser/src/run/accept.rs), so citing the 0.1.x
+    # TypeScript tree (src/) must fail now, not only at the rebaseline. The
+    # patch list kept 0.1.2's `{output}` placeholder in a check's `run`
+    # (crates/debaser/src/run/accept.rs), and `{artifact}` also works, so both
+    # stay required here, unlike the steps page where `{output}` fails. The
+    # `match` pattern compiles with the regex-lite crate in multiline mode,
+    # not in JavaScript syntax as the create-era page said, so that claim now
+    # fails.
     require:
       - 'DEBASER_ARTIFACT'
       - '"match"'
       - '"timeout"'
       - 'PATCH CHECK'
+      - 'crates/debaser/src/run/accept\.rs'
+      - '\{output\}'
+      - '\{artifact\}'
+      - 'fails alone on upstream'
+      - '-flaky\.log'
+    forbid:
+      - '// debaser:src/'
+      - 'JavaScript syntax'
   - glob: content/modules/ROOT/pages/recipe-author/harness.adoc
     require:
       - '\{prompt_file\}'
