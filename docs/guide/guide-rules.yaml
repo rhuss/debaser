@@ -207,11 +207,20 @@ rules:
       - '\[#take-over\]'
       - '\[#ci\]'
   - glob: content/modules/ROOT/pages/recipe-author/recipes.adoc
+    # Added for the 2026-12-22 evolve run (Task 20): the v2 format keys
+    # (`version = 2`, `base_recipe`) and the full no-recipe refusal are pinned,
+    # and the 0.1.x TypeScript tree (src/) no longer exists at the target, so
+    # citing it must fail now, not only at the rebaseline.
     require:
       - 'visuals/recipe\.svg'
       - '\.debaser/recipe\.toml'
       - 'debaser trust'
       - 'debaser recipe'
+      - 'base_recipe'
+      - 'version = 2'
+      - 'no recipe matches this project'
+    forbid:
+      - '// debaser:src/'
   - glob: content/modules/ROOT/pages/recipe-author/steps.adoc
     require:
       - 'steps_replace'

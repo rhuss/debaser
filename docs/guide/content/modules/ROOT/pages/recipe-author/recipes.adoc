@@ -1,59 +1,61 @@
 = Recipes and their layers
 
 // Sources:
-// debaser:src/recipes/types.ts:5-22
-// debaser:src/recipes/schema.ts:5-20
-// debaser:src/run/leftover.ts:1-11
-// debaser:src/harness/verify.ts:38
-// debaser:src/recipes/resolve.ts:18-70
-// debaser:src/recipes/resolve.ts:98-139
-// debaser:src/recipes/load.ts:9-24
-// debaser:src/run/build.ts:97-99
-// debaser:src/core/patchlist.ts:20-30
-// debaser:src/core/patchlist.ts:128-131
-// debaser:src/core/paths.ts:4-16
-// debaser:src/core/paths.ts:27-30
-// debaser:src/core/errors.ts:4-5
-// debaser:src/core/errors.ts:22-25
-// debaser:src/core/context.ts:10-13
-// debaser:src/recipes/builtin/index.ts:1-16
-// debaser:src/recipes/builtin/embed.ts:4-15
-// debaser:src/recipes/builtin/bun-ts.toml:1-22
-// debaser:src/recipes/builtin/rust-cargo.toml:1-20
-// debaser:src/recipes/builtin/tals-corgi.toml:1-32
-// debaser:src/recipes/builtin/rtk-ai-rtk.toml:1-18
-// debaser:src/recipes/trust.ts:11-107
-// debaser:src/cli/commands/trust.ts:12-28
-// debaser:src/cli/commands/recipe.ts:12-41
-// debaser:src/cli/usage.ts:25-26
-// debaser:src/views/recipe.ts:4-54
-// debaser:crates/debaser/src/recipes/format.rs:15-73
-// debaser:crates/debaser/src/recipes/validate.rs:58-74
-// debaser:crates/debaser/src/recipes/validate.rs:169-201
-// debaser:crates/debaser/src/recipes/resolve.rs:79-180
-// debaser:crates/debaser/src/recipes/merge.rs:45-145
-// debaser:crates/debaser/src/recipes/trust.rs:86-120
-// debaser:crates/debaser/src/recipes/trust.rs:142-198
+// debaser:crates/debaser/src/recipes/format.rs:12-16
+// debaser:crates/debaser/src/recipes/format.rs:23-145
+// debaser:crates/debaser/src/recipes/format.rs:182-238
+// debaser:crates/debaser/src/recipes/format.rs:458-462
+// debaser:crates/debaser/src/recipes/validate.rs:55-76
+// debaser:crates/debaser/src/recipes/validate.rs:104-202
+// debaser:crates/debaser/src/recipes/resolve.rs:78-170
+// debaser:crates/debaser/src/recipes/merge.rs:41-145
+// debaser:crates/debaser/src/recipes/load.rs:9-35
+// debaser:crates/debaser/src/recipes/builtin/mod.rs:1-16
+// debaser:crates/debaser/src/recipes/builtin/mod.rs:51-69
 // debaser:crates/debaser/src/recipes/builtin/bun-ts.toml:1-24
 // debaser:crates/debaser/src/recipes/builtin/rust-cargo.toml:1-22
 // debaser:crates/debaser/src/recipes/builtin/tals-corgi.toml:1-34
 // debaser:crates/debaser/src/recipes/builtin/rtk-ai-rtk.toml:1-20
+// debaser:crates/debaser/src/recipes/trust.rs:22-39
+// debaser:crates/debaser/src/recipes/trust.rs:80-149
+// debaser:crates/debaser/src/recipes/trust.rs:151-198
+// debaser:crates/debaser/src/recipes/trust.rs:200-233
+// debaser:crates/debaser/src/recipes/trust.rs:266-298
+// debaser:crates/debaser/src/cli/commands/trust.rs:16-71
+// debaser:crates/debaser/src/cli/commands/recipe.rs:20-66
+// debaser:crates/debaser/src/cli/commands/recipe.rs:68-155
+// debaser:crates/debaser/src/cli/main.rs:131-141
+// debaser:crates/debaser/src/cli/usage.rs:32-62
+// debaser:crates/debaser/src/views/recipe.rs:26-165
+// debaser:crates/debaser/src/core/paths.rs:97-141
+// debaser:crates/debaser/src/core/patchlist.rs:270-284
+// debaser:crates/debaser/src/core/patchlist.rs:351-355
+// debaser:crates/debaser/src/core/patchlist.rs:527-533
+// debaser:crates/debaser/src/core/errors.rs:8-29
+// debaser:crates/debaser/src/core/text.rs:156-167
+// debaser:crates/debaser/src/ask/mod.rs:157-160
+// debaser:crates/debaser/src/ask/mod.rs:298-318
+// debaser:crates/debaser/src/run/leftover.rs:10-40
+// debaser:crates/debaser/src/harness/verify.rs:109-127
+// debaser:crates/debaser/src/run/fetch.rs:74-105
+// debaser:docs/release-notes/0.2.0.md:62
 // visual:recipe
 
 A recipe tells debaser how to check, build, and install a project.
 It is a TOML file with named recipe steps that debaser runs in order.
-It can name a xref:recipe-author/steps.adoc#the-dependencies-step[dependencies step] and the files that make it run.
-It can also set the artifact the build writes, where debaser installs it, a command to run after the install, and replacements for the prompts an agent gets.
-Two more keys set the project's name (`project`) and globs for temporary files the build leaves behind (`temporary_files`).
+It can name a xref:recipe-author/steps.adoc#the-dependencies-step[dependencies step] and the files that make it run again.
+It can also set what the build produces and where debaser installs it, a command to run after the install, and replacements for the prompts an agent gets.
+Two more keys set the project's short name (`project`) and globs for temporary files the build leaves behind (`temporary_files`).
 debaser never commits those files when it commits a fix.
 
-Every recipe file starts with `version = 2`, the recipe format of this debaser.
+Every recipe file sets `version = 2`, the recipe format this debaser reads.
 debaser rejects a key it does not know, and the message names the file, the line and column, the key, and the closest known key when there is one.
 `debaser recipe schema` prints the JSON Schema of the format, with a description and an example for every key.
-A recipe file can name that schema in its first line, `#:schema https://ro14nd.de/debaser/schemas/recipe-2.json`, so editors with a TOML language server check the file as you type.
+A recipe file can name that schema in a `#:schema` line, `#:schema https://ro14nd.de/debaser/schemas/recipe-2.json`, so editors check the file as you type.
 
 A recipe written for debaser 0.1.x has no `version` key.
 debaser refuses it with `<file> uses the recipe format of debaser 0.1.x` and does not convert it.
+A `version` above 2 is refused with `<file>: version <n> is newer than this debaser understands (2); upgrade debaser`.
 Rewrite such a file in the current format; xref:reference/recipe-toml.adoc[Recipe file] lists every key.
 
 debaser assembles the effective recipe from up to four layers, each extending the one below it.
@@ -93,7 +95,7 @@ Only the `temporary_files` lists combine across layers.
 Some keys belong to one kind of layer.
 `name` and `detect_files` appear only in built-in base recipes, and `repository` only in built-in project recipes.
 `base` and `replace_steps` are for the layers above the base recipe.
-A key in the wrong kind of layer stops the command with `<file>:<line>:<col>: <key> is only allowed in <layers>`.
+A key in the wrong kind of layer is refused with `<file>:<line>:<col>: <key> is only allowed in <layers>`.
 
 === How a layer extends the one below
 
@@ -105,7 +107,7 @@ The higher layer's step replaces the lower one as a whole, so the lower step's `
 A `before` or `after` key on such a step has no effect.
 A step with a new name goes where its `before` or `after` key places it, or at the end if it sets neither.
 That key must name a step from a lower layer or an earlier step of the same layer.
-Otherwise debaser stops with `step <name> is placed before <other>, which is not among the steps so far` (or `after`).
+Otherwise debaser refuses the recipe with `step <name> is placed before <other>, which is not among the steps so far` (or `after`).
 `replace_steps = true` drops the steps of all lower layers first.
 * `[dependencies]` and `[artifact]`: each key (`dependencies.step`, `dependencies.when_changed`, `dependencies.marker`, `artifact.path`, `artifact.install_to`, `artifact.after_install`) replaces the lower layer's value on its own, and the keys a layer leaves out stay as they were.
 An empty `artifact.after_install = []` switches off a command set in a lower layer.
@@ -113,8 +115,8 @@ An empty `artifact.after_install = []` switches off a command set in a lower lay
 * `temporary_files`: the lists of all layers combine.
 
 After the merge, the recipe needs at least one step, and `dependencies.step` must name one of the steps.
-Otherwise debaser stops with `the recipe has no steps` or `the dependencies step <name> is not one of the recipe's steps`.
-A `[dependencies]` table for which no layer sets `step` stops it with `the recipe's [dependencies] table names no step`.
+Otherwise debaser refuses the recipe with `the recipe has no steps` or `the dependencies step <name> is not one of the recipe's steps`.
+A `[dependencies]` table for which no layer sets `step` is refused with `the recipe's [dependencies] table names no step`.
 
 When no layer sets `project`, debaser uses the repository part of the patch list's `upstream.repo`.
 
@@ -129,8 +131,8 @@ debaser takes the first of these that names a base recipe:
 If upstream has not been fetched yet, debaser looks in the working tree it runs in.
 
 When debaser finds no base recipe, it still builds as long as another layer exists, and the effective recipe has no base layer.
-The following cases stop the command with exit 1.
-In a build, debaser stops before it merges any patch.
+The following cases make debaser refuse with exit 1.
+In a build, the refusal comes during the fetch, before any patch is merged.
 
 [cols="1,2",options="header"]
 |===
@@ -143,7 +145,7 @@ In a build, debaser stops before it merges any patch.
 |`several base recipes match this project: <names>; name one with "base_recipe" in the patch list`
 
 |Detection finds none, and no other layer exists
-|`no recipe matches this project; debaser has bun-ts, rust-cargo`, followed by `name one with "base_recipe" in the patch list, or write a local recipe.toml beside it`
+|`no recipe matches this project; debaser has bun-ts, rust-cargo`, followed by `+name one with "base_recipe" in the patch list, or write a local recipe.toml beside it+`
 |===
 
 == The built-in recipes
@@ -163,7 +165,7 @@ a|
 ** `typecheck`: `bunx tsc --noEmit`, parser `tsc`
 ** `test`: `+bun test {tests}+`, parser `bun-test`
 * Dependencies step `install`, run again when `bun.lock` or `package.json` changed, with the marker `node_modules`
-* No artifact
+* No build output
 
 |`rust-cargo`
 |base, detected by `Cargo.toml`
@@ -173,7 +175,7 @@ a|
 ** `test`: `cargo test`, parser `cargo-test`
 ** `build`: `cargo build --release`
 * Dependencies step `fetch`, run again when `Cargo.lock` or `Cargo.toml` changed
-* No artifact
+* No build output
 
 |`tals/corgi`
 |project, `base = "bun-ts"`
@@ -182,7 +184,7 @@ a|
 * Adds `native` (`bun build.ts --native-only`) before `test`, because the unit tests need the native layer built first
 * Replaces `test` with `+bun test {tests} --timeout 60000+`, parser `bun-test`, and limits `+{tests}+` to `src`
 * Adds `build` (`+bun build.ts --outfile {artifact}+`) at the end
-* Artifact `dist/corgi-debaser`, installed at `dist/corgi-custom`
+* Build output `dist/corgi-debaser`, installed artifact at `dist/corgi-custom`
 * After-install command `./dist/corgi-custom reload`
 * Project name `corgi`
 
@@ -190,7 +192,7 @@ a|
 |project, `base = "rust-cargo"`
 a|
 * Adds `fmt` (`cargo fmt --check`) and `clippy` (`cargo clippy --all-targets -- -D warnings`) before `test`
-* Artifact `target/release/rtk`, installed at `dist/rtk-custom`
+* Build output `target/release/rtk`, installed artifact at `dist/rtk-custom`
 * Project name `rtk`
 |===
 
@@ -207,7 +209,7 @@ The fingerprint covers the recipe file and the prompt files it names (the `file`
 A change to the recipe or to one of those prompt files changes the fingerprint, and debaser asks again.
 
 debaser checks the recipe before it computes the fingerprint or asks anything.
-A `.debaser/recipe.toml` in the 0.1.x format, or one with an error, stops the command right away, with the file named as `.debaser/recipe.toml at <commit>`.
+A `.debaser/recipe.toml` in the 0.1.x format, or one with an error, fails the command right away, with the file named as `.debaser/recipe.toml at <commit>`.
 Nothing is trusted or recorded in that case.
 
 When a run reads the project's recipe and that recipe is not trusted yet or has changed since you trusted it, debaser does one of the following:
@@ -216,15 +218,15 @@ When a run reads the project's recipe and that recipe is not trusted yet or has 
 * On a terminal, it lists each step with its command.
 It adds the after-install command (`after_install: <command>`), the install path, and the prompt files when the recipe sets them, then asks `Trust it? [y/N]`.
 Control characters and bidirectional text markers in the commands appear as `\u` escapes.
-`y` or `yes` records the trust; any other answer stops the run with `the project's recipe .debaser/recipe.toml was not trusted; nothing was changed`.
-* Without a terminal, it stops with exit 1: `the project's recipe .debaser/recipe.toml at <commit> is not trusted yet` (or `changed since you trusted it`), followed by `+review it, then run `debaser trust`, or pass --trust-recipe+`.
+`y` or `yes` records the trust; any other answer ends the run with `the project's recipe .debaser/recipe.toml was not trusted; nothing was changed`.
+* Without a terminal, it fails with exit 1: `the project's recipe .debaser/recipe.toml at <commit> is not trusted yet` (or `changed since you trusted it`), followed by `+review it, then run `debaser trust`, or pass --trust-recipe+`.
 
 xref:user/headless.adoc#trust-the-projects-recipe[Running headless] explains which commands accept `--trust-recipe` and what it means for a scheduled job.
 
-`debaser trust` reviews the recipe before a build, so the build does not stop at the question.
+`debaser trust` reviews the recipe before a build, so the build runs without the question.
 
 . In your clone, on a terminal, run `debaser trust`.
-It fetches the upstream branch and reads `.debaser/recipe.toml` at its tip.
+It fetches upstream and reads `.debaser/recipe.toml` at the base a build uses: the branch tip, or the pin when the patch list sets one (xref:user/patch-list.adoc#pin-a-release[Pin a release and share the list]).
 When the recipe is not trusted yet, it shows what the recipe runs and asks `Trust it? [y/N]`.
 Answer `y` after you have read the commands.
 +
@@ -247,8 +249,8 @@ debaser recipe
 // expect: exit 0 and not-contains "is not trusted"
 
 When the recipe is not trusted yet, or changed since you trusted it, `debaser trust` needs a terminal for its question.
-Without one, it stops with exit 1 and `trusting a recipe needs a terminal to confirm on`.
-Any answer other than `y` or `yes` stops it with `.debaser/recipe.toml was not trusted`.
+Without one, it fails with exit 1 and `trusting a recipe needs a terminal to confirm on`, followed by `+or pass --trust-recipe to build+`.
+Any answer other than `y` or `yes` fails it with `.debaser/recipe.toml was not trusted`.
 
 [#see-the-effective-recipe]
 == See the effective recipe
@@ -257,7 +259,7 @@ Any answer other than `y` or `yes` stops it with `.debaser/recipe.toml was not t
 Run it after you add or change a layer, to see what your change did before a build runs it.
 
 The command only reads.
-It does not fetch: it uses the upstream commit you fetched last.
+It does not fetch: it reads the recipe at the upstream commit the clone already knows, the pin when the patch list sets one, else the tip you fetched last.
 It leaves an untrusted `.debaser/recipe.toml` out without asking, and adds the note `+.debaser/recipe.toml at <commit> is not trusted and not used; `debaser trust` reviews it+`.
 
 The output has three parts:
@@ -271,7 +273,7 @@ The `COMMAND` column also shows the step's `+{tests}+` list and its timeout when
 For a `project` that no layer sets, the `LAYER` column says `default`.
 
 `debaser recipe --json` prints the effective recipe as JSON, with the layer of each step and an `untrustedRepoRecipe` field.
-Its keys are camelCase, as in all JSON debaser prints: `base`, `project`, `dependencies` (`step`, `whenChanged`, `marker`), `artifact` (`path`, `installTo`, `afterInstall`), `temporaryFiles`, `prompts`, `layers`, `layerSources`, `steps`, `provenance`, and `config`.
+Its keys are camelCase: `base`, `project`, `dependencies` (`step`, `whenChanged`, `marker`), `artifact` (`path`, `installTo`, `afterInstall`), `temporaryFiles`, `prompts`, `layers`, `layerSources`, `steps`, `provenance`, and `config`.
 The keys of `provenance` keep the recipe file's spelling, such as `artifact.install_to`, because they name keys you write.
 
 `debaser recipe schema` prints the JSON Schema of recipe files and exits.
