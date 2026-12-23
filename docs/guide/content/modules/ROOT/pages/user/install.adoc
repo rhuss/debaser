@@ -21,6 +21,7 @@
 // debaser:crates/debaser/src/cli/commands/add.rs:189-210
 // debaser:crates/debaser/src/cli/main.rs:104-113
 // debaser:crates/debaser/src/cli/main.rs:248-254
+// debaser:crates/debaser/src/core/errors.rs:8-29,60-71
 // debaser:crates/debaser/src/core/upgrade.rs:1-11
 // debaser:crates/debaser/src/core/upgrade.rs:82-105
 // debaser:crates/debaser/src/git/git.rs:146-148
