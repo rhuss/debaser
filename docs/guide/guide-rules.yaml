@@ -222,12 +222,34 @@ rules:
     forbid:
       - '// debaser:src/'
   - glob: content/modules/ROOT/pages/recipe-author/steps.adoc
+    # Ruling for the 2026-12-22 evolve run (Task 22): the create-era rules
+    # required keys that the Rust port renamed. Verified at the target
+    # (crates/debaser/src/recipes/format.rs, steps/commands.rs, merge.rs):
+    # `steps_replace` is `replace_steps`, the step-command placeholder
+    # `{output}` is `{artifact}` (0.1.x `{output}` is left as written), the
+    # top-level `after_build` is `artifact.after_install`, `[install]` with
+    # `triggers` is `[dependencies]` with `when_changed`, `leftovers` is
+    # `temporary_files`, and `project_name` is `project`. The rules now check
+    # the target's terms and fail on the create-era ones.
     require:
+      - 'replace_steps'
+      - '\{artifact\}'
+      - '\{root\}'
+      - '\{tests\}'
+      - 'after_install'
+      - 'artifact\.path'
+      - 'artifact\.install_to'
+      - 'dependencies\.step'
+      - 'dependencies\.when_changed'
+      - 'dependencies\.marker'
+      - 'temporary_files'
+      - 'DEBASER_PATCHES'
+    forbid:
       - 'steps_replace'
       - '\{output\}'
-      - '\{tests\}'
       - 'after_build'
-      - 'DEBASER_PATCHES'
+      - 'leftovers'
+      - 'project_name'
   - glob: content/modules/ROOT/pages/recipe-author/acceptance-checks.adoc
     require:
       - 'DEBASER_ARTIFACT'
