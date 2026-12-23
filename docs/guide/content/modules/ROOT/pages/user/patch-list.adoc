@@ -8,10 +8,10 @@
 // debaser:crates/debaser/src/plugins/sources/registry.rs:13-17
 // debaser:crates/debaser/src/plugins/sources/parse.rs:12-30
 // debaser:crates/debaser/src/plugins/sources/parse.rs:90-110
-// debaser:crates/debaser/src/plugins/sources/pr.rs:17-37
+// debaser:crates/debaser/src/plugins/sources/pr.rs:17-41
 // debaser:crates/debaser/src/plugins/sources/fork_branch.rs:19-22
 // debaser:crates/debaser/src/plugins/sources/fork_branch.rs:24-41
-// debaser:crates/debaser/src/plugins/sources/fork_branch.rs:183-199
+// debaser:crates/debaser/src/plugins/sources/fork_branch.rs:183-203
 // debaser:crates/debaser/src/plugins/sources/branch.rs:18-22
 // debaser:crates/debaser/src/plugins/sources/branch.rs:94-128
 // debaser:crates/debaser/src/cli/commands/add.rs:28-47
@@ -21,7 +21,7 @@
 // debaser:crates/debaser/src/cli/args.rs:149-167
 // debaser:crates/debaser/src/cli/args.rs:525-534
 // debaser:crates/debaser/src/cli/usage.rs:12-31
-// debaser:crates/debaser/src/cli/usage.rs:63-71
+// debaser:crates/debaser/src/cli/usage.rs:63-78
 // debaser:crates/debaser/src/github/gh.rs:329-341
 // debaser:crates/debaser/src/core/order.rs:27-78
 // debaser:crates/debaser/src/core/order.rs:169-372
@@ -33,8 +33,9 @@
 // debaser:crates/debaser/src/cli/commands/remove.rs:14-67
 // debaser:crates/debaser/src/ask/mod.rs:75-96
 // debaser:crates/debaser/src/cli/commands/list.rs:34-94
-// debaser:crates/debaser/src/views/list.rs:85-158
+// debaser:crates/debaser/src/views/list.rs:16-158
 // debaser:crates/debaser/src/views/config.rs:35-64
+// debaser:crates/debaser/src/views/status.rs:103-125
 // debaser:crates/debaser/src/cli/commands/mod.rs:315-335
 // debaser:crates/debaser/src/core/paths.rs:97-121
 // debaser:crates/debaser/src/core/context.rs:153-157
@@ -68,6 +69,7 @@
 // debaser:crates/debaser/src/share/import.rs:423-497
 // debaser:crates/debaser/src/share/import.rs:558-613
 // debaser:crates/debaser/src/cli/commands/config.rs:26-60
+// debaser:crates/debaser/src/cli/commands/config.rs:139-235
 // debaser:crates/debaser/src/core/tree.rs:178-183
 // debaser:crates/debaser/src/run/preflight.rs:38-50
 
@@ -440,7 +442,7 @@ debaser pin v1.2.3
 . Build as usual.
 The build merges every patch onto the pinned commit and rebases your own branches onto it, replaying only their own commits.
 Two exceptions leave a branch as it is instead of rebasing it: when the list turns rebasing off, and for a patch pinned to one commit, which merges exactly that commit without a rebase.
-Both carry a warning that counts the upstream commits newer than the pin the branch may bring along.
+Both carry a warning about the upstream commits newer than the pin the branch may bring along, counting them when the upstream branch tip is known.
 The ending, the report, the manifest and the publish message name the tag.
 +
 [source,bash]
