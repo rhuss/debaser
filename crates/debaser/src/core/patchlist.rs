@@ -17,7 +17,7 @@ pub const DEFAULT_ATTEMPTS: u64 = 3;
 /// The most attempts the runner can count.
 pub const MAX_ATTEMPTS: u32 = u32::MAX;
 use crate::core::errors::{Error, Result};
-use crate::core::json::{js_number_string, require_version, write_json_atomic};
+use crate::core::json::{js_number_string, require_version, write_atomic, write_json_atomic};
 use crate::core::paths::Paths;
 use crate::core::text::visible;
 use crate::plugins::harness::registry as harness_registry;
@@ -455,6 +455,42 @@ pub fn load(dir: &Path) -> Result<Option<PatchList>> {
 pub fn save(dir: &Path, list: &PatchList) -> Result<()> {
     std::fs::create_dir_all(dir)?;
     write_json_atomic(&Paths::new(dir).patch_list(), list)
+}
+
+/// Changes the text of the patch list in `dir` with `change` (atomically),
+/// when the result still loads.
+pub fn edit(dir: &Path, change: impl FnOnce(&str) -> Result<String>) -> Result<()> {
+    let path = Paths::new(dir).patch_list();
+    let shown = path.display().to_string();
+    let text = std::fs::read_to_string(&path).map_err(|e| Error::msg(format!("{shown}: {e}")))?;
+    let changed = change(&text)?;
+    let raw: Value = serde_json::from_str(&changed).map_err(|e| Error::msg(format!("{shown}: {e}")))?;
+    validate(&raw, &shown)?;
+    write_atomic(&path, changed.as_bytes())
+}
+
+/// The keys of the object at `path` in the order [`save`] writes them.
+pub fn field_order(path: &[&str]) -> &'static [&'static str] {
+    match path {
+        [] => &[
+            "$schema",
+            "version",
+            "upstream",
+            "branch",
+            "base_recipe",
+            "rebase",
+            "harness",
+            "tree",
+            "publish",
+            "patches",
+            "retired",
+        ],
+        ["harness"] => &["command", "kind", "timeout", "attempts", "tasks"],
+        ["harness", "tasks"] => &HARNESS_TASKS,
+        ["harness", "tasks", _] => &["command", "kind"],
+        ["publish"] => &["remote", "branch"],
+        _ => &[],
+    }
 }
 
 /// How a source is named in errors about its patch.

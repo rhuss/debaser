@@ -188,7 +188,7 @@ fn set(ctx: &mut Context, o: &Options) -> Result<Outcome> {
     if key == "branch" {
         warnings.push(branch_change_warning());
     }
-    save(ctx, &current_branch, &list)?;
+    save(ctx, setting, &current_branch, &list)?;
     let mut lines = vec![format!("{key}  {old} → {new}")];
     if profile_key && let Some(call) = expanded_call(&list, key) {
         // The call reaches the terminal as text, never as escape codes
@@ -227,7 +227,7 @@ fn unset(ctx: &mut Context, o: &Options) -> Result<Outcome> {
     refuse_publish_destination(ctx, key, &list)?;
     refuse_branch_takeover(ctx, key, &current_branch, &list)?;
     let new = shown_in(ctx, setting, &list);
-    save(ctx, &current_branch, &list)?;
+    save(ctx, setting, &current_branch, &list)?;
     let mut lines = vec![format!("{key}  {old} → {new} (default)")];
     if key == "branch" {
         lines.push(warning_line(ctx, &branch_change_warning()));
@@ -238,15 +238,16 @@ fn unset(ctx: &mut Context, o: &Options) -> Result<Outcome> {
     Ok(Outcome::new(Exit::Ok, lines))
 }
 
-/// Saves the changed list. The refs a new `branch` takes over are marked
+/// Saves the change of `setting` that `list` holds, and only that: the rest
+/// of the document stays as it was written (FR-024). The refs a new `branch` takes over are marked
 /// first, so the next build compares them with the upstream it fetches: the
 /// tracking ref [`refuse_branch_takeover`] trusts can be stale.
-fn save(ctx: &Context, old_branch: &str, list: &PatchList) -> Result<()> {
+fn save(ctx: &Context, setting: &settings::Setting, old_branch: &str, list: &PatchList) -> Result<()> {
     let changed = list.branch != old_branch;
     if changed {
         taken_over::mark(&ctx.home, &list.branch)?;
     }
-    patchlist::save(&ctx.dir, list)?;
+    patchlist::edit(&ctx.dir, |text| setting.edit(text, list))?;
     if changed {
         taken_over::forget(&ctx.home, old_branch);
     }

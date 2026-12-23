@@ -528,9 +528,9 @@ Ideas captured from code reviews for future brainstorming.
 - **Source**: deep-review
 - **Date**: 2026-12-18
 - **Reference**: 015-config-cli
-- **Summary**: Saving the typed patch list rewrites a custom `$schema` and fills omitted upstream fields, for `config set` as for every command.
+- **Summary**: Saving the typed patch list rewrites a custom `$schema` and fills omitted upstream fields, for every command but `config set` and `config unset`, which edit only their key since issue #25.
 
-> Editing only the changed key in the stored document would keep hand-written parts as they were.
+> Editing only what changed in the stored document (`core/json_edit.rs`) would keep hand-written parts as they were for `add`, `remove`, `move` and `pin` too.
 
 ### publish-target-on-another-remote
 

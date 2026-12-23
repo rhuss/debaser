@@ -1451,3 +1451,67 @@ fn concurrent_config_writers_after_a_stale_lock_lose_no_accepted_edit() {
         assert!(!dir_of(&w).join("lock").exists());
     }
 }
+
+/// A write changes the selected key and nothing else: a schema of one's own,
+/// left out defaults, unknown fields, number spellings and the layout stay as
+/// they were written (issue #25, FR-024).
+#[test]
+fn config_set_and_unset_keep_the_rest_of_the_document_byte_for_byte() {
+    let mut w = world();
+    configure_tree(&w, &[], Extra::default());
+    let path = dir_of(&w).join("patches.json");
+    let document = r#"{
+    "$schema": "https://example.org/my-schema.json",
+    "version": 2.0,
+    "note" : "caf\u00e9, {not} [json], \"quoted\"",
+    "upstream": {"repo": "acme/widget"},
+    "harness": { "kind": "claude", "attempts": 2.7 },
+
+    "patches": [ ]
+}"#;
+    let mut check = |args: &[&str], from: &str, to: &str| {
+        let before = read(&path);
+        assert!(before.contains(from), "{before}");
+        let r = run(&mut w, args);
+        assert_eq!(r.code, 0, "{args:?}: {}", r.all());
+        assert_eq!(read(&path), before.replacen(from, to, 1), "{args:?}");
+    };
+    fs::write(&path, document).unwrap();
+    let set = |key, value| ["config", "set", key, value];
+    check(
+        &set("harness.kind", "codex"),
+        r#""kind": "claude""#,
+        r#""kind": "codex""#,
+    );
+    check(
+        &set("harness.timeout", "20m"),
+        r#""kind": "codex","#,
+        r#""kind": "codex", "timeout": "20m","#,
+    );
+    check(
+        &set("branch", "mine"),
+        "\"acme/widget\"},",
+        "\"acme/widget\"},\n    \"branch\": \"mine\",",
+    );
+    check(
+        &set("publish.branch", "release"),
+        "2.7 },",
+        "2.7 },\n    \"publish\": {\n        \"branch\": \"release\"\n    },",
+    );
+    check(
+        &["config", "unset", "harness.timeout"],
+        r#""kind": "codex", "timeout": "20m","#,
+        r#""kind": "codex","#,
+    );
+    check(
+        &["config", "unset", "publish.branch"],
+        ",\n    \"publish\": {\n        \"branch\": \"release\"\n    },",
+        ",",
+    );
+    check(&["config", "unset", "harness.kind"], r#""kind": "codex", "#, "");
+    check(
+        &["config", "unset", "harness.attempts"],
+        ",\n    \"harness\": { \"attempts\": 2.7 },",
+        ",",
+    );
+}

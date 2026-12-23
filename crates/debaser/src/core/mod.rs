@@ -6,6 +6,7 @@ pub mod context;
 pub mod duration;
 pub mod errors;
 pub mod json;
+pub mod json_edit;
 pub mod lock;
 pub mod order;
 pub mod patchlist;

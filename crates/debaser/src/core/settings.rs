@@ -13,9 +13,10 @@ use serde_json::{Value, json};
 
 use crate::core::duration::{self, Timeout};
 use crate::core::errors::{Error, Result};
+use crate::core::json_edit;
 use crate::core::patchlist::{
     DEFAULT_ATTEMPTS, DEFAULT_BRANCH, HARNESS_TASKS, HarnessCommand, HarnessConfig, HarnessTasks, MAX_ATTEMPTS,
-    PatchList, RebaseMode, is_branch_name, is_remote_name,
+    PatchList, RebaseMode, field_order, is_branch_name, is_remote_name,
 };
 use crate::harness::profiles;
 use crate::recipes::builtin;
@@ -317,6 +318,22 @@ impl Setting {
             return Err(e);
         }
         Ok(())
+    }
+
+    /// The patch list `text` with this key as `list` holds it after [`set`] or
+    /// [`unset`], and everything else as it was written.
+    ///
+    /// [`set`]: Setting::set
+    /// [`unset`]: Setting::unset
+    pub fn edit(&self, text: &str, list: &PatchList) -> Result<String> {
+        let path: Vec<&str> = self.key.split('.').collect();
+        match self.get(list) {
+            Some(value) => json_edit::set(text, &path, &value, field_order),
+            // A publish target without its branch does not load.
+            None if self.key == "publish.branch" => json_edit::remove(text, &["publish"]),
+            None => json_edit::remove(text, &path),
+        }
+        .ok_or_else(|| Error::msg("the patch list is not a JSON object"))
     }
 
     fn write(&self, list: &mut PatchList, value: Value) -> Result<()> {
@@ -712,6 +729,45 @@ mod tests {
         assert_eq!(l.rebase, None);
         find("branch").unwrap().unset(&mut l).unwrap();
         assert_eq!(l.branch, DEFAULT_BRANCH);
+    }
+
+    /// On a document debaser wrote itself, editing the text gives what saving
+    /// the whole list gives, for every key: the same place, order and layout.
+    #[test]
+    fn editing_a_saved_document_equals_saving_the_changed_list() {
+        use crate::core::json::to_pretty;
+        let value = |setting: &Setting| match setting.kind {
+            Kind::Branch | Kind::PublishBranch | Kind::Remote | Kind::Path => json!("name"),
+            Kind::Recipe => json!("rust-cargo"),
+            Kind::Rebase => json!("off"),
+            Kind::Profile | Kind::TaskProfile => json!("claude"),
+            Kind::Command | Kind::TaskCommand => json!(["agent", "-p", "a \"b\""]),
+            Kind::Duration => json!("1h30m"),
+            Kind::Count => json!(2),
+        };
+        // publish.remote needs its branch first.
+        let mut forward: Vec<&Setting> = SETTINGS.iter().filter(|s| s.key != "publish.remote").collect();
+        forward.push(find("publish.remote").unwrap());
+        let mut backward = forward.clone();
+        backward.reverse();
+        let mut l = list();
+        let mut text = to_pretty(&l);
+        let mut check = |setting: &Setting, l: &PatchList| {
+            text = setting.edit(&text, l).unwrap();
+            assert_eq!(text, to_pretty(l), "{}", setting.key);
+        };
+        for order in [&forward, &backward] {
+            for setting in order {
+                setting.set(&mut l, value(setting)).unwrap();
+                check(setting, &l);
+            }
+            for setting in &backward {
+                setting.unset(&mut l).unwrap();
+                check(setting, &l);
+            }
+            find("publish.branch").unwrap().set(&mut l, json!("name")).unwrap();
+            check(find("publish.branch").unwrap(), &l);
+        }
     }
 
     #[test]
