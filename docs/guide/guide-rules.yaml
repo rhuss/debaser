@@ -80,9 +80,29 @@ rules:
       - 'xref:user/headless\.adoc'
       - 'xref:user/publish\.adoc'
   - glob: content/modules/ROOT/pages/recipe-author/index.adoc
+    # Added for the 2026-12-22 evolve run (Task 19): the overview follows the
+    # overview contract (why citations, quickstart first, one line per page in
+    # navigation order), and the 0.1.x TypeScript tree (src/) no longer exists
+    # at the target, so citing it must fail now, not only at the rebaseline.
     require:
+      - 'xref:recipe-author/quickstart\.adoc'
       - 'xref:recipe-author/recipes\.adoc'
+      - 'xref:recipe-author/steps\.adoc'
+      - 'xref:recipe-author/acceptance-checks\.adoc'
       - 'xref:recipe-author/harness\.adoc'
+      - 'xref:recipe-author/harness-verification\.adoc'
+      - '^// why:problem@'
+      - '^// why:outcome@'
+      - '^// why:use-cases@'
+    forbid:
+      - '// debaser:src/'
+    require_order:
+      - 'xref:recipe-author/quickstart\.adoc'
+      - 'xref:recipe-author/recipes\.adoc'
+      - 'xref:recipe-author/steps\.adoc'
+      - 'xref:recipe-author/acceptance-checks\.adoc'
+      - 'xref:recipe-author/harness\.adoc'
+      - 'xref:recipe-author/harness-verification\.adoc'
   - glob: content/modules/ROOT/pages/user/install.adoc
     require:
       - '^Check:'
