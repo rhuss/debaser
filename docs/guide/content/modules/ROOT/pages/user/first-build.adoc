@@ -1,55 +1,57 @@
 = Your first build
 
 // Sources:
-// debaser:src/cli/commands/add.ts:26-49
-// debaser:src/cli/commands/add.ts:52-77
-// debaser:src/core/patchlist.ts:33
-// debaser:src/core/patchlist.ts:186-189
-// debaser:src/core/paths.ts:4-16,28
-// debaser:src/core/context.ts:46-52
-// debaser:src/run/fetch.ts:21
-// debaser:src/run/mergeloop.ts:35-37
-// debaser:src/plugins/sources/pr.ts:10-18,25-29
-// debaser:src/plugins/sources/branch.ts:5-11
-// debaser:src/plugins/sources/fork-branch.ts:26-34
-// debaser:src/github/gh.ts:14-18
-// debaser:src/github/gh.ts:68-71
-// debaser:src/cli/main.ts:92-98
-// debaser:src/cli/main.ts:71
-// debaser:src/cli/main.ts:125-127
-// debaser:src/core/errors.ts:3-5
-// debaser:src/recipes/load.ts:9-21
-// debaser:src/recipes/resolve.ts:98-129
-// debaser:src/recipes/builtin/bun-ts.toml:1-22
-// debaser:src/recipes/builtin/rust-cargo.toml:1-20
-// debaser:src/cli/commands/recipe.ts:12-25
-// debaser:src/views/recipe.ts:27-44
-// debaser:src/recipes/trust.ts:11-12
-// debaser:src/recipes/trust.ts:55-61
-// debaser:src/recipes/trust.ts:69-107
-// debaser:src/cli/commands/index.ts:104-127
-// debaser:src/live/worker.ts:61
-// debaser:src/cli/commands/list.ts:18-23
-// debaser:src/run/build.ts:50-157
-// debaser:src/run/build.ts:58-63
-// debaser:src/run/build.ts:96-99
-// debaser:src/core/tree.ts:1-3
-// debaser:src/core/tree.ts:32-40,149-152
-// debaser:src/core/tree.ts:140-148
-// debaser:src/run/common.ts:66-74
-// debaser:src/run/finish.ts:38-48
-// debaser:src/run/finish.ts:56
-// debaser:src/run/finish.ts:109-112
-// debaser:src/run/stop.ts:40-50
-// debaser:src/cli/commands/status.ts:66-74,133-143
-// debaser:src/views/config.ts:10-29
-// debaser:src/views/status.ts:99-110
-// debaser:src/views/status.ts:120-138
-// debaser:src/cli/commands/index.ts:101-110
+// debaser:crates/debaser/src/cli/usage.rs:12-17
+// debaser:crates/debaser/src/core/paths.rs:97-111
+// debaser:crates/debaser/src/cli/commands/add.rs:49-90
+// debaser:crates/debaser/src/cli/commands/add.rs:92-126
+// debaser:crates/debaser/src/core/patchlist.rs:31,424-441
+// debaser:crates/debaser/src/plugins/sources/parse.rs:12-21
+// debaser:crates/debaser/src/plugins/sources/pr.rs:13-33
+// debaser:crates/debaser/src/plugins/sources/branch.rs:9-15
+// debaser:crates/debaser/src/plugins/sources/fork_branch.rs:12-13
+// debaser:crates/debaser/src/plugins/sources/fork_branch.rs:183-204
+// debaser:crates/debaser/src/github/gh.rs:58-65
+// debaser:crates/debaser/src/github/gh.rs:326-346
+// debaser:crates/debaser/src/cli/commands/add.rs:146-242
+// debaser:crates/debaser/src/core/errors.rs:8-29
+// debaser:crates/debaser/src/cli/usage.rs:29-35
+// debaser:crates/debaser/src/cli/commands/list.rs:1-2,44-56
+// debaser:crates/debaser/src/views/config.rs:11-62
+// debaser:crates/debaser/src/recipes/resolve.rs:90-128
+// debaser:crates/debaser/src/recipes/resolve.rs:130-170
+// debaser:crates/debaser/src/recipes/builtin/bun-ts.toml:1-24
+// debaser:crates/debaser/src/recipes/builtin/rust-cargo.toml:1-22
+// debaser:crates/debaser/src/cli/usage.rs:57-62
+// debaser:crates/debaser/src/cli/commands/recipe.rs:25-66
+// debaser:crates/debaser/src/views/recipe.rs:75-110
+// debaser:crates/debaser/src/recipes/trust.rs:214-233
+// debaser:crates/debaser/src/recipes/trust.rs:266-298
+// debaser:crates/debaser/src/ask/mod.rs:157-161
+// debaser:crates/debaser/src/run/build.rs:44-152
+// debaser:crates/debaser/src/run/fetch.rs:83-104
+// debaser:crates/debaser/src/run/mergeloop.rs:85-95
+// debaser:crates/debaser/src/core/tree.rs:1-3
+// debaser:crates/debaser/src/core/tree.rs:39-64
+// debaser:crates/debaser/src/core/tree.rs:177-269
+// debaser:crates/debaser/src/cli/usage.rs:81-92
+// debaser:crates/debaser/src/cli/commands/mod.rs:116-124
+// debaser:crates/debaser/src/cli/output.rs:89-92
+// debaser:crates/debaser/src/live/view.rs:165-173
+// debaser:crates/debaser/src/run/finish.rs:43-116
+// debaser:crates/debaser/src/run/finish.rs:359-369
+// debaser:crates/debaser/src/run/common.rs:227-236
 // visual:build-regular
-// debaser:crates/debaser/src/run/ending.rs:1-562
-// debaser:crates/debaser/src/live/render.rs:1424-1508,1786-1789
-// debaser:crates/debaser/src/cli/usage.rs:65-66
+// debaser:crates/debaser/src/live/render.rs:2157-2177
+// debaser:crates/debaser/src/run/stop.rs:43-115
+// debaser:crates/debaser/src/run/ending.rs:1-564
+// debaser:crates/debaser/src/live/render.rs:1461-1546
+// debaser:crates/debaser/src/live/render.rs:1548-1561
+// debaser:crates/debaser/src/views/names.rs:1-7,51-70,94-157
+// debaser:crates/debaser/src/cli/usage.rs:94-97
+// debaser:crates/debaser/src/cli/commands/status.rs:1-2
+// debaser:crates/debaser/src/views/status.rs:350-365
+// debaser:crates/debaser/src/core/context.rs:166-177
 
 This page takes you from a clone of a project to its first patched build.
 You give the clone an `upstream` remote for the original repository, add your first patches to the patch list, and build once.
@@ -222,6 +224,7 @@ The plain progress lines always include that line; the live view shows it only w
 When the run ends, the live view says what needs you, as <<end-of-run>> describes.
 +
 Check: the build finishes with exit 0, and its summary names what was `built`: the installed artifact's path relative to the build directory, or the integration branch when the recipe installs nothing.
+On a terminal, the run ends with the `details` line, which names the report and ends with `· or run with --verbose`, and a build that installed an artifact ends with `build done` and its full path.
 +
 [source,bash]
 ----
@@ -255,13 +258,13 @@ ls ../<clone>-debaser/<install>
 The captures in this guide use a fictional project, `example/widget`.
 Its successful build, started with `debaser build --trust-recipe`, ends with this view:
 
-image::visuals/build-regular.svg["Live view at the end of debaser build --trust-recipe for the widget project: built dist/widget-custom with 2 patches, the phases fetch, rebase, merge, verify, and accept, one current branch, two merged patches, the report path, and the artifact path",role=expand]
+image::visuals/build-regular.svg["Live view at the end of debaser build --trust-recipe for the widget project: built dist/widget-custom with 2 patches, the phases fetch, rebase, merge, verify, and accept, one current branch, two merged patches, the details line with the report path and the --verbose hint, and the build done line with the artifact path",role=expand]
 
 The line below the command names what was built, `dist/widget-custom`, which is the installed artifact relative to the build directory.
 It also names the upstream commit and the number of patches, 2.
 Below the timeline, the view lists the phases, one current branch, and two merged patches.
-The report lies under `.git/debaser/reports/` in the clone `/work/widget`.
-The last line gives the installed artifact's full path, `/work/widget-debaser/dist/widget-custom`, inside the build directory `/work/widget-debaser` beside the clone.
+The `details` line names the report, under `.git/debaser/reports/` in the clone `/work/widget`, and ends with the hint `· or run with --verbose`.
+The last line says `build done` and gives the installed artifact's full path, `/work/widget-debaser/dist/widget-custom`, inside the build directory `/work/widget-debaser` beside the clone.
 
 A build that stops names the reason, the build directory, and the report, and its exit code tells you the kind of stop.
 xref:user/stops.adoc[When a build stops] explains each stop and how to go on.
@@ -393,6 +396,7 @@ It names the two ways out:
 debaser: there is no upstream remote to take the upstream repository from
   add it: git remote add upstream https://github.com/<owner>/<repo>.git
   or name it: debaser add <source> --upstream <owner>/<repo>
+    (upstream commits are then fetched from origin; when origin is a fork, add the upstream remote instead)
 ----
 
 The first way is the second step of <<set-up-the-clone>>.
