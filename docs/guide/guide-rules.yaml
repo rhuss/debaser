@@ -295,12 +295,24 @@ rules:
     forbid:
       - 'timeoutSeconds'
       - '// debaser:src/'
+    # harness-verification.adoc, re-verified against the Rust target (541a4be,
+    # task 25 of the 2026-12-22 evolve run). The create-era rules still hold
+    # (the trailers, DEBASER_TASK, the underscore override key); the added
+    # entries pin the rewrite to the target: the page must cite the Rust tree
+    # (harness/verify.rs, steps/attribute.rs) and the stop's agent block by its
+    # target label, and must not cite the deleted 0.1.x TypeScript tree (src/).
   - glob: content/modules/ROOT/pages/recipe-author/harness-verification.adoc
     require:
       - 'Resolved-By: harness'
       - 'Fixed-By: harness'
       - 'DEBASER_TASK'
       - 'rebase_conflict'
+      - 'Or let an agent do it:'
+      - 'crates/debaser/src/harness/verify\.rs'
+      - 'crates/debaser/src/steps/attribute\.rs'
+    forbid:
+      - '// debaser:src/'
+      - 'run it:'
   - glob: content/modules/ROOT/pages/recipe-author/quickstart.adoc
     require:
       - '^Check:'

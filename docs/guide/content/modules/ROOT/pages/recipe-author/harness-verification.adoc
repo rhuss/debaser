@@ -1,56 +1,58 @@
 = What the agent is asked and how its work is checked
 
 // Sources:
-// debaser:src/core/paths.ts:4-16,29,36
-// debaser:src/core/runstate.ts:47
-// debaser:src/harness/select.ts:7-22
-// debaser:src/harness/invoke.ts:13-58,97-107
-// debaser:src/harness/verify.ts:9-58
-// debaser:src/harness/prompts.ts:9-32
-// debaser:src/run/common.ts:18-19,47-53,56-59
-// debaser:src/run/leftover.ts:1-11
-// debaser:src/run/build.ts:117,136-151
-// debaser:src/run/mergeloop.ts:56-79
-// debaser:src/run/harness-merge.ts:18-95
-// debaser:src/run/harness-fix.ts:22-185
-// debaser:src/run/accept.ts:86-217
-// debaser:src/run/verifyloop.ts:78-99
-// debaser:src/run/finish.ts:113
-// debaser:src/run/stop.ts:33,88-133
-// debaser:src/run/rebase-phase.ts:43,106-112
-// debaser:src/run/resume.ts:51-98,104-143
-// debaser:src/run/harness-resume.ts:13-48
-// debaser:src/steps/install.ts:16-26
-// debaser:src/steps/attribute.ts:11-52
-// debaser:src/git/merge.ts:28-44
-// debaser:src/git/rebase.ts:19-21,37-39
-// debaser:src/rebase/rebase.ts:60,393-408,410-525,570-628,684-756,820-842
-// debaser:src/recipes/types.ts:1-2,18
-// debaser:src/recipes/schema.ts:56-61
-// debaser:src/recipes/resolve.ts:10-12,24-26,44-48,72-85,100-107,136
-// debaser:src/recipes/trust.ts:38-50,73-84
-// debaser:src/views/recipe.ts:50
-// debaser:src/cli/main.ts:92-98
-// debaser:src/cli/commands/index.ts:101-110
-// debaser:src/report/report.ts:18-35,41-63,108-131,193-201
-// debaser:src/report/handoff.ts:13-168
-// debaser:src/prompts/conflict.md:1-42
-// debaser:src/prompts/check.md:1-36
-// debaser:src/prompts/acceptance.md:1-34
-// debaser:src/prompts/rebase-conflict.md:1-32
-// debaser:src/prompts/rebase-check.md:1-37
-// debaser:src/prompts/handoff.md:1-28
-// debaser:crates/debaser/src/rebase/push.rs:20-50,262-330
-// debaser:crates/debaser/src/run/rebase_phase.rs:285-345
-// debaser:crates/debaser/src/rebase/fixes.rs:1-283
+// debaser:crates/debaser/src/core/paths.rs:133-138,154-162,174-177
+// debaser:crates/debaser/src/core/runstate.rs:367-440,604-632
+// debaser:crates/debaser/src/harness/select.rs:15-33,48-92
+// debaser:crates/debaser/src/harness/invoke.rs:51-74,82-130,145-179
+// debaser:crates/debaser/src/harness/verify.rs:13-54,63-192
+// debaser:crates/debaser/src/harness/prompts.rs:9-38,69-108
+// debaser:crates/debaser/src/prompts/conflict.md:1-42
+// debaser:crates/debaser/src/prompts/check.md:1-36
+// debaser:crates/debaser/src/prompts/acceptance.md:1-34
+// debaser:crates/debaser/src/prompts/rebase-conflict.md:1-32
+// debaser:crates/debaser/src/prompts/rebase-check.md:1-37
+// debaser:crates/debaser/src/prompts/handoff.md:1-28
+// debaser:crates/debaser/src/run/common.rs:22-25,85-93,165-209
+// debaser:crates/debaser/src/run/leftover.rs:10-40
+// debaser:crates/debaser/src/run/build.rs:126-151,155-193
+// debaser:crates/debaser/src/run/mergeloop.rs:85-171
+// debaser:crates/debaser/src/run/harness_merge.rs:23-203
+// debaser:crates/debaser/src/run/harness_fix.rs:30-85,107-193,216-423
+// debaser:crates/debaser/src/run/verifyloop.rs:53-292
+// debaser:crates/debaser/src/run/accept.rs:57-138,178-521
+// debaser:crates/debaser/src/run/resume.rs:44-235
+// debaser:crates/debaser/src/run/harness_resume.rs:21-120
+// debaser:crates/debaser/src/run/stop.rs:26-118,142-367
+// debaser:crates/debaser/src/run/rebase_phase.rs:282-480
+// debaser:crates/debaser/src/rebase/rebase.rs:94-113,159-178,386-431,433-630,720-1060,1062-1206
+// debaser:crates/debaser/src/rebase/push.rs:21-66,318-414
+// debaser:crates/debaser/src/rebase/fixes.rs:1-118,189-354
+// debaser:crates/debaser/src/rebase/fix_block.rs:18-52,74-128
+// debaser:crates/debaser/src/git/merge.rs:128-177
+// debaser:crates/debaser/src/steps/attribute.rs:23-554
+// debaser:crates/debaser/src/steps/attribute/search.rs:1-57
+// debaser:crates/debaser/src/steps/isolated.rs:58-127
+// debaser:crates/debaser/src/steps/install.rs:14-46
+// debaser:crates/debaser/src/report/report.rs:63-104,107-181,289-394,621-630,741-812
+// debaser:crates/debaser/src/report/handoff.rs:22-70,78-158,183-369
+// debaser:crates/debaser/src/plugins/parsers/registry.rs:17-27
+// debaser:crates/debaser/src/live/view.rs:163-180
+// debaser:crates/debaser/src/live/render.rs:33-40
+// debaser:crates/debaser/src/recipes/format.rs:15-17,182-215
+// debaser:crates/debaser/src/recipes/validate.rs:53,360-372
+// debaser:crates/debaser/src/recipes/resolve.rs:91-128
+// debaser:crates/debaser/src/recipes/merge.rs:144-164
+// debaser:crates/debaser/src/recipes/trust.rs:87-126
+// debaser:crates/debaser/src/views/recipe.rs:148-155
 
 A harness lets debaser hand a conflict, a failing recipe step, or a failing acceptance check to a coding agent, but debaser never takes the agent's word for the result.
 For every call it writes the task into a prompt, runs the agent, and then checks what the agent left in the working tree.
 Only an accepted result is kept, and debaser commits it itself.
 Knowing these rules helps you write prompt overrides that fit them and read a report that lists accepted and rejected attempts.
 
-This page covers the five tasks and their prompts, where debaser keeps each call's prompt and log, how it judges a conflict resolution and a fix, and what happens to a rejected attempt or to a fix that leaves a step failing.
-It lists the commit messages and trailers for each case and explains the handoffs debaser writes per patch.
+This page covers the five tasks and their prompts, where debaser keeps each call's prompt and log, and how it judges a conflict resolution and a fix.
+It also covers what happens to a rejected attempt or to a fix that leaves a step failing, the commit messages and trailers for each case, and the handoffs debaser writes per patch.
 It ends with the steps to override a prompt.
 xref:recipe-author/harness.adoc[Setting up the harness] shows how to configure the harness itself: the command, the xref:recipe-author/harness.adoc#kinds[kinds], the xref:recipe-author/harness.adoc#limits[limits], and a xref:recipe-author/harness.adoc#per-task[different agent per task].
 
@@ -150,7 +152,7 @@ A placeholder the template uses but debaser does not set stays in the prompt as 
 
 The same `conflict` and `check` templates also produce the prompt files a stop writes, `fix-conflict.md` and `fix-<step>.md` in the report directory.
 For those, debaser adds a note that the agent works in the build directory and must not run debaser itself, because you run `debaser continue` afterwards.
-The `run it:` line of a stop runs an agent on that file, as xref:user/stops.adoc[When a build stops] describes.
+A stop's `Or let an agent do it:` block runs an agent on that file, as xref:user/stops.adoc[When a build stops] describes.
 
 == Where prompts, logs, and raw streams are kept
 
