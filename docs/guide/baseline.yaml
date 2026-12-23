@@ -1,11 +1,12 @@
 # Pinned sources and change requests (the baseline). Written by tools/guide/fetch.py.
-captured: '2026-11-23'
+captured: '2026-12-23'
 sources:
-  - id: debaser
-    repo: https://github.com/rhuss/debaser
-    ref: HEAD
-    commit: b46fcb260a1eb248a046999317cbfa98f73cb31b
-    attributes:
-      version: 0.1.0
-      git-min: "2.38"
-      rust-toolchain: 1.93.0
+- id: debaser
+  repo: https://github.com/rhuss/debaser
+  ref: HEAD
+  commit: 541a4be95e1fc84c14c73f05c150eb733e74f364
+  attributes:
+    version: 0.2.3-dev
+    git-min: '2.38'
+    rust-toolchain: 1.93.0
+  status: verified
