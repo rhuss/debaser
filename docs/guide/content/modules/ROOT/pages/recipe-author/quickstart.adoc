@@ -1,63 +1,66 @@
 = Quickstart: write a recipe
 
 // Sources:
-// debaser:src/recipes/resolve.ts:18-70
-// debaser:src/recipes/resolve.ts:100-138
-// debaser:src/recipes/builtin/index.ts:8-16
-// debaser:src/recipes/builtin/bun-ts.toml:1-3
-// debaser:src/recipes/builtin/rust-cargo.toml:1-3
-// debaser:src/run/harness-fix.ts:105-106
-// debaser:src/prompts/conflict.md:1
-// debaser:src/run/build.ts:70
-// debaser:src/run/verifyloop.ts:38
-// debaser:src/run/common.ts:40-45
-// debaser:src/steps/run.ts:10-16
-// debaser:src/steps/run.ts:42-46
-// debaser:src/steps/run.ts:69-79
-// debaser:src/core/context.ts:46-52
-// debaser:src/core/context.ts:41-45
-// debaser:src/core/paths.ts:4-16
-// debaser:src/core/paths.ts:27-29
-// debaser:src/views/config.ts:22-29
-// debaser:src/core/tree.ts:176-179
-// debaser:src/cli/commands/list.ts:13-24
-// debaser:src/recipes/schema.ts:5-91
-// debaser:src/steps/commands.ts:7-23
-// debaser:src/run/verifyloop.ts:18-19
-// debaser:src/run/verifyloop.ts:57-60
-// debaser:src/plugins/parsers/bun-test.ts:47
-// debaser:src/plugins/parsers/registry.ts:14-17
-// debaser:src/plugins/parsers/generic.ts:25-31
-// debaser:src/steps/install.ts:16-26
-// debaser:src/run/leftover.ts:1-11
-// debaser:src/harness/verify.ts:35-39
-// debaser:src/run/common.ts:66-74
-// debaser:src/views/recipe.ts:9-54
-// debaser:src/cli/commands/recipe.ts:12-25
-// debaser:src/run/build.ts:96-99
-// debaser:src/run/build.ts:136-156
-// debaser:src/run/finish.ts:31-56
-// debaser:src/run/finish.ts:94
-// debaser:src/run/finish.ts:109-112
-// debaser:src/live/render.ts:1014-1028
-// debaser:src/core/patchlist.ts:59-79
-// debaser:src/core/patchlist.ts:81-95
-// debaser:src/views/list.ts:56
-// debaser:src/run/accept.ts:25-40
-// debaser:src/run/accept.ts:86-95
-// debaser:src/recipes/trust.ts:11-12
-// debaser:src/recipes/trust.ts:31-46
-// debaser:src/recipes/trust.ts:73-107
-// debaser:src/cli/commands/trust.ts:12-28
-// debaser:src/cli/main.ts:92-98
-// debaser:src/core/patchlist.ts:33
-// debaser:src/core/patchlist.ts:117
-// debaser:src/views/list.ts:48
+// debaser:crates/debaser/src/recipes/resolve.rs:35-63
+// debaser:crates/debaser/src/recipes/resolve.rs:91-128
+// debaser:crates/debaser/src/recipes/resolve.rs:130-170
+// debaser:crates/debaser/src/recipes/builtin/mod.rs:51-59
+// debaser:crates/debaser/src/recipes/builtin/bun-ts.toml:1-5
+// debaser:crates/debaser/src/recipes/builtin/rust-cargo.toml:1-5
+// debaser:crates/debaser/src/core/context.rs:152-157
+// debaser:crates/debaser/src/core/context.rs:166-180
+// debaser:crates/debaser/src/core/paths.rs:97-111
+// debaser:crates/debaser/src/core/paths.rs:129-138
+// debaser:crates/debaser/src/recipes/trust.rs:22-23
+// debaser:crates/debaser/src/recipes/trust.rs:87-116
+// debaser:crates/debaser/src/recipes/trust.rs:266-298
+// debaser:crates/debaser/src/core/tree.rs:323-336
+// debaser:crates/debaser/src/views/config.rs:40-64
+// debaser:crates/debaser/src/cli/commands/list.rs:21-56
+// debaser:crates/debaser/src/recipes/format.rs:12-16
+// debaser:crates/debaser/src/recipes/format.rs:23-72
+// debaser:crates/debaser/src/recipes/format.rs:74-111
+// debaser:crates/debaser/src/recipes/format.rs:113-145
+// debaser:crates/debaser/src/recipes/format.rs:458-462
+// debaser:crates/debaser/src/cli/commands/recipe.rs:20-66
+// debaser:crates/debaser/src/recipes/validate.rs:104-111
+// debaser:crates/debaser/src/recipes/validate.rs:129-166
+// debaser:crates/debaser/src/recipes/validate.rs:168-191
+// debaser:crates/debaser/src/recipes/validate.rs:232-276
+// debaser:crates/debaser/src/prompts/check.md:1
+// debaser:crates/debaser/src/run/harness_fix.rs:250-260
+// debaser:crates/debaser/src/run/leftover.rs:10-33
+// debaser:crates/debaser/src/harness/verify.rs:109-127
+// debaser:crates/debaser/src/steps/install.rs:25-46
+// debaser:crates/debaser/src/run/build.rs:83-100
+// debaser:crates/debaser/src/run/verifyloop.rs:110-133
+// debaser:crates/debaser/src/run/common.rs:211-236
+// debaser:crates/debaser/src/run/finish.rs:46-108
+// debaser:crates/debaser/src/run/finish.rs:363-369
+// debaser:crates/debaser/src/steps/run.rs:33-79
+// debaser:crates/debaser/src/steps/run.rs:93-123
+// debaser:crates/debaser/src/steps/commands.rs:51-65
+// debaser:crates/debaser/src/plugins/parsers/registry.rs:22-25
+// debaser:crates/debaser/src/plugins/parsers/generic.rs:39-67
+// debaser:crates/debaser/src/plugins/parsers/bun_test.rs:96-117
+// debaser:crates/debaser/src/plugins/parsers/cargo_test.rs:22-25
+// debaser:crates/debaser/src/views/recipe.rs:26-53
+// debaser:crates/debaser/src/views/recipe.rs:63-165
+// debaser:crates/debaser/src/live/render.rs:2157-2182
+// debaser:crates/debaser/src/live/events.rs:224-238
+// debaser:crates/debaser/src/core/patchlist.rs:31
+// debaser:crates/debaser/src/core/patchlist.rs:80-125
+// debaser:crates/debaser/src/run/accept.rs:57-67
+// debaser:crates/debaser/src/run/accept.rs:108-116
+// debaser:crates/debaser/src/views/list.rs:102-128
+// debaser:crates/debaser/src/cli/commands/trust.rs:16-71
+// debaser:crates/debaser/src/recipes/merge.rs:41-129
+// debaser:crates/debaser/src/run/fetch.rs:74-91
 
 debaser needs a recipe to know how to check, build, and install your project.
 Its base recipes cover Bun and TypeScript projects (`bun-ts`) and Rust projects built with Cargo (`rust-cargo`).
-When neither base recipe matches your project and no other recipe is in place, a build stops with `no recipe matches this project; debaser has bun-ts, rust-cargo`.
-On this page, you write a local `recipe.toml` for an example project, check it with `debaser recipe`, build with `debaser build`, and hand the recipe to the project.
+When neither base recipe matches your project and no other recipe is in place, a build stops with `no recipe matches this project; debaser has bun-ts, rust-cargo`, followed by `name one with "base_recipe" in the patch list, or write a local recipe.toml beside it`.
+On this page, you write that local `recipe.toml` for an example project, check it with `debaser recipe`, build with `debaser build`, and hand the recipe to the project.
 
 You need a clone with a patch list.
 Without one, debaser refuses with `+there is no patch list yet; add a patch first with `debaser add <source>`+`; xref:user/first-build.adoc[Your first build] sets one up.
