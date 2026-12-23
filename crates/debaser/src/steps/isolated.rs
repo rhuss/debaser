@@ -225,6 +225,7 @@ pub(crate) mod tests {
             repo: "acme/widget".into(),
             remote: "upstream".into(),
             branch: "main".into(),
+            pin: None,
         }));
         ctx.recipe = Some(EffectiveRecipe {
             steps,
@@ -237,6 +238,8 @@ pub(crate) mod tests {
             UpstreamTip {
                 r#ref: "refs/remotes/upstream/main".into(),
                 tip: repo.run(&["rev-parse", "main"]),
+                tracked: None,
+                pin: None,
             },
             Phase::Verify {
                 step: Some("check".into()),
