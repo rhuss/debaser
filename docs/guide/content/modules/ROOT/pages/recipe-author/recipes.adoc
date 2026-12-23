@@ -40,6 +40,7 @@
 // debaser:crates/debaser/src/run/fetch.rs:74-105
 // debaser:docs/release-notes/0.2.0.md:62
 // visual:recipe
+// debaser:crates/debaser/src/run/base.rs:259-279
 
 A recipe tells debaser how to check, build, and install a project.
 It is a TOML file with named recipe steps that debaser runs in order.

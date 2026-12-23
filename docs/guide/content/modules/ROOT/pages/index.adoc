@@ -58,6 +58,7 @@
 // debaser:crates/debaser/src/run/verifyloop.rs:84-88
 // debaser:crates/debaser/src/run/verifyloop.rs:207-255
 // debaser:crates/debaser/src/steps/isolated.rs:28-32
+// debaser:crates/debaser/src/run/stop.rs:96-115,257-345
 
 The project as it is released and the project as you need it are often not the same.
 You run a tool built from someone else's GitHub project, and you want changes the project has not merged yet: your own branches, and open pull requests from other people.
@@ -132,7 +133,8 @@ A recipe tells debaser how to check and build a project: named steps run in orde
 When a merge hits a conflict, a patch breaks a recipe step, or an acceptance check fails, debaser hands the problem to a coding agent through the harness, the agent integration you configure.
 debaser accepts the agent's change only after it has checked the result itself.
 It commits each accepted fix separately and records an accepted conflict resolution in the patch's merge commit.
-Without a harness, or when the agent cannot fix the problem, the run stops with a reason, a log, and a ready-to-run prompt.
+Without a harness, or when the agent cannot fix the problem, the run stops with a reason and says where to look.
+For a merge conflict, or a recipe step that fails only with your patches, it also gives you a ready-to-run prompt for an agent.
 
 image::build-pipeline.svg["One run of debaser build from lock and preflight to report, with the points where a coding agent steps in and the exit code of each kind of stop",role=expand]
 

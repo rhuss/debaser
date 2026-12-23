@@ -88,7 +88,7 @@ image::build-pipeline.svg["One run of debaser build from lock and preflight to r
 
 The diagram shows the phases in order, the Git refs and branches they write, and the stops that branch off.
 The sections below follow the same order and name what can stop each phase.
-In the diagram labels, harness means the configured integration that runs the coding agent.
+In the diagram labels, harness means the configured integration that runs the coding agent, and `after-build` is the recipe's after-install command.
 xref:user/stops.adoc[When a build stops] explains how to read a stop and how to go on from it.
 
 === Lock and preflight

@@ -56,6 +56,8 @@
 // debaser:crates/debaser/src/cli/commands/status.rs:284-291,362,395-397
 // debaser:crates/debaser/src/cli/commands/trust.rs:16-26
 // debaser:crates/debaser/src/views/names.rs:89-141
+// debaser:crates/debaser/src/harness/select.rs:114-135
+// debaser:crates/debaser/src/harness/verify.rs:147-176
 
 This page lists the files debaser keeps, what a run's report holds, the Git refs debaser writes, the exit codes, and the environment variables debaser reads and sets.
 
@@ -105,7 +107,7 @@ The next command takes over a lock whose process no longer runs.
 |The build's identity, written when the recipe steps start in the build directory, see xref:reference/manifest-json.adoc[`manifest.json`] for its fields.
 
 |`builds/`
-|Only with a xref:user/publish.adoc[publish target]: one record per finished build, `<tip>.json`, named after the integration branch tip the build finished at, with the build commit that passed every check (the tip itself, unless the after-build command committed), the upstream commit (with the pin, when the build was made under one), and the merged patches that the publish commit message lists.
+|Only with a xref:user/publish.adoc[publish target]: one record per finished build, `<tip>.json`, named after the integration branch tip the build finished at, with the build commit that passed every check (the tip itself, unless the after-install command committed), the upstream commit (with the pin, when the build was made under one), and the merged patches that the publish commit message lists.
 debaser records no build whose build output was not installed.
 `debaser publish` reads it.
 debaser keeps the ten newest records and always the ones of the last finished build and of the previous build.
@@ -517,7 +519,7 @@ While it exists, the branch's push is pending, so a branch whose fixes you rejec
 |The previous build: the integration branch's tip at the start of the last finished build; deleted when the branch did not exist at that start
 
 |`refs/debaser/last_build`
-|Only with a publish target: the integration branch tip of the last build debaser finished (after its after-build command), or the build `debaser rollback` restored; `debaser publish` publishes the integration branch only when its tip is this commit
+|Only with a publish target: the integration branch tip of the last build debaser finished (after its after-install command), or the build `debaser rollback` restored; `debaser publish` publishes the integration branch only when its tip is this commit
 
 |`refs/debaser/unpushed_build`
 |The integration branch tip whose push in `build --push` failed.
@@ -572,7 +574,8 @@ In `debaser rebase`: a rebase conflict, unmerged files left at `continue`, or a 
 |A recipe step fails on plain upstream too; debaser checks this before any agent attempt.
 
 |xref:user/stops.adoc#exit-5[5]
-|The agent could not resolve a conflict or fix a recipe step or acceptance check in its attempts, or the harness could not run.
+|The agent could not resolve a conflict or fix a recipe step or acceptance check in its attempts, or the harness failed to run (the agent exited with an error or reported a failure, without an acceptable result).
+A harness command that is not executable counts as no harness, so the run ends with 2, 3, or 6 instead.
 A recipe step or acceptance check fails again after the agent has made as many fixes as a run allows: the harness's `attempts` times the total of recipe steps and acceptance checks, counting only the acceptance checks of patches that the run does not skip.
 In `debaser rebase`: the agent could not resolve a rebase conflict.
 

@@ -58,6 +58,7 @@
 // debaser:crates/debaser/src/report/report.rs:964-1059
 // debaser:crates/debaser/src/report/report.rs:1061-1091
 // debaser:crates/debaser/src/report/report.rs:1130-1138
+// debaser:crates/debaser/src/cli/commands/move_cmd.rs:198-250
 
 A build that runs on a schedule or from a CI job keeps the patched tool current without you starting it by hand.
 Such a run has no terminal: nobody reads the live view (the progress card debaser redraws on a color terminal), and nobody answers a question.
@@ -87,7 +88,7 @@ A `--json` run started on a terminal still asks, because its standard input is a
 [#questions-and-the-flags-that-replace-them]
 === Questions and the flags that replace them
 
-Seven of debaser's questions have a flag that gives the answer up front.
+Eight of debaser's questions have a flag that gives the answer up front.
 Off a terminal, each one falls back to a fixed behavior.
 
 [cols="2,2,3,2",options="header"]
@@ -113,6 +114,12 @@ The run's exit code does not change.
 `debaser push` prints `not pushed <branch>: the agent's fixes wait for your review`, with a `git show` line for each fix and `accept them and push: debaser push <branch>`.
 It pushes the other branches and ends with exit 0 when they went through.
 |`--accept-fixes` (`build`, `rebase`, `push`), or the branch's name: `debaser push <branch>`
+
+|Apply a proposed merge order: `Apply this order? [y/N]`
+|`debaser move --propose`, when the proposal differs from the current order
+|The order stays as it is.
+The command prints the proposal and `run debaser move --propose --yes to apply it`, and ends with exit 0.
+|`--yes` (`move --propose`)
 
 |The reason for retiring a patch: `Why is <name> retired?`
 |`debaser remove`

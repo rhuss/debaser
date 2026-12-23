@@ -74,6 +74,7 @@
 // debaser:crates/debaser/src/cli/commands/config.rs:139-235
 // debaser:crates/debaser/src/core/tree.rs:178-183
 // debaser:crates/debaser/src/run/preflight.rs:38-50
+// debaser:crates/debaser/src/rebase/select.rs:356-365,468-490
 
 The patch list is the ordered list of patches that debaser merges onto upstream, kept in `patches.json`.
 This page shows how to grow it, order it, pin a patch or a release, retire a patch, read the list, share it, and edit the file directly.
@@ -443,7 +444,7 @@ debaser pin v1.2.3
 
 . Build as usual.
 The build merges every patch onto the pinned commit and rebases your own branches onto it, replaying only their own commits.
-Two exceptions leave a branch as it is instead of rebasing it: when the list turns rebasing off, and for a patch pinned to one commit, which merges exactly that commit without a rebase.
+Some branches keep their tip instead: when the list turns rebasing off, when a patch is pinned to one commit, when the rebase fails, or when debaser leaves the branch alone, for example because it is checked out in a worktree.
 When such a branch brings along upstream commits newer than the pin, debaser warns and counts them; when it does not know the tip of the upstream branch, it warns that the branch may bring some.
 The ending, the report, the manifest and the publish message name the tag.
 +

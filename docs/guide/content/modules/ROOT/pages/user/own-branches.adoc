@@ -36,6 +36,7 @@
 // debaser:crates/debaser/src/live/state.rs:764-894
 // debaser:crates/debaser/src/live/render.rs:788-849
 // debaser:crates/debaser/src/report/handoff.rs:185-249
+// debaser:crates/debaser/src/harness/verify.rs:147-176
 
 Upstream keeps moving, and your own branches fall behind it.
 A branch that is behind can stop merging cleanly onto upstream, which `debaser status` shows as `✗ behind, conflicts`.
@@ -332,7 +333,7 @@ It ends with exit 1 when a push was refused or failed.
 It also refuses to start, with exit 1 and nothing pushed, in these cases:
 
 * A run is stopped or in progress, the same refusal `debaser build` gives: a stopped run pushes its rebased branches itself when it ends.
-* A name is neither an own branch of the patch list nor the build branch: `debaser: ghost is neither an own branch of the patch list nor the build branch`.
+* A name is neither an own branch of the patch list nor the integration branch: `debaser: ghost is neither an own branch of the patch list nor the build branch`.
 * `fixes.json` in the data directory cannot be read (<<fix-review>>).
 * The clone has no `origin` remote: `debaser: there is no origin remote to push to`.
 
@@ -645,7 +646,7 @@ When the old tip then conflicts during the merge, the build treats it like any m
 It stops when neither rerere nor the agent resolves it, as xref:user/stops.adoc[When a build stops] describes.
 
 `debaser rebase` stops at the conflict instead and keeps the rebase in progress for you.
-It ends with exit 2 without a harness, and with exit 5 when the agent tried and gave up or the harness could not run.
+It ends with exit 2 without a harness, and with exit 5 when the agent tried and gave up or the harness failed to run (the agent exited with an error or reported a failure, without an acceptable result).
 Without the live view (the progress card debaser redraws on a color terminal), the stop prints these lines:
 
 [source,text]

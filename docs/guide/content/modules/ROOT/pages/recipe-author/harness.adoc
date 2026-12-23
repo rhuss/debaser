@@ -55,6 +55,7 @@
 // debaser:crates/debaser/src/cli/commands/config.rs:138-238
 // debaser:crates/debaser/src/cli/commands/config.rs:384-456
 // debaser:crates/debaser/src/views/settings.rs:122-231
+// debaser:crates/debaser/src/rebase/rebase.rs:549,807,1148
 
 When a patch causes a merge conflict, breaks a recipe step, or fails its acceptance check, the build stops until you fix the problem yourself.
 When one of your own branches conflicts while debaser rebases it, `debaser rebase` stops too.
@@ -167,7 +168,8 @@ debaser appends only the agent's streaming flags (see <<kinds>>).
 `plain` has no built-in call, so a `kind` of `plain` without a `command` is refused when the patch list loads, with the message `harness.command is required when kind is plain`.
 The base allowed set is deliberately small: read, edit, write, glob and grep.
 pi's call grants read, edit and bash; codex and opencode take no allow-list.
-The built-in calls run in the build directory, which holds the merged third-party patches, so they pin what that tree may grant.
+The built-in calls run in the build directory, or for a rebase task in the worktree of the rebase.
+Both can hold code from other people, so the calls pin what that tree may grant.
 claude loads only your user-level settings (`--setting-sources user`) and starts no MCP servers (`--strict-mcp-config`), so a `.claude/settings.json` or `.mcp.json` inside the build tree cannot widen the tool set, run hooks or start servers.
 codex keeps its sandbox.
 opencode has no flag that skips a project config, so its call runs a private server (`--standalone`) and sets `OPENCODE_CONFIG_PROJECT_DISABLE=1` there, which ignores the build tree's `opencode.json` (commands, MCP servers).

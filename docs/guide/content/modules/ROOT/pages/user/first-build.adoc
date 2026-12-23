@@ -52,6 +52,7 @@
 // debaser:crates/debaser/src/cli/commands/status.rs:1-2
 // debaser:crates/debaser/src/views/status.rs:350-365
 // debaser:crates/debaser/src/core/context.rs:166-177
+// debaser:crates/debaser/src/live/render.rs:2154-2182
 
 This page takes you from a clone of a project to its first patched build.
 You give the clone an `upstream` remote for the original repository, add your first patches to the patch list, and build once.
@@ -179,10 +180,11 @@ xref:recipe-author/recipes.adoc[Recipes and their layers] explains how the layer
 
 Unless the patch list or a recipe layer names a base recipe, debaser picks one from the files at the fetched upstream commit.
 `bun.lock` or `bun.lockb` selects `bun-ts`, and `Cargo.toml` selects `rust-cargo`.
-When no base recipe matches and no other layer exists, debaser stops with `no recipe matches this project`.
+When no base recipe matches and no other layer exists, the build fails with `no recipe matches this project`.
 The message suggests naming a base recipe with `base_recipe` in the patch list or writing a local `recipe.toml`.
-When several base recipes match, debaser stops and names them.
-In a build, both stops end the run with exit 1 before any patch is merged.
+xref:recipe-author/quickstart.adoc[Quickstart: write a recipe] walks through writing one.
+When several base recipes match, the build fails and names them.
+Both failures end the run with exit 1 before any patch is merged.
 
 . Show the recipe debaser will use.
 +
@@ -355,7 +357,7 @@ Plural forms follow the count, and a rebase run says `builds use your local copy
 The `done for you` section is dim and appears when debaser did routine work worth counting: older copies moved to origin's copy, older copies left in their worktrees while the build used origin's copy, checks that passed only when run again, branches pushed to `origin`, and branches pushed with accepted agent fixes (`pushed with accepted agent fixes: <branch> (<commits>)`).
 With a publish target, the publication's line follows.
 
-The `details` line is always the last.
+The `details` line closes this ending; after a build that installed an artifact, the `build done` line follows it.
 It names the run's `report.md`, then the number of handoffs when the run wrote any, and reminds you of `--verbose`.
 
 The short ending has no per-branch list, log path, undo command, or full commit id.
