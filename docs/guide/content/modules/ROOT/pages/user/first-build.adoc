@@ -224,7 +224,7 @@ The plain progress lines always include that line; the live view shows it only w
 When the run ends, the live view says what needs you, as <<end-of-run>> describes.
 +
 Check: the build finishes with exit 0, and its summary names what was `built`: the installed artifact's path relative to the build directory, or the integration branch when the recipe installs nothing.
-On a terminal, the run ends with the `details` line, which names the report and ends with `· or run with --verbose`, and a build that installed an artifact ends with `build done` and its full path.
+On a terminal, the run ends with the `details` line, which names the report and closes with `· or run with --verbose`; a build that installed an artifact also shows `build done` with its full path.
 +
 [source,bash]
 ----

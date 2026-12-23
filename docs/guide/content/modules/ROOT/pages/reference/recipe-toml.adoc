@@ -74,6 +74,7 @@
 // debaser:crates/debaser/src/prompts/rebase-conflict.md:1
 // debaser:crates/debaser/src/prompts/rebase-check.md:1
 // debaser:crates/debaser/src/prompts/handoff.md:1
+// debaser:specs/006-rust-port/research.md:135
 
 A recipe file is a TOML file that tells debaser how to test, build, and install a project.
 This page lists its keys, their merge rule across layers, the error messages, and the built-in recipes.

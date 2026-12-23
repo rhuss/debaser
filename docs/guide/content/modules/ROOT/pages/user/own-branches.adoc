@@ -13,6 +13,7 @@
 // debaser:crates/debaser/src/run/finish.rs:45-77,150-186,414-420
 // debaser:crates/debaser/src/run/build.rs:108-133
 // debaser:crates/debaser/src/run/ending.rs:270-305,349-530
+// debaser:crates/debaser/src/cli/output.rs:88-92
 // debaser:crates/debaser/src/run/stop_view.rs:194-262
 // debaser:crates/debaser/src/run/where.rs:55-79
 // debaser:crates/debaser/src/run/common.rs:101-107,166-178

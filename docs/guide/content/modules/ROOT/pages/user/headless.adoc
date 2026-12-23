@@ -10,6 +10,7 @@
 // debaser:crates/debaser/src/cli/commands/status.rs:341
 // debaser:crates/debaser/src/cli/commands/status.rs:344-359
 // debaser:crates/debaser/src/cli/commands/status.rs:566-576
+// debaser:crates/debaser/src/cli/commands/status.rs:553
 // debaser:crates/debaser/src/ask/mod.rs:19-122
 // debaser:crates/debaser/src/ask/mod.rs:290-343
 // debaser:crates/debaser/src/cli/args.rs:145-277
@@ -37,6 +38,7 @@
 // debaser:crates/debaser/src/core/runstate.rs:868-895
 // debaser:crates/debaser/src/run/end.rs:13-33
 // debaser:crates/debaser/src/run/finish.rs:105-232
+// debaser:crates/debaser/src/run/build.rs:64-69
 // debaser:crates/debaser/src/run/build.rs:119-133
 // debaser:crates/debaser/src/run/common.rs:101-107
 // debaser:crates/debaser/src/run/common.rs:166-178
@@ -52,6 +54,7 @@
 // debaser:crates/debaser/src/report/report.rs:284-393
 // debaser:crates/debaser/src/report/report.rs:477-519
 // debaser:crates/debaser/src/report/report.rs:596-601
+// debaser:crates/debaser/src/report/report.rs:944-948
 // debaser:crates/debaser/src/report/report.rs:964-1059
 // debaser:crates/debaser/src/report/report.rs:1061-1091
 // debaser:crates/debaser/src/report/report.rs:1130-1138

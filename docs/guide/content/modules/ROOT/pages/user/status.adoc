@@ -219,7 +219,7 @@ a|What `debaser rebase` would do with the patch's branch.
 Own branches are the branches debaser may rebase and push for you: branches in your clone, and pull requests or branches that live in your fork, the repository `origin` pushes to.
 xref:user/own-branches.adoc#modes[Rebase modes] explains the modes, such as `conflicting`, and the mode `off`, which turns rebasing off.
 
-* `-`: the patch is not one of your own branches, it is pinned, rebasing is off, or there is no fork to push to.
+* `-`: the patch is not one of your own branches, it is pinned, rebasing is off and the branch does not wait for a push, or there is no fork to push to.
 * `✓ up to date`: the branch already sits on top of upstream.
 * `✓ <reason>`: debaser leaves the branch as it is for the reason given, for example `✓ behind upstream, but merges cleanly` with the `conflicting` rebase mode.
 * `! behind upstream`: upstream moved on, and a rebase would update the branch.

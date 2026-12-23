@@ -272,7 +272,7 @@ After an exit 1 with `"outcome": "refused"`, every later run of the job refuses 
 Use it after you declined the question, after a rejected push, or after `debaser rollback`.
 
 * It publishes only the last build debaser finished, or the build `debaser rollback` restored.
-When the after-build command committed on the integration branch, that tip still counts as the build, and debaser publishes the content every check passed.
+When the after-install command committed on the integration branch, that tip still counts as the build, and debaser publishes the content every check passed.
 For any other tip of the integration branch, such as a commit made by hand in the build directory, it refuses with `only a build debaser finished can be published; build again`.
 * It refuses while a run is stopped or running: finish the run with `debaser continue` or undo it with `debaser rollback` first.
 * `--adopt` gives consent for the commits it finds on the published branch.

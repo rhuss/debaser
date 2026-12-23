@@ -50,7 +50,9 @@
 // debaser:crates/debaser/src/live/events.rs:224-238
 // debaser:crates/debaser/src/core/patchlist.rs:31
 // debaser:crates/debaser/src/core/patchlist.rs:80-125
+// debaser:crates/debaser/src/run/build.rs:168-174
 // debaser:crates/debaser/src/run/accept.rs:57-67
+// debaser:specs/006-rust-port/research.md:135
 // debaser:crates/debaser/src/run/accept.rs:108-116
 // debaser:crates/debaser/src/views/list.rs:102-128
 // debaser:crates/debaser/src/cli/commands/trust.rs:16-71
@@ -59,7 +61,7 @@
 
 debaser needs a recipe to know how to check, build, and install your project.
 Its base recipes cover Bun and TypeScript projects (`bun-ts`) and Rust projects built with Cargo (`rust-cargo`).
-When neither base recipe matches your project and no other recipe is in place, a build stops with `no recipe matches this project; debaser has bun-ts, rust-cargo`, followed by `name one with "base_recipe" in the patch list, or write a local recipe.toml beside it`.
+When neither base recipe matches your project and no other recipe is in place, a build fails with exit 1 and the error `no recipe matches this project; debaser has bun-ts, rust-cargo`, followed by `name one with "base_recipe" in the patch list, or write a local recipe.toml beside it`.
 On this page, you write that local `recipe.toml` for an example project, check it with `debaser recipe`, build with `debaser build`, and hand the recipe to the project.
 
 You need a clone with a patch list.

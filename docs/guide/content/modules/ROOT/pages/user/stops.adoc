@@ -54,6 +54,9 @@
 // debaser:crates/debaser/src/cli/commands/add.rs:145-152
 // debaser:crates/debaser/src/cli/commands/move_cmd.rs:70-76
 // debaser:crates/debaser/src/cli/commands/pin.rs:80-87
+// debaser:crates/debaser/src/cli/commands/push.rs:139-142
+// debaser:crates/debaser/src/cli/commands/publish.rs:19-24
+// debaser:crates/debaser/src/cli/commands/config.rs:240-259
 // debaser:crates/debaser/src/run/build.rs:44-51
 // debaser:crates/debaser/src/core/lock.rs:61-155
 // debaser:crates/debaser/src/share/import.rs:479-484
@@ -239,7 +242,7 @@ When no pair fails, the patch clashes with its candidates, or with every patch m
 The `Caused by` line names every result, its parts separated by `;`:
 
 * `<patch> fails alone on upstream` for a patch that fails by itself.
-* `<patch> and <patch> only together` for patches that fail only when both are merged.
+* `<patch> and <patch> only together` for patches that fail only when they are merged together.
 * `<patch> together with the other patches` when debaser found the patch, but not which other one it clashes with.
 * `not attributed: <reason>` when debaser can name no patch.
 The reason says whether the failure did not reproduce, no merge showed it and no merged patch touches a file it names, or it could not be worked out which patch the failure belongs to.
@@ -481,6 +484,8 @@ When debaser rejects a resolution from the agent, it makes Git forget that resol
 
 While a run is stopped or was interrupted, `debaser build` and `debaser rebase` refuse to start another one.
 So do `move`, `add` with `--after` or `--before`, and `pin` when it sets or clears a pin, because `debaser continue` resumes against the patches the stopped run planned.
+`debaser push` and `debaser publish` refuse as well.
+`debaser config` refuses to change `branch`, and it refuses to change the publish target when the run was started with `--publish` or `--adopt`.
 In plain output, the refusal looks like this:
 
 [source,text]

@@ -61,6 +61,7 @@
 // debaser:crates/debaser/src/prompts/check.md:1
 // debaser:crates/debaser/src/run/build.rs:83-100
 // debaser:crates/debaser/src/run/build.rs:126-131
+// debaser:specs/006-rust-port/research.md:135
 
 The steps of a recipe are the commands that test and build the project.
 debaser runs them on the merged result, the integration branch after it merged all patches onto upstream.
