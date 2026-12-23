@@ -4,6 +4,7 @@
 // debaser:crates/debaser/src/cli/commands/status.rs:1-2,44-175,177-264,266-608
 // debaser:crates/debaser/src/cli/args.rs:130-276
 // debaser:crates/debaser/src/cli/commands/config.rs:155-215
+// debaser:crates/debaser/src/share/import.rs:479-484
 // debaser:crates/debaser/src/core/context.rs:128-180
 // debaser:crates/debaser/src/core/errors.rs:8-29,58-72,132-145
 // debaser:crates/debaser/src/publish/observed.rs:1-17,38-108
@@ -55,7 +56,7 @@ Only `--fetch` writes anything: Git's copy of the upstream branch, under a pin a
 That record is `published.json` in the data directory and the ref `refs/debaser/published_head`, plus Git's copy of the published branch when the publish remote fetches from the repository it pushes to.
 Without `--fetch`, it works from what Git already has (see <<fetch>>).
 
-Commands that change your clone or debaser's files take a lock in the data directory: `add`, `remove`, `move`, `build`, `rebase`, `continue`, `rollback`, `publish`, `push`, `trust`, and `pin`, and so do `config set` and `config unset`.
+Commands that change your clone or debaser's files take a lock in the data directory: `add`, `remove`, `move`, `build`, `rebase`, `continue`, `rollback`, `publish`, `push`, `trust`, and `pin`, and so do `config set`, `config unset`, and `import` in the clone it writes to.
 `debaser status` takes no lock, so it never waits for these commands, never blocks them, and you can run it during a build.
 When a publish records a newer head while `debaser status --fetch` fetches the published branch, the fetch records nothing, and the publish's record stays.
 
@@ -512,7 +513,8 @@ It asks in two cases:
 
 * For each patch that is a pull request, to fill the PR column.
 * To find out whether a pull request comes from your fork, so that its branch counts as your own.
-debaser asks this only when rebasing is not off, the patch is not pinned, `origin` is a fork, and the fork is on GitHub.
+debaser asks this only when the patch is not pinned, `origin` is a fork, and the fork is on GitHub.
+With rebasing off it asks all the same, because what waits for a push does not depend on the rebase mode, and the table names a branch that waits.
 
 Without `gh` on the `PATH`, or when `gh` cannot answer (not signed in, offline, or no such pull request), the PR cell of a pull request reads `unknown`.
 If the failed question was the ownership one (the second case above), debaser cannot tell whose branch the pull request is from, and the hints end with a note like this:
