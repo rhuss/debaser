@@ -1,69 +1,84 @@
 = Managing the patch list
 
 // Sources:
-// debaser:src/plugins/sources/registry.ts:6-7
-// debaser:src/plugins/sources/parse.ts:8-18
-// debaser:src/plugins/sources/parse.ts:24-36
-// debaser:src/plugins/sources/pr.ts:10-18
-// debaser:src/plugins/sources/fork-branch.ts:9-19
-// debaser:src/plugins/sources/fork-branch.ts:26-34
-// debaser:src/plugins/sources/branch.ts:7-11
-// debaser:src/plugins/sources/branch.ts:23-39
-// debaser:src/plugins/sources/github.ts:5
-// debaser:src/git/git.ts:124-127,140-142
-// debaser:src/git/remotes.ts:16-28
-// debaser:src/cli/commands/add.ts:13-24
-// debaser:src/cli/commands/add.ts:26-28
-// debaser:src/cli/commands/add.ts:51-78
-// debaser:src/cli/commands/remove.ts:11-26
-// debaser:src/cli/commands/list.ts:13-33
-// debaser:src/cli/commands/index.ts:58-61,70,76-78
-// debaser:src/cli/commands/index.ts:152-155
-// debaser:src/cli/args.ts:3-19
-// debaser:src/cli/usage.ts:4-11
-// debaser:src/cli/main.ts:34-35
-// debaser:src/cli/main.ts:83-87
-// debaser:src/cli/main.ts:41-46
-// debaser:src/cli/main.ts:62-68
-// debaser:src/cli/main.ts:47-57
-// debaser:src/cli/main.ts:92-98
-// debaser:src/cli/main.ts:124-126
-// debaser:src/core/lock.ts:27-57
-// debaser:src/core/errors.ts:3-5
-// debaser:src/core/context.ts:41-45
-// debaser:src/core/paths.ts:4-16,28,32
-// debaser:README.md:46-48
-// debaser:src/core/patchlist.ts:12-13
-// debaser:src/core/patchlist.ts:27-28,33
-// debaser:src/core/patchlist.ts:38-57
-// debaser:src/core/patchlist.ts:81-95
-// debaser:src/core/patchlist.ts:107-127
-// debaser:src/core/patchlist.ts:168-184
-// debaser:src/core/runstate.ts:153-157
-// debaser:src/core/tree.ts:123-128,149-152
-// debaser:src/core/tree.ts:176-178
-// debaser:src/github/gh.ts:14-18
-// debaser:src/github/gh.ts:68-71
-// debaser:src/views/list.ts:9-83
-// debaser:src/views/config.ts:10-29
-// debaser:src/views/status.ts:125,134
-// debaser:src/run/build.ts:34-40
-// debaser:src/run/build.ts:61
-// debaser:src/run/rollback.ts:153
-// debaser:src/run/build.ts:100-103
-// debaser:src/run/fetch.ts:23-30
-// debaser:src/run/fetch.ts:44-62
-// debaser:src/rebase/rebase.ts:103-106
-// debaser:src/run/rebase-phase.ts:94-100
+// debaser:README.md:160-175
+// debaser:README.md:177-196
+// debaser:README.md:198-210
+// debaser:README.md:212-221
+// debaser:crates/debaser/src/plugins/sources/registry.rs:13-17
+// debaser:crates/debaser/src/plugins/sources/parse.rs:12-30
+// debaser:crates/debaser/src/plugins/sources/parse.rs:90-110
+// debaser:crates/debaser/src/plugins/sources/pr.rs:17-37
+// debaser:crates/debaser/src/plugins/sources/fork_branch.rs:19-22
+// debaser:crates/debaser/src/plugins/sources/fork_branch.rs:24-41
+// debaser:crates/debaser/src/plugins/sources/fork_branch.rs:183-199
+// debaser:crates/debaser/src/plugins/sources/branch.rs:18-22
+// debaser:crates/debaser/src/plugins/sources/branch.rs:94-128
+// debaser:crates/debaser/src/cli/commands/add.rs:28-47
+// debaser:crates/debaser/src/cli/commands/add.rs:49-90
+// debaser:crates/debaser/src/cli/commands/add.rs:128-144
+// debaser:crates/debaser/src/cli/commands/add.rs:146-242
+// debaser:crates/debaser/src/cli/args.rs:149-167
+// debaser:crates/debaser/src/cli/args.rs:525-534
+// debaser:crates/debaser/src/cli/usage.rs:12-31
+// debaser:crates/debaser/src/cli/usage.rs:63-71
+// debaser:crates/debaser/src/github/gh.rs:329-341
+// debaser:crates/debaser/src/core/order.rs:27-78
+// debaser:crates/debaser/src/core/order.rs:169-372
+// debaser:crates/debaser/src/cli/commands/move_cmd.rs:23-130
+// debaser:crates/debaser/src/cli/commands/move_cmd.rs:183-258
+// debaser:crates/debaser/src/views/propose.rs:28-80
+// debaser:crates/debaser/src/run/propose.rs:1-78
+// debaser:crates/debaser/src/run/build.rs:56-64
+// debaser:crates/debaser/src/cli/commands/remove.rs:14-67
+// debaser:crates/debaser/src/ask/mod.rs:75-96
+// debaser:crates/debaser/src/cli/commands/list.rs:34-94
+// debaser:crates/debaser/src/views/list.rs:85-158
+// debaser:crates/debaser/src/views/config.rs:35-64
+// debaser:crates/debaser/src/cli/commands/mod.rs:315-335
+// debaser:crates/debaser/src/core/paths.rs:97-121
+// debaser:crates/debaser/src/core/context.rs:153-157
+// debaser:crates/debaser/src/core/lock.rs:64-125
+// debaser:crates/debaser/src/cli/main.rs:95-154
+// debaser:crates/debaser/src/core/patchlist.rs:441-458
+// debaser:crates/debaser/src/core/patchlist.rs:471-555
+// debaser:crates/debaser/src/core/patchlist.rs:741-818
+// debaser:crates/debaser/src/core/patchlist.rs:893-906
+// debaser:crates/debaser/src/cli/commands/pin.rs:72-148
+// debaser:crates/debaser/src/cli/commands/pin.rs:150-263
+// debaser:crates/debaser/src/core/patchlist.rs:286-318
+// debaser:crates/debaser/src/run/base.rs:84-200
+// debaser:crates/debaser/src/run/base.rs:241-260
+// debaser:crates/debaser/src/run/base.rs:284-303
+// debaser:crates/debaser/src/run/rebase_phase.rs:178-206
+// debaser:crates/debaser/src/run/rebase_phase.rs:295-334
+// debaser:crates/debaser/src/rebase/select.rs:134-142
+// debaser:crates/debaser/src/run/fetch.rs:227-302
+// debaser:crates/debaser/src/run/fetch.rs:325-366
+// debaser:crates/debaser/src/share/export.rs:336-591
+// debaser:crates/debaser/src/share/export.rs:593-650
+// debaser:crates/debaser/src/cli/commands/export.rs:14-79
+// debaser:crates/debaser/src/share/format.rs:16-30
+// debaser:crates/debaser/src/share/urls.rs:120-132
+// debaser:crates/debaser/src/cli/commands/import.rs:14-56
+// debaser:crates/debaser/src/share/import.rs:76-105
+// debaser:crates/debaser/src/share/import.rs:216-264
+// debaser:crates/debaser/src/share/import.rs:266-303
+// debaser:crates/debaser/src/share/import.rs:333-389
+// debaser:crates/debaser/src/share/import.rs:423-497
+// debaser:crates/debaser/src/share/import.rs:558-613
+// debaser:crates/debaser/src/cli/commands/config.rs:26-60
+// debaser:crates/debaser/src/core/tree.rs:178-183
+// debaser:crates/debaser/src/run/preflight.rs:38-50
 
 The patch list is the ordered list of patches that debaser merges onto upstream, kept in `patches.json`.
-This page shows how to grow it, hold a patch at one commit, retire a patch, read the list, and edit the file directly.
+This page shows how to grow it, order it, pin a patch or a release, retire a patch, read the list, share it, and edit the file directly.
 xref:overview/concepts.adoc[Key concepts] defines the three kinds of patch and what makes a patch yours.
 xref:user/first-build.adoc[Your first build] creates the list with the first `debaser add`.
 
 The commands use placeholders for your own values.
 `<owner>/<repo>` is a GitHub repository, `<number>` is the number of a pull request, `<branch>` is a branch name, and `<git url>` is the URL of any Git repository.
-`<source>` stands for any of the source forms below, and `<sha>` for a commit.
+`<source>` stands for any of the source forms below, `<patch>` for a patch in the list, and `<sha>` for a commit.
 
 == Source forms
 
@@ -150,8 +165,6 @@ debaser add <number> "<description>"
 debaser add <branch> --description "<description>"
 ----
 
-`--description` is not in the usage text that `debaser --help` prints, but `debaser add` accepts it.
-
 Without a description, debaser picks one by the kind of patch:
 
 * A pull request takes its title from the GitHub CLI (`gh`), without a leading area prefix such as `docs:`.
@@ -188,7 +201,7 @@ The message is `<branch> is neither a PR, another repository's branch nor a vali
 
 The source is the integration branch or the previous build::
 debaser refuses one of your own branches that has the same name as the integration branch (default `debaser`) or the previous build (`<integration branch>-prev`), because debaser resets both on every run.
-The message ends with `rename it or set another branch`.
+The message names both branches and ends with `rename it or set another branch`.
 `debaser build` refuses such a patch too, if a hand edit puts it into `patches.json`.
 
 The URL carries credentials::
@@ -197,7 +210,8 @@ The message says to drop the credentials from the URL and use a Git credential h
 debaser refuses such a URL in `patches.json` as well.
 
 Whatever the source, `debaser add` and `debaser remove` also refuse while another command holds the lock file in the same data directory (see <<where>>).
-`debaser add`, `debaser remove`, `debaser build`, `debaser rebase`, `debaser continue`, `debaser rollback`, and `debaser trust` each take that lock while they run.
+Every command that changes something takes that lock while it runs: `add`, `remove`, `move`, `build`, `rebase`, `continue`, `rollback`, `publish`, `push`, `trust`, `pin`, `config` with `set` or `unset`, and `import` in the clone it writes to.
+`debaser list` never waits for it.
 
 [#pin]
 == Pin a patch
@@ -225,11 +239,63 @@ debaser add <source> --pin <sha>
 `debaser list` and `debaser status` both show the pin with its short SHA.
 To change or drop the pin of a patch already in the list, edit its `pin` entry in `patches.json` (see <<edit-by-hand>>).
 
+[#order]
 == Order
 
 debaser merges the patches in the order of the list, the first patch first.
-`debaser add` always appends at the end.
-To change the order, move the entries within the `patches` array of `patches.json` (see <<edit-by-hand>>).
+`debaser add` appends at the end; to place a new patch elsewhere, or to reorder patches already in the list, use the commands in this section.
+Reordering never resolves conflicts; the next `debaser build` does that.
+After a reorder, `build` notes that recorded conflict resolutions may not apply to the new order.
+
+[WARNING]
+====
+Placing or moving a patch changes the merge order a stopped run planned with.
+While a run is stopped, `add --after`, `add --before` and `move` refuse; finish the run with `debaser continue` or `debaser rollback` first.
+====
+
+A `<patch>` argument names a patch in the list: by its position in `debaser list` (`3`), or by its source in any form `debaser add` accepts (`#12` is PR 12, never position 12).
+A position outside the list ends with `position <n> is out of range 1..<count>`, a source that names no live patch with `<name> is not in the list`.
+
+. Insert a new patch at a place of your choice, after or before the patch you name.
++
+Check: debaser confirms the new patch and prints the list with its row number marked, such as `>2`.
++
+[source,bash]
+----
+debaser add <source> --after <patch>
+----
+// expect: contains "added "
+
+. Move a patch that is already in the list, after or before the patch you name.
++
+Check: debaser prints the list with the moved patch's row number marked.
++
+[source,bash]
+----
+debaser move <patch> --after <patch>
+----
+// expect: exit 0
+
+A move that changes nothing ends with `the order is unchanged`.
+With fewer than two live patches there is nothing to reorder, and `debaser move` answers `nothing to reorder`.
+Plain `debaser move` on a terminal asks which patch to move and where, repeats until you are done, and saves the new order when it changed.
+Without a terminal it is refused with a hint at `move <patch> --after <patch>` and `move --propose`.
+
+`debaser move --propose` test-merges the patches in memory, without touching any checkout or ref.
+It proposes an order with fewer conflicts: a patch goes after the patch it only merges cleanly on, and your own branches go after the patches they clash with.
+It shows each move with its reason, the conflicts no order avoids, and the conflict counts of both orders, and asks before it saves the new order.
+A proposal that verifies with more conflicts than the current order keeps the current one and says so.
+It works on the commits of the last fetch; add `--fetch` to fetch first, or `--yes` to apply without asking.
+Without `--fetch`, it also asks `gh` about every unpinned pull request on the upstream repository, so patches merged there since the last build are left out.
+When it cannot ask, it falls back to the last build report and says so in a one-line note before the proposal.
+
+Check: debaser shows the proposed order and asks `Apply this order? [y/N]`; a plain no keeps the current order.
+
+[source,bash]
+----
+debaser move --propose
+----
+// expect: exit 0
 
 [#retire]
 == Retire a patch
@@ -237,7 +303,7 @@ To change the order, move the entries within the `patches` array of `patches.jso
 `debaser remove` does not delete a patch.
 It moves the patch to the list of retired patches, with the date and your reason, so the list keeps a record of what you dropped and why.
 
-. Retire the patch.
+. Retire the patch by its source.
 `<source>` may be in any form `debaser add` accepts, as long as it names a patch in the list.
 +
 Check: debaser confirms with a line that starts with `retired`, followed by the patch's name and the reason.
@@ -248,16 +314,35 @@ debaser remove <source> --reason "<reason>"
 ----
 // expect: contains "retired "
 
+. Or retire the patch at one position, as `debaser list` numbers it.
++
+Check: debaser confirms with a line that starts with `retired`, followed by the patch's name and the reason.
++
+[source,bash]
+----
+debaser remove --index <n> --reason "<reason>"
+----
+// expect: contains "retired "
+
 Without `--reason`, debaser asks `Why is <name> retired?` when its standard input is a terminal.
 An empty answer, or no terminal to ask on, ends with `removing <name> needs --reason` and exit 1.
+A bare number given as `<source>` still names a pull request, never a position.
+When no such pull request is in the list and the number fits a position, the refusal hints at `--index`:
+
+[source,text]
+----
+<owner>/<repo>#<number> is not in the list; did you mean --index <n> (<name>)?
+----
+
 A source that names no patch in the list ends with `<name> is not in the list` and exit 1.
 
 [#read-the-list]
 == Read the list
 
 `debaser list` only reads.
-It starts with three lines for the data directory (`data`), the patch list file (`config`), and the build directory (`build`).
-Below them, a table shows the patches in merge order with the columns `#`, `PATCH`, `ADDED`, and `DESCRIPTION`.
+It starts with the configuration header: a line for the data directory (`data`), one for the patch list file (`config`), and one for the build directory (`build`).
+The `config` line also names the local recipe, and a `publish` line follows when the patch list has a publish target.
+Below them, a title line counts the patches and names the upstream branch they merge onto, then a table shows the patches in merge order with the columns `#`, `PATCH`, `ADDED`, and `DESCRIPTION`.
 The description carries `(pinned <short sha>)` for a pinned patch and `(with check)` for a patch with an acceptance check.
 On a color terminal, each kind of patch has its own color, and patch names link to the pull request or branch where debaser knows a page for it.
 
@@ -269,7 +354,6 @@ Lists the retired patches below the live ones, in a table with the columns `PATC
 
 `--retired`::
 Shows only the retired patches in that table, or `no retired patches`.
-The usage text does not mention `--retired`, but `debaser list` accepts it.
 
 `--json`::
 Prints a JSON object on standard output with `config`, `upstream`, `branch`, `patches`, and `retired`.
@@ -345,14 +429,18 @@ debaser resolves it against the upstream remote and records the full commit, and
 A commit can be given in full, or abbreviated when it is on the upstream branch or one of its tags.
 debaser refuses branch names, pull requests and anything the upstream remote cannot provide.
 +
+Check: the line starts with `pinned at v1.2.3 (<full commit>)`.
++
 [source,bash]
 ----
 debaser pin v1.2.3
 ----
+// expect: contains "pinned at "
 
 . Build as usual.
 The build merges every patch onto the pinned commit and rebases your own branches onto it, replaying only their own commits.
-Two exceptions leave a branch as it is, with a warning that counts the upstream commits newer than the pin it may bring along: when the list turns rebasing off, and for a patch pinned to one commit, which merges exactly that commit without a rebase.
+Two exceptions leave a branch as it is instead of rebasing it: when the list turns rebasing off, and for a patch pinned to one commit, which merges exactly that commit without a rebase.
+Both carry a warning that counts the upstream commits newer than the pin the branch may bring along.
 The ending, the report, the manifest and the publish message name the tag.
 +
 [source,bash]
@@ -361,9 +449,10 @@ debaser build
 ----
 
 `debaser pin` without an argument shows the pin, and `debaser status` counts the upstream commits newer than the pin (see xref:user/status.adoc#pinned[A pinned upstream]).
-A pull request or a fork branch based on a newer upstream still merges, with a warning that names the upstream commits it brings along.
+A pull request or a fork branch based on a newer upstream still merges, with a warning that counts the upstream commits it brings along.
 When the tag later points elsewhere, the build keeps the recorded commit and warns; `debaser pin v1.2.3` takes the tag's new commit.
 When upstream cannot be reached, a pinned build uses the pinned commit it finds in your clone and warns; when the commit is nowhere, the build stops before merging and names `debaser pin` and `debaser pin --clear`.
+Setting or clearing a pin refuses while a run is stopped.
 
 To move on, pin a newer release, or follow the branch head again:
 
@@ -376,39 +465,52 @@ debaser pin --clear
 [#share-the-list]
 === Share the list
 
-`debaser export` writes everything another person needs to rebuild the same thing into one file: the upstream repository as a GitHub URL, the pin, the integration branch, the live patches in merge order with their descriptions, pins and acceptance checks, and your local recipe with its prompt files.
-Your own branches appear as branches of your fork, so push them first; the export stops and names `debaser push <branch>` for any own branch without a pushed copy, and warns when your local branch is ahead of what you pushed.
+`debaser export` writes everything another person needs to rebuild the same thing into one file: the upstream repository as a GitHub URL, the pin, the integration branch, and the base recipe choice when the list names one.
+The live patches travel in merge order with their descriptions, pins and acceptance checks, and your local recipe travels with its prompt files.
+Your own branches appear as branches of your fork, so push them first.
+The export stops and names `debaser push <branch>` for any own branch without a pushed copy.
+It warns when what you pushed is not what you have locally, because the receiver gets the pushed state.
 The fork has to be readable without an account: the export checks it the way a receiver would and stops for a private fork.
+A branch of another repository in the list is checked the same way.
 The file holds no source code, credentials, harness setup, build directory, publish target, rebase mode or retired patches.
 A path of your machine inside the recipe text or a prompt file is the one thing that does travel, as the next paragraph says.
 A URL with a password or token, or a GitHub or GitLab token, in your local recipe or its prompt files stops the export with the file and line, so remove it first.
 One in a patch's description or acceptance check stops the export too, naming the patch, so remove it from the patch first.
 An absolute path of your machine in them, such as an `install_to` of `/opt/widget`, travels as it is; the export warns with the file and line, because the receiver may need to change it.
 
+Check: debaser confirms with `exported <n> patches to widget-build.json`.
+
 [source,bash]
 ----
 debaser export --output widget-build.json
 ----
+// expect: contains "exported "
 
 Without `--output`, the file goes to standard output.
+`--output` refuses to overwrite debaser's own state, such as `patches.json` itself, and names the file instead.
 Its format is described by `schemas/shared-1.json`.
 
 [#import-a-shared-list]
 === Import a shared list
 
 `debaser import` creates an ordinary patch list from such a file.
-Run it in an empty directory and it clones the upstream repository into a directory named after it; run it in a clone of the same upstream and it uses that clone.
-It never builds and never fetches the patches; it ends with the commands to run next.
+Run it outside a clone and it clones the upstream repository into a directory named after it; run it in a clone of the same upstream and it uses that clone.
+It never builds, never fetches the patches and never asks `gh`; it ends with the commands to run next.
+
+Check: debaser confirms with `imported <n> patches for <owner>/<repo>`, then lists the commands to run next.
 
 [source,bash]
 ----
 debaser import widget-build.json
 ----
+// expect: contains "imported "
 
 When the file brings commands, such as recipe steps or acceptance checks, or agent prompts, `import` lists every one and asks before it writes them.
 Without a terminal, pass `--yes` after reading them.
-`--into <dir>` clones elsewhere, and `--branch <name>` names the integration branch when the file's name is taken.
-`import` refuses a clone that already has a patch list, an integration branch that already exists, and a clone of another repository, and changes nothing then.
+`--into <dir>` clones elsewhere, and `--branch <name>` replaces the integration branch.
+`import` refuses a clone that already holds a patch list, a local recipe override or a prompt file the file brings.
+It also refuses an integration branch that already exists or is the upstream branch, and a clone of another repository.
+Each refusal changes nothing.
 
 The imported list is yours: `pin`, `add`, `remove` and `build` work on it as on any other.
 
@@ -416,12 +518,12 @@ The imported list is yours: `pin`, `add`, `remove` and `build` work on it as on 
 == Edit `patches.json` by hand
 
 Some changes have no command.
-Among them are reordering the patches, changing the pin or description of a patch already in the list, removing retired entries, and changing acceptance checks.
+Among them are changing the pin or description of a patch already in the list, removing retired entries, and changing acceptance checks.
 For those, edit `patches.json` in a text editor.
 xref:reference/patches-json.adoc[`patches.json`] lists every key.
 
 Settings do have a command.
-`debaser config` shows every setting with its effective value and whether it is a built-in default or set, and `debaser config set <key> <value>` changes one.
+`debaser config` shows every setting with its effective value and whether it is a built-in default or set, `debaser config set <key> <value>` changes one, and `debaser config unset <key>` returns one to its built-in default.
 The build directory's location is one of them: `debaser config set tree <path>`.
 xref:reference/commands.adoc[The command reference] describes both forms.
 
@@ -447,7 +549,7 @@ Each patch in the `patches` array is an object like this one, from the fictional
 Entries in the `retired` array have the same keys plus `retired` (the date) and `reason`.
 
 debaser reads and checks the file at the start of every command.
-Only `--version`, `--help`, `help`, their short forms, and a call with a missing or unknown command skip the check.
+Only `--version`, `--help`, `help`, their short forms, `--agent-help`, `recipe schema`, `import`, and a call with a missing or unknown command skip the check.
 When the file is not valid JSON or breaks a rule, the command stops with exit 1.
 The message names the file and, for a broken entry, its position, such as `patches[2]`.
 Among the rules:
@@ -457,12 +559,12 @@ Among the rules:
 * A `fork-branch` source has exactly one of `repo` and `url`, and the URL carries no credentials.
 * `upstream.repo` has the form `<owner>/<repo>`, and `branch` differs from `upstream.branch`.
 
-`debaser add` and `debaser remove` write the whole file again from what they read.
+`debaser add`, `debaser remove`, `debaser move`, `debaser pin` and `debaser config` with `set` or `unset` write the whole file again from what they read.
 `debaser build` and `debaser rollback` also rewrite the file, but only when they record the build directory's location as `tree`.
 That happens while the patch list has no `tree` entry, for example on the first build.
 
 [CAUTION]
 ====
 Keep notes for yourself in the descriptions, not in extra keys.
-debaser drops keys it does not know the next time `debaser add`, `debaser remove`, or a build or rollback that records `tree` saves the list.
+Every command that rewrites the file drops keys it does not know.
 ====
