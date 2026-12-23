@@ -30,8 +30,10 @@
 // debaser:crates/debaser/src/cli/commands/add.rs:217-232
 // debaser:crates/debaser/src/cli/commands/remove.rs:58-64
 // debaser:crates/debaser/src/core/errors.rs:13-25
+// debaser:crates/debaser/src/run/stop.rs:43-118
 // debaser:crates/debaser/src/run/stop.rs:166-235
 // debaser:crates/debaser/src/run/stop.rs:237-247
+// debaser:crates/debaser/src/run/stop_view.rs:250-275
 // debaser:crates/debaser/src/harness/select.rs:48-135
 // debaser:crates/debaser/src/prompts/acceptance.md:1-34
 // debaser:crates/debaser/src/run/harness_fix.rs:32-66
