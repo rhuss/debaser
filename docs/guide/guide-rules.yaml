@@ -142,6 +142,8 @@ rules:
       - 'image::where-things-live\.svg'
       - '"tree"'
       - 'git switch'
+      - 'debaser config set tree'
+      - 'Build dir'
   - glob: content/modules/ROOT/pages/user/stops.adoc
     require:
       - 'visuals/build-stopped-conflict\.svg'
