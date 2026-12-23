@@ -63,6 +63,16 @@ pub fn upstream_tag(tag: &str) -> String {
     format!("{ROOT}/upstream_tags/{tag}")
 }
 
+/// Where the refs a changed `branch` setting took over are marked until a
+/// build finished on them (issue #26); `_` keeps it apart from the patch refs
+/// as in [`built`].
+pub const TAKEN_OVER: &str = "refs/debaser/taken_over";
+/// The mark of the branch `b`: one path component, so the marks of `a` and
+/// `a/b` can exist together.
+pub fn taken_over(b: &str) -> String {
+    format!("{TAKEN_OVER}/{}", b.replace('%', "%25").replace('/', "%2F"))
+}
+
 /// What a ref must hold before an update.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Old {
@@ -134,7 +144,7 @@ mod tests {
         assert_eq!(upstream_tag("v1.2.3"), "refs/debaser/upstream_tags/v1.2.3");
         // A patch ref's first part below refs/debaser/ is a GitHub owner, which
         // cannot hold `_`.
-        for owner_part in [UPSTREAM_PIN.to_string(), upstream_tag("v1")] {
+        for owner_part in [UPSTREAM_PIN.to_string(), upstream_tag("v1"), taken_over("b")] {
             let first = owner_part
                 .trim_start_matches("refs/debaser/")
                 .split('/')
@@ -161,6 +171,7 @@ mod tests {
         assert_eq!(fork("b"), "refs/debaser/fork/b");
         assert_eq!(branch("b"), "refs/heads/b");
         assert_eq!(prev("b"), "refs/heads/b-prev");
+        assert_eq!(taken_over("a/b%2F"), "refs/debaser/taken_over/a%2Fb%252F");
         assert_eq!(built(), "refs/debaser/last_build");
         assert_eq!(published_head(), "refs/debaser/published_head");
         assert_eq!(unpushed_build(), "refs/debaser/unpushed_build");

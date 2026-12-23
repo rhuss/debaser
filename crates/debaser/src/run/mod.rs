@@ -24,5 +24,6 @@ pub mod resume;
 pub mod rollback;
 pub mod stop;
 pub mod stop_view;
+pub mod taken_over;
 pub mod verifyloop;
 pub mod r#where;

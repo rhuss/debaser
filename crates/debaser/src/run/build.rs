@@ -22,6 +22,7 @@ use crate::run::live;
 use crate::run::mergeloop::merge_loop;
 use crate::run::preflight::preflight;
 use crate::run::rebase_phase::before_build;
+use crate::run::taken_over;
 use crate::run::verifyloop::verify_loop;
 use crate::run::r#where::in_progress;
 use crate::timings::{self, Command};
@@ -56,6 +57,7 @@ pub fn build(ctx: &mut Context, o: &BuildOptions) -> Result<Outcome> {
         ));
     }
     let remote = preflight(ctx, o.push)?;
+    taken_over::check(ctx, &remote, &list)?;
     // Recorded resolutions were made for the last successful build's order (FR-024).
     if order_changed(ctx)? {
         ctx.progress(
@@ -117,6 +119,8 @@ pub fn build(ctx: &mut Context, o: &BuildOptions) -> Result<Outcome> {
     // The fetch pool's size: 8, or DEBASER_TEST_FETCH_JOBS (R15).
     let jobs = fetch_jobs(&ctx.env);
     fetch_all(ctx, &mut run, jobs)?;
+    // Before the rebase phase or the reset below changes a ref.
+    taken_over::recheck(ctx, &run, &list)?;
     let ctx: &Context = ctx;
     // With rebasing off, the moves to origin's copy below still belong to the fetch stage.
     let off = mode == RebaseMode::Off;

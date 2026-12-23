@@ -26,6 +26,7 @@ use crate::run::common::{
 use crate::run::end::end_run;
 use crate::run::ending::{self, Extra};
 use crate::run::rebase_phase::offer_push;
+use crate::run::taken_over;
 use crate::steps::run::{StepRun, run_step};
 use crate::timings::{self, history_run};
 use crate::views::names::Names;
@@ -102,6 +103,7 @@ pub fn finish(ctx: &Context, run: &mut RunState) -> Result<Outcome> {
         }
         None => {}
     }
+    taken_over::settle(&repo, &list.branch);
     let built = match &installed {
         Some(path) => relative(&repo, Path::new(path)),
         None => list.branch.clone(),

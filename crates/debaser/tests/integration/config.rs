@@ -1218,3 +1218,183 @@ fn config_refuses_a_branch_change_onto_existing_refs_without_an_upstream_trackin
     // A ref that does not exist takes the name without a comparison.
     assert_eq!(run(&mut w, &["config", "set", "branch", "fresh"]).code, 0);
 }
+
+/// Upstream's main with a commit on top that a later force push drops, and
+/// the clone still tracking it: the dropped commit, which only the stale
+/// remote-tracking ref holds.
+fn upstream_drops_a_commit(w: &mut World) -> String {
+    let dropped = upstream_moves(w, &[("dropped.txt", "once upstream\n")]);
+    git(w, &w.clone, &["fetch", "-q", "upstream"]);
+    assert_eq!(git(w, &w.clone, &["rev-parse", "upstream/main"]), dropped);
+    let upstream = w.github.join("acme/widget.git");
+    git(
+        w,
+        &upstream,
+        &["update-ref", "refs/heads/main", &format!("{dropped}~1")],
+    );
+    dropped
+}
+
+/// The takeover guard compares with the remote-tracking ref, which can be
+/// stale: the build compares again with the upstream it fetched, before it
+/// resets the branch or replaces its backup (issue #26).
+#[test]
+fn a_build_keeps_the_refs_of_a_new_branch_name_the_fetched_upstream_no_longer_contains() {
+    for name in ["release-prev", "release"] {
+        let mut w = world();
+        branch(&mut w, "mine", &[("mine.txt", "mine\n")]);
+        configure_tree(&w, &["mine"], Extra::default());
+        let dropped = upstream_drops_a_commit(&mut w);
+        git(&w, &w.clone, &["branch", name, &dropped]);
+        // The stale tracking ref still contains the commit, so the change is accepted.
+        let set = run(&mut w, &["config", "set", "branch", "release"]);
+        assert_eq!(set.code, 0, "{}", set.all());
+
+        // Every build refuses, not only the first one.
+        for _ in 0..2 {
+            let built = run(&mut w, &["build"]);
+            assert_eq!(built.code, 1, "{name}: {}", built.all());
+            assert!(
+                built
+                    .err
+                    .contains(&format!("{name} holds commits the fetched upstream does not have")),
+                "{name}: {}",
+                built.all()
+            );
+            assert_eq!(git(&w, &w.clone, &["rev-parse", name]), dropped);
+            assert!(state(&w).is_none(), "{name}: the refused build left a run behind");
+        }
+
+        // With the commits under another name, the build goes ahead, and the
+        // next one replaces the backup debaser made itself.
+        git(&w, &w.clone, &["branch", "-m", name, "kept"]);
+        for _ in 0..2 {
+            let built = run(&mut w, &["build"]);
+            assert_eq!(built.code, 0, "{name}: {}", built.all());
+        }
+        assert_eq!(git(&w, &w.clone, &["rev-parse", "kept"]), dropped);
+        assert!(try_git(&w, &w.clone, &["rev-parse", "--verify", "release-prev"]).is_some());
+    }
+}
+
+/// Under a pin the build goes ahead without the tracked branch, but a ref
+/// taken over cannot be compared with an upstream that does not answer.
+#[test]
+fn a_pinned_build_keeps_the_refs_of_a_new_branch_name_while_upstream_is_unreachable() {
+    let mut w = world();
+    branch(&mut w, "mine", &[("mine.txt", "mine\n")]);
+    configure_tree(&w, &["mine"], Extra::default());
+    let base = git(&w, &w.clone, &["rev-parse", "upstream/main"]);
+    let pinned = run(&mut w, &["pin", &base]);
+    assert_eq!(pinned.code, 0, "{}", pinned.all());
+    let dropped = upstream_drops_a_commit(&mut w);
+    git(&w, &w.clone, &["branch", "release-prev", &dropped]);
+    assert_eq!(run(&mut w, &["config", "set", "branch", "release"]).code, 0);
+    let upstream = w.github.join("acme/widget.git");
+    let away = w.github.join("acme/away.git");
+    fs::rename(&upstream, &away).unwrap();
+    let built = run(&mut w, &["build"]);
+    assert_eq!(built.code, 1, "{}", built.all());
+    assert!(
+        built.err.contains("cannot compare release-prev with the upstream"),
+        "{}",
+        built.all()
+    );
+    assert_eq!(git(&w, &w.clone, &["rev-parse", "release-prev"]), dropped);
+    // Upstream is back and no longer has the commit: refused under the pin too.
+    fs::rename(&away, &upstream).unwrap();
+    let built = run(&mut w, &["build"]);
+    assert_eq!(built.code, 1, "{}", built.all());
+    assert!(
+        built
+            .err
+            .contains("release-prev holds commits the fetched upstream does not have"),
+        "{}",
+        built.all()
+    );
+    assert_eq!(git(&w, &w.clone, &["rev-parse", "release-prev"]), dropped);
+}
+
+/// The first build moves the branch it took over into the backup, so the next
+/// one compares that backup too: upstream can drop its commits in between.
+#[test]
+fn the_backup_a_first_build_makes_of_a_taken_over_branch_is_compared_by_the_next_build() {
+    let mut w = world();
+    branch(&mut w, "mine", &[("mine.txt", "mine\n")]);
+    configure_tree(&w, &["mine"], Extra::default());
+    let theirs = upstream_moves(&mut w, &[("theirs.txt", "once upstream\n")]);
+    git(&w, &w.clone, &["fetch", "-q", "upstream"]);
+    git(&w, &w.clone, &["branch", "release", &theirs]);
+    assert_eq!(run(&mut w, &["config", "set", "branch", "release"]).code, 0);
+    let first = run(&mut w, &["build"]);
+    assert_eq!(first.code, 0, "{}", first.all());
+    assert_eq!(git(&w, &w.clone, &["rev-parse", "release-prev"]), theirs);
+
+    let upstream = w.github.join("acme/widget.git");
+    git(
+        &w,
+        &upstream,
+        &["update-ref", "refs/heads/main", &format!("{theirs}~1")],
+    );
+    let second = run(&mut w, &["build"]);
+    assert_eq!(second.code, 1, "{}", second.all());
+    assert!(second.err.contains("release-prev holds commits"), "{}", second.all());
+    assert_eq!(git(&w, &w.clone, &["rev-parse", "release-prev"]), theirs);
+    // Renamed as the message says, builds go on, over debaser's own backups.
+    git(&w, &w.clone, &["branch", "-m", "release-prev", "kept"]);
+    for _ in 0..3 {
+        let built = run(&mut w, &["build"]);
+        assert_eq!(built.code, 0, "{}", built.all());
+    }
+}
+
+/// A mark a finished build left behind (an older version knows none) must not
+/// make the builds after it refuse debaser's own branch.
+#[test]
+fn a_mark_left_behind_does_not_refuse_debasers_own_builds() {
+    let mut w = world();
+    branch(&mut w, "mine", &[("mine.txt", "mine\n")]);
+    configure_tree(&w, &["mine"], Extra::default());
+    git(&w, &w.clone, &["branch", "release", "upstream/main"]);
+    assert_eq!(run(&mut w, &["config", "set", "branch", "release"]).code, 0);
+    let marked = "refs/debaser/taken_over/release";
+    let commit = git(&w, &w.clone, &["rev-parse", marked]);
+    for _ in 0..3 {
+        let built = run(&mut w, &["build"]);
+        assert_eq!(built.code, 0, "{}", built.all());
+        git(&w, &w.clone, &["update-ref", marked, &commit]);
+        git(&w, &w.clone, &["update-ref", &format!("{marked}-prev"), &commit]);
+    }
+}
+
+/// Upstream can move between the comparison before the build directory is
+/// prepared and the run's own fetch: the run compares with what it fetched.
+#[test]
+fn a_build_compares_taken_over_refs_with_the_upstream_the_run_fetched() {
+    let mut w = world();
+    branch(&mut w, "mine", &[("mine.txt", "mine\n")]);
+    configure_tree(&w, &["mine"], Extra::default());
+    let theirs = upstream_moves(&mut w, &[("theirs.txt", "once upstream\n")]);
+    git(&w, &w.clone, &["fetch", "-q", "upstream"]);
+    git(&w, &w.clone, &["branch", "release-prev", &theirs]);
+    assert_eq!(run(&mut w, &["config", "set", "branch", "release"]).code, 0);
+    upstream_moves(&mut w, &[("newer.txt", "newer\n")]);
+    // Upstream drops the commit as soon as the first fetch updated the tracking ref.
+    let hook = w.clone.join(".git/hooks/reference-transaction");
+    fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    fs::write(
+        &hook,
+        format!(
+            "#!/bin/sh\n[ \"$1\" = committed ] && grep -q refs/remotes/upstream/main || exit 0\nrm -f \"$0\"\n\
+             unset GIT_DIR GIT_WORK_TREE\ngit -C '{}' update-ref refs/heads/main {theirs}~1\n",
+            w.github.join("acme/widget.git").display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let built = run(&mut w, &["build"]);
+    assert!(!hook.exists(), "the hook ran: {}", built.all());
+    assert_eq!(built.code, 1, "{}", built.all());
+    assert!(built.err.contains("release-prev holds commits"), "{}", built.all());
+    assert_eq!(git(&w, &w.clone, &["rev-parse", "release-prev"]), theirs);
+}

@@ -25,6 +25,7 @@ use crate::git::git::{is_ancestor, rev_parse};
 use crate::harness::profiles;
 use crate::proc::which_in;
 use crate::publish::target::destination_problem;
+use crate::run::taken_over;
 use crate::run::r#where::in_progress;
 use crate::views::settings::{SettingsView, lines as settings_lines};
 
@@ -187,7 +188,7 @@ fn set(ctx: &mut Context, o: &Options) -> Result<Outcome> {
     if key == "branch" {
         warnings.push(branch_change_warning());
     }
-    patchlist::save(&ctx.dir, &list)?;
+    save(ctx, &current_branch, &list)?;
     let mut lines = vec![format!("{key}  {old} → {new}")];
     if profile_key && let Some(call) = expanded_call(&list, key) {
         // The call reaches the terminal as text, never as escape codes
@@ -226,7 +227,7 @@ fn unset(ctx: &mut Context, o: &Options) -> Result<Outcome> {
     refuse_publish_destination(ctx, key, &list)?;
     refuse_branch_takeover(ctx, key, &current_branch, &list)?;
     let new = shown_in(ctx, setting, &list);
-    patchlist::save(&ctx.dir, &list)?;
+    save(ctx, &current_branch, &list)?;
     let mut lines = vec![format!("{key}  {old} → {new} (default)")];
     if key == "branch" {
         lines.push(warning_line(ctx, &branch_change_warning()));
@@ -235,6 +236,21 @@ fn unset(ctx: &mut Context, o: &Options) -> Result<Outcome> {
         lines.push(warning_line(ctx, "warning: a command without a kind means plain"));
     }
     Ok(Outcome::new(Exit::Ok, lines))
+}
+
+/// Saves the changed list. The refs a new `branch` takes over are marked
+/// first, so the next build compares them with the upstream it fetches: the
+/// tracking ref [`refuse_branch_takeover`] trusts can be stale.
+fn save(ctx: &Context, old_branch: &str, list: &PatchList) -> Result<()> {
+    let changed = list.branch != old_branch;
+    if changed {
+        taken_over::mark(&ctx.home, &list.branch)?;
+    }
+    patchlist::save(&ctx.dir, list)?;
+    if changed {
+        taken_over::forget(&ctx.home, old_branch);
+    }
+    Ok(())
 }
 
 /// Refuses to change the keys a stopped run is bound to. `continue` and
