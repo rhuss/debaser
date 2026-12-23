@@ -150,10 +150,9 @@ The summary then reads `no commits left on top of upstream; remove the patch`.
 The summary has a line for each own branch the rebase acted on:
 
 * `rebased <patch>: <old> to <new> (<how>)` for a rebased branch, where `<how>` is `clean`, `rerere`, `harness`, or `user`.
-While the backup exists, the line ends with `; undo: <command>`.
-When the agent fixed failing recipe steps on the branch, the line names the fix commits: `; the agent fixed its checks in <commits>, held for your review`, or `; the agent fixed its checks in <commits> (accepted)` once you accepted them (<<fix-review>>).
-A step that passed only on its rerun adds `; <step> failed once and passed when run again, it may be flaky (<log>)`.
-A branch the run pushed ends with `; pushed`, a refused push with `; push refused`.
+When the agent fixed failing recipe steps on the branch, the line next names the fix commits: `; the agent fixed its checks in <commits>, held for your review`, or `; the agent fixed its checks in <commits> (accepted)` once you accepted them (<<fix-review>>).
+While the backup exists, the undo command follows the fix commits: `; undo: <command>`.
+A step that passed only on its rerun adds `; <step> failed once and passed when run again, it may be flaky (<log>)`, and a branch the run pushed ends the line with `; pushed`, a refused push with `; push refused`.
 * `<patch>: not rebased: <reason>` when the rebase failed, for example `rebase conflict at <commit> in <files>` or `<step> fails on the rebased branch`.
 When the agent tried to fix the branch and failed, the line adds `; the harness's tries: <commits>`.
 * `<patch>: skipped: <reason>` when debaser left the branch alone.
@@ -563,7 +562,8 @@ When branches have agent fixes to review, their `agent fixes to review:` block c
 The block appears the same way in plain output, at the end of the live view with `--verbose`, and in `report.md` as the section `Own branches`, which names every worktree by its absolute path.
 On a terminal without `--verbose`, the live view ends with the short ending instead (xref:user/first-build.adoc#end-of-run[What the end of a run tells you]).
 It counts the moves to origin's copy and the older copies left in their worktrees under `done for you`, and gives the divergences one `!` item that points to the details for the two ways out.
-In a rebase run, each branch left alone gets its own `!` item, `<branch> was left alone: <reason>`, with `debaser rebase --in-worktree` under it when the worktree hint applies.
+In a rebase run, the branches left alone form one `!` item per reason: `<branch> was left alone: <reason>` for one branch, `<n> branches were left alone: <reason>` for several that share it.
+`debaser rebase --in-worktree` sits under the item when the reason carries the worktree hint.
 When a run stops, the block is only in `report.md`, so the stop itself stays short.
 `debaser status` shows the same block for the branches as they are now (xref:user/status.adoc#hints[Hints]).
 
