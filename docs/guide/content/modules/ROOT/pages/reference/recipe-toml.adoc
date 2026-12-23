@@ -1,62 +1,79 @@
 = Recipe file
 
 // Sources:
-// debaser:src/harness/verify.ts:36-39
-// debaser:src/git/snapshot.ts:29-37
-// debaser:src/recipes/schema.ts:5-91
-// debaser:src/recipes/schema.ts:93-100
-// debaser:src/recipes/types.ts:1-39
-// debaser:src/recipes/resolve.ts:18-85
-// debaser:src/recipes/resolve.ts:98-139
-// debaser:src/recipes/load.ts:12-24
-// debaser:src/recipes/trust.ts:12
-// debaser:src/recipes/trust.ts:33-46
-// debaser:src/recipes/trust.ts:80-83
-// debaser:src/recipes/builtin/index.ts:1-16
-// debaser:src/recipes/builtin/embed.ts:4-15
-// debaser:src/recipes/builtin/bun-ts.toml:1-22
-// debaser:src/recipes/builtin/rust-cargo.toml:1-20
-// debaser:src/recipes/builtin/tals-corgi.toml:1-32
-// debaser:src/recipes/builtin/rtk-ai-rtk.toml:1-18
-// debaser:src/core/paths.ts:29
-// debaser:src/core/patchlist.ts:128-131
-// debaser:src/core/errors.ts:22-25
-// debaser:src/cli/main.ts:92-98
-// debaser:src/run/common.ts:66-74
-// debaser:src/run/finish.ts:36-51
-// debaser:src/run/finish.ts:62-71
-// debaser:src/steps/install.ts:16-26
-// debaser:src/run/verifyloop.ts:38
-// debaser:src/run/build.ts:70
-// debaser:src/steps/commands.ts:7-23
-// debaser:src/steps/run.ts:42-47
-// debaser:src/plugins/parsers/registry.ts:7-17
-// debaser:src/plugins/parsers/bun-test.ts:23
-// debaser:src/plugins/parsers/cargo-test.ts:10
-// debaser:src/plugins/parsers/tsc.ts:6
-// debaser:src/plugins/parsers/generic.ts:25-27
-// debaser:src/run/leftover.ts:1-11
-// debaser:src/harness/prompts.ts:9-17
-// debaser:src/harness/prompts.ts:29-32
-// debaser:src/run/harness-merge.ts:39
-// debaser:src/run/harness-fix.ts:105
-// debaser:src/run/accept.ts:159
-// debaser:src/run/stop.ts:90-95
-// debaser:src/run/stop.ts:115-120
-// debaser:src/rebase/rebase.ts:450
-// debaser:src/rebase/rebase.ts:697
-// debaser:src/rebase/rebase.ts:725
-// debaser:src/report/handoff.ts:84-85
-// debaser:crates/debaser/src/recipes/format.rs:1-290
-// debaser:crates/debaser/src/recipes/validate.rs:20-74
-// debaser:crates/debaser/src/recipes/validate.rs:149-201
-// debaser:crates/debaser/src/recipes/validate.rs:308-375
-// debaser:crates/debaser/src/recipes/resolve.rs:79-180
-// debaser:crates/debaser/src/recipes/merge.rs:45-164
+// debaser:crates/debaser/src/recipes/format.rs:1-16
+// debaser:crates/debaser/src/recipes/format.rs:18-72
+// debaser:crates/debaser/src/recipes/format.rs:74-91
+// debaser:crates/debaser/src/recipes/format.rs:93-111
+// debaser:crates/debaser/src/recipes/format.rs:113-160
+// debaser:crates/debaser/src/recipes/format.rs:182-238
+// debaser:crates/debaser/src/recipes/format.rs:327-395
+// debaser:crates/debaser/src/recipes/validate.rs:1-9
+// debaser:crates/debaser/src/recipes/validate.rs:36-53
+// debaser:crates/debaser/src/recipes/validate.rs:55-84
+// debaser:crates/debaser/src/recipes/validate.rs:102-111
+// debaser:crates/debaser/src/recipes/validate.rs:149-166
+// debaser:crates/debaser/src/recipes/validate.rs:168-191
+// debaser:crates/debaser/src/recipes/validate.rs:193-230
+// debaser:crates/debaser/src/recipes/validate.rs:232-306
+// debaser:crates/debaser/src/recipes/validate.rs:308-358
+// debaser:crates/debaser/src/recipes/validate.rs:360-376
+// debaser:crates/debaser/src/recipes/validate.rs:392-586
+// debaser:crates/debaser/src/recipes/validate.rs:602-626
+// debaser:crates/debaser/src/recipes/validate.rs:628-650
+// debaser:crates/debaser/src/recipes/resolve.rs:54-63
+// debaser:crates/debaser/src/recipes/resolve.rs:78-88
+// debaser:crates/debaser/src/recipes/resolve.rs:90-128
+// debaser:crates/debaser/src/recipes/resolve.rs:130-170
+// debaser:crates/debaser/src/recipes/resolve.rs:413-491
+// debaser:crates/debaser/src/recipes/merge.rs:10-38
+// debaser:crates/debaser/src/recipes/merge.rs:41-142
+// debaser:crates/debaser/src/recipes/merge.rs:144-164
+// debaser:crates/debaser/src/recipes/load.rs:9-35
+// debaser:crates/debaser/src/recipes/trust.rs:27-39
+// debaser:crates/debaser/src/recipes/trust.rs:91-116
+// debaser:crates/debaser/src/recipes/trust.rs:235-264
+// debaser:crates/debaser/src/recipes/builtin/mod.rs:1-16
+// debaser:crates/debaser/src/recipes/builtin/mod.rs:39-69
+// debaser:crates/debaser/src/recipes/builtin/mod.rs:76-108
 // debaser:crates/debaser/src/recipes/builtin/bun-ts.toml:1-24
 // debaser:crates/debaser/src/recipes/builtin/rust-cargo.toml:1-22
 // debaser:crates/debaser/src/recipes/builtin/tals-corgi.toml:1-34
 // debaser:crates/debaser/src/recipes/builtin/rtk-ai-rtk.toml:1-20
+// debaser:crates/debaser/src/core/errors.rs:58-72
+// debaser:crates/debaser/src/core/errors.rs:132-145
+// debaser:crates/debaser/src/core/paths.rs:15-18
+// debaser:crates/debaser/src/core/paths.rs:133-153
+// debaser:crates/debaser/src/core/patchlist.rs:334-365
+// debaser:crates/debaser/src/core/runstate.rs:1013-1016
+// debaser:crates/debaser/src/cli/main.rs:131-133
+// debaser:crates/debaser/src/cli/commands/recipe.rs:20-23
+// debaser:crates/debaser/src/cli/commands/recipe.rs:70-155
+// debaser:crates/debaser/tests/parity/scenarios/recipe-json.toml:1-6
+// debaser:crates/debaser/src/steps/commands.rs:1-65
+// debaser:crates/debaser/src/steps/install.rs:1-46
+// debaser:crates/debaser/src/run/verifyloop.rs:84-130
+// debaser:crates/debaser/src/run/common.rs:211-236
+// debaser:crates/debaser/src/run/finish.rs:43-152
+// debaser:crates/debaser/src/run/leftover.rs:10-40
+// debaser:crates/debaser/src/run/stop.rs:262-302
+// debaser:crates/debaser/src/run/stop.rs:332-356
+// debaser:crates/debaser/src/run/harness_merge.rs:45-66
+// debaser:crates/debaser/src/run/harness_fix.rs:250-260
+// debaser:crates/debaser/src/run/accept.rs:363-375
+// debaser:crates/debaser/src/rebase/rebase.rs:505-520
+// debaser:crates/debaser/src/rebase/rebase.rs:1100-1120
+// debaser:crates/debaser/src/rebase/rebase.rs:1145-1160
+// debaser:crates/debaser/src/harness/verify.rs:108-131
+// debaser:crates/debaser/src/harness/prompts.rs:9-28
+// debaser:crates/debaser/src/plugins/parsers/registry.rs:17-25
+// debaser:crates/debaser/src/report/handoff.rs:1-3
+// debaser:crates/debaser/src/prompts/conflict.md:1
+// debaser:crates/debaser/src/prompts/check.md:1
+// debaser:crates/debaser/src/prompts/acceptance.md:1
+// debaser:crates/debaser/src/prompts/rebase-conflict.md:1
+// debaser:crates/debaser/src/prompts/rebase-check.md:1
+// debaser:crates/debaser/src/prompts/handoff.md:1
 
 A recipe file is a TOML file that tells debaser how to test, build, and install a project.
 This page lists its keys, their merge rule across layers, the error messages, and the built-in recipes.
@@ -68,7 +85,7 @@ xref:recipe-author/steps.adoc#write-a-local-recipe[Write a local recipe] shows a
 == Format version and schema
 
 Every recipe file sets `version = 2`.
-The keys in this page are the format of debaser 0.2 and later; a file in the format of debaser 0.1.x is refused, not converted.
+The keys in this page are those of recipe format version 2; a file in the format of debaser 0.1.x is refused, not converted.
 
 debaser publishes a JSON Schema of the format, generated from the same definitions debaser checks recipes against:
 
@@ -77,7 +94,7 @@ The command needs no repository and no data directory.
 * `https://ro14nd.de/debaser/schemas/recipe-2.json` serves the same file.
 
 A recipe file can name the schema in a comment on its first line.
-Editors with a TOML language server, such as Taplo or Even Better TOML, then check the file and complete its keys as you type:
+An editor with a TOML language server, such as Taplo, then checks the file and completes its keys as you type:
 
 [source,toml]
 ----
@@ -96,8 +113,8 @@ debaser itself ignores the comment, so the file works with or without it.
 == Naming rule
 
 Files you write and files debaser stores use `snake_case` keys: recipes, `patches.json`, and the state files.
-JSON that debaser prints with `--json` uses `camelCase`, as in `debaser recipe --json`.
-Where debaser names a key of a file in its output, it keeps the file's spelling: error messages say `steps[2].parser`, and the provenance in `debaser recipe --json` says `artifact.install_to`.
+The JSON of `debaser recipe --json` prints its own keys in `camelCase`, as in `layerSources` and `temporaryFiles`.
+Where debaser names a key of a file in a message or in the provenance, it keeps the file's spelling: error messages say `steps[2].parser`, and the provenance in `debaser recipe --json` says `artifact.install_to`.
 
 [#layers]
 == Layers
@@ -177,7 +194,7 @@ One match is enough.
 |string
 |all
 |A higher layer replaces it.
-|The project's name in the prompts for the agent.
+|The project's short name, used in reports and in the prompts for the agent.
 Without it, debaser uses the repository part of `upstream.repo` in `patches.json`.
 
 |`replace_steps`
@@ -400,7 +417,7 @@ The first line starts with `debaser:`, and explanation lines below it are indent
 |`<file>:<line>:<col>: unknown key <path>`, then `did you mean <closest>?` when a known key is at most two edits away, then `see debaser recipe schema`
 
 |A key with the wrong type
-|`<file>:<line>:<col>: <path> must be <expected>`, such as `a string`, `an array of strings`, `a non-empty array of strings`, `true or false`, `a table`, `owner/repo`, `one of bun-test, tsc, cargo-test, generic`, or `a positive number of seconds`
+|`<file>:<line>:<col>: <path> must be <expected>`, such as `a string`, `an array of strings`, `a non-empty array of strings`, `true or false`, `a table`, `a table with text or file`, `an array of tables ([[steps]])`, `owner/repo`, `one of bun-test, tsc, cargo-test, generic`, or `a positive number of seconds`
 
 |A required key is missing (`version` aside)
 |`<file>: <path> is required`, such as `steps[0].run is required`
@@ -538,7 +555,8 @@ a|
 |link:{debaser-blob}/crates/debaser/src/recipes/builtin/rtk-ai-rtk.toml[`rtk-ai-rtk.toml`]
 |===
 
-The built-in recipes are written in the same format as yours, each with the `#:schema` line, and CI checks them against the published schema.
+The built-in recipes are written in the same format as yours, each with the `#:schema` line.
+The test suite reads each one with the checks this page lists.
 The `tals/corgi` recipe is a complete example of a project recipe:
 
 [source,toml]
@@ -566,6 +584,8 @@ name = "native"
 run = ["bun", "build.ts", "--native-only"]
 before = "test"
 
+# The unit tests (src/), not the end-to-end tests in tests/, which need a
+# built test binary. Some take longer than bun's default per-test timeout.
 [[steps]]
 name = "test"
 run = ["bun", "test", "{tests}", "--timeout", "60000"]
