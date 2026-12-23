@@ -317,7 +317,7 @@ The run stops with exit 5 in three cases:
 
 * The agent did not produce an accepted result within its attempts.
 The harness's `attempts` setting defaults to 3.
-* The agent's fixes reached their limit for the run: `attempts` times the number of recipe steps plus the number of acceptance checks of patches the build does not skip.
+* The agent's fixes reached their limit for the run: `attempts` times the total of recipe steps and acceptance checks, counting only the acceptance checks of patches the build does not skip.
 debaser stops at that point instead of letting fixes break each other in a loop.
 * The harness failed to run: the agent exited with a non-zero code without an acceptable result, or its output stream reported a failure.
 Its attempts then end at once.
