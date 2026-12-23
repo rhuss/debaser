@@ -29,6 +29,7 @@
 // debaser:crates/debaser/src/run/mergeloop.rs:85-88
 // debaser:crates/debaser/src/core/patchlist.rs:320-332,367-370
 // debaser:README.md:341-396
+// debaser:README.md:369-370
 // debaser:crates/debaser/src/run/build.rs:127-131
 // debaser:crates/debaser/src/run/finish.rs:43-101
 // debaser:crates/debaser/src/run/rollback.rs:94-96,246-283
@@ -54,8 +55,9 @@
 // debaser:README.md:293-309
 // debaser:crates/debaser/src/steps/attribute.rs:1-3
 // debaser:crates/debaser/src/live/events.rs:50-60
+// debaser:crates/debaser/src/run/accept.rs:292-299
 // debaser:crates/debaser/src/core/runstate.rs:271-306
-// debaser:crates/debaser/src/run/stop.rs:68-87
+// debaser:crates/debaser/src/run/stop.rs:68-87,164-199
 // debaser:crates/debaser/src/core/patchlist.rs:145-159,161-212,214-232
 // debaser:crates/debaser/src/plugins/harness/registry.rs:18-21
 // debaser:crates/debaser/src/harness/select.rs:114-131
@@ -127,7 +129,7 @@ A change that should last therefore belongs on the patch's branch.
 The remote and branch that debaser publishes a fully successful build to, named by the `publish` setting of the patch list.
 The remote defaults to `origin`, and the branch must differ from the upstream branch and the integration branch.
 The published branch only ever moves forward.
-A build publishes to it only when you ask, with `debaser build --publish` or afterwards with `debaser publish`.
+A build publishes to it only when you ask: with `debaser build --publish`, with a yes to the question a build asks on a terminal, or afterwards with `debaser publish`.
 Without the setting, debaser publishes nothing.
 xref:user/publish.adoc[Publishing to an append-only branch] explains how publishing works.
 
@@ -190,8 +192,9 @@ The expected exit code defaults to 0, and `debaser status` shows the result in i
 
 [[attribution]]attribution::
 How debaser names the merged patches that a failing recipe step or acceptance check points at.
-It reproduces the failure and finds the merge that brought it in.
+For a failing recipe step, it reproduces the failure and finds the merge that brought it in.
 Then it runs that patch alone on plain upstream and, when it passes there, looks for the patch it clashes with by running pairs.
+A failing acceptance check is attributed directly to the patch whose check failed.
 A stop carries the result in its `caused by:` line, or in `not attributed:` with a reason when no patch can be named.
 
 [[harness]]harness::
