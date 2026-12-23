@@ -1,66 +1,60 @@
 = Running headless
 
 // Sources:
-// debaser:src/rebase/push.ts:1-3
-// debaser:src/rebase/rebase.ts:208-227
-// debaser:src/cli/commands/status.ts:60-81
-// debaser:src/cli/main.ts:34-35
-// debaser:src/cli/main.ts:61-88
-// debaser:src/cli/main.ts:92-98
-// debaser:src/cli/main.ts:110-130
-// debaser:src/git/git.ts:16-25
-// debaser:src/cli/commands/index.ts:75-84
-// debaser:src/cli/commands/index.ts:101-144
-// debaser:src/cli/commands/index.ts:145-161
-// debaser:src/cli/commands/index.ts:162-182
-// debaser:src/cli/commands/build.ts:8-12
-// debaser:src/cli/commands/rebase.ts:10-17
-// debaser:src/cli/commands/remove.ts:19-21
-// debaser:src/cli/commands/trust.ts:12-28
-// debaser:src/cli/usage.ts:8,12-17,40-43
-// debaser:src/recipes/trust.ts:12
-// debaser:src/recipes/trust.ts:63-67
-// debaser:src/recipes/trust.ts:69-107
-// debaser:src/recipes/load.ts:12-19
-// debaser:src/run/rollback.ts:79,145
-// debaser:src/run/common.ts:22-24
-// debaser:src/run/common.ts:47-54
-// debaser:src/run/common.ts:87-95
-// debaser:src/run/resume.ts:29-44
-// debaser:src/cli/commands/continue.ts:8-12
-// debaser:src/run/build.ts:31-46
-// debaser:src/run/preflight.ts:8-21
-// debaser:src/run/build.ts:50-57
-// debaser:src/run/build.ts:69
-// debaser:src/run/build.ts:86
-// debaser:src/run/build.ts:95-112
-// debaser:src/run/rebase-phase.ts:104-124
-// debaser:src/run/rebase-phase.ts:130-174
-// debaser:src/run/rebase-phase.ts:201-203
-// debaser:src/run/finish.ts:38-61
-// debaser:src/run/finish.ts:72-94
-// debaser:src/run/stop.ts:24-40
-// debaser:src/run/end.ts:10-18
-// debaser:src/run/where.ts:35-45
-// debaser:src/run/rollback.ts:161-164
-// debaser:src/core/runstate.ts:110-114,142
-// debaser:src/core/lock.ts:25-58
-// debaser:src/core/paths.ts:4-16
-// debaser:src/core/paths.ts:32,36-37
-// debaser:src/report/report.ts:64-70
-// debaser:src/report/report.ts:72-97
-// debaser:src/report/report.ts:99-137
-// debaser:src/report/report.ts:139-147,173
-// debaser:src/report/report.ts:226-273
-// debaser:src/report/report.ts:281-306
-// debaser:src/run/harness-common.ts:10-11
-// debaser:crates/debaser/src/publish/mod.rs:1-330
-// debaser:crates/debaser/src/run/fetch.rs:80-140
-// debaser:crates/debaser/src/cli/commands/push.rs:134-283
-// debaser:crates/debaser/src/run/rebase_phase.rs:285-400
-// debaser:crates/debaser/src/run/finish.rs:153-184
-// debaser:crates/debaser/src/ask/mod.rs:60,94-97
-// debaser:crates/debaser/src/report/report.rs:368-374,1003-1011
+// debaser:crates/debaser/src/cli/main.rs:62-76
+// debaser:crates/debaser/src/cli/commands/mod.rs:44-54
+// debaser:crates/debaser/src/cli/commands/mod.rs:119-131
+// debaser:crates/debaser/src/cli/commands/mod.rs:217-240
+// debaser:crates/debaser/src/cli/commands/mod.rs:318-338
+// debaser:crates/debaser/src/cli/output.rs:4-9
+// debaser:crates/debaser/src/cli/commands/status.rs:341
+// debaser:crates/debaser/src/cli/commands/status.rs:344-359
+// debaser:crates/debaser/src/cli/commands/status.rs:566-576
+// debaser:crates/debaser/src/ask/mod.rs:19-122
+// debaser:crates/debaser/src/ask/mod.rs:290-343
+// debaser:crates/debaser/src/cli/args.rs:145-277
+// debaser:crates/debaser/src/cli/usage.rs:10-97
+// debaser:crates/debaser/src/recipes/trust.rs:200-233
+// debaser:crates/debaser/src/recipes/trust.rs:270-298
+// debaser:crates/debaser/src/cli/commands/trust.rs:40-53
+// debaser:crates/debaser/src/run/preflight.rs:36-68
+// debaser:crates/debaser/src/run/rebase_phase.rs:374-394
+// debaser:crates/debaser/src/run/rebase_phase.rs:400-475
+// debaser:crates/debaser/src/run/rebase_phase.rs:555-565
+// debaser:crates/debaser/src/rebase/push.rs:163-190
+// debaser:crates/debaser/src/rebase/push.rs:291-299
+// debaser:crates/debaser/src/cli/commands/push.rs:91-137
+// debaser:crates/debaser/src/cli/commands/push.rs:139-348
+// debaser:crates/debaser/src/cli/commands/remove.rs:45-57
+// debaser:crates/debaser/src/publish/mod.rs:168-186
+// debaser:crates/debaser/src/publish/mod.rs:244-318
+// debaser:crates/debaser/src/publish/mod.rs:396-420
+// debaser:crates/debaser/src/run/fetch.rs:83-110
+// debaser:crates/debaser/src/run/fetch.rs:136-163
+// debaser:crates/debaser/src/share/import.rs:431-440
+// debaser:crates/debaser/src/share/import.rs:479-484
+// debaser:crates/debaser/src/core/errors.rs:11-29
+// debaser:crates/debaser/src/core/runstate.rs:868-895
+// debaser:crates/debaser/src/run/end.rs:13-33
+// debaser:crates/debaser/src/run/finish.rs:105-232
+// debaser:crates/debaser/src/run/build.rs:119-133
+// debaser:crates/debaser/src/run/common.rs:101-107
+// debaser:crates/debaser/src/run/common.rs:166-178
+// debaser:crates/debaser/src/run/stop.rs:85-95
+// debaser:crates/debaser/src/run/rollback.rs:279-284
+// debaser:crates/debaser/src/run/where.rs:55-79
+// debaser:crates/debaser/src/core/lock.rs:60-125
+// debaser:crates/debaser/src/cli/commands/config.rs:158-215
+// debaser:crates/debaser/src/core/paths.rs:97-115
+// debaser:crates/debaser/src/report/report.rs:41-42
+// debaser:crates/debaser/src/report/report.rs:129-136
+// debaser:crates/debaser/src/report/report.rs:177-183
+// debaser:crates/debaser/src/report/report.rs:284-393
+// debaser:crates/debaser/src/report/report.rs:477-519
+// debaser:crates/debaser/src/report/report.rs:596-601
+// debaser:crates/debaser/src/report/report.rs:964-1059
+// debaser:crates/debaser/src/report/report.rs:1061-1091
+// debaser:crates/debaser/src/report/report.rs:1130-1138
 
 A build that runs on a schedule or from a CI job keeps the patched tool current without you starting it by hand.
 Such a run has no terminal: nobody reads the live view (the progress card debaser redraws on a color terminal), and nobody answers a question.
@@ -90,7 +84,7 @@ A `--json` run started on a terminal still asks, because its standard input is a
 [#questions-and-the-flags-that-replace-them]
 === Questions and the flags that replace them
 
-Six of debaser's questions have a flag that gives the answer up front.
+Seven of debaser's questions have a flag that gives the answer up front.
 Off a terminal, each one falls back to a fixed behavior.
 
 [cols="2,2,3,2",options="header"]
@@ -100,6 +94,7 @@ Off a terminal, each one falls back to a fixed behavior.
 |Trust the project's committed recipe `.debaser/recipe.toml`, when it is not trusted yet or changed since you trusted it: `Trust it? [y/N]`
 |`debaser build`, `debaser rebase`, `debaser continue`, and `debaser rollback`
 |The run refuses with exit 1, before it writes a report: `the project's recipe .debaser/recipe.toml at <commit> is not trusted yet` (or `changed since you trusted it`), followed by `+review it, then run `debaser trust`, or pass --trust-recipe+`.
+`rollback` has no flag to offer, so its hint stops after `debaser trust`.
 |`--trust-recipe` (`build`, `rebase`, `continue`); for `rollback`, trust first with `debaser trust`
 
 |Push the rebased xref:overview/concepts.adoc#own-patch[own branches]: `Force-push <n> rebased branches to origin (<branches>)? [y/N]`
@@ -112,7 +107,8 @@ The run's exit code does not change.
 |Accept the agent's fixes on a rebased own branch and push it: `Accept them and push <branch>? [y/N]`, after `<branch> has fixes the agent made after its rebase:` and one line for each fix
 |`debaser push` without branch names, once for each branch whose agent fixes wait for review
 |The branch is not pushed.
-`debaser push` prints `not pushed <branch>: the agent's fixes wait for your review`, with a `git show` line for each fix and `accept them and push: debaser push <branch>`, pushes the other branches, and ends with exit 0 when they went through.
+`debaser push` prints `not pushed <branch>: the agent's fixes wait for your review`, with a `git show` line for each fix and `accept them and push: debaser push <branch>`.
+It pushes the other branches and ends with exit 0 when they went through.
 |`--accept-fixes` (`build`, `rebase`, `push`), or the branch's name: `debaser push <branch>`
 
 |The reason for retiring a patch: `Why is <name> retired?`
@@ -130,6 +126,11 @@ The summary reads `not published: run debaser publish, or build --publish next t
 |`debaser build` and `debaser publish`, after listing those commits and what the build changes
 |Refused with exit 1; `debaser build --publish` refuses even before it fetches any patch.
 |`--adopt` (`build`, `publish`)
+
+|Import the commands and agent prompts a shared file brings: `The file brings these commands:` and one line for each, then `Import these commands into your local recipe? [y/N]`
+|`debaser import`, when the file brings commands or agent prompts
+|The command refuses with exit 1: `cannot import: the file brings commands`, followed by the lines it would have asked about and `read them above and pass --yes to import`.
+|`--yes` (`import`)
 |===
 
 [#trust-the-projects-recipe]
@@ -192,7 +193,8 @@ When held branches are all it left unpushed, the run still ends with exit 0.
 
 `--accept-fixes` accepts the fixes of every branch the command pushes, without asking.
 On `build` and `rebase`, it takes effect only together with a push, that is with `--push` in a job; on `debaser push`, it covers every waiting branch.
-For each such branch, the run prints `pushing <branch> with the agent's fixes in <commits> (--accept-fixes)`, and `debaser continue` keeps the flag of the run it resumes.
+A run prints the progress line `pushing <branch> with the agent's fixes in <commits> (--accept-fixes)` for each branch it accepts; `debaser push` notes them in its summary instead, as `pushed <branch> to origin with the agent's fixes (<commits>)`.
+`debaser continue` keeps the flag of the run it resumes.
 `result.json` has `fixes` and `fixesAccepted` on the entry of each branch with fixes (xref:reference/files-and-codes.adoc#result-json[`result.json`]), and `debaser status --json` has the same keys on the branch's `rebaseDetail`.
 
 [CAUTION]
@@ -230,28 +232,29 @@ debaser build --json < /dev/null
 . Read the result of the newest run from the reports directory.
 This command assumes the default xref:overview/concepts.adoc#data-directory[data directory]; with `--dir` or `DEBASER_DIR`, use `<data directory>/reports/latest/result.json` instead.
 +
-Check: the file is the same JSON object that the build printed.
+Check: the file holds the envelope `{"version": 2, "result": <the object the build printed>}`.
 +
 [source,bash]
 ----
 cat "$(git rev-parse --git-common-dir)/debaser/reports/latest/result.json"
 ----
-// expect: contains "\"version\": 1"
+// expect: contains "\"version\": 2"
 
 [#json]
 == The JSON result
 
-`debaser build --json` and `debaser rebase --json` print only the run's `result.json` on stdout, the same content the run writes to its report directory.
+`debaser build --json` and `debaser rebase --json` print only the run's result document on stdout.
+The same document sits in the run's `result.json`, wrapped in an envelope: the file holds `"version": 2` and a `"result"` key with the document under it.
 
 When debaser refuses to start or fails before the run writes its report, stdout stays empty.
 The error message goes to stderr, and the exit code is 1.
 An interrupted run prints no JSON either.
 
-`debaser status`, `debaser list`, and `debaser recipe` take `--json` as well and print their own objects.
+`debaser status`, `debaser list`, `debaser recipe`, `debaser publish`, `debaser pin`, `debaser import`, and `debaser config` take `--json` as well and print their own objects.
 xref:user/status.adoc#json[Reading status] describes the object of `debaser status --json`, which a script can read before it starts a build.
 `debaser continue` has no `--json`; after it, read `result.json` in the reports directory, as <<reports>> describes.
 
-The `result.json` of a build or rebase run has these top-level keys:
+The result document of a build or rebase run has these top-level keys:
 
 [cols="1,4",options="header"]
 |===
@@ -273,8 +276,9 @@ The `result.json` of a build or rebase run has these top-level keys:
 |The run's exit code, including a failed push
 
 |`upstream`
-|`ref` and `tip` of the fetched upstream branch, and `newCommits`.
-`newCommits` counts the upstream commits (merges not counted) between the integration branch at the start of the run and the fetched tip.
+|`ref` and `tip` of the upstream the run built on, and `newCommits`.
+Under a pin, `tip` is the pinned commit and `pin` adds its `commit` and `tag`.
+`newCommits` counts the upstream commits (merges not counted) between the integration branch at the start of the run and the tip the run built on.
 It is 0 in a rebase run and on a first build, when the integration branch did not exist at the start.
 
 |`patches`
@@ -290,6 +294,9 @@ In a rebase run, `steps` is an empty list.
 
 |`artifact`
 |`installed` and `previous`, each a path or `null`, present when a build finished
+
+|`publication`
+|Only with a publish target, once the run finished: `outcome`, `remote`, `branch`, `build`, `head`, `commit`, `foreign`, and `reason` (xref:user/publish.adoc#ci[Publish from a nightly CI job] describes each key)
 
 |`report`
 |The path of the run's `report.md`
@@ -373,7 +380,7 @@ The directory sits under `reports` in debaser's data directory and is named afte
 When the run finishes or stops, debaser writes `report.md` and `result.json` into it and points the symbolic link `reports/latest` at it.
 A run that you continue keeps its report directory and writes the files there again.
 
-`latest` is current after exit 0, after exits 2 to 6, and after an exit 1 from a failed or refused push.
+`latest` is current after exit 0, after exits 2 to 6, and after an exit 1 from a push or publish at the end of a finished run that failed or was refused.
 After any other exit 1 or an interruption, it still points at an earlier run.
 
 debaser keeps the ten newest run directories and deletes older ones each time it writes a report.
@@ -387,7 +394,8 @@ xref:user/patch-list.adoc#where[Where the patch list lives] explains both settin
 [#one-run-at-a-time]
 == One run at a time
 
-debaser takes a lock in its data directory for the commands that change something: `add`, `remove`, `build`, `rebase`, `continue`, `rollback`, `publish`, `push`, and `trust`.
+debaser takes a lock in its data directory for the commands that change something: `add`, `remove`, `move`, `build`, `rebase`, `continue`, `rollback`, `publish`, `push`, `trust`, and `pin`.
+So do `config set`, `config unset`, and `import` in the clone it writes to.
 A second such command refuses with exit 1 while the first one runs:
 
 [source,text]
