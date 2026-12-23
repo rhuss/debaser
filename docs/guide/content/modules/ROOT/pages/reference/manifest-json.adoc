@@ -3,10 +3,15 @@
 // Sources:
 // debaser:crates/debaser/src/report/manifest.rs:1-150
 // debaser:crates/debaser/src/core/patchlist.rs:40-78
+// debaser:crates/debaser/src/core/patchlist.rs:100-123
+// debaser:crates/debaser/src/core/patchlist.rs:267-284
 // debaser:crates/debaser/src/core/patchlist.rs:286-301
 // debaser:crates/debaser/src/core/paths.rs:133-135,151-153
+// debaser:crates/debaser/src/core/runstate.rs:42-49,81
 // debaser:crates/debaser/src/git/remotes.rs:212-229
 // debaser:crates/debaser/src/plugins/sources/parse.rs:24-30
+// debaser:crates/debaser/src/plugins/sources/pr.rs:39-41
+// debaser:crates/debaser/src/run/build.rs:1-4
 // debaser:crates/debaser/src/run/verifyloop.rs:77-83,105,114
 // debaser:crates/debaser/src/steps/isolated.rs:28-46
 // debaser:crates/debaser/src/rebase/rebase.rs:720-757
