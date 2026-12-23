@@ -1,48 +1,63 @@
 = Setting up the harness
 
 // Sources:
-// debaser:src/core/patchlist.ts:14-19
-// debaser:src/core/patchlist.ts:99-105
-// debaser:src/core/patchlist.ts:140-164
-// debaser:src/core/patchlist.ts:168-184
-// debaser:src/core/paths.ts:4-16,27-28
-// debaser:src/cli/main.ts:62-71,92-98
-// debaser:src/run/rebase-phase.ts:47-52,235-238
-// debaser:src/rebase/rebase.ts:445-446
-// debaser:src/core/errors.ts:1-15
-// debaser:src/core/context.ts:10-15
-// debaser:src/harness/select.ts:7-52
-// debaser:src/harness/invoke.ts:13-58
-// debaser:src/harness/invoke.ts:77-107
-// debaser:src/harness/verify.ts:9-12,41-51
-// debaser:src/core/runstate.ts:47
-// debaser:src/plugins/harness/registry.ts:1-14
-// debaser:src/plugins/harness/types.ts:1-19
-// debaser:src/plugins/harness/claude.ts:4-29
-// debaser:src/plugins/harness/codex.ts:4-39
-// debaser:src/plugins/harness/pi.ts:4-29
-// debaser:src/plugins/harness/opencode.ts:4-27
-// debaser:src/plugins/harness/plain.ts:3-30
-// debaser:src/report/report.ts:49-62
-// debaser:src/run/rebase-phase.ts:27-45
-// debaser:src/rebase/rebase.ts:464-472
-// debaser:src/rebase/rebase.ts:716-724
-// debaser:src/run/harness-merge.ts:27-33
-// debaser:src/run/harness-fix.ts:33-47
-// debaser:src/run/harness-fix.ts:84-100
-// debaser:src/run/mergeloop.ts:75-79
-// debaser:src/run/verifyloop.ts:94-109
-// debaser:src/run/accept.ts:134-140
-// debaser:src/run/accept.ts:219-226
-// debaser:src/cli/commands/index.ts:94-99,120-123
-// debaser:README.md:147-152
-// debaser:docs/harness.md:16-26
-// debaser:docs/harness.md:52-100
-// debaser:src/cli/commands/index.ts:101-110
-// debaser:src/run/harness-merge.ts:65-81
-// debaser:src/run/harness-fix.ts:133-142
+// debaser:docs/harness.md:1-11
+// debaser:docs/harness.md:12-55
+// debaser:docs/harness.md:57-92
+// debaser:docs/harness.md:94-150
+// debaser:README.md:313-327
+// debaser:crates/debaser/src/core/patchlist.rs:15-18
+// debaser:crates/debaser/src/core/patchlist.rs:32-33
+// debaser:crates/debaser/src/core/patchlist.rs:142-159
+// debaser:crates/debaser/src/core/patchlist.rs:161-182
+// debaser:crates/debaser/src/core/patchlist.rs:214-233
+// debaser:crates/debaser/src/core/patchlist.rs:455-458
+// debaser:crates/debaser/src/core/patchlist.rs:638-708
+// debaser:crates/debaser/src/core/patchlist.rs:712-739
+// debaser:crates/debaser/src/core/duration.rs:11-31
+// debaser:crates/debaser/src/core/duration.rs:46-64
+// debaser:crates/debaser/src/core/errors.rs:12-29
+// debaser:crates/debaser/src/core/runstate.rs:368-389
+// debaser:crates/debaser/src/schemas.rs:56-137
+// debaser:crates/debaser/src/core/context.rs:44-48
+// debaser:crates/debaser/src/core/paths.rs:97-110
+// debaser:crates/debaser/src/core/settings.rs:47-121
+// debaser:crates/debaser/src/core/settings.rs:288-320
+// debaser:crates/debaser/src/harness/select.rs:48-135
+// debaser:crates/debaser/src/harness/invoke.rs:51-130
+// debaser:crates/debaser/src/harness/invoke.rs:145-179
+// debaser:crates/debaser/src/harness/profiles.rs:10-89
+// debaser:crates/debaser/src/harness/verify.rs:48-54
+// debaser:crates/debaser/src/harness/verify.rs:147-176
+// debaser:crates/debaser/src/plugins/harness/mod.rs:68-111
+// debaser:crates/debaser/src/plugins/harness/registry.rs:10-21
+// debaser:crates/debaser/src/plugins/harness/claude.rs:6-53
+// debaser:crates/debaser/src/plugins/harness/codex.rs:10-26
+// debaser:crates/debaser/src/plugins/harness/codex.rs:56-64
+// debaser:crates/debaser/src/plugins/harness/pi.rs:6-22
+// debaser:crates/debaser/src/plugins/harness/pi.rs:42-58
+// debaser:crates/debaser/src/plugins/harness/opencode.rs:8-17
+// debaser:crates/debaser/src/plugins/harness/opencode.rs:37-59
+// debaser:crates/debaser/src/plugins/harness/plain.rs:6-51
+// debaser:crates/debaser/src/proc/mod.rs:423-448
+// debaser:crates/debaser/src/proc/mod.rs:542-545
+// debaser:crates/debaser/src/report/report.rs:107-181
+// debaser:crates/debaser/src/run/harness_fix.rs:66-147
+// debaser:crates/debaser/src/run/harness_merge.rs:48-80
+// debaser:crates/debaser/src/run/harness_merge.rs:143-203
+// debaser:crates/debaser/src/run/accept.rs:307-350
+// debaser:crates/debaser/src/run/rebase_phase.rs:87-90
+// debaser:crates/debaser/src/run/rebase_phase.rs:735-749
+// debaser:crates/debaser/src/cli/output.rs:88-93
+// debaser:crates/debaser/src/cli/commands/mod.rs:106-157
+// debaser:crates/debaser/src/cli/commands/mod.rs:180-211
+// debaser:crates/debaser/src/cli/commands/list.rs:40-46
+// debaser:crates/debaser/src/cli/commands/config.rs:138-238
+// debaser:crates/debaser/src/cli/commands/config.rs:384-456
+// debaser:crates/debaser/src/views/settings.rs:122-231
 
 When a patch causes a merge conflict, breaks a recipe step, or fails its acceptance check, the build stops until you fix the problem yourself.
+When one of your own branches conflicts while debaser rebases it, `debaser rebase` stops too.
 A harness hands that work to a coding agent instead.
 A coding agent is a command-line program that changes code from a written task, such as Claude Code (`claude`), Codex (`codex`), pi (`pi`), OpenCode (`opencode`), or a command of your own.
 You configure the harness in the `harness` section of `patches.json`, which tells debaser which agent to run, how to run it, and how long to wait for it.
@@ -80,13 +95,13 @@ Task entries do not inherit the top-level kind (see <<per-task>>).
 |How long one call of the agent may run: whole seconds (`900`), or integer `s`, `m` and `h` units, also combined (`90s`, `10m`, `1h30m`).
 The default is `15m`.
 The patch list keeps the value as written, as a duration string or a whole number of seconds.
-The old name `timeout_seconds` is refused with a message naming `timeout`.
+The old name `timeout_seconds` is refused with the message `harness.timeout_seconds is now harness.timeout`.
 
 |`attempts`
 |positive number
 |How many attempts the agent gets for one problem.
 The default is 3.
-debaser rounds a fraction down; a value that rounds down below 1 is refused.
+debaser rounds a fraction down; a value that rounds down below 1 or above 4294967295 is refused.
 
 |`tasks`
 |object
@@ -98,6 +113,7 @@ See <<per-task>>.
 debaser reads and checks the patch list when a command starts.
 A key with a wrong value stops the command with exit 1.
 The message names the file and the key, for example `harness.kind must be one of claude, codex, pi, opencode, plain` or `harness.timeout must be a duration: 900, 90s, 10m or 1h30m`.
+The `debaser config set` command writes the same keys and refuses a value the patch list would not load, so it cannot save a broken section.
 
 [#command-and-prompt-file]
 == The command and the prompt file
@@ -148,13 +164,15 @@ debaser appends only the agent's streaming flags (see <<kinds>>).
 |none; a `command` is required
 |===
 
+`plain` has no built-in call, so a `kind` of `plain` without a `command` is refused when the patch list loads, with the message `harness.command is required when kind is plain`.
 The base allowed set is deliberately small: read, edit, write, glob and grep.
 pi's call grants read, edit and bash; codex and opencode take no allow-list.
 The built-in calls run in the build directory, which holds the merged third-party patches, so they pin what that tree may grant.
 claude loads only your user-level settings (`--setting-sources user`) and starts no MCP servers (`--strict-mcp-config`), so a `.claude/settings.json` or `.mcp.json` inside the build tree cannot widen the tool set, run hooks or start servers.
 codex keeps its sandbox.
 opencode has no flag that skips a project config, so its call runs a private server (`--standalone`) and sets `OPENCODE_CONFIG_PROJECT_DISABLE=1` there, which ignores the build tree's `opencode.json` (commands, MCP servers).
-The flag matters because a plain `opencode run` attaches to the shared background service, whose environment comes from the service process and not from the call, so the env pin alone would be a no-op while a service is running (verified against OpenCode 2.5.1).
+The flag matters because a plain `opencode run` attaches to the shared background service, whose environment comes from the service process and not from the call.
+The env pin alone would be a no-op while a service is running (verified against OpenCode 2.5.1).
 pi's call passes `--no-approve`, which ignores project-local files for the run, so the build tree's `.pi` files stay unloaded whatever pi's saved trust says.
 Without the flag, pi's trust lookup walks up through parent directories, and a build tree inside a repository you trusted would load them (verified against pi 1.9.1).
 A custom `command` runs without these flags and that added environment, and decides itself what it loads.
@@ -298,7 +316,7 @@ A call that ends normally or times out, but whose result debaser rejects, uses u
 A call that exits with a non-zero code, or whose event stream reports a failure, and leaves no acceptable result is different.
 debaser treats the harness as broken and ends its attempts for that problem at once.
 
-debaser also caps the total number of fixes the agent makes in one run.
+debaser also caps the number of fixes the agent commits to the integration branch in one run.
 The cap is `attempts` multiplied by the sum of the recipe steps and the acceptance checks.
 Only the acceptance checks of patches the build does not skip count toward that sum.
 When the agent uses up its attempts at a merge conflict, a failing step, or a failing acceptance check, the run stops with exit 5.
@@ -360,8 +378,10 @@ Give every task entry the `kind` of its agent, or rely on the kind's built-in ca
 
 A task entry names a `command`, a `kind`, or both.
 An entry with only a `kind` runs that kind's built-in call, like the top level.
+An entry that names neither, written `+{}+`, counts as no entry, so the task falls back to the top-level command.
 A task entry holds only `command` and `kind`; any other key there is refused when the patch list loads.
 `timeout` and `attempts` always come from the top level of the `harness` section, for every task.
+The top level can also name no agent at all and carry only the limits; the task entries then run their own agents under those limits.
 
 == When debaser cannot run the agent
 
@@ -382,13 +402,14 @@ At a merge conflict, a failing step, or a failing acceptance check, debaser then
 
 == Add a harness to `patches.json`
 
-Set up a harness when you want debaser to hand a conflict, a failing recipe step, or a failing acceptance check to an agent before it stops for you.
-No debaser command writes the `harness` section, so you add it to `patches.json` in a text editor.
+Set up a harness when you want debaser to hand a conflict, a failing recipe step, a failing acceptance check, or a rebase problem on one of your own branches to an agent instead of you.
+The `debaser config set` command writes the `harness` section and checks what it writes, and a text editor works too.
 `harness` is a key debaser knows, so it is kept when a later command writes the file again.
 
 . Check that the agent's program is on your `PATH`.
 Replace `<agent>` with the program name from your command, for example `claude`.
 For a program given as a path, check instead that the file is executable where <<command-and-prompt-file>> says debaser looks for it.
+`debaser config set harness.kind` without a value lists every kind with its built-in call and whether the program is available.
 +
 Check: the command prints the path of the program.
 +
@@ -398,19 +419,33 @@ command -v <agent>
 ----
 // expect: exit 0
 
-. Open `patches.json` in a text editor.
+. Set the agent with `debaser config set`.
+`debaser config set harness.kind <kind>` runs the kind's built-in call, and `debaser config set harness.command '<command line>'` replaces it with your own command.
+The command value is split into arguments the way a shell splits a command line, so quote the arguments that contain spaces.
+Copy the example for your agent from <<example-commands>>, and adjust the granted tools and permissions.
+When a command is already set, setting the kind keeps the command and prints a warning; `debaser config unset harness.command` removes it and brings the built-in call back.
++
+Check: the harness settings show your agent, and each line says whether the value is set or a built-in default.
++
+[source,bash]
+----
+debaser config
+----
+// expect: contains "harness"
+
+. Set the limits and the per-task agents you need.
+`debaser config set harness.timeout 30m` bounds one call of the agent, and `debaser config set harness.attempts 2` the attempts per problem.
+A task's own agent is `debaser config set harness.tasks.<task>.<leaf>`, with `<task>` one of `conflict`, `check`, `acceptance`, `rebase` and `<leaf>` either `kind` or `command`, for example `debaser config set harness.tasks.rebase.kind pi`.
+`debaser config unset <key>` returns a key to its built-in default.
+
+. Or write the whole section by hand.
+Open `patches.json` in a text editor, add a `harness` key at the top level of the object, next to `patches`, and save the file.
 The command assumes the default xref:overview/concepts.adoc#data-directory[data directory]; with `--dir` or `DEBASER_DIR`, open `<data directory>/patches.json` instead.
 +
 [source,bash]
 ----
 "${EDITOR:-vi}" "$(git rev-parse --git-common-dir)/debaser/patches.json"
 ----
-
-. Add a `harness` key at the top level of the object, next to `patches`.
-Copy the example for your agent from <<example-commands>>, and adjust the granted tools and permissions.
-
-. Save the file and list the patches.
-debaser reads and checks the `harness` section before it prints anything.
 +
 Check: the command lists your patches and reports no error about `harness`.
 +
@@ -421,7 +456,7 @@ debaser list
 // expect: exit 0 and not-contains "harness."
 
 . Build.
-The next conflict, failing recipe step, or failing acceptance check goes to the agent.
+The next conflict, failing recipe step, failing acceptance check, or rebase problem goes to the agent.
 +
 [source,bash]
 ----
