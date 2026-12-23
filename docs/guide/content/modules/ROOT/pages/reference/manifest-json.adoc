@@ -1,25 +1,33 @@
 = `manifest.json`
 
 // Sources:
-// debaser:crates/debaser/src/report/manifest.rs:1-115
-// debaser:crates/debaser/src/core/patchlist.rs:33-71
+// debaser:crates/debaser/src/report/manifest.rs:1-150
+// debaser:crates/debaser/src/core/patchlist.rs:40-78
+// debaser:crates/debaser/src/core/patchlist.rs:286-301
+// debaser:crates/debaser/src/core/paths.rs:133-135,151-153
+// debaser:crates/debaser/src/git/remotes.rs:212-229
+// debaser:crates/debaser/src/plugins/sources/parse.rs:24-30
+// debaser:crates/debaser/src/run/verifyloop.rs:77-83,105,114
+// debaser:crates/debaser/src/steps/isolated.rs:28-46
+// debaser:crates/debaser/src/rebase/rebase.rs:720-757
+// debaser:specs/006-rust-port/data-model.md:124-136
 
 `manifest.json` describes the build that the recipe steps are working on: the upstream commit, the integration commit, and the patches merged into it.
-A project reads it to stamp its build, for example to show the merged patches in a `--version` output.
+A project reads it to stamp its build.
 It lives in debaser's xref:overview/concepts.adoc#data-directory[data directory], next to `patches.json`.
 
 == When debaser writes it
 
 debaser writes the file when the recipe steps start in the build directory, and replaces it on every build.
 Each step gets its path in the environment variable `DEBASER_MANIFEST`.
-A step in a throwaway worktree reads the same file, so its `commit` is the build directory's commit, not the worktree's.
+A step in a throwaway worktree reads the same file, so the file's `commit` is the build directory's commit, not the worktree's.
 The steps on your own branches after a rebase run before debaser writes the file in that run, so they see the previous build's file or none.
-xref:recipe-author/steps.adoc#environment-variables-for-steps[Environment variables for steps] lists the other variables a step gets.
+xref:recipe-author/steps.adoc#environment-variables-for-steps[Environment variables for steps] lists the variables a step gets.
 
 == Keys
 
 The file has format version 2.
-Its keys are `snake_case`, like those of the other files debaser stores.
+Its keys are `snake_case`, like those of `patches.json`.
 
 [cols="1,1,4",options="header"]
 |===

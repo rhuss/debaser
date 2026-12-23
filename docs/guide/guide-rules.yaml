@@ -373,6 +373,27 @@ rules:
       - 'crates/debaser/src/core/upgrade\.rs'
     forbid:
       - '// debaser:src/'
+  # Added for the 2026-12-22 evolve run (Task 28): the page was hand-written
+  # against the Rust tree and had never been through a review, so the rules
+  # pin the fields the target writes (fork_url, pinned, upstream.pin, the
+  # 0.1.x renames from specs/006-rust-port/data-model.md), the
+  # DEBASER_MANIFEST account with its cross-links, and the Rust citations,
+  # and fail on the deleted 0.1.x TypeScript tree (src/).
+  - glob: content/modules/ROOT/pages/reference/manifest-json.adoc
+    require:
+      - 'fork_url'
+      - 'pinned'
+      - 'upstream\.tip'
+      - 'DEBASER_MANIFEST'
+      - '0\.1\.x'
+      - 'example/widget'
+      - 'crates/debaser/src/report/manifest\.rs'
+      - 'crates/debaser/src/core/patchlist\.rs'
+      - 'specs/006-rust-port/data-model\.md'
+      - 'xref:reference/patches-json\.adoc#sources'
+      - 'xref:recipe-author/steps\.adoc#environment-variables-for-steps'
+    forbid:
+      - '// debaser:src/'
   - glob: content/modules/ROOT/pages/reference/recipe-toml.adoc
     require:
       - 'steps_replace'
