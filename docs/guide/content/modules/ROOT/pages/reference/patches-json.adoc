@@ -25,6 +25,7 @@
 // debaser:crates/debaser/src/core/clock.rs:103-106
 // debaser:crates/debaser/src/cli/main.rs:96-154
 // debaser:crates/debaser/src/cli/main.rs:178-193
+// debaser:crates/debaser/src/cli/main.rs:248-253
 // debaser:crates/debaser/src/cli/commands/add.rs:21-110,146-242
 // debaser:crates/debaser/src/cli/commands/remove.rs:45-67
 // debaser:crates/debaser/src/cli/commands/move_cmd.rs:50-58
@@ -213,9 +214,10 @@ If you name upstream with `debaser add --upstream <owner>/<repo>` and the clone 
 |object
 |absent
 |The upstream commit builds start from instead of the branch tip, set by `debaser pin <tag>` or `debaser pin <commit>` and removed by `debaser pin --clear`.
+Anything but an object: `upstream.pin must be an object with a commit and an optional tag`.
 `commit` is the full commit; otherwise: `upstream.pin.commit must be a full commit SHA`.
 `tag` is the tag the pin came from, absent for a commit pin; otherwise: `upstream.pin.tag must be a tag name`.
-Absent, builds follow the head of `upstream.remote`/`upstream.branch`, and the file reads as it did before pins existed.
+Absent or `null`, builds follow the head of `upstream.remote`/`upstream.branch`, and the file reads as it did before pins existed.
 See xref:user/patch-list.adoc#pin-a-release[Pin a release and share the list].
 |===
 
@@ -269,6 +271,7 @@ The value applies to every task, including those in `harness.tasks`; a task entr
 |none: every task uses the top-level `command` and `kind`
 |Keys: `conflict` (merge conflicts), `check` (failing recipe steps), `acceptance` (failing acceptance checks), `rebase` (own-branch rebases).
 Other keys: `harness.tasks.<name> is not a task (conflict, check, acceptance, rebase)`.
+A value that names no entry, such as `[]`, `null`, or a number, reads as no tasks; a non-empty array or string is refused: `harness.tasks.0 is not a task (conflict, check, acceptance, rebase)`.
 Each entry is an object that names a `kind`, a `command`, or both; an entry written `+{}+` counts as none, so the task uses the top-level harness.
 An entry that is not an object: `harness.tasks.<task> must be an object`.
 Any other key in an entry is a limit or a typo and is refused: `harness.tasks.<task>.<key> is not a task setting (kind, command)`.
@@ -359,6 +362,7 @@ debaser reads any value as text.
 |none
 |A full commit SHA: 40 lowercase hex characters.
 Otherwise: `pin must be a full commit SHA`.
+A `null` value reads as no pin.
 See xref:user/patch-list.adoc#pin[Pin a patch].
 
 |`acceptance`
