@@ -1,61 +1,45 @@
 = Reading status
 
 // Sources:
-// debaser:src/cli/main.ts:35
-// debaser:src/cli/main.ts:83-98
-// debaser:src/cli/main.ts:127
-// debaser:src/cli/commands/status.ts:25-35
-// debaser:src/cli/commands/status.ts:36-42
-// debaser:src/cli/commands/status.ts:43-58
-// debaser:src/cli/commands/status.ts:60-164
-// debaser:src/core/errors.ts:1-5
-// debaser:src/cli/main.ts:71
-// debaser:src/rebase/rebase.ts:76-109
-// debaser:src/cli/commands/status.ts:166-173
-// debaser:src/cli/commands/index.ts:83
-// debaser:src/cli/commands/index.ts:145-160
-// debaser:src/core/context.ts:41-52
-// debaser:src/core/tree.ts:16-30
-// debaser:src/core/tree.ts:176-179
-// debaser:src/core/runstate.ts:25
-// debaser:src/core/runstate.ts:71-76
-// debaser:src/core/patchlist.ts:9
-// debaser:src/core/patchlist.ts:117
-// debaser:src/views/config.ts:9-30
-// debaser:src/views/status.ts:6-30
-// debaser:src/views/status.ts:46-159
-// debaser:src/views/list.ts:9-15
-// debaser:src/live/term.ts:68-69
-// debaser:src/live/term.ts:88-92
-// debaser:src/run/where.ts:7-34
-// debaser:src/run/stop.ts:38
-// debaser:src/run/accept.ts:90-93
-// debaser:src/run/accept.ts:101-124
-// debaser:src/report/report.ts:99-101
-// debaser:src/report/report.ts:129-132
-// debaser:src/report/report.ts:216-224
-// debaser:src/report/report.ts:240-254
-// debaser:src/run/finish.ts:60-61,80-85
-// debaser:src/git/merge.ts:18-24
-// debaser:src/git/git.ts:144-147
-// debaser:src/run/fetch.ts:10-21
-// debaser:src/github/gh.ts:3-25
-// debaser:src/github/gh.ts:31-37
-// debaser:src/rebase/rebase.ts:61-62
-// debaser:src/rebase/rebase.ts:91-175
-// debaser:src/rebase/rebase.ts:177-253
-// debaser:README.md:173
-// debaser:README.md:177
-// debaser:crates/debaser/src/cli/commands/status.rs:100-170
-// debaser:crates/debaser/src/views/status.rs:85-135
+// debaser:crates/debaser/src/cli/commands/status.rs:1-2,44-175,177-264,266-608
+// debaser:crates/debaser/src/cli/args.rs:130-276
+// debaser:crates/debaser/src/cli/commands/config.rs:155-215
+// debaser:crates/debaser/src/core/context.rs:128-180
+// debaser:crates/debaser/src/core/errors.rs:8-29,58-72,132-145
+// debaser:crates/debaser/src/publish/observed.rs:1-17,38-108
+// debaser:crates/debaser/src/publish/mod.rs:51-115,340-370
+// debaser:crates/debaser/src/publish/summary.rs:30-38
+// debaser:crates/debaser/src/run/base.rs:84-130,259-302
+// debaser:crates/debaser/src/views/config.rs:1-64
+// debaser:crates/debaser/src/core/tree.rs:22-36,94-112,304-336
+// debaser:crates/debaser/src/core/runstate.rs:761-766,868-881
+// debaser:crates/debaser/src/core/lock.rs:147-155
+// debaser:crates/debaser/src/run/where.rs:12-52,82-92
+// debaser:crates/debaser/src/views/status.rs:17-76,103-214,254-628
+// debaser:crates/debaser/src/run/fetch.rs:130-140,361-370
+// debaser:crates/debaser/src/run/merged_state.rs:18-36
+// debaser:crates/debaser/src/views/list.rs:13-33
+// debaser:crates/debaser/src/views/names.rs:45-158
+// debaser:crates/debaser/src/git/merge.rs:41-90
+// debaser:crates/debaser/src/git/query.rs:391-410
+// debaser:crates/debaser/src/run/known.rs:17-40
+// debaser:crates/debaser/src/plugins/sources/parse.rs:38-46
+// debaser:crates/debaser/src/rebase/select.rs:27-91,129-263,281-493
+// debaser:crates/debaser/src/rebase/push.rs:208-266,295-299,416-437
+// debaser:crates/debaser/src/report/report.rs:284-300,385-392,852-882,912-1008,1141-1154
+// debaser:crates/debaser/src/run/accept.rs:185-264
+// debaser:crates/debaser/src/run/stop.rs:82-95
+// debaser:crates/debaser/src/rebase/fix_block.rs:66-148
+// debaser:crates/debaser/src/rebase/own_block.rs:196-216,244-368
+// debaser:crates/debaser/src/rebase/origin_copy.rs:469-484
+// debaser:crates/debaser/src/rebase/fixes.rs:27-105
+// debaser:crates/debaser/src/cli/commands/push.rs:245-267
+// debaser:crates/debaser/src/git/remotes.rs:53-60
+// debaser:crates/debaser/src/cli/commands/mod.rs:315-330
+// debaser:crates/debaser/src/github/gh.rs:59-152
+// debaser:crates/debaser/src/cli/main.rs:95-99
+// debaser:README.md:204-210
 // visual:status
-// debaser:crates/debaser/src/views/status.rs:230-433
-// debaser:crates/debaser/src/cli/commands/status.rs:40-130
-// debaser:crates/debaser/src/rebase/own_block.rs:1-403
-// debaser:crates/debaser/src/views/status.rs:168-580
-// debaser:crates/debaser/src/cli/commands/status.rs:300-380,485-500
-// debaser:crates/debaser/src/rebase/fix_block.rs:120-150
-// debaser:crates/debaser/src/views/names.rs:1-158
 
 `debaser status` tells you how each patch stands against the latest upstream you have, without touching your branches or the build directory.
 Run it before a build to see which patches will merge cleanly, after a stop to see where the run is, or any time you wonder how far upstream has moved.
@@ -67,11 +51,11 @@ xref:overview/concepts.adoc[Key concepts] defines the terms, and xref:user/first
 
 Plain `debaser status` never changes your clone, the build directory, or debaser's files.
 It reports on the build directory but never creates it.
-Only `--fetch` writes anything: Git's copy of the upstream branch and, when the patch list has a publish target, what debaser saw of the published branch.
+Only `--fetch` writes anything: Git's copy of the upstream branch, under a pin also the pinned commit and its tag, and, when the patch list has a publish target, what debaser saw of the published branch.
 That record is `published.json` in the data directory and the ref `refs/debaser/published_head`, plus Git's copy of the published branch when the publish remote fetches from the repository it pushes to.
 Without `--fetch`, it works from what Git already has (see <<fetch>>).
 
-Commands that change your clone or debaser's files take a lock in the data directory: `add`, `remove`, `build`, `rebase`, `continue`, `rollback`, `publish`, `push`, and `trust`.
+Commands that change your clone or debaser's files take a lock in the data directory: `add`, `remove`, `move`, `build`, `rebase`, `continue`, `rollback`, `publish`, `push`, `trust`, and `pin`, and so do `config set` and `config unset`.
 `debaser status` takes no lock, so it never waits for these commands, never blocks them, and you can run it during a build.
 When a publish records a newer head while `debaser status --fetch` fetches the published branch, the fetch records nothing, and the publish's record stays.
 
@@ -113,7 +97,8 @@ When the build directory has modified tracked files, `debaser status` lists up t
 
 === The status line
 
-The next line starts with `debaser` and names the state of the run, then the upstream ref and its short commit id, separated by `·`:
+The next line starts with `debaser` and names the state of the run, then the upstream ref and its short commit id, separated by `·`.
+A pinned list names the pin instead of the tip (see <<pinned>>).
 
 [source,text]
 ----
@@ -141,7 +126,7 @@ When that command is in the middle of a run, the state adds `while <where>`.
 
 When a run is stopped, or another command holds the lock, indented lines below the status line add detail:
 
-* `started` gives the time the run started.
+* `started` gives the time the run, or the locking command, started.
 * `report` gives the run's report directory, for a stopped run and for a locking command that is in the middle of a run.
 * `next` gives the commands that go on from a stopped run, for example `debaser continue, or debaser rollback`.
 It is left out while another command holds the lock.
@@ -178,7 +163,8 @@ With a publish target, the next line says where the published branch stands, as 
 
 xref:user/publish.adoc[Publishing to an append-only branch] explains publishing and consent.
 
-When the upstream branch has not been fetched yet, the status line has no upstream part, and a single line follows: `<remote>/<branch> not fetched yet; build to check patches`.
+Without a pin, when the upstream branch has not been fetched yet, the status line has no upstream part, and a single line follows: `<remote>/<branch> not fetched yet; build to check patches`.
+Under a pin the same line follows while the pinned commit is missing, below the status line that names the pin (see <<pinned>>).
 `debaser status` then prints no patch table.
 It also prints no table when the patch list exists but holds no patches.
 
@@ -190,17 +176,17 @@ The count is the number of commits on the upstream branch tip that the pin does 
 They are information: a pinned build never takes them, and the count never advances the commit a pinned build starts from, so nothing needs to be done about them.
 A pull request or a fork branch based on a newer upstream can still bring such commits along, with a warning that names them.
 `, off the tracked branch` follows when the pin is not on the upstream branch, such as a tag on a release branch.
-Before the pinned commit was fetched, for example right after `debaser import`, the line ends in `not fetched yet` and the patch checks wait; `status --fetch` fetches the pin.
+While the pinned commit is not in your clone, the line ends in `not fetched yet` and the patch checks wait; `status --fetch` fetches the pin.
 
 The patch checks run against the pinned commit.
-A pull request that upstream merged after the pin is still needed by a pinned build, and its UPSTREAM column says `merged upstream after the pin`.
+A patch that upstream merged after the pin is still needed by a pinned build, and its UPSTREAM column says `merged upstream after the pin` instead of the merge result.
 
 In `status --json`, `upstream.pin` holds `commit`, `tag`, `newerCommits` and `onBranch`, only when the list is pinned; `upstream.tip` stays the branch tip.
 
 === Upstream commits since the last build
 
 Above the table, a line counts the upstream commits since the last build, for example `3 upstream commits since the last build`.
-debaser counts from the point where the integration branch meets the upstream branch (their merge base) to the upstream tip, leaving out merge commits.
+debaser counts from the point where the integration branch meets the upstream branch (their merge base) to the upstream tip, leaving out merge commits; under a pin, the pinned commit plays the upstream tip.
 Before the integration branch exists, the line reads `no build yet`.
 
 [#table]
@@ -265,9 +251,10 @@ a|The pull request's state as `gh` reports it, in lowercase.
 * `not a PR`: the patch is not a pull request.
 
 |BEHIND
-a|The number of upstream commits since the patch's base, the point where the patch's commit meets upstream (their merge base).
+a|The number of upstream commits the patch lacks.
+With one merge base, that is the count since the patch's base, the point where the patch's commit meets upstream (their merge base).
 Merge commits do not count.
-A `?` means debaser has no commit for the patch, or no merge base with upstream.
+A `?` means debaser has no commit for the patch.
 
 |CHECKS
 a|The result of the recipe steps in the last build, for this patch.
@@ -450,7 +437,7 @@ The object has these keys:
 |The header's facts: `dir` (data directory), `patchList`, `localRecipe` (a path or `null`), and `tree`, the build directory with `path`, `recorded`, `exists`, `ours`, `inPlace`, `branch`, and `modified`; with a publish target also `publish`, with `remote` and `branch`.
 
 |`run`
-|The stopped run with `where`, `next`, `startedAt`, and `report`, or `null`.
+|The run, when one is stopped or a locking command is in the middle of one, with `where`, `next`, `startedAt`, and `report`, or `null`.
 
 |`running`
 |The command holding the lock with `command`, `pid`, and `startedAt`, or `null`.
@@ -509,6 +496,10 @@ When the agent's fixes are still on such a branch, `fixes` lists their full comm
 
 |`acceptance`
 |The PATCH CHECK value; `none` for a patch without an acceptance check, and `null` for a check without a result yet.
+
+|`mergedAfterPin`
+|Only for a patch that upstream merged after the pin, in a pinned list: `true`.
+Other patches have no such key.
 |===
 
 xref:user/headless.adoc[Running headless] shows how to use the JSON output in scripts.
