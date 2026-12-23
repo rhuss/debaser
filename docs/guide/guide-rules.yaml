@@ -61,6 +61,23 @@ rules:
       - 'xref:user/install\.adoc'
       - 'xref:user/first-build\.adoc'
       - 'xref:user/stops\.adoc'
+      - '^// why:problem@'
+      - '^// why:outcome@'
+      - '^// why:use-cases@'
+      - 'xref:user/publish\.adoc'
+      - '\{debaser-git-min\}'
+    forbid:
+      - '\bBun\b'
+    require_order:
+      - 'xref:user/install\.adoc'
+      - 'xref:user/first-build\.adoc'
+      - 'xref:user/patch-list\.adoc'
+      - 'xref:user/build-directory\.adoc'
+      - 'xref:user/stops\.adoc'
+      - 'xref:user/status\.adoc'
+      - 'xref:user/own-branches\.adoc'
+      - 'xref:user/headless\.adoc'
+      - 'xref:user/publish\.adoc'
   - glob: content/modules/ROOT/pages/recipe-author/index.adoc
     require:
       - 'xref:recipe-author/recipes\.adoc'
