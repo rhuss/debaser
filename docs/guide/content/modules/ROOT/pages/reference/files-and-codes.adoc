@@ -100,6 +100,10 @@ debaser removes it when a build or rebase run finishes, after a rollback, and wh
 They release it when they end.
 The next command takes over a lock whose process no longer runs.
 
+|`run.lock`
+|Decides which command holds the run lock: that command keeps the operating system's file lock on it, so two commands cannot take over the same stale `lock`.
+debaser never deletes this file.
+
 |`timings.json`
 |`version` (`2`) and `runs`, the durations of the last 20 finished runs, which debaser's time estimates read.
 
@@ -517,6 +521,11 @@ While it exists, the branch's push is pending, so a branch whose fixes you rejec
 
 |`refs/heads/<branch>-prev`
 |The previous build: the integration branch's tip at the start of the last finished build; deleted when the branch did not exist at that start
+
+|`refs/debaser/taken_over/<name>`
+|A mark on `<branch>` or `<branch>-prev` when `config set branch` or `config unset branch` accepted a name whose refs already existed.
+`debaser build` compares the marked commits with the upstream it fetched before it resets the branch or replaces its backup.
+A finished build moves the mark from the branch to its backup, or deletes the backup's mark.
 
 |`refs/debaser/last_build`
 |Only with a publish target: the integration branch tip of the last build debaser finished (after its after-install command), or the build `debaser rollback` restored; `debaser publish` publishes the integration branch only when its tip is this commit

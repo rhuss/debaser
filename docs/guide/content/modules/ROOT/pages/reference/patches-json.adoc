@@ -489,7 +489,10 @@ The first add creates the file with `$schema`, `"version": 2`, `upstream`, `"bra
 |When the patch list has no `tree`: they record the default build directory.
 |===
 
-Every writer rewrites the whole file from the patch list as debaser holds it, plus the command's change.
+`config set` and `config unset` change only the selected key.
+The rest of the file stays as you wrote it, including the layout, keys debaser does not know, and your own `$schema`.
+
+Every other writer rewrites the whole file from the patch list as debaser holds it, plus the command's change.
 Your original text is not kept:
 
 * Keys debaser does not know are dropped, at the top level and inside entries.

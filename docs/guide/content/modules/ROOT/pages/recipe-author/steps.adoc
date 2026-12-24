@@ -245,12 +245,14 @@ It gives no summary and no failing tests.
 |===
 
 A step that fails runs once more, in case the failure is flaky.
-The rerun is narrowed to the failing test files when both of these hold:
+The rerun is narrowed to the failing test files when all of these hold:
 
 * The parser names the failing test files.
 Only `bun-test` does, and only when every failure names its file and bun reports no error outside the failing tests.
 `tsc` names the files with type errors, which are not test files to rerun.
 `cargo-test` never narrows, because cargo selects tests by name, not by file.
+* Every name is a relative path inside the build directory: it does not start with `-` or `/` and has no `..` part.
+The names come from the step's log, which a merged patch can write to.
 * `run` has `+{tests}+` as an argument of its own.
 
 Otherwise the rerun runs the whole command again.
