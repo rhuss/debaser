@@ -522,8 +522,11 @@ mod tests {
     #[test]
     fn the_homebrew_formula_declares_git_and_tests_the_installed_command() {
         let formula = render_template("homebrew/debaser.rb.tmpl");
-        assert!(formula.contains("depends_on \"git\""));
-        assert!(formula.contains("license \"MIT\""));
+        // The order `brew audit` asks for.
+        assert!(in_order(
+            &formula,
+            &["license \"MIT\"", "depends_on \"git\"", "on_macos do"]
+        ));
         assert!(in_order(&formula, &["def install", "bin.install", "=> \"debaser\""]));
         assert!(in_order(&formula, &["test do", "debaser --version", "end"]));
     }
