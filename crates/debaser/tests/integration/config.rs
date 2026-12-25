@@ -1348,6 +1348,60 @@ fn the_backup_a_first_build_makes_of_a_taken_over_branch_is_compared_by_the_next
     }
 }
 
+/// Without a finished build, `<branch>-prev` is not debaser's backup but the
+/// user's own ref: a rollback to it would drop the commits of the branch (issue #27).
+#[test]
+fn rollback_keeps_a_taken_over_branch_no_build_has_finished_on() {
+    let mut w = world();
+    branch(&mut w, "mine", &[("mine.txt", "mine\n")]);
+    configure_tree(&w, &["mine"], Extra::default());
+    let before = git(&w, &w.clone, &["rev-parse", "upstream/main"]);
+    let theirs = upstream_moves(&mut w, &[("theirs.txt", "theirs\n")]);
+    git(&w, &w.clone, &["fetch", "-q", "upstream"]);
+    git(&w, &w.clone, &["branch", "release", &theirs]);
+    git(&w, &w.clone, &["branch", "release-prev", &before]);
+    assert_eq!(run(&mut w, &["config", "set", "branch", "release"]).code, 0);
+    let refs = git(&w, &w.clone, &["for-each-ref"]);
+    let worktrees = git(&w, &w.clone, &["worktree", "list"]);
+    for _ in 0..2 {
+        let back = run(&mut w, &["rollback"]);
+        assert_eq!(back.code, 1, "{}", back.all());
+        assert!(
+            back.err.contains("no build has finished on release yet"),
+            "{}",
+            back.all()
+        );
+        assert_eq!(git(&w, &w.clone, &["for-each-ref"]), refs);
+        assert_eq!(git(&w, &w.clone, &["worktree", "list"]), worktrees);
+        assert!(state(&w).is_none());
+    }
+}
+
+/// The first finished build makes the branch it took over the backup, whose
+/// mark stays: a rollback brings the user's own branch back (issue #27).
+#[test]
+fn rollback_after_the_first_build_on_a_taken_over_branch_brings_it_back() {
+    let mut w = world();
+    branch(&mut w, "mine", &[("mine.txt", "mine\n")]);
+    configure_tree(&w, &["mine"], Extra::default());
+    let theirs = git(&w, &w.clone, &["rev-parse", "upstream/main"]);
+    git(&w, &w.clone, &["branch", "release", &theirs]);
+    git(&w, &w.clone, &["branch", "release-prev", &theirs]);
+    assert_eq!(run(&mut w, &["config", "set", "branch", "release"]).code, 0);
+    let built = run(&mut w, &["build"]);
+    assert_eq!(built.code, 0, "{}", built.all());
+    assert_ne!(git(&w, &w.clone, &["rev-parse", "release"]), theirs);
+    let marks = git(
+        &w,
+        &w.clone,
+        &["for-each-ref", "--format=%(refname)", "refs/debaser/taken_over/"],
+    );
+    assert_eq!(marks, "refs/debaser/taken_over/release-prev");
+    let back = run(&mut w, &["rollback"]);
+    assert_eq!(back.code, 0, "{}", back.all());
+    assert_eq!(git(&w, &w.clone, &["rev-parse", "release"]), theirs);
+}
+
 /// A mark a finished build left behind (an older version knows none) must not
 /// make the builds after it refuse debaser's own branch.
 #[test]

@@ -19,6 +19,7 @@ use crate::recipes::load::load_recipe;
 use crate::report::report::prune;
 use crate::run::common::{install_path, new_report_dir, replace_file, save, short, step_vars};
 use crate::run::rebase_phase::rollback_rebase;
+use crate::run::taken_over;
 use crate::steps::commands::{expand, word};
 use crate::steps::install::mark_installed;
 use crate::steps::run::{StepRun, run_step};
@@ -245,6 +246,7 @@ fn without_tree(ctx: &Context, mut run: RunState) -> Result<Outcome> {
 /// and the installed artifact's `.prev` copy.
 fn restore_previous(ctx: &mut Context) -> Result<Outcome> {
     let list = ctx.list_of()?.clone();
+    taken_over::refuse_rollback(&ctx.home, &list.branch)?;
     load_recipe(ctx, None, false)?;
     // Where the artifact would be, before anything is checked or created.
     let planned = install_path(ctx, &tree_path(ctx, &ctx.snapshot()?.fresh())?.0)?;

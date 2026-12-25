@@ -100,7 +100,8 @@ pub fn settle(repo: &Path, branch: &str) {
         None if there.contains(&prev) => updates.push(delete(prev)),
         None => return,
     }
-    // Marks that stay only make a later build compare once more.
+    // Marks that stay make a later build compare once more, and a rollback
+    // refuse until a build has settled them.
     update_refs(repo, &updates);
 }
 
@@ -112,6 +113,22 @@ fn taken(ctx: &Context, list: &PatchList) -> Vec<String> {
         .filter(|n| there.contains(&refs::taken_over(n)))
         .filter(|n| rev_parse(&ctx.home, &refs::branch(n)).is_some())
         .collect()
+}
+
+/// Refuses a rollback while `branch` itself is marked: no build has finished on
+/// it, so its `-prev` is no backup of it but a ref that was there before, and
+/// going back to that would drop the commits of the branch (issue #27). A mark
+/// on `<branch>-prev` alone is what [`settle`] leaves after the first finished
+/// build: that backup is the user's own branch, and a rollback brings it back.
+pub fn refuse_rollback(repo: &Path, branch: &str) -> Result<()> {
+    if !marks(repo).contains(&refs::taken_over(branch)) {
+        return Ok(());
+    }
+    let branch = printable(branch);
+    Err(Error::explained(
+        format!("nothing to roll back to: no build has finished on {branch} yet"),
+        vec!["  a build has to finish first; nothing was changed".into()],
+    ))
 }
 
 fn hints(name: &str, list: &PatchList) -> Vec<String> {
