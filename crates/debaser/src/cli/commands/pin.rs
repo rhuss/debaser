@@ -99,7 +99,7 @@ pub fn run(ctx: &mut Context, o: &Options) -> Result<Outcome> {
                 )));
             }
             drop_tags(&ctx.repo, None);
-            patchlist::save(&ctx.dir, &list)?;
+            patchlist::save_pin(&ctx.dir, None)?;
             format!("cleared the pin; following {name}")
         } else {
             format!("not pinned; following {name}")
@@ -141,8 +141,8 @@ pub fn run(ctx: &mut Context, o: &Options) -> Result<Outcome> {
             String::new()
         }
     );
+    patchlist::save_pin(&ctx.dir, Some(&pin))?;
     list.upstream.pin = Some(pin);
-    patchlist::save(&ctx.dir, &list)?;
     ctx.list = Some(list.clone());
     Ok(state(line, &list, &name))
 }

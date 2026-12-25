@@ -17,7 +17,8 @@ pub const DEFAULT_ATTEMPTS: u64 = 3;
 /// The most attempts the runner can count.
 pub const MAX_ATTEMPTS: u32 = u32::MAX;
 use crate::core::errors::{Error, Result};
-use crate::core::json::{js_number_string, require_version, write_atomic, write_json_atomic};
+use crate::core::json::{js_number_string, require_version, to_value, write_atomic, write_json_atomic};
+use crate::core::json_edit;
 use crate::core::paths::Paths;
 use crate::core::text::visible;
 use crate::plugins::harness::registry as harness_registry;
@@ -469,6 +470,42 @@ pub fn edit(dir: &Path, change: impl FnOnce(&str) -> Result<String>) -> Result<(
     write_atomic(&path, changed.as_bytes())
 }
 
+fn no_object() -> Error {
+    Error::msg("the patch list is not a JSON object")
+}
+
+/// Records `tree` as the build directory in the patch list in `dir`, and
+/// changes nothing else in the file (issue #28).
+pub fn save_tree(dir: &Path, tree: &str) -> Result<()> {
+    edit(dir, |text| {
+        json_edit::set(text, &["tree"], &tree.into(), field_order).ok_or_else(no_object)
+    })
+}
+
+/// Records `pin` as the upstream pin in the patch list in `dir`, or none, and
+/// changes nothing else in the file: in a pin that is there, only its commit
+/// and its tag (issue #28).
+pub fn save_pin(dir: &Path, pin: Option<&UpstreamPin>) -> Result<()> {
+    const PIN: [&str; 2] = ["upstream", "pin"];
+    const COMMIT: [&str; 3] = ["upstream", "pin", "commit"];
+    const TAG: [&str; 3] = ["upstream", "pin", "tag"];
+    edit(dir, |text| {
+        let Some(pin) = pin else {
+            return json_edit::remove(text, &PIN).ok_or_else(no_object);
+        };
+        let raw: Value = serde_json::from_str(text).map_err(|e| Error::msg(e.to_string()))?;
+        if !raw["upstream"]["pin"].is_object() {
+            return json_edit::set(text, &PIN, &to_value(pin), field_order).ok_or_else(no_object);
+        }
+        let text = json_edit::set(text, &COMMIT, &pin.commit.as_str().into(), field_order).ok_or_else(no_object)?;
+        match &pin.tag {
+            Some(tag) => json_edit::set(&text, &TAG, &tag.as_str().into(), field_order),
+            None => json_edit::remove(&text, &TAG),
+        }
+        .ok_or_else(no_object)
+    })
+}
+
 /// The keys of the object at `path` in the order [`save`] writes them.
 pub fn field_order(path: &[&str]) -> &'static [&'static str] {
     match path {
@@ -485,6 +522,8 @@ pub fn field_order(path: &[&str]) -> &'static [&'static str] {
             "patches",
             "retired",
         ],
+        ["upstream"] => &["repo", "remote", "branch", "pin"],
+        ["upstream", "pin"] => &["commit", "tag"],
         ["harness"] => &["command", "kind", "timeout", "attempts", "tasks"],
         ["harness", "tasks"] => &HARNESS_TASKS,
         ["harness", "tasks", _] => &["command", "kind"],

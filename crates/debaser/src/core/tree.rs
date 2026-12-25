@@ -179,8 +179,10 @@ fn record_default(ctx: &mut Context, main: &Path) -> Result<()> {
     let Some(list) = ctx.list.as_mut() else {
         return Ok(());
     };
-    list.tree = Some(default_tree(main));
-    patchlist::save(&ctx.dir, list)
+    let tree = default_tree(main);
+    patchlist::save_tree(&ctx.dir, &tree)?;
+    list.tree = Some(tree);
+    Ok(())
 }
 
 /// Checks the build directory before a run changes the integration branch and
@@ -376,6 +378,8 @@ mod tests {
                 branch: "main".into(),
                 pin: None,
             }));
+            // As every command finds it: the list in memory is the one on disk.
+            patchlist::save(&ctx.dir, ctx.list.as_ref().unwrap()).unwrap();
             (ctx, buf)
         }
         fn default_path(&self) -> PathBuf {
