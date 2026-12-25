@@ -337,6 +337,7 @@ fn a_second_step_failing_for_the_same_clash_is_attributed_without_a_search() {
         [
             "running test on the tree before the fix",
             "running test with b and a on upstream",
+            "running test at the merge of b",
             "running test at the merge of d",
             "running test with b alone on upstream",
         ]

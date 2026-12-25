@@ -640,7 +640,7 @@ pub fn clash_groups(attribution: &[Attribution]) -> Vec<ClashGroup> {
 mod tests {
     use super::*;
     use crate::cli::output::Captured;
-    use crate::core::runstate::{Fix, FixBy};
+    use crate::core::runstate::{Fix, FixBy, StopFailure};
     use crate::git::git::tests::Repo;
     use crate::live::events::{AttributePhase, RunEvent};
     use crate::recipes::format::{ParserName, Step};
@@ -1860,16 +1860,19 @@ exit $code
                 [
                     &format!("running test on the tree before the fix{only}"),
                     "running test with b and a on upstream",
+                    "running test at the merge of b",
                     "running test at the merge of d",
                     "running test with b alone on upstream",
                 ]
             );
-            assert!(w.said().len() < searched, "{searched}");
+            // Bisecting four merges takes no more than the two runs here.
+            let saved = if only.is_empty() { 0 } else { 2 };
+            assert_eq!(w.said().len() + saved, searched);
         }
     }
 
     #[test]
-    fn a_second_failure_by_the_same_drift_takes_three_runs() {
+    fn a_second_failure_by_the_same_drift_is_not_searched_again() {
         let mut w = four("attribute-again-drift", "", full_step(&["d"]));
         let log = w.log("trouble\n");
         after(&mut w, &[drift("d")]);
@@ -1879,6 +1882,7 @@ exit $code
             [
                 "running test on the tree before the fix",
                 "running test with d alone on upstream",
+                "running test at the merge of d",
                 "running test at the merge of a",
             ]
         );
@@ -1945,6 +1949,55 @@ exit $code
         }
     }
 
+    /// What was found before still fails on bare upstream, but c, merged before
+    /// it, answers that by now: b brought this failure in.
+    #[test]
+    fn an_earlier_result_another_patch_masks_is_not_taken_over() {
+        for (i, (group, earlier)) in [
+            ("[ -e d.txt ]", vec![drift("d")]),
+            ("[ -e a.txt ] && [ -e d.txt ]", pair("a", "d")),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let condition = format!("! {{ {group} && [ ! -e c.txt ]; }} && [ ! -e b.txt ]");
+            let whole = step(
+                "test",
+                &format!("{condition} || {{ echo 'trouble in a.txt and d.txt'; exit 1; }}"),
+            );
+            for (kind, step) in [("tests", bun_step()), ("step", whole)] {
+                let tests = format!("t a.txt d.txt|{condition}\n");
+                let mut w = four(&format!("attribute-masked-{i}-{kind}"), &tests, step);
+                let log = w.log("x.test.ts:\ntrouble in a.txt and d.txt\n(fail) t a.txt d.txt [1ms]\n");
+                assert_eq!(w.attribute("test", &log), found(&[drift("b")]), "{kind}");
+                after(&mut w, &earlier);
+                assert_eq!(
+                    w.attribute("test", &log),
+                    found(&[drift("b")]),
+                    "{kind} after {earlier:?}"
+                );
+            }
+        }
+    }
+
+    /// At a stop the failure it stopped at is attributed first, then the
+    /// fixes made before it.
+    #[test]
+    fn what_a_stop_was_attributed_to_is_tried_for_the_fixes_before_it() {
+        let mut w = four("attribute-after-stop", "", full_step(&["a", "b"]));
+        let log = w.log("trouble in a.txt and b.txt\n");
+        w.run.stop_failure = Some(StopFailure {
+            step: "typecheck".into(),
+            acceptance: None,
+            head: String::new(),
+            log: String::new(),
+            attribution: pair("a", "b"),
+            unattributed: None,
+        });
+        assert_eq!(w.attribute("test", &log), found(&pair("a", "b")));
+        assert_eq!(w.said()[1], "running test with b and a on upstream");
+    }
+
     #[test]
     fn a_failing_run_before_the_known_merge_is_searched_even_when_another_test_failed_there() {
         // At a the file does not load, so whether `t` failed there is not known.
@@ -1981,10 +2034,11 @@ exit $code
         after(&mut w, &pair("a", "b"));
         let log = w.log("x.test.ts:\nerror: a.txt and b.txt\n(fail) t a.txt b.txt [1ms]\n");
         let heard = live(&mut w, "test", &log);
-        let expected: [Progress; 7] = [
+        let expected: [Progress; 8] = [
             (None, "", "", None),
             (Some(Reproduce), "", "", None),
             (Some(Pair), "b", "a", None),
+            (Some(Search), "b", "", None),
             (Some(Search), "d", "", None),
             (Some(Search), "c", "", Some((1, 4))),
             (Some(Search), "a", "", Some((2, 4))),
@@ -1993,8 +2047,8 @@ exit $code
         let events: Vec<RunEvent> = heard.iter().map(|(event, _)| event.clone()).collect();
         assert_eq!(events, expected.map(|p| progress("test", p)));
         let took = durations(&w);
-        // The merge of d has run, so three of the four are left at first.
-        let runs = [1.0, 1.0, 3.0, 2.0, 1.0];
+        // The merges of b and d have run, so two of the four are left at first.
+        let runs = [1.0, 1.0, 1.0, 2.0, 1.0, 1.0];
         let left: Vec<Option<f64>> = heard[2..].iter().map(|(_, left)| *left).collect();
         let expected: Vec<Option<f64>> = runs.iter().zip(&took).map(|(n, ms)| Some(n * ms)).collect();
         assert_eq!(left, expected);

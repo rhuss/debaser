@@ -12,12 +12,17 @@ use crate::live::events::AttributePhase;
 use crate::steps::isolated::Isolated;
 
 /// The patches each earlier result of `run` names together, by their places in
-/// `merged`, in order: one that is drift, or the members of a clash. A failed
+/// `merged`, in order: one that is drift, or the members of a clash. The
+/// results are those of its fixes and of the failure it stopped at. A failed
 /// acceptance check names its own patch without an attribution.
 fn groups(run: &RunState, merged: &[Merged]) -> Vec<Vec<usize>> {
     let mut groups: Vec<Vec<usize>> = Vec::new();
-    let earlier = run.fixes.iter().filter(|fix| fix.acceptance.is_none());
-    for found in earlier.filter_map(|fix| fix.attribution.as_ref()) {
+    let fixes = run.fixes.iter().filter(|fix| fix.acceptance.is_none());
+    let stopped = run.stop_failure.iter().filter(|stop| stop.acceptance.is_none());
+    let earlier = fixes
+        .filter_map(|fix| fix.attribution.as_ref())
+        .chain(stopped.map(|stop| &stop.attribution));
+    for found in earlier {
         let drift = found.iter().filter(|a| a.kind == AttributionKind::BuildDrift);
         let named = drift
             .map(|a| vec![a.patch.clone()])
@@ -37,13 +42,16 @@ fn groups(run: &RunState, merged: &[Merged]) -> Vec<Vec<usize>> {
 impl Search<'_> {
     /// For each counting test the merge it came in with, when that is the last
     /// one of a group an earlier attribution found: the test fails with the
-    /// group, and the step passes at the merge before, which also rules out
-    /// that one of its other patches is to blame without the last.
+    /// group on upstream and at that merge, and the step passes at the merge
+    /// before. The group alone decides nothing: a patch merged before can keep
+    /// it from failing by now, and one of its other patches can be to blame
+    /// without the last.
     ///
-    /// As the bisection does, this takes a test that passes at a merge as
-    /// passing at the ones before it. Whatever is less clear is left to the
-    /// search: a merge before that fails in any way, a group that does not
-    /// merge cleanly, or a clash with a patch that is no candidate this time.
+    /// Only a test that failed at an earlier merge and passed again at the one
+    /// before is found elsewhere by the walk, which takes the first failure.
+    /// Whatever is less clear is left to the search: a merge before that fails
+    /// in any way, a group that does not merge cleanly, or a clash with a patch
+    /// that is no candidate this time.
     pub(super) fn try_earlier(&mut self, candidates: &[bool]) -> Result<Vec<Option<usize>>> {
         let tests = match &self.counting {
             Counting::Tests { tests, .. } => tests.len(),
@@ -59,13 +67,17 @@ impl Search<'_> {
             if open.is_empty() || !others.iter().all(|other| candidates[*other]) {
                 continue;
             }
-            let failing = match others {
+            let with_group = match others {
                 [] => self.alone(&merged[last], &open)?,
                 [other] => self.pair(&merged[last], &merged[*other], None, None, &open)?,
-                // No pair of these failed before, so the merge itself is tried.
-                _ => self.at_known_merge(&merged[last], &open)?,
+                // No pair of these failed before: only the merge can tell.
+                _ => Some(open),
             }
             .unwrap_or_default();
+            if with_group.is_empty() {
+                continue;
+            }
+            let failing = self.at_known_merge(&merged[last], &with_group)?.unwrap_or_default();
             if failing.is_empty() || !self.passes_before(last)? {
                 continue;
             }

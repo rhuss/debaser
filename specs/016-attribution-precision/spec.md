@@ -26,7 +26,7 @@ This feature finds the merge that brought the failure in, using only the failing
 
 ### Session 2026-12-25
 
-- Q: Two steps often fail in one build for the same reason ([issue #29](https://github.com/rhuss/debaser/issues/29)). Is the second failure searched from scratch? → A: No. The patches an earlier attribution of the run named are tried first, and only runs of the new failure decide whether they apply (FR-020). The result is the one the search gives.
+- Q: Two steps often fail in one build for the same reason ([issue #29](https://github.com/rhuss/debaser/issues/29)). Is the second failure searched from scratch? → A: No. The patches an earlier attribution of the run named are tried first, and only runs of the new failure decide whether they apply (FR-020). The result is the one the search gives, except for a test that failed at an earlier merge, passed again and then came back: the search names the first merge, the earlier result the last one.
 
 ## User Scenarios & Testing
 
@@ -115,7 +115,7 @@ As a user watching a build, I see which merge is being tried and when attributio
 - **FR-018**: When a counting test fails at no merge, or bisection ends after the last merge, the merged patches that touch a file the failure names MUST be handed off for that test as one `build-clash`, without further runs. If there is only one, it MUST name the other merged patches. If there is none, or only one patch was merged, nothing MUST be handed off.
 - **FR-019**: When nothing is handed off, `report.md` and the agent prompt of a stop MUST give the actual reason: the failure did not reproduce, or no merged patch touches a file it names.
 
-- **FR-020**: After the reproduction and before the search of FR-004 or FR-005, attribution MUST try each group of patches that an earlier attribution of the same run found: one patch that is drift, or the members of a clash. For each counting test, the last merged patch of the group is the found patch when the test fails with the group and the step passes at the merge before that patch. The group is run as one patch alone (FR-006), as a pair (FR-007), or, with more members, at the merge of its last patch. A clash is skipped when one of its other members is no candidate for this failure. A merge before that fails in any way, or a group that does not merge cleanly, decides nothing. Every counting test this leaves open MUST be searched for as without an earlier result, and FR-006 to FR-008 apply to every found patch either way.
+- **FR-020**: After the reproduction and before the search of FR-004 or FR-005, attribution MUST try each group of patches that an earlier attribution of the same run found: one patch that is drift, or the members of a clash. For each counting test, the last merged patch of the group is the found patch when the test fails with the group on upstream and at the merge of that patch, and the step passes at the merge before it. The group is run as one patch alone (FR-006) or as a pair (FR-007); with more members, only the two merges are run. A clash is skipped when one of its other members is no candidate for this failure. A merge before that fails in any way, or a group that does not merge cleanly, decides nothing. Every counting test this leaves open MUST be searched for as without an earlier result, and FR-006 to FR-008 apply to every found patch either way.
 - **FR-021**: One attribution MUST NOT run the step twice on the same patches: the search and the checks after it use what the runs of FR-020 showed. These runs are not announced again, and the remaining time leaves them out.
 
 ### Key Entities
@@ -135,7 +135,7 @@ As a user watching a build, I see which merge is being tried and when attributio
 - **SC-005**: A complete attribution (reproduce, search, drift check, pair check) is timed end to end on a fixture, and the time is recorded with the feature.
 - **SC-006**: On the real corgi runs from the evidence, attribution takes at most 2 minutes with warm caches. This is checked by the maintainer, because the commits are on another machine.
 
-- **SC-007**: A second failure with the same cause takes the reproduction and at most three more runs of the step when the clash has no earlier candidate, whatever the number of merged patches, and one run more for each candidate merged before the other side.
+- **SC-007**: A second failure with the same cause takes at most two runs of the step to find its merge, whatever the number of merged patches, instead of the search: with the reproduction and the checks of FR-006 and FR-007, four runs for a drift and five for a clash, and one more for each candidate merged before the other side of the clash.
 
 ## Assumptions
 
