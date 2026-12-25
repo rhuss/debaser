@@ -18,7 +18,7 @@ pub const DEFAULT_ATTEMPTS: u64 = 3;
 pub const MAX_ATTEMPTS: u32 = u32::MAX;
 use crate::core::errors::{Error, Result};
 use crate::core::json::{js_number_string, require_version, to_value, write_atomic, write_json_atomic};
-use crate::core::json_edit;
+use crate::core::json_edit::{self, Item};
 use crate::core::paths::Paths;
 use crate::core::text::visible;
 use crate::plugins::harness::registry as harness_registry;
@@ -504,6 +504,69 @@ pub fn save_pin(dir: &Path, pin: Option<&UpstreamPin>) -> Result<()> {
         }
         .ok_or_else(no_object)
     })
+}
+
+/// [`edit`] for a change of the live patches at their places in `patches`, which
+/// must still be the ones in the file: someone may have edited it since it was
+/// read, while the command asked a question, say.
+fn edit_patches(dir: &Path, patches: &[Patch], change: impl FnOnce(&str) -> Option<String>) -> Result<()> {
+    edit(dir, |text| {
+        let shown = Paths::new(dir).patch_list().display().to_string();
+        let raw: Value = serde_json::from_str(text).map_err(|e| Error::msg(format!("{shown}: {e}")))?;
+        if validate(&raw, &shown)?.patches != patches {
+            return Err(Error::msg(format!(
+                "{shown} was changed in the meantime; nothing was saved, run the command again"
+            )));
+        }
+        change(text).ok_or_else(no_object)
+    })
+}
+
+/// Adds `patch` to the patch list in `dir` as the live patch at the 0-based
+/// place `at`, `patches` being the ones before; the rest of the file stays as
+/// it was written (issue #28).
+pub fn save_added(dir: &Path, patches: &[Patch], patch: &Patch, at: usize) -> Result<()> {
+    edit_patches(dir, patches, |text| {
+        json_edit::insert_item(text, "patches", at, &Item::Value(&to_value(patch)), field_order)
+    })
+}
+
+/// Moves the live patch at the 0-based place `at` of `patches` to the end of
+/// the retired ones, as `retired`. Its entry keeps its text and gets the day
+/// and the reason; the rest of the file stays as it was written (issue #28).
+pub fn save_retired(dir: &Path, patches: &[Patch], at: usize, retired: &RetiredPatch) -> Result<()> {
+    const ENTRY: &[&str] = &[
+        "source",
+        "description",
+        "added",
+        "pin",
+        "acceptance",
+        "retired",
+        "reason",
+    ];
+    edit_patches(dir, patches, |text| {
+        let entry = *json_edit::items(text, "patches").get(at)?;
+        let entry = json_edit::set(entry, &["retired"], &retired.retired.as_str().into(), |_| ENTRY)?;
+        let entry = json_edit::set(&entry, &["reason"], &retired.reason.as_str().into(), |_| ENTRY)?;
+        let text = json_edit::remove_item(text, "patches", at)?;
+        let end = json_edit::items(&text, "retired").len();
+        json_edit::insert_item(&text, "retired", end, &Item::Text(&entry), field_order)
+    })
+}
+
+/// Puts the live `patches` of the patch list in `dir` in the order of
+/// `ordered`, which holds the same ones. Every entry keeps its text, and the
+/// rest of the file stays as it was written (issue #28).
+pub fn save_order(dir: &Path, patches: &[Patch], ordered: &[Patch]) -> Result<()> {
+    let mut left: Vec<usize> = (0..patches.len()).collect();
+    let order: Vec<usize> = ordered
+        .iter()
+        .filter_map(|patch| {
+            let i = left.iter().position(|i| patches[*i] == *patch)?;
+            Some(left.remove(i))
+        })
+        .collect();
+    edit_patches(dir, patches, |text| json_edit::reorder_items(text, "patches", &order))
 }
 
 /// The keys of the object at `path` in the order [`save`] writes them.
@@ -1255,6 +1318,41 @@ mod tests {
             s.write(&json!({ "version": 2, "upstream": up(), "harness": { "command": ["h"], "timeout": bad } }));
             assert!(err(&s.0).contains("harness.timeout must be a duration"), "{bad}");
         }
+    }
+
+    /// The places come from the list a command read; a file edited since then
+    /// is not changed at them (issue #28).
+    #[test]
+    fn a_list_edited_since_it_was_read_is_not_changed_by_place() {
+        let s = Scratch::new("edited-since");
+        let mut list = create(widget());
+        for name in ["one", "two"] {
+            list.patches.push(Patch {
+                source: Source::Branch { name: name.into() },
+                description: name.into(),
+                added: "2026-11-04".into(),
+                pin: None,
+                acceptance: None,
+            });
+        }
+        let read = list.patches.clone();
+        list.patches.reverse();
+        save(&s.0, &list).unwrap();
+        let before = std::fs::read_to_string(Paths::new(&s.0).patch_list()).unwrap();
+        let retired = RetiredPatch {
+            patch: read[0].clone(),
+            retired: "2026-11-05".into(),
+            reason: "no".into(),
+        };
+        for tried in [
+            save_retired(&s.0, &read, 0, &retired),
+            save_order(&s.0, &read, &list.patches),
+            save_added(&s.0, &read, &read[0], 1),
+        ] {
+            let message = tried.unwrap_err().to_string();
+            assert!(message.contains("changed in the meantime"), "{message}");
+        }
+        assert_eq!(std::fs::read_to_string(Paths::new(&s.0).patch_list()).unwrap(), before);
     }
 
     #[test]

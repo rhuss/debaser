@@ -53,8 +53,9 @@ fn save(ctx: &mut Context, patches: Vec<Patch>) -> Result<()> {
         .list
         .as_mut()
         .ok_or_else(|| Error::msg("there is no patch list yet"))?;
+    patchlist::save_order(&ctx.dir, &list.patches, &patches)?;
     list.patches = patches;
-    patchlist::save(&ctx.dir, list)
+    Ok(())
 }
 
 /// Where the patch with `moved`'s source is in `patches`.

@@ -1,6 +1,6 @@
-//! Changing one key in a JSON text and nothing else (issue #25): what the user
-//! wrote around it, from unknown fields to spacing and number spellings, stays
-//! byte for byte.
+//! Changing one key, or the items of one array, in a JSON text and nothing else
+//! (issues #25 and #28): what the user wrote around it, from unknown fields to
+//! spacing and number spellings, stays byte for byte.
 //!
 //! The text must be valid JSON whose root is an object: callers parse it first.
 
@@ -34,9 +34,14 @@ impl Object {
 
     /// The whitespace before member `i`.
     fn gap<'a>(&self, text: &'a str, i: usize) -> &'a str {
-        let before = &text[..self.members[i].start];
-        &before[before.trim_end_matches(is_space).len()..]
+        gap_before(text, self.members[i].start)
     }
+}
+
+/// The whitespace before `at`.
+fn gap_before(text: &str, at: usize) -> &str {
+    let before = &text[..at];
+    &before[before.trim_end_matches(is_space).len()..]
 }
 
 fn is_space(c: char) -> bool {
@@ -312,6 +317,134 @@ fn member_span(text: &str, path: &[&str]) -> Option<Option<(usize, usize, usize)
     Some(span)
 }
 
+/// An array in the text: its `[`, its `]` and where each item starts and ends.
+struct Array {
+    open: usize,
+    close: usize,
+    items: Vec<(usize, usize)>,
+    /// The indentation of the line the array's key starts, if it starts one.
+    outer: Option<String>,
+}
+
+/// The array `key` of the root object; `None` when it holds no array.
+fn array(text: &str, key: &str) -> Option<Array> {
+    let root = object(text, skip(text, 0))?;
+    let i = root.position(key)?;
+    let open = root.members[i].value;
+    let bytes = text.as_bytes();
+    if *bytes.get(open)? != b'[' {
+        return None;
+    }
+    let mut items = Vec::new();
+    let mut at = skip(text, open + 1);
+    while *bytes.get(at)? != b']' {
+        let end = value_end(text, at)?;
+        items.push((at, end));
+        at = skip(text, end);
+        if *bytes.get(at)? == b',' {
+            at = skip(text, at + 1);
+        }
+    }
+    Some(Array {
+        open,
+        close: at,
+        items,
+        outer: pad(root.gap(text, i)).map(str::to_string),
+    })
+}
+
+/// The items of the array `key` as they are written; none when it holds no array.
+pub fn items<'a>(text: &'a str, key: &str) -> Vec<&'a str> {
+    let items = array(text, key).map(|a| a.items).unwrap_or_default();
+    items.into_iter().map(|(start, end)| &text[start..end]).collect()
+}
+
+/// An item to insert: a value, laid out as its place asks for, or a text that
+/// stays as it is.
+pub enum Item<'a> {
+    Value(&'a Value),
+    Text(&'a str),
+}
+
+/// `text` with `item` as item `at` of the array `key`, which is created where
+/// `order` puts it when the key holds none. `None` when the text is not a JSON
+/// object or the array has fewer items than `at`.
+pub fn insert_item(text: &str, key: &str, at: usize, item: &Item, order: Order) -> Option<String> {
+    let Some(array) = array(text, key) else {
+        let empty = set(text, &[key], &Value::Array(Vec::new()), order)?;
+        array(&empty, key)?;
+        return insert_item(&empty, key, at, item, order);
+    };
+    let style = Style::of(text, &object(text, skip(text, 0))?);
+    let written = |pad: Option<&str>| match item {
+        Item::Value(value) => style.value(value, pad),
+        Item::Text(text) => text.to_string(),
+    };
+    if array.items.is_empty() {
+        let inside = match (&style.unit, &array.outer) {
+            (Some(unit), Some(outer)) => {
+                let own = format!("{outer}{unit}");
+                format!("{nl}{own}{}{nl}{outer}", written(Some(&own)), nl = style.newline)
+            }
+            _ => written(None),
+        };
+        return (at == 0).then(|| replaced(text, array.open + 1, array.close, &inside));
+    }
+    // Laid out as the item before it, or as the one whose place it takes.
+    let beside = at.saturating_sub(1);
+    let &(start, end) = array.items.get(beside)?;
+    let own = pad(gap_before(text, start));
+    let gap = match own {
+        Some(own) => format!("{}{own}", style.newline),
+        // On one line: as between the items there are.
+        None => match array.items.get(1) {
+            Some(second) => gap_before(text, second.0).to_string(),
+            None => style.colon[1..].to_string(),
+        },
+    };
+    let written = written(own);
+    Some(if at == 0 {
+        replaced(text, start, start, &format!("{written},{gap}"))
+    } else {
+        replaced(text, end, end, &format!(",{gap}{written}"))
+    })
+}
+
+/// `text` without item `at` of the array `key`; `None` when it is not there.
+pub fn remove_item(text: &str, key: &str, at: usize) -> Option<String> {
+    let array = array(text, key)?;
+    let &(start, end) = array.items.get(at)?;
+    // What is around the next item stays with it.
+    let (from, to) = match (at.checked_sub(1), array.items.get(at + 1)) {
+        (Some(before), _) => (array.items[before].1, end),
+        (None, Some(next)) => (start, next.0),
+        (None, None) => (array.open + 1, array.close),
+    };
+    Some(replaced(text, from, to, ""))
+}
+
+/// `text` with the items of the array `key` in the given `order`, each as it is
+/// written; what is between them stays in place. `None` unless `order` names
+/// every item once.
+pub fn reorder_items(text: &str, key: &str, order: &[usize]) -> Option<String> {
+    let array = array(text, key)?;
+    let mut named = order.to_vec();
+    named.sort_unstable();
+    if !named.into_iter().eq(0..array.items.len()) {
+        return None;
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut done = 0;
+    for (&(start, end), from) in array.items.iter().zip(order) {
+        let (item_start, item_end) = array.items[*from];
+        out.push_str(&text[done..start]);
+        out.push_str(&text[item_start..item_end]);
+        done = end;
+    }
+    out.push_str(&text[done..]);
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -406,6 +539,68 @@ mod tests {
         for text in ["", "[1]", "{", r#"{"a"#, r#"{"a":"#, "7"] {
             assert_eq!(set(text, &["b"], &json!(1), order), None, "{text}");
             assert_eq!(remove(text, &["a"]), None, "{text}");
+            assert_eq!(insert_item(text, "b", 0, &Item::Text("1"), order), None, "{text}");
         }
+    }
+
+    fn put_item(text: &str, at: usize, item: Item) -> String {
+        insert_item(text, "b", at, &item, order).unwrap()
+    }
+
+    #[test]
+    fn a_new_item_follows_the_layout_around_it() {
+        for (text, at, want) in [
+            (r#"{"b":[]}"#, 0, r#"{"b":[{"x":1}]}"#),
+            (r#"{"b": [ ]}"#, 0, r#"{"b": [{"x":1}]}"#),
+            (r#"{"b":[7]}"#, 1, r#"{"b":[7,{"x":1}]}"#),
+            (r#"{"b": [7]}"#, 0, r#"{"b": [{"x":1}, 7]}"#),
+            (r#"{"b": [ 7,  8 ]}"#, 1, r#"{"b": [ 7,  {"x":1},  8 ]}"#),
+            (
+                "{\n\t\"b\": []\n}",
+                0,
+                "{\n\t\"b\": [\n\t\t{\n\t\t\t\"x\": 1\n\t\t}\n\t]\n}",
+            ),
+            (
+                "{\r\n \"b\": [\r\n  7\r\n ]\r\n}",
+                0,
+                "{\r\n \"b\": [\r\n  {\r\n   \"x\": 1\r\n  },\r\n  7\r\n ]\r\n}",
+            ),
+            // Items on the line of their key, in a document of many lines.
+            ("{\n  \"b\": [7, 8]\n}", 2, "{\n  \"b\": [7, 8, {\"x\":1}]\n}"),
+            // No array there: it is created, in place of what cannot hold items.
+            (r#"{"a":1,"c":3}"#, 0, r#"{"a":1,"b":[{"x":1}],"c":3}"#),
+            (r#"{"a":1,"b":null}"#, 0, r#"{"a":1,"b":[{"x":1}]}"#),
+        ] {
+            assert_eq!(put_item(text, at, Item::Value(&json!({"x": 1}))), want, "{text}");
+        }
+        assert_eq!(put_item(r#"{"b":[7]}"#, 1, Item::Text("{ }")), r#"{"b":[7,{ }]}"#);
+        assert_eq!(insert_item(r#"{"b":[7]}"#, "b", 2, &Item::Text("8"), order), None);
+    }
+
+    #[test]
+    fn an_item_goes_with_its_comma() {
+        let text = r#"{"b": [ "],", {"x": [2]} , 3 ]}"#;
+        assert_eq!(items(text, "b"), [r#""],""#, r#"{"x": [2]}"#, "3"]);
+        let without = |at| remove_item(text, "b", at).unwrap();
+        assert_eq!(without(0), r#"{"b": [ {"x": [2]} , 3 ]}"#);
+        assert_eq!(without(1), r#"{"b": [ "]," , 3 ]}"#);
+        assert_eq!(without(2), r#"{"b": [ "],", {"x": [2]} ]}"#);
+        assert_eq!(remove_item(text, "b", 3), None);
+        assert_eq!(remove_item("{\"b\": [\n 1\n]}", "b", 0).unwrap(), r#"{"b": []}"#);
+    }
+
+    #[test]
+    fn items_change_places_and_keep_their_text() {
+        // The last `b` is the one a parser takes.
+        let text = "{\"b\": [0], \"b\": [ 1.0,\n\n  \"two\" , [3] ]}";
+        assert_eq!(
+            reorder_items(text, "b", &[2, 0, 1]).unwrap(),
+            "{\"b\": [0], \"b\": [ [3],\n\n  1.0 , \"two\" ]}"
+        );
+        assert_eq!(reorder_items(text, "b", &[0, 1, 2]).unwrap(), text);
+        for wrong in [&[0, 1][..], &[0, 1, 1], &[1, 2, 3]] {
+            assert_eq!(reorder_items(text, "b", wrong), None, "{wrong:?}");
+        }
+        assert_eq!(reorder_items(text, "a", &[]), None);
     }
 }
