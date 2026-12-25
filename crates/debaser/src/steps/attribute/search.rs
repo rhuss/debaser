@@ -51,9 +51,21 @@ pub fn bisect(points: usize, mut fails: impl FnMut(usize) -> Result<bool>) -> Re
     Ok((low < points).then_some(low))
 }
 
-/// The most runs [`bisect`] needs: `ceil(log2(points + 1))`.
-pub fn most_runs(points: usize) -> usize {
-    (usize::BITS - points.leading_zeros()) as usize
+/// The most runs [`bisect`] still needs when `known` answers some points
+/// already: `ceil(log2(points + 1))` when it answers none.
+pub fn most_runs(points: usize, known: impl Fn(usize) -> Option<bool>) -> usize {
+    fn most(low: usize, high: usize, known: &impl Fn(usize) -> Option<bool>) -> usize {
+        if low >= high {
+            return 0;
+        }
+        let middle = low + (high - low) / 2;
+        match known(middle) {
+            Some(true) => most(low, middle, known),
+            Some(false) => most(middle + 1, high, known),
+            None => 1 + most(low, middle, known).max(most(middle + 1, high, known)),
+        }
+    }
+    most(0, points, &known)
 }
 
 #[cfg(test)]
@@ -107,7 +119,7 @@ mod tests {
     fn a_bisection_finds_every_answer_within_its_bound() {
         for points in 0..=12usize {
             let bound = ((points + 1) as f64).log2().ceil() as usize;
-            assert_eq!(most_runs(points), bound, "{points} points");
+            assert_eq!(most_runs(points, |_| None), bound, "{points} points");
             for first in 0..=points {
                 let mut runs = Vec::new();
                 let found = bisect(points, |point| {
@@ -120,7 +132,15 @@ mod tests {
                 assert!(runs.iter().all(|p| *p < points), "{runs:?}");
             }
         }
-        assert_eq!(most_runs(11), 4);
+        assert_eq!(most_runs(11, |_| None), 4);
+    }
+
+    #[test]
+    fn a_point_that_is_known_takes_no_run() {
+        // Of three points, the middle one is asked first.
+        assert_eq!(most_runs(3, |p| (p == 1).then_some(true)), 1);
+        assert_eq!(most_runs(3, |p| (p == 0).then_some(false)), 2);
+        assert_eq!(most_runs(3, |p| Some(p == 2)), 0);
     }
 
     #[test]

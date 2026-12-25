@@ -24,6 +24,10 @@ This feature finds the merge that brought the failure in, using only the failing
 - Q: What if bisection ends on the tree after the last merge, because an earlier fix caused the failure? → A: No merge shows the failure, so the fallback for that edge case applies.
 - Q: What does "the same way" mean for a patch that does not merge cleanly alone onto upstream? → A: Nothing ran, so it is not drift. The pair check is skipped as well, because no pair with that patch can merge, and FR-008 applies. The first merged patch is the exception: its merge commit holds only upstream and that patch, so it is drift.
 
+### Session 2026-12-25
+
+- Q: Two steps often fail in one build for the same reason ([issue #29](https://github.com/rhuss/debaser/issues/29)). Is the second failure searched from scratch? → A: No. The patches an earlier attribution of the run named are tried first, and only runs of the new failure decide whether they apply (FR-020). The result is the one the search gives.
+
 ## User Scenarios & Testing
 
 ### User Story 1 - Handoffs name only the patches that cause the failure (Priority: P1)
@@ -56,6 +60,9 @@ As someone waiting for a build to end, I do not wait minutes for the full test s
 2. **Given** the narrowed run does not reproduce the failure, **When** the full step does, **Then** attribution uses the full step.
 3. **Given** the full step is used with 11 merged patches, **When** the merge is searched, **Then** the search takes at most 4 runs of the step.
 4. **Given** neither run reproduces the failure, **When** attribution ends, **Then** nothing is handed off and the report says that the failure did not reproduce.
+
+5. **Given** an earlier attribution of the run found that A and B clash, **When** a second step fails for the same reason, **Then** both are named again without a search over the merges.
+6. **Given** the same earlier result, **When** the second failure has another cause, also one that shares a patch with it, **Then** the result is the one the search gives, and no run is repeated.
 
 ### User Story 3 - See what attribution is doing (Priority: P2)
 
@@ -108,6 +115,9 @@ As a user watching a build, I see which merge is being tried and when attributio
 - **FR-018**: When a counting test fails at no merge, or bisection ends after the last merge, the merged patches that touch a file the failure names MUST be handed off for that test as one `build-clash`, without further runs. If there is only one, it MUST name the other merged patches. If there is none, or only one patch was merged, nothing MUST be handed off.
 - **FR-019**: When nothing is handed off, `report.md` and the agent prompt of a stop MUST give the actual reason: the failure did not reproduce, or no merged patch touches a file it names.
 
+- **FR-020**: After the reproduction and before the search of FR-004 or FR-005, attribution MUST try each group of patches that an earlier attribution of the same run found: one patch that is drift, or the members of a clash. For each counting test, the last merged patch of the group is the found patch when the test fails with the group and the step passes at the merge before that patch. The group is run as one patch alone (FR-006), as a pair (FR-007), or, with more members, at the merge of its last patch. A clash is skipped when one of its other members is no candidate for this failure. A merge before that fails in any way, or a group that does not merge cleanly, decides nothing. Every counting test this leaves open MUST be searched for as without an earlier result, and FR-006 to FR-008 apply to every found patch either way.
+- **FR-021**: One attribution MUST NOT run the step twice on the same patches: the search and the checks after it use what the runs of FR-020 showed. These runs are not announced again, and the remaining time leaves them out.
+
 ### Key Entities
 
 - **Found patch**: the patch whose merge commit is the first where a failing test fails.
@@ -125,12 +135,15 @@ As a user watching a build, I see which merge is being tried and when attributio
 - **SC-005**: A complete attribution (reproduce, search, drift check, pair check) is timed end to end on a fixture, and the time is recorded with the feature.
 - **SC-006**: On the real corgi runs from the evidence, attribution takes at most 2 minutes with warm caches. This is checked by the maintainer, because the commits are on another machine.
 
+- **SC-007**: A second failure with the same cause takes the reproduction and at most three more runs of the step when the clash has no earlier candidate, whatever the number of merged patches, and one run more for each candidate merged before the other side.
+
 ## Assumptions
 
 - The merge commits of the run still exist when attribution runs, as they do today.
 - Upstream passes the step: the verify loop checked it before a failure gets here.
 - The merge order decides which side is found first. Both sides get a handoff, so the order does not matter to the reader.
 - Failures of the full step are taken as monotonic over the merges. A step that fails, passes and fails again can lead bisection to a later merge.
+- For FR-020, a test that passes at the merge before the found patch is taken as passing at every earlier merge too, with a narrowed step as well.
 - With the full step, an unrelated failure cannot be told apart from the original one, and a clash can take as long as today or longer. The time goal applies to narrowed steps.
 - The files a failure names are taken from the whole log, so an unconfirmed clash can include patches that touch only another failing test's file.
 - The steps before the failing one still run each time. They are cheap with warm caches; a recipe with a slow earlier step can take longer than before.

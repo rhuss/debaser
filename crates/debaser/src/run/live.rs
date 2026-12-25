@@ -85,6 +85,9 @@ pub struct Trying {
     pub other: Option<String>,
     /// The run's place among the most the phase can take, one-based.
     pub place: Option<(usize, usize)>,
+    /// How many runs the phase can still take, this one included, when that is
+    /// not what `place` leaves: some of them ran before.
+    pub left: Option<usize>,
     /// Whether it runs only the failing files.
     pub narrowed: bool,
     /// How long this attribution's latest run of the same kind took.
@@ -124,7 +127,8 @@ pub fn attribute_progress(ctx: &Context, run: &RunState, step: &str, trying: Try
             .iter()
             .rfind(|(key, _)| !trying.narrowed && key.starts_with(&upstream_prefix))
             .map(|(_, duration)| *duration as f64);
-        let runs = trying.place.map_or(1, |(index, total)| total.saturating_sub(index) + 1);
+        let after_place = |(index, total): (usize, usize)| total.saturating_sub(index) + 1;
+        let runs = trying.left.or(trying.place.map(after_place)).unwrap_or(1);
         let runs_ms = trying.latest.or(upstream).map_or(0.0, |ms| ms * runs as f64);
         // The runs stand in for what history says of the whole stage.
         let keys = ["attribute".to_string()];

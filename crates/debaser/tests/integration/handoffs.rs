@@ -292,6 +292,57 @@ fn a_fixed_build_hands_the_two_clashing_patches_of_four_their_handoffs_from_narr
     assert!(handoff(&w, "b.md").contains("clashes with: a"));
 }
 
+/// Two steps that fail for the same two of four patches, each fixed by the
+/// agent: the second failure is checked against the first one's result, and
+/// both patches get the handoff a search of its own gives them (issue #29).
+#[test]
+fn a_second_step_failing_for_the_same_clash_is_attributed_without_a_search() {
+    let mut w = world();
+    for name in ["c", "a", "d", "b"] {
+        branch(&mut w, name, &[(&format!("{name}.txt"), "x\n")]);
+    }
+    let fails = |ok: &str| {
+        format!(
+            "test -f {ok} || ! {{ test -f a.txt && test -f b.txt; }} || {{ echo 'a.txt and b.txt clash'; exit 1; }}"
+        )
+    };
+    let mut recipe = with_step("typecheck", &["sh", "-c", &fails("ok-1.txt")]);
+    recipe.steps.iter_mut().find(|s| s.name == "test").unwrap().run = vec!["sh".into(), "-c".into(), fails("ok-2.txt")];
+    let extra = harness(
+        &w,
+        "if [ -e ok-1.txt ]; then echo ok > ok-2.txt; else echo ok > ok-1.txt; fi",
+    );
+    configure(
+        &w,
+        &["c", "a", "d", "b"],
+        Extra {
+            recipe: Some(recipe),
+            ..extra
+        },
+    );
+    let result = run(&mut w, &["build"]);
+    assert_eq!(result.code, 0, "{}", result.all());
+    assert_eq!(handoffs(&w), ["a.md", "b.md"]);
+    for (name, other) in [("a", "b"), ("b", "a")] {
+        let text = handoff(&w, &format!("{name}.md"));
+        assert!(text.contains(&format!("clashes with: {other}")), "{text}");
+        for part in ["debaser: fix typecheck (agent)", "debaser: fix test (agent)"] {
+            assert!(text.contains(part), "{part}:\n{text}");
+        }
+    }
+    let lines = attribution_lines(&result.err);
+    let second = lines.iter().position(|l| l.ends_with("the test fix answered")).unwrap();
+    assert_eq!(
+        lines[second + 1..],
+        [
+            "running test on the tree before the fix",
+            "running test with b and a on upstream",
+            "running test at the merge of d",
+            "running test with b alone on upstream",
+        ]
+    );
+}
+
 #[test]
 fn a_stop_says_the_same_as_a_fix_apart_from_its_tree_and_names_the_two() {
     let mut w = world();

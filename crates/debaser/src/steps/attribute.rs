@@ -1,7 +1,9 @@
 //! Which patches a failure points at (spec 016): reproduce the failure, find
 //! the merge that brought it in, run that patch alone on upstream, and look
-//! for the other side of a clash in pairs.
+//! for the other side of a clash in pairs. A later failure in the same run
+//! tries the patches an earlier one was attributed to before the search.
 
+pub mod earlier;
 pub mod search;
 
 use std::path::Path;
@@ -121,6 +123,7 @@ fn attribute_inner(
         counting: Counting::Step,
         latest_narrowed: None,
         latest_full: None,
+        ran: Vec::new(),
     };
     search.show(Trying::default());
     if !search.reproduce(before, &text)? {
@@ -128,7 +131,8 @@ fn attribute_inner(
     }
     let candidates = search.candidates(&text);
     let mut results = Vec::new();
-    let at = search.first_failing()?;
+    let mut at = search.from_earlier(&candidates)?;
+    search.first_failing(&mut at)?;
     let missed = at.iter().filter(|found| found.is_none()).count();
     if missed > 0 {
         results.push(shown_by_no_merge(merged, &candidates));
@@ -219,6 +223,15 @@ enum Counting {
     Step,
 }
 
+/// A run after the reproduction: `refs` merged onto `base`, how the step came
+/// out there, and which of the counting tests failed.
+struct Ran {
+    base: String,
+    refs: Vec<String>,
+    outcome: Isolated,
+    failed: Vec<usize>,
+}
+
 /// One attribution: what it runs, and what counts as the failure.
 struct Search<'a> {
     ctx: &'a Context,
@@ -232,6 +245,9 @@ struct Search<'a> {
     /// How long the latest narrowed and the latest full run took.
     latest_narrowed: Option<f64>,
     latest_full: Option<f64>,
+    /// The runs so far: the search repeats none that the check of an earlier
+    /// result took.
+    ran: Vec<Ran>,
 }
 
 impl Search<'_> {
@@ -294,41 +310,107 @@ impl Search<'_> {
             .collect()
     }
 
-    /// For each counting test the merge it first fails at: walked in merge
-    /// order when narrowed (FR-004), bisected for the full step (FR-005).
-    fn first_failing(&mut self) -> Result<Vec<Option<usize>>> {
+    /// For each counting test without one in `at`, the merge it first fails at:
+    /// walked in merge order when narrowed (FR-004), bisected for the full step
+    /// (FR-005).
+    fn first_failing(&mut self, at: &mut [Option<usize>]) -> Result<()> {
+        let open: Vec<usize> = (0..at.len()).filter(|test| at[*test].is_none()).collect();
+        if open.is_empty() {
+            return Ok(());
+        }
         let merged = self.merged;
         let step = self.step.name.clone();
-        if let Counting::Tests { tests, .. } = &self.counting {
-            let wanted: Vec<usize> = (0..tests.len()).collect();
+        if matches!(self.counting, Counting::Tests { .. }) {
             let total = merged.len();
-            return search::walk(total, &wanted, |point, open| {
+            let found = search::walk(total, &open, |point, open| {
                 let m = &merged[point];
                 let n = point + 1;
-                self.say(
+                let left = merged[point..].iter().filter(|m| self.known(&m.merge, &[]).is_none());
+                let trying = Trying {
+                    left: Some(left.count()),
+                    ..self.trying(AttributePhase::Search, m, Some((n, total)))
+                };
+                self.say_unless_known(
+                    &m.merge,
+                    &[],
                     &format!("running {step} at the merge of {} ({n} of {total})", m.display),
-                    self.trying(AttributePhase::Search, m, Some((n, total))),
+                    trying,
                 );
-                let failing = self.failing(&format!("at-{}", short(m)), &m.merge, &[], open)?;
-                Ok(failing.unwrap_or_default())
-            });
+                Ok(self.at_merge(m, open)?.unwrap_or_default())
+            })?;
+            for (test, found) in open.into_iter().zip(found) {
+                at[test] = found;
+            }
+            return Ok(());
         }
-        let total = search::most_runs(merged.len());
+        let total = search::most_runs(merged.len(), |point| {
+            self.known(&merged[point].merge, &[]).map(|ran| !ran.failed.is_empty())
+        });
         let mut n = 0;
-        let first = search::bisect(merged.len(), |point| {
+        at[0] = search::bisect(merged.len(), |point| {
             let m = &merged[point];
-            n += 1;
-            self.say(
+            if self.known(&m.merge, &[]).is_none() {
+                n += 1;
+            }
+            self.say_unless_known(
+                &m.merge,
+                &[],
                 &format!(
                     "running {step} at the merge of {} (run {n} of at most {total})",
                     m.display
                 ),
                 self.trying(AttributePhase::Search, m, Some((n, total))),
             );
-            let failing = self.failing(&format!("at-{}", short(m)), &m.merge, &[], &[0])?;
-            Ok(failing.is_some_and(|f| !f.is_empty()))
+            Ok(self.at_merge(m, &[0])?.is_some_and(|f| !f.is_empty()))
         })?;
-        Ok(vec![first])
+        Ok(())
+    }
+
+    /// Which of the `open` tests fail at the merge of `m`.
+    fn at_merge(&mut self, m: &Merged, open: &[usize]) -> Result<Option<Vec<usize>>> {
+        self.failing(&format!("at-{}", short(m)), &m.merge, &[], open)
+    }
+
+    /// Which of the `open` tests fail with `patch` alone on upstream (FR-006).
+    fn alone(&mut self, patch: &Merged, open: &[usize]) -> Result<Option<Vec<usize>>> {
+        let tip = self.run.upstream.tip.clone();
+        let refs = std::slice::from_ref(&patch.r#ref);
+        self.say_unless_known(
+            &tip,
+            refs,
+            &format!("running {} with {} alone on upstream", self.step.name, patch.display),
+            self.trying(AttributePhase::Alone, patch, None),
+        );
+        self.failing(&format!("alone-{}", short(patch)), &tip, refs, open)
+    }
+
+    /// Which of the `open` tests fail with `patch` and `other`, merged before
+    /// it, on upstream (FR-007): the pair at `place`, with `left` still to run.
+    fn pair(
+        &mut self,
+        patch: &Merged,
+        other: &Merged,
+        place: Option<(usize, usize)>,
+        left: Option<usize>,
+        open: &[usize],
+    ) -> Result<Option<Vec<usize>>> {
+        let tip = self.run.upstream.tip.clone();
+        let refs = [other.r#ref.clone(), patch.r#ref.clone()];
+        let place_text = place.map_or(String::new(), |(i, n)| format!(" ({i} of {n})"));
+        self.say_unless_known(
+            &tip,
+            &refs,
+            &format!(
+                "running {} with {} and {} on upstream{place_text}",
+                self.step.name, patch.display, other.display
+            ),
+            Trying {
+                other: Some(other.display.clone()),
+                left,
+                ..self.trying(AttributePhase::Pair, patch, place)
+            },
+        );
+        self.failing(&format!("pair-{}-{}", short(patch), short(other)), &tip, &refs, open)
     }
 
     /// Who is on the other side of the `tests` that came in with the merge at
@@ -344,18 +426,7 @@ impl Search<'_> {
     ) -> Result<()> {
         let merged = self.merged;
         let patch = &merged[found];
-        let step = self.step.name.clone();
-        let tip = self.run.upstream.tip.clone();
-        self.say(
-            &format!("running {step} with {} alone on upstream", patch.display),
-            self.trying(AttributePhase::Alone, patch, None),
-        );
-        let alone = self.failing(
-            &format!("alone-{}", short(patch)),
-            &tip,
-            std::slice::from_ref(&patch.r#ref),
-            &tests,
-        )?;
+        let alone = self.alone(patch, &tests)?;
         // The first merge holds only upstream and its patch: where they do not
         // merge cleanly by themselves, the walk has shown the patch failing alone.
         let (drifted, mut open) = match &alone {
@@ -384,23 +455,14 @@ impl Search<'_> {
                 if open.is_empty() {
                     break;
                 }
-                self.say(
-                    &format!(
-                        "running {step} with {} and {} on upstream ({} of {})",
-                        patch.display,
-                        other.display,
-                        i + 1,
-                        others.len()
-                    ),
-                    Trying {
-                        other: Some(other.display.clone()),
-                        ..self.trying(AttributePhase::Pair, patch, Some((i + 1, others.len())))
-                    },
-                );
-                let refs = [other.r#ref.clone(), patch.r#ref.clone()];
-                let failing = self
-                    .failing(&format!("pair-{}-{}", short(patch), short(other)), &tip, &refs, &open)?
-                    .unwrap_or_default();
+                let tip = &self.run.upstream.tip;
+                let refs = |other: &Merged| [other.r#ref.clone(), patch.r#ref.clone()];
+                let left = others[i..]
+                    .iter()
+                    .filter(|o| self.known(tip, &refs(o)).is_none())
+                    .count();
+                let place = Some((i + 1, others.len()));
+                let failing = self.pair(patch, other, place, Some(left), &open)?.unwrap_or_default();
                 if !failing.is_empty() {
                     results.push(Ok(clash_of(&[other, patch])));
                     open.retain(|test| !failing.contains(test));
@@ -419,26 +481,40 @@ impl Search<'_> {
         Ok(())
     }
 
+    /// What the step did on `base` with `refs` merged, when it ran there.
+    fn known(&self, base: &str, refs: &[String]) -> Option<&Ran> {
+        self.ran.iter().find(|ran| ran.base == base && ran.refs == refs)
+    }
+
     /// Runs the step on `base` with `refs` merged, limited to the failing files
-    /// when narrowed: which of the `open` tests fail there, or `None` when the
-    /// refs don't merge cleanly.
+    /// when narrowed, unless it ran there before: which of the `open` tests
+    /// fail there, or `None` when the refs don't merge cleanly.
     fn failing(&mut self, what: &str, base: &str, refs: &[String], open: &[usize]) -> Result<Option<Vec<usize>>> {
-        let files = match &self.counting {
-            Counting::Tests { files, .. } => Some(files.clone()),
-            Counting::Step => None,
-        };
-        let selected = self.isolated(what, base, refs, files.as_deref())?;
-        Ok(match selected.outcome {
-            Isolated::Conflict => None,
-            Isolated::Passed => Some(Vec::new()),
-            Isolated::Failed => Some(match &self.counting {
+        if self.known(base, refs).is_none() {
+            let files = match &self.counting {
+                Counting::Tests { files, .. } => Some(files.clone()),
+                Counting::Step => None,
+            };
+            let selected = self.isolated(what, base, refs, files.as_deref())?;
+            let failed = match &self.counting {
+                _ if selected.outcome != Isolated::Failed => Vec::new(),
                 Counting::Tests { tests, .. } => {
                     let failed = self.failures_in(&selected);
-                    open.iter().copied().filter(|i| failed.contains(&tests[*i])).collect()
+                    (0..tests.len()).filter(|i| failed.contains(&tests[*i])).collect()
                 }
-                Counting::Step => open.to_vec(),
-            }),
-        })
+                Counting::Step => vec![0],
+            };
+            self.ran.push(Ran {
+                base: base.to_string(),
+                refs: refs.to_vec(),
+                outcome: selected.outcome,
+                failed,
+            });
+        }
+        Ok(self
+            .known(base, refs)
+            .filter(|ran| ran.outcome != Isolated::Conflict)
+            .map(|ran| open.iter().copied().filter(|test| ran.failed.contains(test)).collect()))
     }
 
     /// The tests a run's log reports as failing.
@@ -492,6 +568,13 @@ impl Search<'_> {
             },
             ..trying
         });
+    }
+
+    /// [`Search::say`], unless the step ran on `base` with `refs` before.
+    fn say_unless_known(&self, base: &str, refs: &[String], line: &str, trying: Trying) {
+        if self.known(base, refs).is_none() {
+            self.say(line, trying);
+        }
     }
 
     /// Shows progress in the live view of a finished build; a stop has none.
@@ -557,6 +640,7 @@ pub fn clash_groups(attribution: &[Attribution]) -> Vec<ClashGroup> {
 mod tests {
     use super::*;
     use crate::cli::output::Captured;
+    use crate::core::runstate::{Fix, FixBy};
     use crate::git::git::tests::Repo;
     use crate::live::events::{AttributePhase, RunEvent};
     use crate::recipes::format::{ParserName, Step};
@@ -1704,6 +1788,216 @@ exit $code
         let seen = seen.lock().unwrap();
         let shown = |event: &RunEvent| !matches!(event, RunEvent::Log { .. });
         assert!(!seen.iter().any(shown), "{seen:?}");
+    }
+
+    /// As the attribution of fix 1 left the run: `earlier` is what it found.
+    fn after(w: &mut World, earlier: &[Attribution]) {
+        w.run.fixes = vec![Fix {
+            step: "typecheck".into(),
+            commit: String::new(),
+            by: FixBy::Agent,
+            files: Vec::new(),
+            log: None,
+            acceptance: None,
+            attribution: Some(earlier.to_vec()),
+            unattributed: None,
+        }];
+    }
+
+    fn pair(one: &str, other: &str) -> Vec<Attribution> {
+        vec![clash(one, &[other]), clash(other, &[one])]
+    }
+
+    /// c, a, d and b merged in turn, each adding its own file; `tests` names
+    /// a.txt and b.txt, so a and b are the candidates. The step is `step`.
+    fn four(tag: &str, tests: &str, step: Step) -> World {
+        world(
+            tag,
+            &[("x.test.ts", tests)],
+            ["c", "a", "d", "b"]
+                .into_iter()
+                .zip(["c.txt", "a.txt", "d.txt", "b.txt"])
+                .map(|(name, file)| patch(name, &[(file, "x\n")]))
+                .collect(),
+            vec![step],
+        )
+    }
+
+    /// Whether every one of `files` is there, as a shell condition that fails then.
+    fn not_all(files: &[&str]) -> String {
+        let there: Vec<String> = files.iter().map(|f| format!("[ -e {f}.txt ]")).collect();
+        format!("! {{ {}; }}", there.join(" && "))
+    }
+
+    /// A step that cannot be narrowed and fails with all of `files`.
+    fn full_step(files: &[&str]) -> Step {
+        step(
+            "test",
+            &format!("{} || {{ echo 'trouble in a.txt and b.txt'; exit 1; }}", not_all(files)),
+        )
+    }
+
+    #[test]
+    fn a_second_failure_with_the_same_cause_is_not_searched_again() {
+        let mut narrowed = four(
+            "attribute-again",
+            &format!("t a.txt b.txt|{}\n", not_all(&["a", "b"])),
+            bun_step(),
+        );
+        let log = narrowed.log("x.test.ts:\nerror: a.txt and b.txt\n(fail) t a.txt b.txt [1ms]\n");
+        let mut full = four("attribute-again-full", "", full_step(&["a", "b"]));
+        let full_log = full.log("trouble in a.txt and b.txt\n");
+        for (w, log, only) in [
+            (&mut narrowed, log, ", only the failing files"),
+            (&mut full, full_log, ""),
+        ] {
+            assert_eq!(w.attribute("test", &log), found(&pair("a", "b")));
+            let searched = w.said().len();
+            after(w, &pair("a", "b"));
+            assert_eq!(w.attribute("test", &log), found(&pair("a", "b")));
+            assert_eq!(
+                w.said(),
+                [
+                    &format!("running test on the tree before the fix{only}"),
+                    "running test with b and a on upstream",
+                    "running test at the merge of d",
+                    "running test with b alone on upstream",
+                ]
+            );
+            assert!(w.said().len() < searched, "{searched}");
+        }
+    }
+
+    #[test]
+    fn a_second_failure_by_the_same_drift_takes_three_runs() {
+        let mut w = four("attribute-again-drift", "", full_step(&["d"]));
+        let log = w.log("trouble\n");
+        after(&mut w, &[drift("d")]);
+        assert_eq!(w.attribute("test", &log), found(&[drift("d")]));
+        assert_eq!(
+            w.said(),
+            [
+                "running test on the tree before the fix",
+                "running test with d alone on upstream",
+                "running test at the merge of a",
+            ]
+        );
+    }
+
+    /// The shortcut finds what the search finds, whatever was found before:
+    /// the same cause, one that shares a patch with it, another one, or both.
+    #[test]
+    fn what_an_earlier_attribution_found_does_not_change_the_result() {
+        let causes: [&[&[&str]]; 8] = [
+            &[&["a", "b"]],
+            &[&["a"]],
+            &[&["b"]],
+            &[&["a", "d"]],
+            &[&["c", "b"]],
+            &[&["c"], &["a", "b"]],
+            &[&["a", "d", "b"]],
+            &[&["a", "b"], &["d"]],
+        ];
+        let earlier = [
+            pair("a", "b"),
+            vec![drift("b")],
+            vec![
+                clash("a", &["d", "b"]),
+                clash("d", &["a", "b"]),
+                clash("b", &["a", "d"]),
+            ],
+        ];
+        for (i, cause) in causes.iter().enumerate() {
+            // One test for each part of the cause, all in the file both candidates are named in.
+            let tests: String = cause
+                .iter()
+                .enumerate()
+                .map(|(n, files)| format!("t{n} a.txt b.txt|{}\n", not_all(files)))
+                .collect();
+            let whole = cause.iter().map(|f| not_all(f)).collect::<Vec<_>>().join(" && ");
+            let whole = step(
+                "test",
+                &format!("{whole} || {{ echo 'trouble in a.txt and b.txt'; exit 1; }}"),
+            );
+            for (kind, step) in [("tests", bun_step()), ("step", whole)] {
+                let mut w = four(&format!("attribute-same-{i}-{kind}"), &tests, step);
+                let failing: String = (0..cause.len())
+                    .map(|n| format!("(fail) t{n} a.txt b.txt [1ms]\n"))
+                    .collect();
+                let log = w.log(&format!("x.test.ts:\ntrouble in a.txt and b.txt\n{failing}"));
+                let searched = w.attribute("test", &log);
+                assert_ne!(searched.found, [], "{cause:?}");
+                for earlier in &earlier {
+                    after(&mut w, earlier);
+                    assert_eq!(
+                        w.attribute("test", &log),
+                        searched,
+                        "{kind} {cause:?} after {earlier:?}"
+                    );
+                    // What a run showed is not asked again.
+                    let said = w.said();
+                    let mut runs: Vec<&str> = said.iter().map(|l| l.split(" (").next().unwrap()).collect();
+                    runs.sort_unstable();
+                    runs.dedup();
+                    assert_eq!(runs.len(), said.len(), "{said:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_failing_run_before_the_known_merge_is_searched_even_when_another_test_failed_there() {
+        // At a the file does not load, so whether `t` failed there is not known.
+        let x = "t a.txt b.txt|[ ! -e b.txt ]\n";
+        let stub = Step {
+            run: vec![
+                "sh".into(),
+                "-c".into(),
+                "if [ -e d.txt ] && [ ! -e b.txt ]; then echo 'error: cannot load'; exit 1; fi; sh bun.sh \"$@\""
+                    .into(),
+                "stub".into(),
+                "{tests}".into(),
+            ],
+            ..bun_step()
+        };
+        let mut w = four("attribute-again-no-load", x, stub);
+        let log = w.log("x.test.ts:\nerror: a.txt and b.txt\n(fail) t a.txt b.txt [1ms]\n");
+        after(&mut w, &[drift("b")]);
+        assert_eq!(w.attribute("test", &log), found(&[drift("b")]));
+        assert!(
+            w.said()
+                .contains(&"running test at the merge of c (1 of 4)".to_string()),
+            "{:?}",
+            w.said()
+        );
+    }
+
+    #[test]
+    fn the_time_left_leaves_out_the_runs_an_earlier_result_already_took() {
+        use AttributePhase::{Alone, Pair, Reproduce, Search};
+        // Fails from the merge of a on: what was found before is no answer.
+        let x = "slow|sleep 0.02\nt a.txt b.txt|[ ! -e a.txt ]\n";
+        let mut w = four("attribute-again-live", x, bun_step());
+        after(&mut w, &pair("a", "b"));
+        let log = w.log("x.test.ts:\nerror: a.txt and b.txt\n(fail) t a.txt b.txt [1ms]\n");
+        let heard = live(&mut w, "test", &log);
+        let expected: [Progress; 7] = [
+            (None, "", "", None),
+            (Some(Reproduce), "", "", None),
+            (Some(Pair), "b", "a", None),
+            (Some(Search), "d", "", None),
+            (Some(Search), "c", "", Some((1, 4))),
+            (Some(Search), "a", "", Some((2, 4))),
+            (Some(Alone), "a", "", None),
+        ];
+        let events: Vec<RunEvent> = heard.iter().map(|(event, _)| event.clone()).collect();
+        assert_eq!(events, expected.map(|p| progress("test", p)));
+        let took = durations(&w);
+        // The merge of d has run, so three of the four are left at first.
+        let runs = [1.0, 1.0, 3.0, 2.0, 1.0];
+        let left: Vec<Option<f64>> = heard[2..].iter().map(|(_, left)| *left).collect();
+        let expected: Vec<Option<f64>> = runs.iter().zip(&took).map(|(n, ms)| Some(n * ms)).collect();
+        assert_eq!(left, expected);
     }
 
     #[test]
