@@ -131,7 +131,7 @@ fn attribute_inner(
     }
     let candidates = search.candidates(&text);
     let mut results = Vec::new();
-    let mut at = search.from_earlier(&candidates)?;
+    let mut at = search.try_earlier(&candidates)?;
     search.first_failing(&mut at)?;
     let missed = at.iter().filter(|found| found.is_none()).count();
     if missed > 0 {

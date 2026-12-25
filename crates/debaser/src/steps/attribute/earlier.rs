@@ -44,7 +44,7 @@ impl Search<'_> {
     /// passing at the ones before it. Whatever is less clear is left to the
     /// search: a merge before that fails in any way, a group that does not
     /// merge cleanly, or a clash with a patch that is no candidate this time.
-    pub(super) fn from_earlier(&mut self, candidates: &[bool]) -> Result<Vec<Option<usize>>> {
+    pub(super) fn try_earlier(&mut self, candidates: &[bool]) -> Result<Vec<Option<usize>>> {
         let tests = match &self.counting {
             Counting::Tests { tests, .. } => tests.len(),
             Counting::Step => 1,
