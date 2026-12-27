@@ -564,12 +564,7 @@ Among the rules:
 * A `fork-branch` source has exactly one of `repo` and `url`, and the URL carries no credentials.
 * `upstream.repo` has the form `<owner>/<repo>`, and `branch` differs from `upstream.branch`.
 
-`debaser add`, `debaser remove`, `debaser move`, `debaser pin` and `debaser config` with `set` or `unset` write the whole file again from what they read.
-`debaser build` and `debaser rollback` also rewrite the file, but only when they record the build directory's location as `tree`.
+`debaser add`, `debaser remove`, `debaser move`, `debaser pin` and `debaser config` with `set` or `unset` change only their own part of the file.
+The rest stays as you wrote it, including the layout and keys debaser does not know.
+`debaser build` and `debaser rollback` also write to the file, but only when they record the build directory's location as `tree`.
 That happens while the patch list has no `tree` entry, for example on the first build.
-
-[CAUTION]
-====
-Keep notes for yourself in the descriptions, not in extra keys.
-Every command that rewrites the file drops keys it does not know.
-====

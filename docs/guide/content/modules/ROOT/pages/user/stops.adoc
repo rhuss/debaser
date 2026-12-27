@@ -457,6 +457,10 @@ This rollback applies the same refusals as a build, including uncommitted change
 When the build directory is missing, it creates it.
 With neither `<branch>-prev` nor a `.prev` copy of the installed artifact, it refuses with `nothing to roll back to: no stopped run and no earlier build`.
 
+After `config set branch` or `config unset branch` took over a branch that already existed, the rollback refuses with `nothing to roll back to: no build has finished on <branch> yet` until a build has finished on it.
+Before that, an existing `<branch>-prev` is not a backup made by debaser, and going back to it could drop commits of the branch.
+After the first finished build, `<branch>-prev` is the branch as it was before that build, and the rollback brings it back.
+
 === Run the rollback
 
 . Undo the stopped run, or return to the previous build.

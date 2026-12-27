@@ -489,19 +489,27 @@ The first add creates the file with `$schema`, `"version": 2`, `upstream`, `"bra
 |When the patch list has no `tree`: they record the default build directory.
 |===
 
-`config set` and `config unset` change only the selected key.
+Each command changes only its own part of the file:
+
+* `add` inserts one entry, laid out like the entries around it.
+* `remove` moves an entry from `patches` to the end of `retired` and adds `retired` and `reason` to it.
+* `move` changes the order of the entries in `patches`.
+* `pin` sets or removes `upstream.pin`.
+When the file already has a pin, only its `commit` and `tag` change.
+* `config set` and `config unset` change only the selected key.
+* `build` and `rollback` add only `tree`.
+
 The rest of the file stays as you wrote it, including the layout, keys debaser does not know, and your own `$schema`.
+An entry that `move` or `remove` puts in another place keeps its text and its unknown keys.
 
-Every other writer rewrites the whole file from the patch list as debaser holds it, plus the command's change.
-Your original text is not kept:
-
-* Keys debaser does not know are dropped, at the top level and inside entries.
-* Defaults that debaser filled in while reading are written out: `$schema`, `upstream.remote`, `upstream.branch`, `branch`, `added`, and for retired entries `retired` and `reason`.
-* `harness.attempts` is written rounded down.
-* The key order is debaser's own and can differ from yours.
-Every write puts the top-level keys in this order: `$schema`, `version`, `upstream`, `branch`, `base_recipe`, `rebase`, `harness`, `tree`, `publish`, `patches`, `retired`, leaving out the optional keys that are not set.
+A new top-level key goes where debaser's own order has it: `$schema`, `version`, `upstream`, `branch`, `base_recipe`, `rebase`, `harness`, `tree`, `publish`, `patches`, `retired`.
 The entries of `harness.tasks` follow the order `conflict`, `check`, `acceptance`, `rebase`.
-* The JSON is indented by two spaces and ends with a newline.
+
+Only the first `add` and `import` write a whole file.
+It has the keys in the same order without the optional ones that are not set, is indented by two spaces, and ends with a newline.
+
+`add`, `remove`, and `move` refuse when the entries in `patches` are no longer the ones they read, for example because you edited the file while the command was asking a question.
+The message is `<file> was changed in the meantime; nothing was saved, run the command again`.
 
 == Full example
 
