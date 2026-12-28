@@ -27,7 +27,7 @@ xref:overview/how-it-works.adoc[How a build works] follows one run step by step,
 
 Start with these two pages, in this order:
 
-. xref:user/install.adoc[Install debaser]: install debaser as a release binary through Homebrew, AUR, or COPR, from a GitHub release download, or from source with the Rust toolchain; at run time it needs only Git {debaser-git-min} or newer.
+. xref:user/install.adoc[Install debaser]: install debaser as a release binary through Homebrew, from a GitHub release download, or from source with the Rust toolchain; at run time it needs only Git {debaser-git-min} or newer.
 . xref:user/first-build.adoc[Your first build]: set up a clone of the project with an `upstream` remote for the original repository and an `origin` remote for your fork, add your first patches, and run `debaser build`.
 
 Come back to these once your build runs:

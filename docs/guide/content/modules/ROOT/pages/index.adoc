@@ -168,7 +168,7 @@ xref:user/headless.adoc[Running headless] covers that mode.
 == Status and limits
 
 debaser is at version {debaser-version}.
-Release binaries ship for macOS and Linux through Homebrew, AUR, and COPR, and as GitHub release downloads; building from source needs the Rust toolchain.
+Release binaries ship for macOS and Linux through Homebrew and as GitHub release downloads; building from source needs the Rust toolchain.
 xref:user/install.adoc[Install debaser] covers each way to install it.
 
 debaser does not read the state files that 0.1.x left behind: a command that finds them stops with exit code 1 before changing anything and prints the commands for a fresh start.

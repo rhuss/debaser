@@ -19,8 +19,6 @@ rules:
       - '\{debaser-version\}'
       - 'xref:user/install\.adoc'
       - 'Homebrew'
-      - 'AUR'
-      - 'COPR'
       - '--json'
       - '0\.1\.x'
     forbid:
@@ -107,8 +105,6 @@ rules:
     require:
       - '^Check:'
       - 'brew install rhuss/tap/debaser'
-      - 'dnf copr enable rhuss/debaser'
-      - 'yay -S debaser-bin'
       - 'SHA256SUMS'
       - 'cargo build --release'
       - '\{debaser-git-min\}'
@@ -120,8 +116,6 @@ rules:
       - 'git --version'
       - 'brew install'
       - 'SHA256SUMS'
-      - 'dnf copr enable'
-      - 'yay -S debaser-bin'
       - 'git clone'
       - 'cargo build --release'
   - glob: content/modules/ROOT/pages/user/first-build.adoc

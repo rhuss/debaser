@@ -62,28 +62,6 @@ The `export` affects only this shell. Add `~/.local/bin` to your shell configura
 A pre-release is published under the same asset names at its own tag URL
 (`releases/download/v0.2.0-rc.1/...`).
 
-### Fedora (COPR)
-
-Linux amd64 and arm64:
-
-```bash
-sudo dnf copr enable rhuss/debaser
-sudo dnf install debaser
-```
-
-The package installs the release binary; it does not build from source.
-
-### Arch Linux (AUR)
-
-Linux amd64 and arm64:
-
-```bash
-yay -S debaser-bin        # or another AUR helper
-```
-
-`debaser-bin` repackages the release binary and verifies its published checksum.
-It needs the distribution's package build tools, not a language runtime.
-
 ### mise
 
 mise installs an exact version, stable or pre-release, straight from the release
