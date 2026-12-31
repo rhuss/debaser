@@ -173,8 +173,9 @@ pub fn mask_git_versions(input: &[u8]) -> Vec<u8> {
 /// The usage lines the Rust port adds (allowed difference `usage`): the
 /// `recipe schema` line, the publish lines of spec 009 (SC-006), the agent
 /// help option, and the lines of spec 013 (`--accept-fixes`, `status
-/// --verbose`, the end of the live view, `push`).
-pub const ADDED_USAGE_LINES: [&[u8]; 18] = [
+/// --verbose`, the end of the live view, `push`), `substitute`, `pin`, `export` and
+/// `import` (spec 014), and `config` (spec 015).
+pub const ADDED_USAGE_LINES: [&[u8]; 34] = [
     b"  recipe schema         print the JSON Schema of recipe files\n",
     b"  build --publish [--adopt]\n",
     b"                        also publish the build to the patch list's publish\n",
@@ -192,6 +193,22 @@ pub const ADDED_USAGE_LINES: [&[u8]; 18] = [
     b"                        push the rebased own branches and the build branch\n",
     b"                        that wait for a push; naming a branch accepts its\n",
     b"                        agent fixes, --accept-fixes accepts them all\n",
+    b"  pin [<tag>|<commit>] [--json]\n",
+    b"                        build on an upstream tag or commit instead of the\n",
+    b"                        branch head; without one, show the pin\n",
+    b"  pin --clear           follow the upstream branch head again\n",
+    b"  export [--output <file>]\n",
+    b"                        write the patch list as one file others can import\n",
+    b"  import <file> [--into <dir>] [--branch <name>] [--yes] [--json]\n",
+    b"                        create a patch list from an exported file, cloning\n",
+    b"                        upstream outside a clone; prints what to run next\n",
+    b"  config [<key path>] [--json]\n",
+    b"                        show every setting, its value and whether it is a\n",
+    b"                        built-in default or set\n",
+    b"  config set <key> <value>\n",
+    b"                        change one setting; a command is split like a shell\n",
+    b"                        command line\n",
+    b"  config unset <key>    return one setting to its built-in default\n",
     b"  substitute <pr> <branch> | --clear | --handoff\n",
 ];
 
@@ -253,6 +270,35 @@ pub fn cut_stop_block(input: &[u8]) -> Vec<u8> {
         at = end + 1;
     }
     input.to_vec()
+}
+
+/// What debaser prints first when it attributes a failure, in 0.1.2 and now.
+const ATTRIBUTION: &[u8] = b"debaser: working out which patches ";
+
+/// Whether the output shows an attribution, plain or in a terminal's log.
+pub fn shows_attribution(input: &[u8]) -> bool {
+    let text = &ATTRIBUTION[b"debaser: ".len()..];
+    input.windows(text.len()).any(|w| w == text)
+}
+
+/// Standard error without its attribution (`attribution` scenarios, spec 016,
+/// compared with 0.1.x): from its first line to the stop block, or to the end
+/// when there is none. The reruns' step output in between has no prefix, so
+/// cutting debaser's own lines would not be enough. A stream without an
+/// attribution comes back as it is.
+pub fn cut_attribution(input: &[u8]) -> Vec<u8> {
+    let mut cutting = false;
+    drop_lines(input, |line| {
+        cutting = line.starts_with(ATTRIBUTION) || (cutting && !stop_starts_at(line));
+        cutting
+    })
+}
+
+/// Standard output without its `handoff:` lines (`attribution` scenarios
+/// compared with 0.1.x, the runs after one that attributed): a failure that is
+/// attributed now, and was not before, has a handoff to name.
+pub fn drop_handoff_lines(input: &[u8]) -> Vec<u8> {
+    drop_lines(input, |line| line.starts_with(b"  handoff: "))
 }
 
 /// The output of a plain `move --propose` without the notes spec 010 added
@@ -496,6 +542,34 @@ pub fn collapse_carriage_returns(input: &[u8]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_attribution_is_cut_up_to_the_stop_block_or_the_end() {
+        let run = "debaser: running test\nfailed\n";
+        let tried =
+            "debaser: working out which patches test fails on\ndebaser: running test with a alone\nstep output\n";
+        let stop = "debaser stopped: test failed\n  Step  test\n";
+        let cut = |text: String| String::from_utf8(cut_attribution(text.as_bytes())).unwrap();
+        assert_eq!(cut(format!("{run}{tried}{stop}")), format!("{run}{stop}"));
+        assert_eq!(cut(format!("{run}{tried}")), run);
+        assert_eq!(cut(format!("{run}{stop}")), format!("{run}{stop}"));
+        // Two fixes attributed one after the other.
+        assert_eq!(cut(format!("{run}{tried}{tried}")), run);
+        assert!(shows_attribution(tried.as_bytes()));
+        assert!(shows_attribution(
+            b"\x1b[2m  working out which patches the test fix answered"
+        ));
+        assert!(!shows_attribution(run.as_bytes()));
+    }
+
+    #[test]
+    fn only_the_lines_that_name_a_handoff_are_dropped() {
+        let out = b"  report: <DIR>/report.md\n  handoff: <DIR>/handoffs/bad.md\nhandoff: kept\n";
+        assert_eq!(
+            drop_handoff_lines(out),
+            b"  report: <DIR>/report.md\nhandoff: kept\n".to_vec()
+        );
+    }
 
     #[test]
     fn a_plain_stop_is_cut_from_its_first_line_to_the_end() {

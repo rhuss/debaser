@@ -326,6 +326,26 @@ fn a_stopped_run_publishes_only_once_continue_finishes_it() {
         .publish
         .expect("the publish choice is kept with the run");
     assert!(kept.requested && !kept.adopt);
+    // The saved consent is bound to the target it named: the target cannot be
+    // changed or removed while the run is stopped, so `continue` cannot
+    // publish to a different one without asking again (FR-006).
+    let list = dir_of(&w).join("patches.json");
+    let before = read(&list);
+    for args in [
+        vec!["config", "set", "publish.branch", "other"],
+        vec!["config", "set", "publish.remote", "origin"],
+        vec!["config", "unset", "publish.branch"],
+        vec!["config", "unset", "publish.remote"],
+    ] {
+        let r = run(&mut w, &args);
+        assert_eq!(r.code, 1, "{args:?}: {}", r.all());
+        assert!(
+            r.err.contains("a run is stopped or in progress"),
+            "{args:?}: {}",
+            r.all()
+        );
+        assert_eq!(read(&list), before, "{args:?}");
+    }
     fs::remove_file(w.clone.join("bad.txt")).unwrap();
     let fixed = run(&mut w, &["continue"]);
     assert_eq!(fixed.code, 0, "{}", fixed.all());

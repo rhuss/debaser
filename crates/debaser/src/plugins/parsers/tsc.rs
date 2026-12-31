@@ -34,6 +34,7 @@ impl FailureParser for Tsc {
         ParsedFailure {
             failed_files: files.clone(),
             failed_tests: Vec::new(),
+            failures: Vec::new(),
             implicated_paths: files,
             summary,
             narrowed_args: None,
@@ -58,6 +59,7 @@ mod tests {
         assert_eq!(parsed.failed_files, ["src/voice/main.ts", "src/voice/tuning.ts"]);
         assert_eq!(parsed.implicated_paths, ["src/voice/main.ts", "src/voice/tuning.ts"]);
         assert_eq!(parsed.narrowed_args, None);
+        assert_eq!(parsed.failures, []);
         assert_eq!(Tsc.parse("error: lockfile had changes", "/r").summary, "");
     }
 

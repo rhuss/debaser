@@ -10,6 +10,7 @@
   Undo the run: debaser rollback
 
   Step         prüfe-✅-検査
+  Caused by    壊れた-ブランチ fails alone on upstream
   Command      sh -c ! grep -rqs KAPUTT --include=*.txt .
   Log          <DIR>/reports/20261104-100004-3/steps/prüfe-✅-検査.log
   Build dir    <ROOT>/clone-debaser

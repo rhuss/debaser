@@ -10,6 +10,11 @@ The parity scenarios that name a row in their `covers` key (`contract:<row>`, co
 `cargo xtask inventory check` checks this table: 141 rows, each reference once, every carried target an existing Rust test or scenario file, every dropped row with a reason.
 `docs/test-inventory.md` lists the TypeScript tests of debaser 0.1.x the same way.
 
+Spec 016 (`specs/016-attribution-precision`) replaced how debaser finds the patches a failure belongs to, so the rows about attribution name the tests of the new behavior:
+debaser reproduces the failure, finds the merge that brought it in, runs that patch alone on upstream, and then looks for the other side of a clash in pairs.
+A failure that names no file is attributed too; nothing is handed off when it does not reproduce, or when no merge shows it and no merged patch touches a file it names.
+Progress lines name the phase and the patch or pair being tried, with its position.
+
 | Reference test | Status | debaser test or reason |
 |---|---|---|
 | add arguments name upstream PRs, other repositories' PRs and branches, or own branches | carried | plugins::sources::parse::tests::add_arguments_name_upstream_prs_other_repositories_prs_and_branches_or_own_branches + parity:build-three-sources + parity:patches-add-branch-forms + parity:patches-add-pr-forms |
@@ -78,10 +83,10 @@ The parity scenarios that name a row in their `covers` key (`contract:<row>`, co
 | a stopped and continued run keeps one set of handoffs | carried | parity:harness-handoff-continue |
 | a harness that times out takes its children with it | carried | harness::a_harness_that_times_out_takes_its_children_with_it |
 | a fix never commits the temporary files an interrupted bun build leaves | carried | harness::a_fix_never_commits_the_temporary_files_a_build_leaves + run::leftover::tests::an_interrupted_bun_build_and_the_recipes_globs_are_leftovers |
-| an agent fix touching a single patch that passes alone names the other merged patches as its clash | carried | handoffs::an_agent_fix_touching_a_single_patch_that_passes_alone_names_the_other_merged_patches_as_its_clash |
+| an agent fix touching a single patch that passes alone names the other merged patches as its clash | carried | handoffs::an_agent_fix_for_two_patches_that_fail_only_together_hands_each_a_clash_with_the_other + steps::attribute::tests::with_no_candidate_the_found_patch_names_the_patches_merged_before_it |
 | a failure log names a file only outside lines that hold nothing but a path | carried | plugins::parsers::generic::tests::a_failure_log_names_a_file_only_outside_lines_that_hold_nothing_but_a_path |
-| an agent fix that no patch is named for runs nothing to attribute it and hands off nothing | carried | handoffs::an_agent_fix_that_no_patch_is_named_for_runs_nothing_to_attribute_it_and_hands_off_nothing |
-| attribution says which patch it runs alone and how many are left | carried | handoffs::attribution_says_which_patch_it_runs_alone_and_how_many_are_left + parity:harness-check-fixed |
+| an agent fix that no patch is named for runs nothing to attribute it and hands off nothing | carried | handoffs::an_agent_fix_whose_failure_names_no_patch_is_attributed_by_the_merge_it_came_in_with + handoffs::an_agent_fix_for_a_failure_that_does_not_reproduce_hands_off_nothing_and_says_so |
+| attribution says which patch it runs alone and how many are left | carried | handoffs::attribution_of_a_step_that_takes_no_tests_says_which_merge_it_tries + parity:harness-check-fixed |
 | a step that fails once and passes when run again is reported as flaky, never fixed or blamed | carried | stops::a_step_that_fails_once_and_passes_when_run_again_is_reported_as_flaky_never_fixed_or_blamed |
 | a rebuild signals stages, items and the end | carried | live::a_build_signals_stages_items_and_the_end |
 | a rebuild prints the same with and without a sink | carried | live::a_build_prints_the_same_with_and_without_a_sink |

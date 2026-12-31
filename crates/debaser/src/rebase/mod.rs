@@ -1,6 +1,7 @@
 //! Rebasing own branches onto upstream (port of `src/rebase/`): which
 //! branches to rebase, rebasing one, and pushing them.
 
+pub mod cut;
 pub mod fix_block;
 pub mod fixes;
 pub mod origin_copy;

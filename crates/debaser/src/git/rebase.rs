@@ -80,6 +80,17 @@ pub fn rebase_keeping_todo(
     )
 }
 
+/// Starts rebasing the commits of the checkout at `cwd` after `cut` onto
+/// `onto` (`git rebase --onto <onto> <cut>`; spec 014, research R3); check
+/// [`rebase_in_progress`] for a stop.
+pub fn rebase_onto(cwd: &Path, onto: &str, cut: &str) -> ProcOutput {
+    rebase_git(
+        cwd,
+        &["rebase", "--no-update-refs", "--no-rebase-merges", "--onto", onto, cut],
+        &[],
+    )
+}
+
 /// Starts rebasing the checkout at `cwd` onto `onto`; check
 /// [`rebase_in_progress`] for a stop.
 pub fn rebase(cwd: &Path, onto: &str) -> ProcOutput {

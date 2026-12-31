@@ -62,28 +62,6 @@ The `export` affects only this shell. Add `~/.local/bin` to your shell configura
 A pre-release is published under the same asset names at its own tag URL
 (`releases/download/v0.2.0-rc.1/...`).
 
-### Fedora (COPR)
-
-Linux amd64 and arm64:
-
-```bash
-sudo dnf copr enable rhuss/debaser
-sudo dnf install debaser
-```
-
-The package installs the release binary; it does not build from source.
-
-### Arch Linux (AUR)
-
-Linux amd64 and arm64:
-
-```bash
-yay -S debaser-bin        # or another AUR helper
-```
-
-`debaser-bin` repackages the release binary and verifies its published checksum.
-It needs the distribution's package build tools, not a language runtime.
-
 ### mise
 
 mise installs an exact version, stable or pre-release, straight from the release
@@ -153,6 +131,8 @@ debaser add someone/project:topic     # a branch of another repository
 debaser add my-branch "My change"     # your own branch, with a description
 debaser build                       # build it
 debaser status                        # what needs attention, without changing anything
+debaser pin v1.2.3                    # build on a release instead of the branch head
+debaser export --output build.json    # share the list; `debaser import build.json` rebuilds it
 ```
 
 ## Patch list
@@ -199,6 +179,25 @@ or `off`), the harness settings, the build directory (`tree`), optional
 per-patch acceptance checks, and an optional publish target (`publish`, see
 [Publishing to an append-only branch](#publishing-to-an-append-only-branch)).
 
+`pin <tag|commit>` makes every build start from that upstream commit instead
+of the branch tip: patches merge onto it, own branches are rebased onto it with
+only their own commits (a branch with several merge bases with upstream is cut
+at git's own pick, and the rebase warns that a newer upstream commit may have
+come along), and status, reports, the manifest and the publish message name it.
+`pin` shows the pin, and `pin --clear` follows the branch head again. The pin
+lives in `upstream.pin` of `patches.json`.
+
+`export` writes the list as one portable file (`schemas/shared-1.json`): the
+upstream URL and pin, the integration branch, the live patches with own
+branches as branches of your public fork (push them first), and the local
+recipe with its prompt files; never credentials, the harness, the publish
+target or retired patches. An absolute local path inside the recipe text or a
+prompt file travels as it is, with a warning that the receiver may need to
+change it. `import <file>` turns such a file into a
+patch list: outside a clone it clones upstream, inside a clone of the same
+upstream it adopts it. It asks before importing the commands the file brings
+(`--yes` without a terminal), never builds, and prints what to run next.
+
 ## Build directory
 
 `build`, `continue` and `rollback` never touch the checkout you start them
@@ -211,8 +210,8 @@ The first build creates it and records it as `"tree": "../corgi-debaser"` in
 server in your own checkout while a build runs, and you can start debaser from
 any worktree of the project.
 
-The build output and the installed artifact (the recipe's `artifact.output`
-and `artifact.install`) live in the build directory too, unless the recipe
+The build output and the installed artifact (the recipe's `artifact.path`
+and `artifact.install_to`) live in the build directory too, unless the recipe
 gives an absolute path. Stops name the build directory: resolve a conflict or
 fix a step there, then run `debaser continue` from wherever you are.
 
@@ -240,11 +239,11 @@ build   /…/corgi-debaser
 
 A recipe tells debaser how to check and build a project: named steps run in
 order, the install step and the files that trigger it, the build output and
-where to install it, an after-build command and prompt overrides. Recipes are
+where to install it, an after-install command and prompt overrides. Recipes are
 TOML and come in four layers, each extending the one below:
 
 1. a generic recipe shipped with debaser (`bun-ts`, `rust-cargo`), detected from
-   the project's files or named with `recipe` in the patch list;
+   the project's files or named with `base_recipe` in the patch list;
 2. a project recipe shipped with debaser, matched by the upstream repository;
 3. a recipe the project commits at `.debaser/recipe.toml`, read from the
    fetched upstream tip and used only after you trust it (`debaser trust`, a
@@ -253,18 +252,19 @@ TOML and come in four layers, each extending the one below:
 
 Steps merge by name: a step with an inherited name replaces it in place, a new
 one goes `before` or `after` a named step (or at the end), and
-`steps_replace = true` drops the inherited list. `after_build = []` switches
-an inherited after-build command off. `debaser recipe` prints the
+`replace_steps = true` drops the inherited list. `after_install = []` under
+`[artifact]` switches an inherited after-install command off. `debaser recipe` prints the
 effective recipe with the layer of every value, and where each layer came
 from (built-in, the committed file at its upstream commit, or the local
 override's path).
 
 Steps get `DEBASER_PATCHES`, `DEBASER_FORK_URL`, `DEBASER_COMMIT` and
 `DEBASER_MANIFEST` (a JSON manifest with the same data), so a project can stamp
-its build. Placeholders in step commands: `{output}` (the build output path),
-`{root}` (the tree) and `{tests}` (the failing test files on a flaky rerun; on a
-full run, the step's `tests` list, or nothing when it has none). The
-`after_build` command is different: it runs as written in the build directory,
+its build. Placeholders in step commands: `{artifact}` (the build output path),
+`{root}` (the tree) and `{tests}` (the failing test files on a flaky rerun and
+when debaser looks for the patches behind a failure; on a full run, the step's
+`tests` list, or nothing when it has none). The
+`after_install` command is different: it runs as written in the build directory,
 with no placeholders filled, no timeout, and none of the `DEBASER_*` step
 variables.
 
@@ -290,10 +290,19 @@ The default timeout is 300 seconds. A failing check blames only its patch.
 
 ## Agent harnesses
 
-Configure an agent in the patch list's `harness` section. debaser adds only
-the flags that turn on the agent's event stream and never translates tool
-permissions. See [docs/harness.md](docs/harness.md) for a safe example command
-per agent, per-task harnesses, timeouts and attempt limits.
+Configure an agent in the patch list's `harness` section, or set up a
+built-in agent with one command: `debaser config set harness.kind <kind>`
+(`claude`, `codex`, `pi` or `opencode`). A `harness.command` that is already
+set stays: it runs with the new kind's adapter, and `debaser config unset
+harness.command` brings the built-in call back. What the built-in calls pin
+beside their streaming flags differs per agent: claude allows only
+`Read,Edit,Write,Grep,Glob` (`--allowedTools`), pi only `read,edit,bash`
+(`--tools`), codex runs sandboxed rather than allow-listing tools, and
+opencode sets no tool limits (it runs on a private server with the project
+config disabled). A custom command runs without any of these pins, and
+debaser never translates tool permissions from one agent to another. See
+[docs/harness.md](docs/harness.md) for a safe example command per agent,
+per-task harnesses, timeouts and attempt limits.
 
 ## Own branches
 
@@ -387,6 +396,11 @@ and how many commits that debaser did not publish sit on top of it;
 | `status [--fetch] [--json]` | show each patch and upstream drift, read only |
 | `recipe [--json]` | print the effective recipe with each value's layer |
 | `trust` | trust the project's own recipe |
+| `pin [<tag>\|<commit>] [--json]` / `pin --clear` | show, set or clear the upstream pin builds start from |
+| `export [--output <file>]` | write the patch list as one shared file |
+| `import <file> [--into <dir>] [--branch <name>] [--yes] [--json]` | create a patch list from a shared file |
+| `config [<key path>] [--json]` | show every setting with its effective value and source, read only |
+| `config set <key> <value>` / `config unset <key>` | change one setting, or return it to its built-in default |
 
 Only one command that changes things runs per checkout at a time; `status`,
 `list` and `recipe` never wait. On a terminal, `build`, `rebase` and
@@ -412,7 +426,8 @@ Only one command that changes things runs per checkout at a time; `status`,
 ├── patches.json      your patch list
 ├── recipe.toml       optional local recipe override
 ├── trust.json        trusted project-recipe fingerprints
-├── lock              held by the command that changes things
+├── lock              names the command that changes things while it runs
+├── run.lock          the lock itself, held by that command and never deleted
 ├── run.json          a running or stopped run
 ├── timings.json      timing history for the live view's estimates
 ├── manifest.json     the last build's manifest

@@ -5,14 +5,14 @@ kind: cli
 image: content/modules/ROOT/images/visuals/build-stopped-conflict.svg
 environment:
   name: widget-conflict
-  image: localhost/debaser-visuals:0.1.0
-  digest: sha256:be5fcf857fe61e3b02a17f4fa1e72fcefdea8cd4e18c0931895d9edf24cc297c
+  image: localhost/debaser-visuals:0.2.0
+  digest: sha256:cd58705dd9403f7b863403e791762542782152dcd1887a876a3d7fce2d6fa744
   platform: linux/arm64
   source: debaser
   source_commit: b46fcb260a1eb248a046999317cbfa98f73cb31b
-fingerprint: efd1a808a0f03b49
+fingerprint: ef1769eccef7bb8d
 capture_env: 4278a241e451
-captured_at: '2026-11-23T11:43:53Z'
+captured_at: '2026-12-22T22:09:11Z'
 redaction:
   rules:
   - home-path
@@ -37,20 +37,23 @@ redaction:
     bearer: 0
     api-key: 0
     private-key: 0
-masks: 4
+masks: 3
 scripts: []
 highlights: []
-style: 89d259a3ec0f1806
+style: b70aac291403f607
 text: |-
   $ debaser build --trust-recipe
   ✗ stopped after 0:01 at merge 3/3: merge conflict in rename-flag
    rename-flag  merge conflict in widget.sh
-    files: widget.sh
-    build directory: /work/widget-debaser
-    report: /work/widget/.git/debaser/reports/20260105-090000/report.md
-    resolve the conflicts, `git add` the files, then continue
-    prompt for an agent: /work/widget/.git/debaser/reports/20260105-090000/fix-conflict.md
-    run it: cd /work/widget-debaser && claude "$(cat /work/widget/.git/debaser/reports/
-      20260105-090000/fix-conflict.md)"
-    continue: debaser continue
-    undo the run: debaser rollback
+
+    Resolve the conflicts in the build directory, git add the files, then:
+      debaser continue
+
+    Or let an agent do it:
+      cd /work/widget-debaser && claude "$(cat /work/widget/.git/debaser/reports/20260105-090000/fix-conflict.md)"
+
+    Undo the run: debaser rollback
+
+    Conflicts    rename-flag: widget.sh
+    Build dir    /work/widget-debaser
+    Report       /work/widget/.git/debaser/reports/20260105-090000/report.md

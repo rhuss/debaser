@@ -13,4 +13,6 @@ debaser: rejected the harness's fix: it changed nothing
 debaser: asking the harness to fix typecheck (attempt 2 of 2)
 debaser: rejected the harness's fix: it changed nothing
 debaser: working out which patches typecheck fails on
-debaser: no merged patch touches a file the typecheck failure names; not attributed
+debaser: running typecheck on the stopped tree
+debaser: running typecheck at the merge of bad (run 1 of at most 1)
+debaser: running typecheck with bad alone on upstream

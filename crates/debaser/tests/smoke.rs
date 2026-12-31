@@ -206,36 +206,13 @@ fn strip_escapes(text: &str) -> String {
 }
 
 #[test]
-fn version_with_verbose_adds_the_date_of_the_commit_it_was_built_from() {
-    let (code, out, err) = bare(&["--version", "--verbose"]);
-    assert_eq!(code, 0, "{err}");
-    let (first, rest) = out.split_once('\n').unwrap_or((&out, ""));
-    assert!(is_version_line(&format!("{first}\n")), "{out:?}");
-    // Built in a git checkout (here and in the release workflow), so the date is known.
-    let date = rest.lines().next().and_then(|d| d.strip_prefix("date: "));
-    let is_date = |d: &str| {
-        d.len() == 10
-            && d.bytes().enumerate().all(|(i, b)| {
-                if i == 4 || i == 7 {
-                    b == b'-'
-                } else {
-                    b.is_ascii_digit()
-                }
-            })
-    };
-    assert!(date.is_some_and(is_date), "{out:?}");
-    // Without --verbose, --version stays one line.
-    assert_eq!(bare(&["--version"]).1.lines().count(), 1);
-}
-
-#[test]
-fn version_with_verbose_adds_the_time_the_binary_was_built_in_utc() {
+fn version_with_verbose_adds_only_the_time_the_binary_was_built_in_utc() {
     let (code, out, err) = bare(&["--version", "--verbose"]);
     assert_eq!(code, 0, "{err}");
     let lines: Vec<&str> = out.lines().collect();
-    assert_eq!(lines.len(), 3, "{out:?}");
-    let date = lines[1].strip_prefix("date: ").expect("the commit date line");
-    let built = lines[2]
+    assert_eq!(lines.len(), 2, "{out:?}");
+    assert!(is_version_line(&format!("{}\n", lines[0])), "{out:?}");
+    let built = lines[1]
         .strip_prefix("built: ")
         .and_then(|b| b.strip_suffix(" UTC"))
         .unwrap_or_else(|| panic!("a `built: <time> UTC` line: {out:?}"));
@@ -254,15 +231,17 @@ fn version_with_verbose_adds_the_time_the_binary_was_built_in_utc() {
             && digits(built, &[4, 7, 10, 13, 16]),
         "{built:?}"
     );
-    // Not before the commit it was built from, and not in the future: `date`
-    // is an oracle independent of the build script's own conversion.
-    assert!(built[..10] >= *date, "built {built} before the commit date {date}");
+    // Not before this line existed, and not in the future: `date` is an
+    // oracle independent of the build script's own conversion.
+    assert!(*built >= *"2026-12-14 00:00:00", "{built:?}");
     let now = std::process::Command::new("date")
         .args(["-u", "+%Y-%m-%d %H:%M:%S"])
         .output()
         .expect("date runs");
     let now = String::from_utf8_lossy(&now.stdout).trim().to_string();
     assert!(*built <= *now, "built {built} after now {now}");
+    // Without --verbose, --version stays one line.
+    assert_eq!(bare(&["--version"]).1.lines().count(), 1);
 }
 
 #[test]

@@ -228,13 +228,14 @@ pub(crate) mod tests {
             repo: "acme/widget".into(),
             remote: "upstream".into(),
             branch: "main".into(),
+            pin: None,
         });
         list.harness = harness.map(|script| HarnessConfig {
             command: HarnessCommand {
-                command: vec!["sh".into(), "-c".into(), script.into()],
+                command: Some(vec!["sh".into(), "-c".into(), script.into()]),
                 kind: None,
             },
-            timeout_seconds: None,
+            timeout: None,
             attempts: Some(2),
             tasks: None,
         });
@@ -250,6 +251,8 @@ pub(crate) mod tests {
             UpstreamTip {
                 r#ref: "refs/remotes/upstream/main".into(),
                 tip,
+                tracked: None,
+                pin: None,
             },
             Phase::Merge { cursor: 0 },
         );
@@ -443,7 +446,10 @@ pub(crate) mod tests {
             ]
         );
         // The unrecognized failure's fix: the harness by hand, then continue.
-        let by_hand = format!("    cd {tree} && sh -c 'echo cannot start; exit 1' < {report}/fix-conflict.md");
+        let by_hand = format!(
+            "    cd {tree} && ( export DEBASER_TASK=conflict DEBASER_PROMPT={report}/fix-conflict.md; \
+             exec sh -c 'echo cannot start; exit 1' < {report}/fix-conflict.md )"
+        );
         assert!(lines[4].starts_with(&by_hand), "{}", lines[4]);
         assert!(lines[4].ends_with("    run it by hand to see the whole output"));
         // The long command sets no column: continue's explanation follows it closely.

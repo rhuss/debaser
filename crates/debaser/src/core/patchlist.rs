@@ -11,9 +11,17 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::core::duration::{self, Timeout};
+
+/// How many harness calls a fix may take when the patch list sets none.
+pub const DEFAULT_ATTEMPTS: u64 = 3;
+/// The most attempts the runner can count.
+pub const MAX_ATTEMPTS: u32 = u32::MAX;
 use crate::core::errors::{Error, Result};
-use crate::core::json::{js_number_string, require_version, write_json_atomic};
+use crate::core::json::{js_number_string, require_version, to_value, write_atomic, write_json_atomic};
+use crate::core::json_edit::{self, Item};
 use crate::core::paths::Paths;
+use crate::core::text::visible;
 use crate::plugins::harness::registry as harness_registry;
 use crate::plugins::sources::fork_branch::url_problem;
 
@@ -168,13 +176,19 @@ pub struct RetiredPatch {
 }
 
 /// A harness command, and the adapter that reads its output.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct HarnessCommand {
-    /// The command as an argument array; the prompt goes to its standard input.
-    #[cfg_attr(feature = "schema", schemars(length(min = 1), example = &EXAMPLE_HARNESS_COMMAND))]
-    pub command: Vec<String>,
-    /// The adapter: `claude`, `codex`, `pi`, `opencode` or `plain`.
+    /// The command as an argument array, replacing the kind's built-in call;
+    /// the prompt goes to a file named by `{prompt_file}` and by
+    /// `DEBASER_PROMPT` (standard input is closed).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(length(min = 1), example = &EXAMPLE_HARNESS_COMMAND)
+    )]
+    pub command: Option<Vec<String>>,
+    /// The adapter and profile: `claude`, `codex`, `pi`, `opencode` or `plain`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(example = &"claude"))]
     pub kind: Option<String>,
@@ -204,6 +218,13 @@ pub struct HarnessTasks {
 }
 
 impl HarnessTasks {
+    /// Whether no task names its own agent.
+    pub fn is_empty(&self) -> bool {
+        [&self.conflict, &self.check, &self.acceptance, &self.rebase]
+            .iter()
+            .all(|task| task.is_none())
+    }
+
     /// The command for task `name`, when one is set.
     pub fn get(&self, name: &str) -> Option<&HarnessCommand> {
         match name {
@@ -233,10 +254,10 @@ pub struct HarnessConfig {
     /// The main command and adapter.
     #[serde(flatten)]
     pub command: HarnessCommand,
-    /// Seconds after which a harness call is stopped.
+    /// How long a harness call may run: a duration such as `15m`, or whole seconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "schema", schemars(example = 900))]
-    pub timeout_seconds: Option<f64>,
+    #[cfg_attr(feature = "schema", schemars(example = &"15m"))]
+    pub timeout: Option<Timeout>,
     /// How many harness calls a fix may take (at least 1).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(range(min = 1), example = 2))]
@@ -292,6 +313,44 @@ pub struct Upstream {
     /// The upstream branch (default `main`).
     #[cfg_attr(feature = "schema", schemars(example = &"main"))]
     pub branch: String,
+    /// The commit builds start from instead of the branch tip; absent: follow the branch head.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(example = examples::pin()))]
+    pub pin: Option<UpstreamPin>,
+}
+
+/// A pinned upstream commit (spec 014): what builds, and the tag it came from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct UpstreamPin {
+    /// The full commit SHA builds start from.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(regex(pattern = r"^[0-9a-f]{40}$"), example = &"3f2a1b0c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a")
+    )]
+    pub commit: String,
+    /// The tag the pin came from; absent for a commit pin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(example = &"v1.2.3"))]
+    pub tag: Option<String>,
+}
+
+impl UpstreamPin {
+    /// The first seven characters of the commit.
+    pub fn short(&self) -> &str {
+        &self.commit[..self.commit.len().min(7)]
+    }
+
+    /// How messages name the pin: `<tag> (<short>)`, or the short commit
+    /// alone. The tag can come from outside (a shared file), so it is shown
+    /// made visible: no escape sequence in it can redraw the line.
+    pub fn named(&self) -> String {
+        match &self.tag {
+            Some(tag) => format!("{} ({})", visible(tag), self.short()),
+            None => self.short().to_string(),
+        }
+    }
 }
 
 /// Where builds are published (spec 009): a branch that only ever moves by
@@ -384,6 +443,9 @@ mod examples {
     pub fn upstream() -> Value {
         json!({ "repo": "acme/widget", "remote": "upstream", "branch": "main" })
     }
+    pub fn pin() -> Value {
+        json!({ "commit": "3f2a1b0c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a", "tag": "v1.2.3" })
+    }
     pub fn harness() -> Value {
         json!({ "command": ["claude", "-p"], "kind": "claude", "attempts": 2, "tasks": tasks() })
     }
@@ -439,6 +501,143 @@ pub fn save(dir: &Path, list: &PatchList) -> Result<()> {
     write_json_atomic(&Paths::new(dir).patch_list(), list)
 }
 
+/// Changes the text of the patch list in `dir` with `change` (atomically),
+/// when the result still loads.
+pub fn edit(dir: &Path, change: impl FnOnce(&str) -> Result<String>) -> Result<()> {
+    let path = Paths::new(dir).patch_list();
+    let shown = path.display().to_string();
+    let text = std::fs::read_to_string(&path).map_err(|e| Error::msg(format!("{shown}: {e}")))?;
+    let changed = change(&text)?;
+    let raw: Value = serde_json::from_str(&changed).map_err(|e| Error::msg(format!("{shown}: {e}")))?;
+    validate(&raw, &shown)?;
+    write_atomic(&path, changed.as_bytes())
+}
+
+fn no_object() -> Error {
+    Error::msg("the patch list is not a JSON object")
+}
+
+/// Records `tree` as the build directory in the patch list in `dir`, and
+/// changes nothing else in the file (issue #28).
+pub fn save_tree(dir: &Path, tree: &str) -> Result<()> {
+    edit(dir, |text| {
+        json_edit::set(text, &["tree"], &tree.into(), field_order).ok_or_else(no_object)
+    })
+}
+
+/// Records `pin` as the upstream pin in the patch list in `dir`, or none, and
+/// changes nothing else in the file: in a pin that is there, only its commit
+/// and its tag (issue #28).
+pub fn save_pin(dir: &Path, pin: Option<&UpstreamPin>) -> Result<()> {
+    const PIN: [&str; 2] = ["upstream", "pin"];
+    const COMMIT: [&str; 3] = ["upstream", "pin", "commit"];
+    const TAG: [&str; 3] = ["upstream", "pin", "tag"];
+    edit(dir, |text| {
+        let Some(pin) = pin else {
+            return json_edit::remove(text, &PIN).ok_or_else(no_object);
+        };
+        let raw: Value = serde_json::from_str(text).map_err(|e| Error::msg(e.to_string()))?;
+        if !raw["upstream"]["pin"].is_object() {
+            return json_edit::set(text, &PIN, &to_value(pin), field_order).ok_or_else(no_object);
+        }
+        let text = json_edit::set(text, &COMMIT, &pin.commit.as_str().into(), field_order).ok_or_else(no_object)?;
+        match &pin.tag {
+            Some(tag) => json_edit::set(&text, &TAG, &tag.as_str().into(), field_order),
+            None => json_edit::remove(&text, &TAG),
+        }
+        .ok_or_else(no_object)
+    })
+}
+
+/// [`edit`] for a change of the live patches at their places in `patches`, which
+/// must still be the ones in the file: someone may have edited it since it was
+/// read, while the command asked a question, say.
+fn edit_patches(dir: &Path, patches: &[Patch], change: impl FnOnce(&str) -> Option<String>) -> Result<()> {
+    edit(dir, |text| {
+        let shown = Paths::new(dir).patch_list().display().to_string();
+        let raw: Value = serde_json::from_str(text).map_err(|e| Error::msg(format!("{shown}: {e}")))?;
+        if validate(&raw, &shown)?.patches != patches {
+            return Err(Error::msg(format!(
+                "{shown} was changed in the meantime; nothing was saved, run the command again"
+            )));
+        }
+        change(text).ok_or_else(no_object)
+    })
+}
+
+/// Adds `patch` to the patch list in `dir` as the live patch at the 0-based
+/// place `at`, `patches` being the ones before; the rest of the file stays as
+/// it was written (issue #28).
+pub fn save_added(dir: &Path, patches: &[Patch], patch: &Patch, at: usize) -> Result<()> {
+    edit_patches(dir, patches, |text| {
+        json_edit::insert_item(text, "patches", at, &Item::Value(&to_value(patch)), field_order)
+    })
+}
+
+/// Moves the live patch at the 0-based place `at` of `patches` to the end of
+/// the retired ones, as `retired`. Its entry keeps its text and gets the day
+/// and the reason; the rest of the file stays as it was written (issue #28).
+pub fn save_retired(dir: &Path, patches: &[Patch], at: usize, retired: &RetiredPatch) -> Result<()> {
+    const ENTRY: &[&str] = &[
+        "source",
+        "description",
+        "added",
+        "pin",
+        "acceptance",
+        "retired",
+        "reason",
+    ];
+    edit_patches(dir, patches, |text| {
+        let entry = *json_edit::items(text, "patches").get(at)?;
+        let entry = json_edit::set(entry, &["retired"], &retired.retired.as_str().into(), |_| ENTRY)?;
+        let entry = json_edit::set(&entry, &["reason"], &retired.reason.as_str().into(), |_| ENTRY)?;
+        let text = json_edit::remove_item(text, "patches", at)?;
+        let end = json_edit::items(&text, "retired").len();
+        json_edit::insert_item(&text, "retired", end, &Item::Text(&entry), field_order)
+    })
+}
+
+/// Puts the live `patches` of the patch list in `dir` in the order of
+/// `ordered`, which holds the same ones. Every entry keeps its text, and the
+/// rest of the file stays as it was written (issue #28).
+pub fn save_order(dir: &Path, patches: &[Patch], ordered: &[Patch]) -> Result<()> {
+    let mut left: Vec<usize> = (0..patches.len()).collect();
+    let order: Vec<usize> = ordered
+        .iter()
+        .filter_map(|patch| {
+            let i = left.iter().position(|i| patches[*i] == *patch)?;
+            Some(left.remove(i))
+        })
+        .collect();
+    edit_patches(dir, patches, |text| json_edit::reorder_items(text, "patches", &order))
+}
+
+/// The keys of the object at `path` in the order [`save`] writes them.
+pub fn field_order(path: &[&str]) -> &'static [&'static str] {
+    match path {
+        [] => &[
+            "$schema",
+            "version",
+            "upstream",
+            "branch",
+            "base_recipe",
+            "rebase",
+            "harness",
+            "tree",
+            "publish",
+            "patches",
+            "retired",
+        ],
+        ["upstream"] => &["repo", "remote", "branch", "pin"],
+        ["upstream", "pin"] => &["commit", "tag"],
+        ["harness"] => &["command", "kind", "timeout", "attempts", "tasks"],
+        ["harness", "tasks"] => &HARNESS_TASKS,
+        ["harness", "tasks", _] => &["command", "kind"],
+        ["publish"] => &["remote", "branch"],
+        _ => &[],
+    }
+}
+
 /// How a source is named in errors about its patch.
 pub fn describe(s: &Source) -> String {
     match s {
@@ -462,10 +661,15 @@ pub fn validate(raw: &Value, path: &str) -> Result<PatchList> {
         Some(repo) if is_repo_name(repo) => repo.to_string(),
         _ => return Err(fail(format!("{path}: upstream.repo must be owner/repo"))),
     };
+    let pin = match up.get("pin") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(upstream_pin(v, path)?),
+    };
     let upstream = Upstream {
         repo,
         remote: up.get("remote").and_then(text).unwrap_or("upstream").to_string(),
         branch: up.get("branch").and_then(text).unwrap_or("main").to_string(),
+        pin,
     };
     let branch = r.get("branch").and_then(text).unwrap_or(DEFAULT_BRANCH).to_string();
     let mut patches = Vec::new();
@@ -531,6 +735,30 @@ pub fn validate(raw: &Value, path: &str) -> Result<PatchList> {
     Ok(list)
 }
 
+/// `upstream.pin`: a full commit and an optional tag without whitespace.
+fn upstream_pin(v: &Value, path: &str) -> Result<UpstreamPin> {
+    let Some(p) = v.as_object() else {
+        return Err(fail(format!(
+            "{path}: upstream.pin must be an object with a commit and an optional tag"
+        )));
+    };
+    let commit = match p.get("commit").and_then(Value::as_str) {
+        Some(c) if is_full_sha(c) => c.to_string(),
+        _ => return Err(fail(format!("{path}: upstream.pin.commit must be a full commit SHA"))),
+    };
+    let tag = match p.get("tag") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(t)) if is_tag_name(t) => Some(t.clone()),
+        Some(_) => return Err(fail(format!("{path}: upstream.pin.tag must be a tag name"))),
+    };
+    Ok(UpstreamPin { commit, tag })
+}
+
+/// A non-empty tag name without whitespace or control characters.
+pub fn is_tag_name(name: &str) -> bool {
+    !name.is_empty() && !name.chars().any(|c| c.is_whitespace() || c.is_control())
+}
+
 /// The publish target's shape only: whether it names upstream or the
 /// integration branch is refused before a command changes anything, so `list`
 /// and `status` still show it (FR-002).
@@ -555,7 +783,7 @@ fn publish(v: &Value, path: &str) -> Result<PublishTarget> {
 /// A remote's name, as git accepts one: `refs/remotes/<name>/<branch>` is a
 /// valid ref (no leading `/`, no `..`, ...), and never read as an option or a
 /// URL (no leading `-`, no whitespace or `:`).
-fn is_remote_name(name: &str) -> bool {
+pub(crate) fn is_remote_name(name: &str) -> bool {
     !name.chars().any(char::is_whitespace) && is_branch_name(&format!("{name}/x"))
 }
 
@@ -589,8 +817,15 @@ pub(crate) fn is_branch_name(name: &str) -> bool {
 }
 
 fn harness(v: &Value, path: &str) -> Result<HarnessConfig> {
-    let empty = Map::new();
-    let h = object_or_empty(Some(v), &empty);
+    // A present harness must be an object: `null`, `[]` or a bare string is a
+    // mistake, not "no agent".
+    let Some(h) = v.as_object() else {
+        return Err(fail(format!("{path}: harness must be an object")));
+    };
+    // The old key is refused by name, so the rename is never silent (FR-017).
+    if h.contains_key("timeout_seconds") {
+        return Err(fail(format!("{path}: harness.timeout_seconds is now harness.timeout")));
+    }
     let positive = |name: &str| -> Result<Option<f64>> {
         match h.get(name) {
             None => Ok(None),
@@ -598,16 +833,26 @@ fn harness(v: &Value, path: &str) -> Result<HarnessConfig> {
             Some(_) => Err(fail(format!("{path}: harness.{name} must be a positive number"))),
         }
     };
-    let command = harness_command(h, &format!("{path}: harness"))?;
-    let timeout_seconds = positive("timeout_seconds")?;
+    // The top level may carry no agent at all: its limits still apply.
+    let command = harness_command(h, &format!("{path}: harness"), true)?;
+    let timeout = match h.get("timeout") {
+        None => None,
+        Some(value) => {
+            Some(duration::from_json(value).map_err(|reason| fail(format!("{path}: harness.timeout {reason}")))?)
+        }
+    };
     let attempts = positive("attempts")?;
     // Stored floored, so a fraction below 1 would become 0 attempts.
     if attempts.is_some_and(|a| a.floor() < 1.0) {
         return Err(fail(format!("{path}: harness.attempts must be at least 1")));
     }
+    // The runner counts attempts in 32 bits; a larger count would wrap to 0.
+    if attempts.is_some_and(|a| a.floor() > f64::from(MAX_ATTEMPTS)) {
+        return Err(fail(format!("{path}: harness.attempts must be at most {MAX_ATTEMPTS}")));
+    }
     let mut config = HarnessConfig {
         command,
-        timeout_seconds,
+        timeout,
         attempts: attempts.map(|a| a.floor() as u64),
         tasks: None,
     };
@@ -619,20 +864,42 @@ fn harness(v: &Value, path: &str) -> Result<HarnessConfig> {
                     "{path}: harness.tasks.{name} is not a task (conflict, check, acceptance, rebase)"
                 )));
             }
-            let task = object_or_empty(Some(value), &empty);
-            tasks.set(&name, harness_command(task, &format!("{path}: harness.tasks.{name}"))?);
+            let place = format!("{path}: harness.tasks.{name}");
+            let Some(task) = value.as_object() else {
+                return Err(fail(format!("{place} must be an object")));
+            };
+            // A literal empty entry sets neither kind nor command, so it
+            // counts as none and is skipped (spec 015, settings table).
+            if task.is_empty() {
+                continue;
+            }
+            // Limits are top level only; a task names a kind or a command.
+            for key in task.keys() {
+                if key != "kind" && key != "command" {
+                    return Err(fail(format!("{place}.{key} is not a task setting (kind, command)")));
+                }
+            }
+            tasks.set(&name, harness_command(task, &place, false)?);
         }
-        config.tasks = Some(tasks);
+        if !tasks.is_empty() {
+            config.tasks = Some(tasks);
+        }
     }
     Ok(config)
 }
 
-fn harness_command(h: &Map<String, Value>, place: &str) -> Result<HarnessCommand> {
-    let command = match h.get("command").and_then(strings) {
-        Some(c) if !c.is_empty() => c,
-        _ => {
-            return Err(fail(format!("{place}.command must be a non-empty array of strings")));
-        }
+/// A command and adapter. `allow_empty` is true for the top level, which may
+/// have no agent; a task must always name one.
+fn harness_command(h: &Map<String, Value>, place: &str, allow_empty: bool) -> Result<HarnessCommand> {
+    let command = match h.get("command") {
+        None => None,
+        Some(v) => match strings(v) {
+            // The program must be named; later arguments may be empty strings.
+            Some(c) if c.first().is_some_and(|program| !program.is_empty()) => Some(c),
+            _ => {
+                return Err(fail(format!("{place}.command must be a non-empty array of strings")));
+            }
+        },
     };
     let kinds = harness_registry::names();
     let kind = match h.get("kind") {
@@ -640,6 +907,15 @@ fn harness_command(h: &Map<String, Value>, place: &str) -> Result<HarnessCommand
         Some(Value::String(k)) if kinds.contains(&k.as_str()) => Some(k.clone()),
         Some(_) => return Err(fail(format!("{place}.kind must be one of {}", kinds.join(", ")))),
     };
+    match (&kind, &command) {
+        (None, None) if !allow_empty => {
+            return Err(fail(format!("{place} must name a kind or a command")));
+        }
+        (Some(k), None) if k == "plain" => {
+            return Err(fail(format!("{place}.command is required when kind is plain")));
+        }
+        _ => {}
+    }
     Ok(HarnessCommand { command, kind })
 }
 
@@ -652,7 +928,7 @@ fn patch(value: &Value, place: &str) -> Result<Patch> {
     };
     let s = source(p.get("source"), place)?;
     let pin = match p.get("pin") {
-        None => None,
+        None | Some(Value::Null) => None,
         Some(Value::String(pin)) if is_full_sha(pin) => Some(pin.clone()),
         Some(_) => return Err(fail(format!("{place}: pin must be a full commit SHA"))),
     };
@@ -910,6 +1186,7 @@ mod tests {
             repo: "acme/widget".into(),
             remote: "upstream".into(),
             branch: "main".into(),
+            pin: None,
         }
     }
 
@@ -963,14 +1240,14 @@ mod tests {
         }];
         saved.harness = Some(HarnessConfig {
             command: HarnessCommand {
-                command: vec!["claude".into(), "-p".into()],
+                command: Some(vec!["claude".into(), "-p".into()]),
                 kind: Some("claude".into()),
             },
-            timeout_seconds: None,
+            timeout: Some(Timeout::Text("1h30m".into())),
             attempts: Some(2),
             tasks: Some(HarnessTasks {
                 rebase: Some(HarnessCommand {
-                    command: vec!["pi".into()],
+                    command: None,
                     kind: Some("pi".into()),
                 }),
                 ..HarnessTasks::default()
@@ -992,6 +1269,26 @@ mod tests {
         assert!(err(&s.0).ends_with("patches.json: harness.command must be a non-empty array of strings"));
         s.write(&json!({ "version": 2, "upstream": up(), "harness": { "command": "claude" } }));
         assert!(err(&s.0).contains("harness.command"));
+        s.write(&json!({ "version": 2, "upstream": up(), "harness": { "kind": "plain" } }));
+        assert!(err(&s.0).ends_with("harness.command is required when kind is plain"));
+        s.write(&json!({ "version": 2, "upstream": up(), "harness": { "timeout": "15m" } }));
+        assert_eq!(load(&s.0).unwrap().unwrap().harness.unwrap().command.kind, None);
+        // A present harness must be an object, not a stand-in for "no agent".
+        for bad in [json!(null), json!([]), json!("claude")] {
+            s.write(&json!({ "version": 2, "upstream": up(), "harness": bad }));
+            assert!(err(&s.0).ends_with("harness must be an object"), "{bad}");
+        }
+        // The program must be named; a later empty argument is kept.
+        s.write(&json!({ "version": 2, "upstream": up(), "harness": { "command": [""] } }));
+        assert!(err(&s.0).contains("harness.command must be a non-empty array of strings"));
+        s.write(&json!({ "version": 2, "upstream": up(), "harness": { "command": ["h", ""] } }));
+        assert_eq!(
+            load(&s.0).unwrap().unwrap().harness.unwrap().command.command,
+            Some(vec!["h".to_string(), String::new()])
+        );
+        // The runner counts attempts in 32 bits.
+        s.write(&json!({ "version": 2, "upstream": up(), "harness": { "attempts": 4294967296u64 } }));
+        assert!(err(&s.0).ends_with("harness.attempts must be at most 4294967295"));
         s.write(&json!({ "version": 2, "upstream": up(), "rebase": "sometimes" }));
         assert!(err(&s.0).contains("rebase must be one of all, conflicting, off"));
         std::fs::write(s.file(), "{ not json").unwrap();
@@ -1028,6 +1325,103 @@ mod tests {
                 Some(kind)
             );
         }
+        // A known kind alone uses its built-in call; `plain` has none.
+        for kind in ["claude", "codex", "pi", "opencode"] {
+            s.write(&json!({ "version": 2, "upstream": up(), "harness": { "kind": kind } }));
+            let h = load(&s.0).unwrap().unwrap().harness.unwrap();
+            assert_eq!((h.command.kind.as_deref(), h.command.command), (Some(kind), None));
+        }
+    }
+
+    #[test]
+    fn a_task_entry_must_name_a_kind_or_a_command_and_limits_stay_top_level() {
+        let s = Scratch::new("tasks");
+        let with = |task: Value| {
+            s.write(
+                &json!({ "version": 2, "upstream": up(), "harness": { "kind": "claude", "tasks": { "check": task } } }),
+            )
+        };
+        // An entry that sets neither kind nor command counts as none: it loads
+        // as absent, and the check task runs the top-level agent (spec 015,
+        // settings table).
+        with(json!({}));
+        let list = load(&s.0).unwrap().unwrap();
+        let h = list.harness.as_ref().unwrap();
+        assert!(h.tasks.is_none(), "an empty entry is as good as none");
+        assert_eq!(
+            crate::harness::select::configured(Some(h), crate::harness::select::Task::Check)
+                .expect("the top-level agent applies")
+                .kind,
+            "claude"
+        );
+        // A value that is not an object is a mistake, not an absent entry.
+        with(json!("junk"));
+        assert!(err(&s.0).ends_with("harness.tasks.check must be an object"));
+        with(json!({ "kind": "plain" }));
+        assert!(err(&s.0).ends_with("harness.tasks.check.command is required when kind is plain"));
+        with(json!({ "timeout": "10m" }));
+        assert!(err(&s.0).ends_with("harness.tasks.check.timeout is not a task setting (kind, command)"));
+        with(json!({ "attempts": 2 }));
+        assert!(err(&s.0).ends_with("harness.tasks.check.attempts is not a task setting (kind, command)"));
+        with(json!({ "kind": "claude" }));
+        let h = load(&s.0).unwrap().unwrap().harness.unwrap();
+        assert_eq!(h.tasks.unwrap().check.unwrap().command, None);
+        with(json!({ "command": ["h"] }));
+        let h = load(&s.0).unwrap().unwrap().harness.unwrap();
+        assert_eq!(h.tasks.unwrap().check.unwrap().kind, None);
+    }
+
+    #[test]
+    fn the_old_timeout_key_is_refused_with_the_new_name() {
+        let s = Scratch::new("timeout-old");
+        s.write(&json!({ "version": 2, "upstream": up(), "harness": { "command": ["h"], "timeout_seconds": 900 } }));
+        assert!(err(&s.0).ends_with(": harness.timeout_seconds is now harness.timeout"));
+        s.write(&json!({ "version": 2, "upstream": up(), "harness": { "command": ["h"], "timeout": "1h30m" } }));
+        let h = load(&s.0).unwrap().unwrap().harness.unwrap();
+        assert_eq!(h.timeout, Some(Timeout::Text("1h30m".into())));
+        s.write(&json!({ "version": 2, "upstream": up(), "harness": { "command": ["h"], "timeout": 900 } }));
+        let h = load(&s.0).unwrap().unwrap().harness.unwrap();
+        assert_eq!(h.timeout, Some(Timeout::Seconds(900)));
+        for bad in [json!("ten"), json!("0s"), json!(0), json!(-1), json!(1.5), json!(true)] {
+            s.write(&json!({ "version": 2, "upstream": up(), "harness": { "command": ["h"], "timeout": bad } }));
+            assert!(err(&s.0).contains("harness.timeout must be a duration"), "{bad}");
+        }
+    }
+
+    /// The places come from the list a command read; a file edited since then
+    /// is not changed at them (issue #28).
+    #[test]
+    fn a_list_edited_since_it_was_read_is_not_changed_by_place() {
+        let s = Scratch::new("edited-since");
+        let mut list = create(widget());
+        for name in ["one", "two"] {
+            list.patches.push(Patch {
+                source: Source::Branch { name: name.into() },
+                description: name.into(),
+                added: "2026-11-04".into(),
+                substitution: None,
+                pin: None,
+                acceptance: None,
+            });
+        }
+        let read = list.patches.clone();
+        list.patches.reverse();
+        save(&s.0, &list).unwrap();
+        let before = std::fs::read_to_string(Paths::new(&s.0).patch_list()).unwrap();
+        let retired = RetiredPatch {
+            patch: read[0].clone(),
+            retired: "2026-11-05".into(),
+            reason: "no".into(),
+        };
+        for tried in [
+            save_retired(&s.0, &read, 0, &retired),
+            save_order(&s.0, &read, &list.patches),
+            save_added(&s.0, &read, &read[0], 1),
+        ] {
+            let message = tried.unwrap_err().to_string();
+            assert!(message.contains("changed in the meantime"), "{message}");
+        }
+        assert_eq!(std::fs::read_to_string(Paths::new(&s.0).patch_list()).unwrap(), before);
     }
 
     #[test]
@@ -1189,6 +1583,87 @@ mod tests {
     }
 
     #[test]
+    fn an_upstream_pin_reads_back_as_written() {
+        let s = Scratch::new("pin");
+        let mut list = create(widget());
+        for tag in [Some("v1.2.3".to_string()), None] {
+            list.upstream.pin = Some(UpstreamPin {
+                commit: "3f2a1b0c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a".into(),
+                tag: tag.clone(),
+            });
+            save(&s.0, &list).unwrap();
+            let raw: Value = serde_json::from_str(&std::fs::read_to_string(s.file()).unwrap()).unwrap();
+            assert_eq!(raw["upstream"]["pin"].get("tag").is_some(), tag.is_some());
+            assert_eq!(load(&s.0).unwrap().unwrap(), list);
+        }
+        let pin = list.upstream.pin.clone().unwrap();
+        assert_eq!(pin.named(), "3f2a1b0");
+        let tagged = UpstreamPin {
+            tag: Some("v1.2.3".into()),
+            ..pin
+        };
+        assert_eq!(tagged.named(), "v1.2.3 (3f2a1b0)");
+    }
+
+    #[test]
+    fn an_unpinned_list_keeps_its_bytes() {
+        let s = Scratch::new("unpinned");
+        let text = serde_json::to_string_pretty(&json!({
+            "$schema": SCHEMA_URL, "version": 2,
+            "upstream": { "repo": "acme/widget", "remote": "upstream", "branch": "main" },
+            "branch": "debaser", "rebase": "all", "patches": [], "retired": []
+        }))
+        .unwrap()
+            + "\n";
+        std::fs::write(s.file(), &text).unwrap();
+        let list = load(&s.0).unwrap().unwrap();
+        assert_eq!(list.upstream.pin, None);
+        save(&s.0, &list).unwrap();
+        assert_eq!(std::fs::read_to_string(s.file()).unwrap(), text);
+    }
+
+    #[test]
+    fn a_bad_upstream_pin_is_refused() {
+        let s = Scratch::new("bad-pin");
+        let with = |pin: Value| {
+            s.write(&json!({ "version": 2,
+                "upstream": { "repo": "acme/widget", "branch": "main", "pin": pin } }))
+        };
+        with(json!({ "commit": "3f2a1b0" }));
+        assert!(err(&s.0).ends_with(": upstream.pin.commit must be a full commit SHA"));
+        with(json!({ "commit": "3F2A1B0C0D9E8F7A6B5C4D3E2F1A0B9C8D7E6F5A" }));
+        assert!(err(&s.0).ends_with(": upstream.pin.commit must be a full commit SHA"));
+        with(json!({ "tag": "v1" }));
+        assert!(err(&s.0).ends_with(": upstream.pin.commit must be a full commit SHA"));
+        for tag in [json!(""), json!("v 1"), json!(3)] {
+            with(json!({ "commit": "a".repeat(40), "tag": tag }));
+            assert!(err(&s.0).ends_with(": upstream.pin.tag must be a tag name"), "{tag}");
+        }
+        with(json!("v1.2.3"));
+        assert!(err(&s.0).ends_with(": upstream.pin must be an object with a commit and an optional tag"));
+    }
+
+    /// The schema of the pin fields admits JSON `null` beside absence, and so
+    /// does the loader: `null` reads as no pin, as serde reads it back, and
+    /// saving writes the field away entirely.
+    #[test]
+    fn a_null_pin_reads_as_no_pin() {
+        let s = Scratch::new("null-pin");
+        s.write(&json!({ "version": 2,
+            "upstream": { "repo": "acme/widget", "branch": "main", "pin": null },
+            "patches": [ { "source": { "kind": "branch", "name": "mine" },
+                          "description": "one", "added": "2026-11-02", "pin": null } ] }));
+        let list = load(&s.0).unwrap().unwrap();
+        assert_eq!(list.upstream.pin, None);
+        assert_eq!(list.patches[0].pin, None);
+        s.write(&json!({ "version": 2,
+            "upstream": { "repo": "acme/widget", "branch": "main",
+                          "pin": { "commit": "a".repeat(40), "tag": null } } }));
+        let pin = load(&s.0).unwrap().unwrap().upstream.pin.unwrap();
+        assert_eq!(pin.tag, None);
+    }
+
+    #[test]
     fn a_patch_list_without_version_2_is_refused() {
         let s = Scratch::new("version");
         s.write(&json!({ "version": 1, "upstream": up() }));
@@ -1206,8 +1681,8 @@ mod tests {
         assert!(err(&s.0).ends_with(": branch must differ from upstream.branch"));
         s.write(&json!({ "version": 2, "upstream": up(), "base_recipe": "" }));
         assert!(err(&s.0).ends_with(": base_recipe must name a base recipe"));
-        s.write(&json!({ "version": 2, "upstream": up(), "harness": { "command": ["h"], "timeout_seconds": 0 } }));
-        assert!(err(&s.0).ends_with(": harness.timeout_seconds must be a positive number"));
+        s.write(&json!({ "version": 2, "upstream": up(), "harness": { "command": ["h"], "timeout": "0s" } }));
+        assert!(err(&s.0).ends_with(": harness.timeout must be a duration: 900, 90s, 10m or 1h30m"));
         s.write(&json!({ "version": 2, "upstream": up(), "harness": { "command": ["h"], "tasks": { "review": {} } } }));
         assert!(err(&s.0).ends_with(": harness.tasks.review is not a task (conflict, check, acceptance, rebase)"));
         s.write(&json!({ "version": 2, "upstream": up(),

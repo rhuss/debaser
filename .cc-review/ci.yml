@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "enabled": true,
-  "model": "sonnet",
+  "model": "rits/zai-org/glm-5-3",
   "provider": "gateway",
   "prose": true,
   "identity": {
@@ -38,7 +38,7 @@
     "sweep": 10,
     "turns": 30,
     "timeout_minutes": 15,
-    "diff_bytes": 400000,
+    "diff_bytes": 600000,
     "fix_bytes": 200000
   }
 }

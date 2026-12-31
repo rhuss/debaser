@@ -107,6 +107,7 @@ mod tests {
         let parsed = Generic.parse(&log, "/r");
         assert_eq!(parsed.summary, "");
         assert_eq!(parsed.narrowed_args, None);
+        assert_eq!(parsed.failures, []);
     }
 
     /// Expected values from 0.1.2 under Bun.

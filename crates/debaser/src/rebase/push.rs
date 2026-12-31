@@ -273,7 +273,9 @@ pub fn record_build_push(repo: &Path, push: Option<&BranchPush>) {
                 }],
             );
         }
-        None => delete_ref(repo, &refs::unpushed_build()),
+        None => {
+            delete_ref(repo, &refs::unpushed_build());
+        }
     }
 }
 
@@ -631,6 +633,7 @@ mod tests {
             repo: "acme/widget".into(),
             remote: "upstream".into(),
             branch: "main".into(),
+            pin: None,
         });
         list.patches = ["a", "b", "c"]
             .iter()
@@ -916,6 +919,7 @@ mod tests {
             repo: "acme/widget".into(),
             remote: "upstream".into(),
             branch: "main".into(),
+            pin: None,
         });
         let (to, fix) = ("b".repeat(40), "c".repeat(40));
         let mut pushed = skipped("mine", "mine", &"a".repeat(40), "", String::new());

@@ -85,6 +85,7 @@ fn bootstrap(ctx: &Context, upstream_option: Option<&str>) -> Result<PatchList> 
         } else {
             "main".into()
         },
+        pin: None,
     }))
 }
 
@@ -140,6 +141,22 @@ fn one_line(text: &str) -> String {
         out.push(c);
     }
     out
+}
+
+/// Saves `list` with `patch` next to the one `at` names, or at its end. A
+/// patch list that is there only gets the new entry; the first `add` writes
+/// a new one.
+fn save(ctx: &Context, list: &mut PatchList, patch: Patch, at: Option<At>) -> Result<()> {
+    let end = At::Before(list.patches.len());
+    let next = insert_at(&list.patches, patch.clone(), at.unwrap_or(end));
+    if ctx.list.is_some() {
+        let place = next.iter().position(|p| *p == patch).unwrap_or(list.patches.len());
+        patchlist::save_added(&ctx.dir, &list.patches, &patch, place)?;
+        list.patches = next;
+        return Ok(());
+    }
+    list.patches = next;
+    patchlist::save(&ctx.dir, list)
 }
 
 pub fn run(ctx: &mut Context, o: &Options) -> Result<Outcome> {
@@ -223,13 +240,11 @@ pub fn run(ctx: &mut Context, o: &Options) -> Result<Outcome> {
     };
     let key = source_key(&patch.source);
     let Some(at) = at else {
-        list.patches.push(patch);
-        patchlist::save(&ctx.dir, &list)?;
+        save(ctx, &mut list, patch, None)?;
         ctx.list = Some(list);
         return Ok(Outcome::new(Exit::Ok, vec![added]));
     };
-    list.patches = insert_at(&list.patches, patch, at);
-    patchlist::save(&ctx.dir, &list)?;
+    save(ctx, &mut list, patch, Some(at))?;
     let marked = list
         .patches
         .iter()

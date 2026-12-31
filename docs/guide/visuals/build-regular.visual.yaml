@@ -5,14 +5,14 @@ kind: cli
 image: content/modules/ROOT/images/visuals/build-regular.svg
 environment:
   name: widget-build
-  image: localhost/debaser-visuals:0.1.0
-  digest: sha256:be5fcf857fe61e3b02a17f4fa1e72fcefdea8cd4e18c0931895d9edf24cc297c
+  image: localhost/debaser-visuals:0.2.0
+  digest: sha256:cd58705dd9403f7b863403e791762542782152dcd1887a876a3d7fce2d6fa744
   platform: linux/arm64
   source: debaser
   source_commit: b46fcb260a1eb248a046999317cbfa98f73cb31b
-fingerprint: d4c0d365ddfdc744
+fingerprint: 1b1d976b531a0168
 capture_env: 4278a241e451
-captured_at: '2026-11-23T11:42:11Z'
+captured_at: '2026-12-22T22:07:30Z'
 redaction:
   rules:
   - home-path
@@ -40,7 +40,7 @@ redaction:
 masks: 8
 scripts: []
 highlights: []
-style: 3552c0f504d667d4
+style: 63c08ca3f4c029b2
 text: |-
   $ debaser build --trust-recipe
   ✓ built dist/widget-custom on upstream 0000000 with 2 patches in 0:01
@@ -48,5 +48,5 @@ text: |-
    fetch 0:01 · rebase 0:01 · merge 0:01 · verify 0:01 · accept 0:01
    branches  ■ 1 current
    patches   ■■ 2 merged
-   report    /work/widget/.git/debaser/reports/20260105-090000/report.md
+   details   /work/widget/.git/debaser/reports/20260105-090000/report.md  · or run with --verbose
   ✓ build done · artifact /work/widget-debaser/dist/widget-custom

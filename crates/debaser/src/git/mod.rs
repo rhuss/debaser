@@ -10,4 +10,5 @@ pub mod rebase;
 pub mod refs;
 pub mod remotes;
 pub mod snapshot;
+pub mod upstream;
 pub mod worktree;

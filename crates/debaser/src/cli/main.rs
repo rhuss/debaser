@@ -32,10 +32,8 @@ use crate::proc::interrupt;
 /// The version `--version` prints.
 pub const VERSION: &str = env!("DEBASER_VERSION");
 
-/// The date of the commit debaser was built from (`2026-12-12`), which
-/// `--version --verbose` adds; empty when the build had no git (build.rs).
-pub const DATE: &str = env!("DEBASER_DATE");
-/// When the binary's sources were last compiled, in UTC (`build.rs`).
+/// When the binary's sources were last compiled, in UTC, which
+/// `--version --verbose` adds (`build.rs`).
 pub const BUILT: &str = env!("DEBASER_BUILT");
 
 /// What a command runs with from the process (0.1.2's `IO`).
@@ -109,9 +107,6 @@ pub fn run(argv: &[String], io: &Io) -> i32 {
             // A second line only on request: scripts and the release checks
             // compare the first line exactly.
             if args.iter().any(|a| a == "--verbose") {
-                if !DATE.is_empty() {
-                    io.output.out(format!("date: {DATE}\n").as_bytes());
-                }
                 io.output.out(format!("built: {BUILT} UTC\n").as_bytes());
             }
             return Exit::Ok.code();
@@ -144,10 +139,35 @@ pub fn run(argv: &[String], io: &Io) -> i32 {
             Err(e) => fail(io, &e),
         };
     }
+    // `import` runs without a repository: it clones one, or adopts the clone
+    // it runs in and takes that clone's lock itself (spec 014, research R10).
+    if verb.name == "import" {
+        return match run_import(verb, dir.as_deref(), args, io) {
+            Ok(exit) => exit.code(),
+            Err(e) => fail(io, &e),
+        };
+    }
     match run_verb(verb, dir.as_deref(), args, io) {
         Ok(exit) => exit.code(),
         Err(e) => fail(io, &e),
     }
+}
+
+/// `debaser import`: its options, an asker for the terminal or none, and the
+/// outcome printed as any command's (`--json` included).
+fn run_import(verb: &Verb, dir: Option<&str>, mut args: Vec<String>, io: &Io) -> Result<Exit> {
+    let options = read(verb, &mut args)?;
+    no_more(&args)?;
+    let asker: Box<dyn Asker> = if io.terminal {
+        Box::new(TerminalAsker::stdin(io.output.clone()))
+    } else {
+        Box::new(NoTerminalAsker {
+            offers_trust_recipe: false,
+        })
+    };
+    let outcome = commands::import::run(&options, dir, &io.cwd, &io.env, asker.as_ref())?;
+    let ctx = Context::new(io.cwd.clone(), io.cwd.clone(), io.env.clone(), io.output.clone(), asker);
+    Ok(commands::end_plain(&ctx, verb, &options, &outcome))
 }
 
 fn fail(io: &Io, e: &Error) -> i32 {

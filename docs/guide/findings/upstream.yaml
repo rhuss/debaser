@@ -378,3 +378,33 @@ findings:
   status: filed
   reverified_commit: 1a6f3feda202585f91074c5ec61552cc5f1318df
   filed: https://github.com/rhuss/debaser/issues/6
+- id: UF-26
+  source: debaser
+  kind: doc-drift
+  locations:
+  - ref: README.md:235-236
+    quote: 'the recipe''s `artifact.output`
+
+      and `artifact.install`'
+  - ref: README.md:277
+    quote: '`steps_replace = true` drops the inherited list. `after_build = []` switches'
+  - ref: README.md:285
+    quote: 'Placeholders in step commands: `{output}` (the build output path),'
+  summary: The README describes recipes with the key names of the 0.1.x format, which
+    debaser refuses.
+  evidence: In recipe format 2 the keys are artifact.path, artifact.install_to, replace_steps
+    and artifact.after_install, and the step placeholder is {artifact} (crates/debaser/src/recipes/format.rs,
+    crates/debaser/src/recipes/validate.rs:43,221). A recipe with steps_replace is
+    refused as the recipe format of debaser 0.1.x (crates/debaser/src/recipes/resolve.rs:507).
+  status: collected
+- id: UF-27
+  source: debaser
+  kind: doc-drift
+  locations:
+  - ref: README.md:268
+    quote: the project's files or named with `recipe` in the patch list;
+  summary: The README names the patch list key for the base recipe recipe, but the
+    key is base_recipe.
+  evidence: 'crates/debaser/src/core/settings.rs:54 has the key base_recipe, and the
+    no-recipe error says: name one with "base_recipe" in the patch list.'
+  status: collected

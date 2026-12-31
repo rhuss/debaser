@@ -5,13 +5,9 @@
 //! is, so the release checks keep comparing it with the tag. Without git (a
 //! source archive) a development version prints without the commit.
 //!
-//! It also sets `DEBASER_DATE`, the date of the commit the binary was built
-//! from (`2026-12-12`; for a release, the tagged commit), which
-//! `debaser --version --verbose` prints. It is empty without git.
-//!
-//! And it sets `DEBASER_BUILT`, when this script last ran, which is when the
+//! It also sets `DEBASER_BUILT`, when this script last ran, which is when the
 //! crate's sources were last compiled, in UTC (`2026-12-14 15:42:07`), which
-//! `debaser --version --verbose` prints too. `SOURCE_DATE_EPOCH`, when set,
+//! `debaser --version --verbose` prints. `SOURCE_DATE_EPOCH`, when set,
 //! takes the place of the current time, so a build can still be reproduced.
 
 use std::path::Path;
@@ -74,15 +70,14 @@ fn main() {
     } else {
         None
     };
-    let date = git(&["log", "-1", "--format=%cs", "HEAD"]).filter(|d| !d.is_empty());
-    if (date.is_none() || (dev && commit.is_none())) && git(&["rev-parse", "--git-dir"]).is_some() {
-        // Inside a repository git should have named the commit and its date;
+    if dev && commit.is_none() && git(&["rev-parse", "--git-dir"]).is_some() {
+        // Inside a repository git should have named the commit;
         // when it did not (seen when two builds of this crate ran it at once),
         // a path that never exists makes cargo run this script again on the
-        // next build instead of keeping the version without them.
+        // next build instead of keeping the version without it.
         println!("cargo:rerun-if-changed=.debaser-version-retry");
     }
-    if commit.is_some() || date.is_some() {
+    if commit.is_some() {
         // A new commit changes HEAD (a detached checkout) or the branch it names.
         // Only files that exist are watched: cargo counts a missing file as
         // always changed, so a repository without packed-refs (most fresh
@@ -110,7 +105,6 @@ fn main() {
         shown = format!("{version}+{commit}{}", if dirty { ".dirty" } else { "" });
     }
     println!("cargo:rustc-env=DEBASER_VERSION={shown}");
-    println!("cargo:rustc-env=DEBASER_DATE={}", date.unwrap_or_default());
     println!("cargo:rerun-if-env-changed=SOURCE_DATE_EPOCH");
     println!("cargo:rustc-env=DEBASER_BUILT={}", build_time());
 }

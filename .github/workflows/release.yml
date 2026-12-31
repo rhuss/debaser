@@ -343,9 +343,11 @@ jobs:
         run: |
           set -uo pipefail
           # Try every channel: one dispatch failing must not keep the others
-          # from starting (FR-017).
+          # from starting (FR-017). channel-copr and channel-aur are off until
+          # their accounts and secrets exist: enable them with `gh workflow
+          # enable <file>` and add them here again.
           fail=0
-          for workflow in channel-homebrew channel-copr channel-aur; do
+          for workflow in channel-homebrew; do
             if ! gh workflow run "$workflow.yml" -f "tag=v$VERSION"; then
               echo "::error::could not start $workflow.yml; run it by hand with tag v$VERSION"
               fail=1

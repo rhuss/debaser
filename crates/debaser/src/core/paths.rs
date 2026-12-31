@@ -145,6 +145,10 @@ impl Paths {
     pub fn lock(&self) -> PathBuf {
         self.dir.join("lock")
     }
+    /// The file commands lock, never deleted (issue #24); [`Paths::lock`] names the holder.
+    pub fn run_lock(&self) -> PathBuf {
+        self.dir.join("run.lock")
+    }
     pub fn timings(&self) -> PathBuf {
         self.dir.join("timings.json")
     }
@@ -236,6 +240,7 @@ mod tests {
             (p.trust(), "/d/trust.json"),
             (p.run(), "/d/run.json"),
             (p.lock(), "/d/lock"),
+            (p.run_lock(), "/d/run.lock"),
             (p.timings(), "/d/timings.json"),
             (p.manifest(), "/d/manifest.json"),
             (p.work(), "/d/work"),

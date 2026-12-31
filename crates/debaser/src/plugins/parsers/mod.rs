@@ -17,6 +17,14 @@ pub mod generic;
 pub mod registry;
 pub mod tsc;
 
+/// A test that failed, by the file it ran in (when the log says) and its name:
+/// the same name can occur in several files.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FailedTest {
+    pub file: Option<String>,
+    pub name: String,
+}
+
 /// What a failure parser reads from a failing step's log (contracts/plugins.md).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ParsedFailure {
@@ -24,6 +32,9 @@ pub struct ParsedFailure {
     pub failed_files: Vec<String>,
     /// The names of the tests that failed.
     pub failed_tests: Vec<String>,
+    /// The same tests with their files, timeouts included; empty for a parser
+    /// whose tests cannot be told apart by file.
+    pub failures: Vec<FailedTest>,
     /// Paths the failure points at, for attribution (FR-027).
     pub implicated_paths: Vec<String>,
     /// One line for stops and reports; "" when the log says nothing parseable.

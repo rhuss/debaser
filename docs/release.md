@@ -1,9 +1,15 @@
 # Release pipeline
 
 A release starts with a tag and ends with four platform binaries plus a
-`SHA256SUMS` file on the GitHub release. The three channel workflows then feed
-Homebrew, Fedora COPR and the AUR from that release. mise reads the release
-assets directly and needs no automation.
+`SHA256SUMS` file on the GitHub release. The Homebrew channel workflow then
+feeds the tap from that release. mise reads the release assets directly and
+needs no automation.
+
+The Fedora COPR and AUR channels are off, because neither the COPR project nor
+the AUR package exists yet. To turn one on, create its account and secret (see
+below), run `gh workflow enable channel-copr.yml` or
+`gh workflow enable channel-aur.yml`, and add it to the "Start the channel
+workflows" step of `release.yml`.
 
 ## Tag contract
 

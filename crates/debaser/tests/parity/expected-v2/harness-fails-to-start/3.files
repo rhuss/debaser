@@ -109,10 +109,16 @@ Run this in the checkout of branch b:
 > which is regenerated on every build. Commit the fix on branch b and
 > push it so the PR picks it up.
 
-path isolated/attribute-3635831-install.log
-path isolated/attribute-3635831-typecheck.log
-path isolated/attribute-ef66811-install.log
-path isolated/attribute-ef66811-typecheck.log
+path isolated/attribute-stop-alone-3635831-install.log
+path isolated/attribute-stop-alone-3635831-typecheck.log
+path isolated/attribute-stop-at-3635831-install.log
+path isolated/attribute-stop-at-3635831-typecheck.log
+path isolated/attribute-stop-at-ef66811-install.log
+path isolated/attribute-stop-at-ef66811-typecheck.log
+path isolated/attribute-stop-pair-3635831-ef66811-install.log
+path isolated/attribute-stop-pair-3635831-ef66811-typecheck.log
+path isolated/attribute-stop-reproduce-full-install.log
+path isolated/attribute-stop-reproduce-full-typecheck.log
 path isolated/upstream-install.log
 path isolated/upstream-typecheck.log
 path prompts/01-check.log

@@ -1,15 +1,18 @@
 # Capture environment for the debaser guide's CLI visuals (make visuals-image).
-# Build stage: debaser at the guide's pinned commit, compiled with the Bun
-# version its CI uses (debaser:.github/workflows/ci.yml:29).
-FROM docker.io/oven/bun:1.4.4 AS build
+# Build stage: debaser at the guide's target revision, compiled with the Rust
+# toolchain its rust-toolchain.toml pins (debaser:rust-toolchain.toml: 1.93.0).
+FROM docker.io/library/rust:1.93.0-bookworm AS build
 RUN apt-get update \
  && apt-get install -y --no-install-recommends git ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 RUN git clone https://github.com/rhuss/debaser /src/debaser \
- && git -C /src/debaser checkout --quiet b46fcb260a1eb248a046999317cbfa98f73cb31b
+ && git -C /src/debaser checkout --quiet e8ef3ea5e62744dd838523c52489424f327baf41
 WORKDIR /src/debaser
-RUN bun install --frozen-lockfile && bun run build
+# The image's toolchain is already 1.93.0; the file's musl and Apple targets
+# would only be downloaded, and a plain host build does not need them.
+RUN rm rust-toolchain.toml \
+ && cargo build --release --package debaser
 
 # Runtime stage: Git 2.39 (Debian bookworm, debaser needs >= 2.38), the compiled
 # debaser in /usr/local/libexec, and the wrapper bin/debaser first on PATH, which
@@ -18,7 +21,7 @@ FROM docker.io/library/debian:bookworm-slim
 RUN apt-get update \
  && apt-get install -y --no-install-recommends git tmux ncurses-base \
  && rm -rf /var/lib/apt/lists/*
-COPY --from=build /src/debaser/dist/debaser /usr/local/libexec/debaser
+COPY --from=build /src/debaser/target/release/debaser /usr/local/libexec/debaser
 COPY bin/debaser /usr/local/bin/debaser
 RUN git config --system user.name "Widget Maintainer" \
  && git config --system user.email "maintainer@example.com" \

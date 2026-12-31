@@ -1,0 +1,7 @@
+debaser: built dist/widget-custom on upstream 881959f with 2 patches
+  merged a 99fcff2 about a
+  merged b 5c2903b about b
+  agent fix 9bf4f83 for typecheck
+  report: <DIR>/reports/20261104-100000/report.md
+  handoff: <DIR>/reports/20261104-100000/handoffs/a.md
+  handoff: <DIR>/reports/20261104-100000/handoffs/b.md

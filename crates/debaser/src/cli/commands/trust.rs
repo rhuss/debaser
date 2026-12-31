@@ -6,8 +6,8 @@ use crate::ask::{Answer, Question};
 use crate::cli::outcome::Outcome;
 use crate::core::context::Context;
 use crate::core::errors::{Error, Exit, Result};
-use crate::git::git::{fetch, rev_parse};
 use crate::recipes::trust::{REPO_RECIPE_PATH, commands_of, load_trust, read_repo_recipe, record_trust};
+use crate::run::base::{fetch_base, known_base};
 
 fn ok(line: String) -> Result<Outcome> {
     Ok(Outcome::new(Exit::Ok, vec![line]))
@@ -15,17 +15,18 @@ fn ok(line: String) -> Result<Outcome> {
 
 pub fn run(ctx: &mut Context) -> Result<Outcome> {
     let list = ctx.list_of()?.clone();
-    let remote = ctx.upstream_remote()?;
-    let branch = &list.upstream.branch;
-    let failed = fetch(
-        &ctx.repo,
-        &remote,
-        &format!("+refs/heads/{branch}:refs/remotes/{remote}/{branch}"),
-    );
-    let tip = rev_parse(&ctx.repo, &format!("refs/remotes/{remote}/{branch}"));
-    let tip = match (failed, tip) {
-        (Some(failed), None) => return Err(Error::msg(format!("cannot fetch {remote} {branch}: {failed}"))),
-        (_, tip) => tip,
+    // The recipe at the base a build uses: the pin when pinned (spec 014), so
+    // a pinned build and `trust` hash the same recipe. A fetch that fails
+    // falls back to what the repository already has.
+    let tip = match fetch_base(ctx, &list, "trust") {
+        Ok(base) => {
+            base.warn(ctx);
+            Some(base.tip)
+        }
+        Err(e) => match known_base(ctx, &list)?.tip {
+            Some(tip) => Some(tip),
+            None => return Err(e),
+        },
     };
     let found = match &tip {
         Some(tip) => read_repo_recipe(&ctx.repo, tip)?,

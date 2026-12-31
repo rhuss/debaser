@@ -11,19 +11,28 @@ A source block sits directly after the page title (contracts/page-conventions.md
                             // mini:README.md:1-3                            mini:README.md:1-3
                                                                              -->
 Grammar per entry: <source-id>:<path>[:<lines>] | url:<absolute-url> | input:<input-id>
-                   | visual:<visual-name>
+                   | visual:<visual-name> | why:<slot>@<fingerprint>
 A `visual:<name>` entry cites a captured visual (specs/008-captured-visuals FR-026): its
 sidecar in visuals/ is the source of what the page says about the image. The source id
 `visual` is reserved; check.py resolves the name against visuals.yaml (`<x>-dark` names
 the dark variant of visual `<x>`).
+A `why:<slot>@<fingerprint>` entry cites a slot of the author-approved Why card in
+docs/guide/spec.md (cc-guide issue #9): only the slots problem, outcome, and use-cases,
+which hold the reader's situation and payoff, and only on the start page and the section
+overview pages (check.py enforces the pages). The fingerprint is the first eight hex digits
+of the SHA-256 of the slot text with whitespace collapsed; `sources.py why <slot>` prints the
+entry. A card that changed after the page cited it resolves with a warning.
 
 Usage: uv run tools/guide/sources.py check [--root DIR] [--style line|html] PAGE...
-Exits 1 and prints `page:line: message` for every problem.
+       uv run tools/guide/sources.py why [--root DIR] SLOT...
+check exits 1 and prints `page:line: message` for every problem; why prints one
+`why:<slot>@<fingerprint>` entry per slot.
 """
 from __future__ import annotations
 
 import argparse
 import functools
+import hashlib
 import re
 import subprocess
 import sys
@@ -40,6 +49,12 @@ RANGE_RE = re.compile(r"^(\d+)(?:-(\d+))?$")
 URL_RE = re.compile(r"^[a-z][a-z0-9+.-]*://\S+$")
 INPUT_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 VISUAL_RE = re.compile(r"^[a-z][a-z0-9-]{0,62}(-dark)?$")
+WHY_RE = re.compile(r"^([a-z][a-z-]*)(?:@([0-9a-f]{8}))?$")
+# The Why card slots a page may cite: the reader's situation and payoff, approved by the
+# author (issue #9). Product facts keep citing their own pinned sources.
+WHY_CITABLE = ("problem", "outcome", "use-cases")
+WHY_SLOT_TITLES = {"problem": "Problem", "outcome": "Outcome", "use-cases": "Use cases"}
+SPEC_PATH = "docs/guide/spec.md"
 ADOC_ATTR_RE = re.compile(r"^:[!\w][\w-]*!?:")
 NO_SOURCES_ADOC = ":guide-no-sources:"
 NO_SOURCES_MD = re.compile(r"^<!--\s*guide:\s*no-sources\s*-->$")
@@ -76,13 +91,15 @@ class BlockError(ValueError):
 
 @dataclass(frozen=True)
 class Ref:
-    kind: str  # "source" | "url" | "input" | "visual"
+    kind: str  # "source" | "url" | "input" | "visual" | "why"
     source_id: str | None = None
     path: str | None = None
     ranges: tuple[tuple[int, int], ...] = ()
     url: str | None = None
     input_id: str | None = None
     visual: str | None = None
+    why_slot: str | None = None
+    why_digest: str | None = None
     line: int = 0
     raw: str = ""
 
@@ -129,6 +146,18 @@ def parse_ref(text: str, line: int = 0) -> Ref:
         if not VISUAL_RE.match(name):
             raise BlockError(f"bad visual reference {raw!r} (expected visual:<visual-name>)")
         return Ref(kind="visual", visual=name, line=line, raw=raw)
+    if raw.startswith("why:"):
+        m = WHY_RE.match(raw[len("why:"):])
+        if not m:
+            raise BlockError(f"bad why reference {raw!r} (expected why:<slot>@<fingerprint>)")
+        slot, digest = m.group(1), m.group(2)
+        if slot not in WHY_CITABLE:
+            raise BlockError(f"{raw!r}: pages cite only the Why card slots problem, outcome, and use-cases; "
+                             "product facts cite their own pinned sources")
+        if digest is None:
+            raise BlockError(f"{raw!r} needs the card fingerprint: run `uv run tools/guide/sources.py why {slot}` "
+                             "and cite the entry it prints")
+        return Ref(kind="why", why_slot=slot, why_digest=digest, line=line, raw=raw)
     m = SOURCE_REF_RE.match(raw)
     if not m:
         raise BlockError(f"bad source reference {raw!r} (expected <source-id>:<path>[:<lines>])")
@@ -352,11 +381,84 @@ def _blob_line_count(gitdir: str, blob: str) -> int | None:
     return 0 if not data else data.count(b"\n") + (0 if data.endswith(b"\n") else 1)
 
 
+# --- the Why card (issue #9) -------------------------------------------------------
+
+_CARD_BOLD_RE = re.compile(r"^\*\*(?P<name>[^*]+?)\*\*\s*(?P<rest>.*)$")
+_CARD_HEAD_RE = re.compile(r"^#{3,6}\s+(?P<name>.+?)\s*$")
+_CARD_ROW_RE = re.compile(r"^\|\s*(?P<name>[^|]*?)\s*\|\s*(?P<content>[^|]*?)\s*\|")
+
+
+def _slot_key(name: str) -> str:
+    """`Problem.`, `### Use cases`, or a table row `Use case: checkout` -> problem, use-cases."""
+    key = re.sub(r"[^a-z0-9]+", "-", name.split(":", 1)[0].strip().lower()).strip("-")
+    return "use-cases" if key == "use-case" else key
+
+
+def why_card(root: Path) -> dict[str, str] | None:
+    """The slots of the spec's `## Why` card: slot key -> text with whitespace collapsed.
+
+    A slot is a bold label at the start of a line (`**Problem.**`), a `###` heading, or a
+    table row whose first cell names it; rows with the same slot (`Use case: x`) are joined.
+    None when docs/guide/spec.md does not exist, {} when it has no `## Why` section.
+    """
+    path = Path(root) / SPEC_PATH
+    if not path.is_file():
+        return None
+    slots: dict[str, list[str]] = {}
+    in_card = False
+    current: str | None = None
+    for line in path.read_text(errors="replace").splitlines():
+        if line.startswith("## "):
+            if in_card:
+                break
+            in_card = line[3:].strip().lower() == "why"
+            continue
+        if not in_card:
+            continue
+        bold, head, row = _CARD_BOLD_RE.match(line), _CARD_HEAD_RE.match(line), _CARD_ROW_RE.match(line)
+        if bold or head:
+            current = _slot_key((bold or head).group("name"))
+            slots.setdefault(current, [])
+            if bold and bold.group("rest"):
+                slots[current].append(bold.group("rest"))
+        elif row:
+            current = None
+            key = _slot_key(row.group("name"))
+            if key and key != "slot" and row.group("content"):
+                slots.setdefault(key, []).append(row.group("content"))
+        elif current is not None and line.strip():
+            slots[current].append(line)
+    card = {k: " ".join(" ".join(v).split()) for k, v in slots.items()}
+    return {k: v for k, v in card.items() if k and v}
+
+
+def why_fingerprint(text: str) -> str:
+    """First eight hex digits of the SHA-256 of the slot text with whitespace collapsed."""
+    return hashlib.sha256(" ".join(text.split()).encode()).hexdigest()[:8]
+
+
+def resolve_why(ref: Ref, root: Path) -> Resolution:
+    card = why_card(root)
+    if card is None:
+        return Resolution(False, f"{ref.raw}: {SPEC_PATH} not found; the Why card lives in its ## Why section")
+    text = card.get(ref.why_slot)
+    if not text:
+        return Resolution(False, f"{ref.raw}: the Why card in {SPEC_PATH} has no {WHY_SLOT_TITLES[ref.why_slot]} slot")
+    digest = why_fingerprint(text)
+    if digest != ref.why_digest:
+        return Resolution(True, f"warning: {ref.raw} cites an older Why card; its "
+                                f"{WHY_SLOT_TITLES[ref.why_slot]} slot changed since the page was written. "
+                                f"Re-read the card, update the page, and cite why:{ref.why_slot}@{digest}")
+    return Resolution(True)
+
+
 def resolve(ref: Ref, baseline: guidecfg.Baseline, cache_dir: Path,
             inputs: guidecfg.Inputs | None = None) -> Resolution:
     """Check that a reference points at something that exists at the pinned commit."""
     if ref.kind == "url":
         return Resolution(True)
+    if ref.kind == "why":
+        return resolve_why(ref, baseline.root)
     if ref.kind == "visual":
         # existence of the visual and its sidecar is checked by check.py (rule visuals)
         return Resolution(True)
@@ -425,9 +527,29 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--root", type=Path, default=Path("."))
     c.add_argument("--style", choices=["line", "html"])
     c.add_argument("pages", nargs="*", type=Path)
+    w = sub.add_parser("why", help="print the why:<slot>@<fingerprint> entry for Why card slots")
+    w.add_argument("--root", type=Path, default=Path("."))
+    w.add_argument("slots", nargs="+")
     args = parser.parse_args(argv)
 
     root = args.root
+    if args.cmd == "why":
+        card = why_card(root)
+        if card is None:
+            print(f"error: {SPEC_PATH} not found", file=sys.stderr)
+            return 1
+        failed = False
+        for slot in args.slots:
+            if slot not in WHY_CITABLE:
+                print(f"error: why:{slot}: pages cite only the Why card slots problem, outcome, and use-cases",
+                      file=sys.stderr)
+                failed = True
+            elif not card.get(slot):
+                print(f"error: the Why card in {SPEC_PATH} has no {WHY_SLOT_TITLES[slot]} slot", file=sys.stderr)
+                failed = True
+            else:
+                print(f"why:{slot}@{why_fingerprint(card[slot])}")
+        return 1 if failed else 0
     style = args.style
     pages = args.pages
     if style is None or not pages:

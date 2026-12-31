@@ -133,7 +133,8 @@ fn write_value(v: &Value, indent: Option<usize>, depth: usize, out: &mut String)
     }
 }
 
-fn to_value<T: Serialize + ?Sized>(v: &T) -> Value {
+/// `v` as a JSON value.
+pub fn to_value<T: Serialize + ?Sized>(v: &T) -> Value {
     serde_json::to_value(v).unwrap_or(Value::Null)
 }
 

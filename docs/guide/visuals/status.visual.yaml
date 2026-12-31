@@ -5,14 +5,14 @@ kind: cli
 image: content/modules/ROOT/images/visuals/status.svg
 environment:
   name: widget
-  image: localhost/debaser-visuals:0.1.0
-  digest: sha256:be5fcf857fe61e3b02a17f4fa1e72fcefdea8cd4e18c0931895d9edf24cc297c
+  image: localhost/debaser-visuals:0.2.0
+  digest: sha256:cd58705dd9403f7b863403e791762542782152dcd1887a876a3d7fce2d6fa744
   platform: linux/arm64
   source: debaser
   source_commit: b46fcb260a1eb248a046999317cbfa98f73cb31b
-fingerprint: 2927a3e810ca24a7
+fingerprint: 6013a24e83611009
 capture_env: 4278a241e451
-captured_at: '2026-11-23T11:41:35Z'
+captured_at: '2026-12-22T22:07:31Z'
 redaction:
   rules:
   - home-path
@@ -40,7 +40,7 @@ redaction:
 masks: 1
 scripts: []
 highlights: []
-style: 7f0da26560f0910f
+style: 0487d517d9e43dde
 text: |-
   $ debaser status
   data    /work/widget/.git/debaser

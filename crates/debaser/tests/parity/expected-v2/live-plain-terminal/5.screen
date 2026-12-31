@@ -1,4 +1,4 @@
-debaser: no merged patch touches a file the typecheck failure names; not attributed
+debaser: running typecheck with bad alone on upstream
 debaser stopped: typecheck failed
 
   Fix it in the build directory (or commit the fix), then:
@@ -10,6 +10,7 @@ debaser stopped: typecheck failed
   Undo the run: debaser rollback
 
   Step         typecheck
+  Caused by    bad fails alone on upstream
   Command      sh -c ! grep -rqs BROKEN --include=*.txt .
   Log          <DIR>/reports/20261104-100000-3/steps/typecheck.log
   Build dir    <ROOT>/clone-debaser

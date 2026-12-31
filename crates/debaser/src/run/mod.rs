@@ -1,6 +1,7 @@
 //! The build engine.
 
 pub mod accept;
+pub mod base;
 pub mod build;
 pub mod common;
 pub mod end;
@@ -23,6 +24,7 @@ pub mod resume;
 pub mod rollback;
 pub mod stop;
 pub mod stop_view;
+pub mod taken_over;
 pub mod verifyloop;
 pub mod r#where;
 

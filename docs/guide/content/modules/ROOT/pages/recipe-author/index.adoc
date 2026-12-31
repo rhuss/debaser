@@ -1,57 +1,37 @@
 = Recipe author guide
 
 // Sources:
-// debaser:README.md:3-8
-// debaser:README.md:99-119
-// debaser:src/run/stop.ts:51-52
-// debaser:src/harness/invoke.ts:13-14
-// debaser:src/plugins/harness/claude.ts:4
-// debaser:src/plugins/harness/codex.ts:4
-// debaser:README.md:141
-// debaser:README.md:186
-// debaser:src/core/errors.ts:1-15
-// debaser:src/run/harness-merge.ts:82-95
-// debaser:src/core/patchlist.ts:140-163
-// debaser:src/recipes/builtin/index.ts:8-16
-// debaser:src/recipes/builtin/bun-ts.toml:1-3
-// debaser:src/recipes/builtin/rust-cargo.toml:1-3
-// debaser:src/recipes/builtin/tals-corgi.toml:1-3
-// debaser:src/recipes/builtin/rtk-ai-rtk.toml:1-3
-// debaser:src/recipes/resolve.ts:100-129
-// debaser:src/recipes/trust.ts:11-12
-// debaser:src/core/paths.ts:27-29
-// debaser:README.md:129-130
-// debaser:src/core/patchlist.ts:11-26
-// debaser:src/run/accept.ts:86-129
-// debaser:src/plugins/harness/registry.ts:1-8
-// debaser:README.md:10-14
-// debaser:src/harness/verify.ts:16-40
-// debaser:src/run/harness-merge.ts:17-23
-// debaser:src/run/harness-fix.ts:22-32
-// debaser:src/run/harness-fix.ts:42-79
-// debaser:src/run/accept.ts:203-226
-// debaser:src/core/context.ts:41-44
+// why:problem@39d08f16
+// why:outcome@e718c2fc
+// why:use-cases@82f44c98
+// debaser:README.md:3-16
+// debaser:README.md:260-291
+// debaser:README.md:293-311
+// debaser:README.md:313-327
+// debaser:README.md:429-440
+// debaser:crates/debaser/src/recipes/resolve.rs:152-169
+// debaser:crates/debaser/src/recipes/builtin/mod.rs:11-16
+// debaser:crates/debaser/src/recipes/builtin/bun-ts.toml:1-4
+// debaser:crates/debaser/src/recipes/builtin/rust-cargo.toml:1-4
+// debaser:crates/debaser/src/recipes/builtin/tals-corgi.toml:1-5
+// debaser:crates/debaser/src/recipes/builtin/rtk-ai-rtk.toml:1-5
+// debaser:crates/debaser/src/recipes/format.rs:74-111
+// debaser:crates/debaser/src/run/harness_merge.rs:34-43
+// debaser:crates/debaser/src/run/harness_fix.rs:30-31
+// debaser:docs/harness.md:1-23
 
-A recipe tells debaser how to check and build a project: named steps run in order, the build output, and where to install it.
-debaser ships base recipes for Bun and TypeScript projects (`bun-ts`) and for Rust projects built with Cargo (`rust-cargo`), plus project recipes for two upstream repositories, `tals/corgi` and `rtk-ai/rtk`.
-When none of them matches and no other recipe is in place, a build stops with exit 1 and the error "no recipe matches this project".
-This section shows you how to write your own recipe, as a local `recipe.toml` next to your patch list or as a `.debaser/recipe.toml` the project commits.
+You run a tool built from someone else's GitHub project, and you want changes the project has not merged yet: your own branches, and open pull requests from other people.
+Every rebuild has to prove that the combined tree still works, and debaser installs the build output only after the project's own checks pass.
+The pages in this section teach debaser how your project is checked and built, and they keep routine breakage from stopping your builds.
+You write a recipe that tells debaser how to check and build the project, and you attach an acceptance check that says a patch still does what it is for.
+A harness can hand a merge conflict, a recipe step that fails only with the patches, or a failing acceptance check to a coding agent.
+debaser checks the agent's work itself: an accepted fix becomes its own commit, and an accepted merge resolution becomes part of the patch's merge commit.
+When the agent gives up, the run stops with exit 5; you then fix the problem yourself and run `debaser continue`.
 
-The recipe steps show that the combined build works, but not that each patch still does what it is for.
-An acceptance check covers that: a command you attach to one patch, which debaser runs after every recipe step has passed.
-
-A build can run into a merge conflict, or into a recipe step or acceptance check that your patches break.
-Without a harness, debaser stops there and you fix the problem yourself.
-A harness, the `harness` section of `patches.json`, hands such a problem to a coding agent instead.
-A coding agent is a command-line program that changes code from a written task.
-The harness can run Claude Code, Codex, pi, OpenCode, or any other command you name.
-debaser checks the agent's result itself.
-It records an accepted fix as a separate commit and an accepted conflict resolution in the patch's merge commit.
-When the agent cannot finish, the run stops with exit 5.
-You can then fix the problem yourself and run `debaser continue`.
+debaser ships base recipes for Bun and TypeScript projects (`bun-ts`) and for Rust projects built with Cargo (`rust-cargo`), plus project recipes for `tals/corgi` and `rtk-ai/rtk`.
+When none of them matches and no other recipe is in place, a build fails with exit 1 and the error `no recipe matches this project`.
 
 These pages assume a clone with a patch list; xref:user/first-build.adoc[Your first build] sets one up.
-
 xref:overview/concepts.adoc[Key concepts] defines the terms these pages use.
 The reference pages xref:reference/recipe-toml.adoc[Recipe file] and xref:reference/patches-json.adoc[`patches.json`] list every key.
 
@@ -60,8 +40,8 @@ The reference pages xref:reference/recipe-toml.adoc[Recipe file] and xref:refere
 Read these pages first, in this order:
 
 . xref:recipe-author/quickstart.adoc[Quickstart: write a recipe]: write a local recipe for a project no built-in recipe covers, check it with `debaser recipe`, build with it, and share it with the project.
-. xref:recipe-author/recipes.adoc[Recipes and their layers]: the four layers a recipe is assembled from, how debaser picks the base recipe, how you trust a recipe the project commits, and how `debaser recipe` shows where each value comes from.
-. xref:recipe-author/steps.adoc[Steps, dependencies, and the artifact]: write the steps and place them among the ones a lower layer defines, then set the dependencies step, the artifact, where debaser installs it, and an after-install command.
+. xref:recipe-author/recipes.adoc[Recipes and their layers]: what a recipe is, the four layers it is assembled from, how debaser picks the base recipe for a project, how you trust a recipe the project commits, and how `debaser recipe` shows where each value comes from.
+. xref:recipe-author/steps.adoc[Steps, dependencies, and the artifact]: write the steps and place them among the ones a lower layer defines, then set the dependencies step, the build output, where debaser installs it, and an after-install command.
 
 Add these when you need them:
 

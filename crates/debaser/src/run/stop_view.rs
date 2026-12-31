@@ -364,7 +364,7 @@ pub(crate) mod tests {
         let timed_out = StopView {
             cause: Some("the harness timed out after 900s in every attempt".into()),
             fix: vec![
-                Command::why("harness.timeout_seconds in <DIR>/patches.json", "raise the time limit"),
+                Command::why("harness.timeout in <DIR>/patches.json", "raise the time limit"),
                 Command::resume(Some("ask the harness again")),
             ],
             by_hand: Some(ByHand::new(
@@ -444,8 +444,8 @@ pub(crate) mod tests {
   the harness timed out after 900s in every attempt
 
   To fix it:
-    harness.timeout_seconds in <DIR>/patches.json    raise the time limit
-    debaser continue                                 ask the harness again
+    harness.timeout in <DIR>/patches.json    raise the time limit
+    debaser continue                         ask the harness again
 
   Or fix it yourself in the build directory, then:
     debaser continue

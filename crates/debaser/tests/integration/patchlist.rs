@@ -33,7 +33,8 @@ fn the_first_add_creates_the_patch_list_from_the_upstream_remote_and_upstream_ov
         Upstream {
             repo: "acme/widget".into(),
             remote: "upstream".into(),
-            branch: "main".into()
+            branch: "main".into(),
+            pin: None,
         }
     );
     assert_eq!(list.branch, "debaser");
@@ -302,4 +303,178 @@ fn add_pin_stores_the_commit_and_list_marks_the_patch_as_pinned() {
     assert_eq!(bad.code, 1);
     assert!(bad.err.contains("--pin needs a commit"), "{}", bad.err);
     assert!(!read(dir_of(&w).join("patches.json")).contains("other"));
+}
+
+/// A patch list as someone writes it by hand: a schema of their own, keys
+/// debaser does not know, defaults left out, and a layout of its own.
+fn handwritten(patches: &str) -> String {
+    format!(
+        r#"{{
+    "$schema": "https://example.org/my-schema.json",
+    "version": 2.0,
+    "note" : "caf\u00e9, {{not}} [json], \"quoted\"",
+    "upstream": {{"repo": "acme/widget", "why": "ours"}},
+    "rebase": "off",
+    "patches": {patches}
+}}"#
+    )
+}
+
+/// Runs `args`, which must change `from` to `to` in the patch list, once, and
+/// nothing else.
+fn changes(w: &mut World, args: &[&str], from: &str, to: &str) {
+    let path = dir_of(w).join("patches.json");
+    let before = read(&path);
+    assert_eq!(before.matches(from).count(), 1, "{from:?} in {before}");
+    let r = run(w, args);
+    assert_eq!(r.code, 0, "{args:?}: {}", r.all());
+    assert_eq!(read(&path), before.replacen(from, to, 1), "{args:?}");
+}
+
+/// `pin` and the first build, which records the default build directory, write
+/// one key each (issue #28).
+#[test]
+fn pin_and_the_first_build_keep_the_rest_of_the_document_byte_for_byte() {
+    let mut w = world();
+    configure_tree(&w, &[], Extra::default());
+    branch(&mut w, "mine", &[("mine.txt", "mine\n")]);
+    let base = git(&w, &w.seed, &["rev-parse", "main"]);
+    tag(&w, "v1.0.0", &base);
+    let mine = r#"[ {"source": {"kind": "branch", "name": "mine", "x": 1}, "description": "Mine", "added": "2026-11-04", "x": [1.0]} ]"#;
+    fs::write(dir_of(&w).join("patches.json"), handwritten(mine)).unwrap();
+    changes(
+        &mut w,
+        &["build"],
+        "\"rebase\": \"off\",",
+        "\"rebase\": \"off\",\n    \"tree\": \"../clone-debaser\",",
+    );
+    changes(
+        &mut w,
+        &["pin", "v1.0.0"],
+        r#""acme/widget","#,
+        &format!(r#""acme/widget", "pin": {{"commit":"{base}","tag":"v1.0.0"}},"#),
+    );
+    // Within the pin, too, only what changes is written.
+    let path = dir_of(&w).join("patches.json");
+    let text = read(&path).replace(r#""tag":"v1.0.0""#, r#""tag" : "v1.0.0", "since": "May""#);
+    fs::write(&path, text).unwrap();
+    changes(&mut w, &["pin", &base], r#","tag" : "v1.0.0""#, "");
+    changes(&mut w, &["pin", "v1.0.0"], r#""since""#, r#""tag": "v1.0.0", "since""#);
+    let text = read(&path);
+    let at = text.find(r#", "pin""#).unwrap();
+    let pin = text[at..].split_inclusive('}').next().unwrap().to_string();
+    changes(&mut w, &["pin", "--clear"], &pin, "");
+}
+
+/// The entry of `name` as someone writes it by hand; no two are laid out alike.
+fn entry(name: &str) -> String {
+    match name {
+        "one" => r#"{ "added": "2026-11-04", "source": {"kind": "branch", "name": "one"}, "description": "caf\u00e9", "ticket": 1.0 }"#.into(),
+        "two" => "{\n            \"description\": \"Two\",\n            \"source\": { \"name\": \"two\", \"kind\": \"branch\", \"x\": [1,2] },\n            \"added\": \"2026-11-04\"\n        }".into(),
+        _ => format!("{{\"source\":{{\"kind\":\"branch\",\"name\":\"{name}\"}},\"description\":\"D\",\"added\":\"2026-11-04\",\"by\":\"me\"}}"),
+    }
+}
+
+/// `add`, `remove` and `move` write the entries they change and nothing else:
+/// an entry that moves keeps its text (issue #28).
+#[test]
+fn add_remove_and_move_keep_everything_else_byte_for_byte() {
+    let mut w = world();
+    configure_tree(&w, &[], Extra::default());
+    let (one, two, three) = (entry("one"), entry("two"), entry("three"));
+    // Three entries with a different gap before each.
+    let listed = |a: &str, b: &str, c: &str| format!("[\n        {a},\n\n        {b} ,\n        {c}\n    ]");
+    let all = listed(&one, &two, &three);
+    fs::write(dir_of(&w).join("patches.json"), handwritten(&all)).unwrap();
+    changes(
+        &mut w,
+        &["move", "3", "--before", "1"],
+        &all,
+        &listed(&three, &one, &two),
+    );
+    changes(
+        &mut w,
+        &["move", "three", "--after", "two"],
+        &listed(&three, &one, &two),
+        &all,
+    );
+
+    // The entry goes with its unknown keys; `retired` was not there yet.
+    let retired_two = two.replace(
+        "\"added\": \"2026-11-04\"",
+        "\"added\": \"2026-11-04\",\n            \"retired\": \"2026-11-04\",\n            \"reason\": \"merged\"",
+    );
+    changes(
+        &mut w,
+        &["remove", "two", "--reason", "merged"],
+        &format!("{all}\n"),
+        &format!("[\n        {one} ,\n        {three}\n    ],\n    \"retired\": [\n        {retired_two}\n    ]\n"),
+    );
+    let retired_one = one.replace(
+        "\"description\": \"caf\\u00e9\"",
+        "\"description\": \"caf\\u00e9\", \"retired\": \"2026-11-04\", \"reason\": \"no\"",
+    );
+    // A second one goes to the end of `retired`; both arrays change in one write.
+    let path = dir_of(&w).join("patches.json");
+    let want = read(&path)
+        .replace(&format!("{one} ,\n        "), "")
+        .replace(&retired_two, &format!("{retired_two},\n        {retired_one}"));
+    let r = run(&mut w, &["remove", "--index", "1", "--reason", "no"]);
+    assert_eq!(r.code, 0, "{}", r.all());
+    assert_eq!(read(&path), want);
+
+    let new = |name: &str, d: &str| {
+        format!(
+            "{{\n            \"source\": {{\n                \"kind\": \"branch\",\n                \"name\": \"{name}\"\n            }},\n            \"description\": \"{d}\",\n            \"added\": \"2026-11-04\"\n        }}"
+        )
+    };
+    changes(
+        &mut w,
+        &["add", "four", "Four"],
+        &three,
+        &format!("{three},\n        {}", new("four", "Four")),
+    );
+    changes(
+        &mut w,
+        &["add", "five", "Five", "--before", "three"],
+        &three,
+        &format!("{},\n        {three}", new("five", "Five")),
+    );
+}
+
+/// A patch list that is on one line stays on one line, and one that is as
+/// debaser writes it stays as debaser writes it.
+#[test]
+fn add_and_remove_follow_the_layout_there_is() {
+    let mut w = world();
+    configure_tree(&w, &[], Extra::default());
+    let path = dir_of(&w).join("patches.json");
+    let line = r#"{"version":2,"upstream":{"repo":"acme/widget"},"patches":[],"x":1}"#;
+    fs::write(&path, line).unwrap();
+    let four = r#"{"source":{"kind":"branch","name":"four"},"description":"Four","added":"2026-11-04"}"#;
+    changes(&mut w, &["add", "four", "Four"], "[]", &format!("[{four}]"));
+    let gone = r#","retired":"2026-11-04","reason":"no"}"#;
+    changes(
+        &mut w,
+        &["remove", "four", "--reason", "no"],
+        &format!("[{four}]"),
+        &format!(r#"[],"retired":[{}{gone}]"#, four.strip_suffix('}').unwrap()),
+    );
+
+    configure_tree(&w, &["one", "two", "three"], Extra::default());
+    for args in [
+        &["add", "four", "Four"][..],
+        &["add", "five", "Five", "--before", "1"],
+        &["move", "one", "--after", "four"],
+        &["remove", "two", "--reason", "a"],
+        &["remove", "five", "--reason", "b"],
+        &["remove", "three", "--reason", "c"],
+        &["remove", "four", "--reason", "d"],
+        &["remove", "one", "--reason", "e"],
+        &["add", "one", "One again"],
+    ] {
+        let r = run(&mut w, args);
+        assert_eq!(r.code, 0, "{args:?}: {}", r.all());
+        assert_eq!(read(&path), debaser::core::json::to_pretty(&load(&w)), "{args:?}");
+    }
 }

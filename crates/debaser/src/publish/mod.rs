@@ -479,6 +479,7 @@ mod tests {
             repo: "acme/widget".into(),
             remote: "upstream".into(),
             branch: "main".into(),
+            pin: None,
         }));
         let record = BuildRecord {
             version: VERSION,
@@ -489,6 +490,7 @@ mod tests {
                 repo: "acme/widget".into(),
                 branch: "main".into(),
                 commit: theirs.clone(),
+                pin: None,
             },
             patches: Vec::new(),
         };

@@ -3,6 +3,7 @@
 
 pub mod failure;
 pub mod invoke;
+pub mod profiles;
 pub mod prompts;
 pub mod select;
 pub mod verify;

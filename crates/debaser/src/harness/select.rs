@@ -5,9 +5,11 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
 use crate::core::context::Context;
+use crate::core::duration;
 use crate::core::errors::Result;
-use crate::core::patchlist::HarnessConfig;
+use crate::core::patchlist::{DEFAULT_ATTEMPTS, HarnessConfig};
 use crate::core::paths::{Env, resolve};
+use crate::harness::profiles;
 use crate::proc::which_in;
 
 /// A harness task as the patch list's `harness.tasks` names it.
@@ -35,24 +37,57 @@ impl Task {
 pub struct Harness {
     pub command: Vec<String>,
     pub kind: String,
-    pub timeout_seconds: f64,
+    /// Env vars the call adds to the child's environment: the built-in call's
+    /// ([`profiles::builtin_env`]); a custom command runs with none.
+    pub env: Env,
+    /// Seconds, parsed from the patch list's duration.
+    pub timeout: f64,
     pub attempts: u32,
 }
 
 /// The configured harness for a task (FR-023): the task's own, else the
-/// top-level one; `None` without any. Limits always come from the top level.
+/// top-level one; `None` without any. A task entry that sets neither kind nor
+/// command counts as none, so the top-level one applies. Limits always come
+/// from the top level.
+///
+/// A command wins; otherwise the kind's built-in call applies. `plain` without
+/// a command and a top level with neither kind nor command mean no agent.
 pub fn configured(h: Option<&HarnessConfig>, task: Task) -> Option<Harness> {
     let h = h?;
-    let own = h.tasks.as_ref().and_then(|t| t.get(task.as_str()));
-    let kind = match own {
-        Some(own) => own.kind.clone().unwrap_or_else(|| "plain".into()),
-        None => h.command.kind.clone().unwrap_or_else(|| "plain".into()),
+    let own = h
+        .tasks
+        .as_ref()
+        .and_then(|t| t.get(task.as_str()))
+        .filter(|own| own.kind.is_some() || own.command.is_some());
+    // Whether the command is the kind's built-in call: only that call carries
+    // the built-in env, so a custom command stays untouched by it.
+    let (kind, command, builtin) = match own {
+        Some(own) => {
+            let kind = own.kind.clone().unwrap_or_else(|| "plain".into());
+            match &own.command {
+                Some(command) => (kind, command.clone(), false),
+                None => (kind.clone(), profiles::builtin(&kind)?, true),
+            }
+        }
+        None => {
+            let kind = h.command.kind.clone().unwrap_or_else(|| "plain".into());
+            match &h.command.command {
+                Some(command) => (kind, command.clone(), false),
+                None => (kind.clone(), profiles::builtin(&kind)?, true),
+            }
+        }
     };
     Some(Harness {
-        command: own.map_or_else(|| h.command.command.clone(), |o| o.command.clone()),
+        command,
+        env: if builtin {
+            profiles::builtin_env(&kind)
+        } else {
+            Env::new()
+        },
         kind,
-        timeout_seconds: h.timeout_seconds.unwrap_or(900.0),
-        attempts: h.attempts.unwrap_or(3) as u32,
+        timeout: h.timeout.as_ref().map_or(duration::DEFAULT_SECONDS, duration::seconds) as f64,
+        // The loader caps attempts at `u32::MAX`; never wrap to zero.
+        attempts: u32::try_from(h.attempts.unwrap_or(DEFAULT_ATTEMPTS)).unwrap_or(u32::MAX),
     })
 }
 
@@ -102,6 +137,7 @@ pub fn harness_for(ctx: &Context, task: Task) -> Result<Option<Harness>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::duration::Timeout;
     use crate::core::patchlist::{HarnessCommand, HarnessTasks};
 
     fn v(args: &[&str]) -> Vec<String> {
@@ -111,10 +147,10 @@ mod tests {
     fn config(kind: Option<&str>, tasks: Option<HarnessTasks>) -> HarnessConfig {
         HarnessConfig {
             command: HarnessCommand {
-                command: v(&["claude", "-p"]),
+                command: Some(v(&["claude", "-p"])),
                 kind: kind.map(String::from),
             },
-            timeout_seconds: None,
+            timeout: None,
             attempts: None,
             tasks,
         }
@@ -129,7 +165,8 @@ mod tests {
             Some(Harness {
                 command: v(&["claude", "-p"]),
                 kind: "claude".into(),
-                timeout_seconds: 900.0,
+                env: Env::new(),
+                timeout: 900.0,
                 attempts: 3,
             })
         );
@@ -137,13 +174,13 @@ mod tests {
             Some("claude"),
             Some(HarnessTasks {
                 conflict: Some(HarnessCommand {
-                    command: v(&["./resolve.sh"]),
+                    command: Some(v(&["./resolve.sh"])),
                     kind: None,
                 }),
                 ..HarnessTasks::default()
             }),
         );
-        own.timeout_seconds = Some(60.0);
+        own.timeout = Some(Timeout::Text("1m".into()));
         own.attempts = Some(1);
         // A task's own command without a kind is plain, whatever the top level says.
         assert_eq!(
@@ -151,7 +188,8 @@ mod tests {
             Some(Harness {
                 command: v(&["./resolve.sh"]),
                 kind: "plain".into(),
-                timeout_seconds: 60.0,
+                env: Env::new(),
+                timeout: 60.0,
                 attempts: 1,
             })
         );
@@ -159,6 +197,106 @@ mod tests {
         assert_eq!(
             configured(Some(&config(None, None)), Task::Rebase).unwrap().kind,
             "plain"
+        );
+    }
+
+    #[test]
+    fn a_known_kind_with_no_command_expands_to_its_builtin_call_and_a_command_wins() {
+        // Every named agent's built-in call, in order, with the built-in env.
+        for kind in ["claude", "codex", "pi", "opencode"] {
+            let mut h = config(None, None);
+            h.command = HarnessCommand {
+                command: None,
+                kind: Some(kind.into()),
+            };
+            let got = configured(Some(&h), Task::Check).unwrap();
+            assert_eq!(
+                (got.kind.as_str(), got.command),
+                (kind, profiles::builtin(kind).unwrap())
+            );
+            assert_eq!(got.env, profiles::builtin_env(kind), "{kind}");
+        }
+        // A custom command keeps the kind's adapter and its own environment:
+        // the built-in env does not follow it.
+        let mut h = config(None, None);
+        h.command = HarnessCommand {
+            command: Some(v(&["my-agent", "--json"])),
+            kind: Some("opencode".into()),
+        };
+        assert_eq!(
+            configured(Some(&h), Task::Check).unwrap(),
+            Harness {
+                command: v(&["my-agent", "--json"]),
+                kind: "opencode".into(),
+                env: Env::new(),
+                timeout: 900.0,
+                attempts: 3,
+            }
+        );
+        // No kind and no command is no agent; a task's own kind alone expands too.
+        let mut none = config(None, None);
+        none.command = HarnessCommand {
+            command: None,
+            kind: None,
+        };
+        assert_eq!(configured(Some(&none), Task::Check), None);
+        let mut tasks = config(Some("plain"), None);
+        tasks.tasks = Some(HarnessTasks {
+            acceptance: Some(HarnessCommand {
+                command: None,
+                kind: Some("pi".into()),
+            }),
+            ..HarnessTasks::default()
+        });
+        assert_eq!(
+            configured(Some(&tasks), Task::Acceptance).unwrap().command,
+            profiles::builtin("pi").unwrap()
+        );
+        assert_eq!(
+            configured(Some(&tasks), Task::Acceptance).unwrap().env,
+            profiles::builtin_env("pi")
+        );
+        assert_eq!(configured(Some(&tasks), Task::Check).unwrap().kind, "plain");
+    }
+
+    #[test]
+    fn an_empty_task_entry_falls_back_to_the_top_level_harness() {
+        // An entry that sets neither kind nor command is as good as none: the
+        // top-level harness applies (FR-023), with the top-level limits.
+        let mut h = config(
+            Some("claude"),
+            Some(HarnessTasks {
+                check: Some(HarnessCommand {
+                    command: None,
+                    kind: None,
+                }),
+                ..HarnessTasks::default()
+            }),
+        );
+        h.timeout = Some(Timeout::Text("2m".into()));
+        h.attempts = Some(2);
+        assert_eq!(
+            configured(Some(&h), Task::Check),
+            Some(Harness {
+                command: v(&["claude", "-p"]),
+                kind: "claude".into(),
+                env: Env::new(),
+                timeout: 120.0,
+                attempts: 2,
+            })
+        );
+        // An entry that sets anything keeps meaning that task's own: a kind
+        // alone expands to its built-in call, whatever the top level says.
+        h.tasks = Some(HarnessTasks {
+            check: Some(HarnessCommand {
+                command: None,
+                kind: Some("pi".into()),
+            }),
+            ..HarnessTasks::default()
+        });
+        assert_eq!(
+            configured(Some(&h), Task::Check).unwrap().command,
+            profiles::builtin("pi").unwrap()
         );
     }
 

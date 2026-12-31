@@ -17,8 +17,9 @@ const NETWORK: [&str; 3] = ["fetch", "push", "ls-remote"];
 pub const NETWORK_TIMEOUT_SECONDS: u64 = 900;
 
 /// git's own stall detection (below 1 KB/s for a minute) and no terminal
-/// prompts, unless the environment already sets them.
-const NETWORK_ENV: [(&str, &str); 3] = [
+/// prompts, unless the environment already sets them: what every network
+/// command runs with, and `clone` too (which alone has no time limit).
+pub const NETWORK_ENV: [(&str, &str); 3] = [
     ("GIT_TERMINAL_PROMPT", "0"),
     ("GIT_HTTP_LOW_SPEED_LIMIT", "1000"),
     ("GIT_HTTP_LOW_SPEED_TIME", "60"),
@@ -40,11 +41,20 @@ pub fn git(cwd: &Path, args: &[&str]) -> ProcOutput {
     git_with(cwd, args, &GitOpts::default())
 }
 
+/// The git command `args` run, after any leading `-c <name>=<value>`.
+fn subcommand<'a>(args: &[&'a str]) -> Option<&'a str> {
+    let mut rest = args;
+    while let ["-c", _, tail @ ..] = rest {
+        rest = tail;
+    }
+    rest.first().copied()
+}
+
 /// Runs `git <args>` in `cwd` with options. Stops the process when git was
 /// interrupted. A network command that runs past its timeout gives code 1 and
 /// a message on stderr; a git that can't be started gives code 1 and the reason.
 pub fn git_with(cwd: &Path, args: &[&str], o: &GitOpts) -> ProcOutput {
-    let remote = args.first().is_some_and(|a| NETWORK.contains(a));
+    let remote = subcommand(args).is_some_and(|a| NETWORK.contains(&a));
     let mut cmd = Cmd::new("git").cwd(cwd);
     if o.rerere {
         cmd = cmd.args(RERERE_FLAGS);
@@ -77,7 +87,7 @@ pub fn git_with(cwd: &Path, args: &[&str], o: &GitOpts) -> ProcOutput {
     if out.timed_out {
         let message = format!(
             "git {} gave no result in {NETWORK_TIMEOUT_SECONDS}s and was stopped",
-            args.first().unwrap_or(&"")
+            subcommand(args).unwrap_or("")
         );
         return ProcOutput {
             code: Some(1),
@@ -237,17 +247,43 @@ pub fn is_ancestor(cwd: &Path, a: &str, b: &str) -> bool {
     git(cwd, &["merge-base", "--is-ancestor", a, b]).success()
 }
 
+/// Whether `commit` is a commit object in `cwd`.
+pub fn has_commit(cwd: &Path, commit: &str) -> bool {
+    git(cwd, &["cat-file", "-e", &format!("{commit}^{{commit}}")]).success()
+}
+
+/// Whether `id` names a commit object itself (an annotated tag pointing at
+/// one does not): what a pin records.
+pub fn is_commit_object(cwd: &Path, id: &str) -> bool {
+    let out = git(cwd, &["cat-file", "-t", id]);
+    out.success() && out.stdout_text().trim() == "commit"
+}
+
 pub fn branch_exists(cwd: &Path, name: &str) -> bool {
     rev_parse(cwd, &format!("refs/heads/{name}")).is_some()
 }
 
+/// Whether `name` is a valid branch name as every later command reads it, the
+/// literal ref `refs/heads/<name>`. `check-ref-format --branch` would also
+/// accept checkout-history expressions like `@{-1}`, which the patch list
+/// stores unexpanded while `branch_exists` and the fetches read the literal
+/// ref, so they are refused here instead.
 pub fn valid_branch_name(cwd: &Path, name: &str) -> bool {
-    git(cwd, &["check-ref-format", "--branch", name]).success()
+    git(cwd, &["check-ref-format", &format!("refs/heads/{name}")]).success()
 }
 
 /// Fetches `refspec` from a URL or remote; the error text on failure. See [`fetch_refs`].
 pub fn fetch(cwd: &Path, from: &str, refspec: &str) -> Option<String> {
     fetch_refs(cwd, from, &[refspec], None)
+}
+
+/// [`fetch`] without git's opportunistic remote-tracking updates
+/// (`--refmap=`): a mirror fetch of upstream's heads or tags writes only the
+/// refs its refspec names, never the user's `refs/remotes/<remote>/*` or
+/// `refs/tags/*`, which would vouch for a pin nothing upstream serves
+/// anymore.
+pub fn fetch_unmapped(cwd: &Path, from: &str, refspec: &str) -> Option<String> {
+    fetch_run(fetch_cmd(cwd, from, &[refspec], true), None)
 }
 
 /// Fetches `refspecs` from a URL or remote in one `git fetch`; the error
@@ -262,20 +298,29 @@ pub fn fetch(cwd: &Path, from: &str, refspec: &str) -> Option<String> {
 /// race for it, and no gc or maintenance afterwards. Bounded in time and never
 /// prompting, as every network command; `from` is never read as an option.
 pub fn fetch_refs(cwd: &Path, from: &str, refspecs: &[&str], cancel: Option<&Canceller>) -> Option<String> {
+    fetch_run(fetch_cmd(cwd, from, refspecs, false), cancel)
+}
+
+/// The `git fetch` [`fetch_refs`] and [`fetch_unmapped`] build, so the two can
+/// differ only in the `--refmap=` flag and never drift on the safeguards: no
+/// tags, no `FETCH_HEAD`, no gc or maintenance afterwards, in its own session,
+/// bounded in time, and `from` never read as an option.
+fn fetch_cmd(cwd: &Path, from: &str, refspecs: &[&str], unmapped: bool) -> Cmd {
     let mut cmd = Cmd::new("git")
         .cwd(cwd)
         .args(["-c", "gc.auto=0", "-c", "maintenance.auto=false"])
-        .args([
-            "fetch",
-            "--quiet",
-            "--no-tags",
-            "--no-write-fetch-head",
-            "--end-of-options",
-            from,
-        ])
+        .args(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head"]);
+    if unmapped {
+        cmd = cmd.arg("--refmap=");
+    }
+    cmd.args(["--end-of-options", from])
         .args(refspecs)
         .session(true)
-        .timeout(Duration::from_secs(NETWORK_TIMEOUT_SECONDS));
+        .timeout(Duration::from_secs(NETWORK_TIMEOUT_SECONDS))
+}
+
+/// Runs a built fetch `cmd` with the network safeguards, and its error text.
+fn fetch_run(mut cmd: Cmd, cancel: Option<&Canceller>) -> Option<String> {
     for (key, value) in NETWORK_ENV {
         if std::env::var_os(key).is_none() {
             cmd = cmd.env(key, value);
@@ -334,8 +379,11 @@ pub fn one_line(cwd: &Path, commit: &str) -> Result<String> {
     must(cwd, &["log", "-1", "--format=%h %s", commit])
 }
 
-pub fn delete_ref(cwd: &Path, name: &str) {
-    git(cwd, &["update-ref", "-d", name]);
+/// Deletes the ref `name` as `git update-ref -d` does; the output, whose
+/// `success` says whether the ref was really deleted (its `.lock` existing
+/// makes it fail with the ref unchanged).
+pub fn delete_ref(cwd: &Path, name: &str) -> ProcOutput {
+    git(cwd, &["update-ref", "-d", name])
 }
 
 /// Whether the index and the files match HEAD.
@@ -534,6 +582,16 @@ pub fn name_status(cwd: &Path, a: &str, b: &str) -> Vec<(char, String)> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    #[test]
+    fn the_command_is_found_after_leading_config_options() {
+        assert_eq!(subcommand(&["ls-remote", "x"]), Some("ls-remote"));
+        assert_eq!(
+            subcommand(&["-c", "credential.helper=", "-c", "a.b=c", "ls-remote", "x"]),
+            Some("ls-remote")
+        );
+        assert_eq!(subcommand(&["-c", "a.b=c"]), None);
+    }
     use std::path::PathBuf;
 
     /// A fresh repository on `main` with an identity, removed on drop.
@@ -640,6 +698,12 @@ pub(crate) mod tests {
         assert!(!branch_exists(&r.dir, "other"));
         assert!(valid_branch_name(&r.dir, "feature/x"));
         assert!(!valid_branch_name(&r.dir, "bad..name"));
+        // Checkout-history expressions expand under `--branch`, but the list
+        // stores the literal name every later command reads.
+        r.run(&["checkout", "-q", "-b", "other"]);
+        r.run(&["checkout", "-q", "main"]);
+        assert!(!valid_branch_name(&r.dir, "@{-1}"));
+        assert!(!valid_branch_name(&r.dir, "@{other}"));
         assert!(is_clean(&r.dir).unwrap());
         assert!(matches_head(&r.dir));
         assert_eq!(one_line(&r.dir, "HEAD").unwrap(), format!("{} base commit", &tip[..7]));

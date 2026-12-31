@@ -10,4 +10,7 @@ debaser: running typecheck
 debaser: typecheck failed; running what failed once more in case it is flaky
 debaser: typecheck failed again; trying it on plain upstream
 debaser: working out which patches typecheck fails on
-debaser: no merged patch touches a file the typecheck failure names; not attributed
+debaser: running typecheck on the stopped tree
+debaser: running typecheck at the merge of bad (run 1 of at most 2)
+debaser: running typecheck at the merge of good (run 2 of at most 2)
+debaser: running typecheck with bad alone on upstream

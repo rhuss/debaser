@@ -101,6 +101,16 @@ pub fn upstream_moves(w: &mut World, f: Files) -> String {
     w.upstream_moves(&change(f)).unwrap_or_else(|e| panic!("{e}"))
 }
 
+/// An annotated tag `name` on upstream's `commit`, pushed to upstream.
+pub fn tag(w: &World, name: &str, commit: &str) {
+    w.tag(name, commit).unwrap_or_else(|e| panic!("{e}"));
+}
+
+/// Moves upstream's tag `name` to `commit`.
+pub fn move_tag(w: &World, name: &str, commit: &str) {
+    w.move_tag(name, commit).unwrap_or_else(|e| panic!("{e}"));
+}
+
 /// An own PR: `name` pushed to the fork and published as upstream's
 /// `refs/pull/<n>/head`; no local branch.
 pub fn own_pull_request(w: &mut World, n: u32, name: &str, f: Files) -> String {
@@ -324,6 +334,7 @@ fn write_list(w: &World, patches: &[&str], extra: Extra) {
         repo: UPSTREAM_REPO.into(),
         remote: "upstream".into(),
         branch: "main".into(),
+        pin: None,
     });
     list.patches = patches
         .iter()

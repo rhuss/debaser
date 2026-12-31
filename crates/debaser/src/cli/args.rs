@@ -76,7 +76,16 @@ pub struct Options {
     /// `--accept-fixes` on `build`, `rebase` and `push`: the agent's fixes of
     /// the branches they push count as accepted, without asking (spec 013, FR-017).
     pub accept_fixes: bool,
+    /// `pin --clear`: follow the upstream branch head again (spec 014);
+    /// `substitute --clear`: use the original PR again.
     pub clear: bool,
+    /// `export --output <file>` (spec 014).
+    pub output: Option<String>,
+    /// `import --into <dir>`: where to clone (spec 014).
+    pub into: Option<String>,
+    /// `import --branch <name>`: the integration branch (spec 014).
+    pub branch: Option<String>,
+    /// `substitute --handoff`: print the note for the PR's maintainer.
     pub handoff: bool,
     pub index: Option<String>,
     pub reason: Option<String>,
@@ -113,6 +122,9 @@ pub enum Opt {
     Adopt,
     AcceptFixes,
     Clear,
+    Output,
+    Into,
+    Branch,
     Handoff,
 }
 
@@ -136,8 +148,9 @@ impl Verb {
 use Opt::*;
 
 /// Every command, as `src/cli/commands/index.ts:110-122` lists them, plus
-/// `push` (spec 013).
-pub const VERBS: [Verb; 14] = [
+/// `push` (spec 013), `substitute`, `pin`, `export` and `import` (spec 014), and `config`
+/// (spec 015).
+pub const VERBS: [Verb; 18] = [
     Verb {
         name: "add",
         accepts: &[Pin, Upstream, Description, After, Before],
@@ -242,6 +255,34 @@ pub const VERBS: [Verb; 14] = [
         positionals: 0,
         locks: true,
     },
+    Verb {
+        name: "pin",
+        accepts: &[Clear, Json],
+        positionals: 1,
+        locks: true,
+    },
+    // Read only: no lock, no fetch.
+    Verb {
+        name: "export",
+        accepts: &[Output],
+        positionals: 0,
+        locks: false,
+    },
+    // Runs without a repository; takes the lock itself when it adopts a clone.
+    Verb {
+        name: "import",
+        accepts: &[Into, Branch, Yes, Json],
+        positionals: 1,
+        locks: false,
+    },
+    // `config [<key path>]`, `config set <key> <value>`, `config unset <key>`.
+    // Reading takes no lock; `set`/`unset` take it themselves (spec 015, R5).
+    Verb {
+        name: "config",
+        accepts: &[Json],
+        positionals: 3,
+        locks: false,
+    },
 ];
 
 /// The command named `name`.
@@ -278,6 +319,9 @@ pub fn read(verb: &Verb, args: &mut Vec<String>) -> Result<Options> {
         adopt: flag_if(args, Adopt, "adopt"),
         accept_fixes: flag_if(args, AcceptFixes, "accept-fixes"),
         clear: flag_if(args, Clear, "clear"),
+        output: option_if(args, Output, "output")?,
+        into: option_if(args, Into, "into")?,
+        branch: option_if(args, Branch, "branch")?,
         handoff: flag_if(args, Handoff, "handoff"),
         ..Options::default()
     };
@@ -505,9 +549,24 @@ mod tests {
                 "rollback",
                 "publish",
                 "push",
-                "trust"
+                "trust",
+                "pin"
             ]
         );
+    }
+
+    /// Spec 014: `pin` takes one ref, `--clear` and `--json`.
+    #[test]
+    fn pin_takes_a_ref_clear_and_json() {
+        let (command, o) = parse(&strings(&["pin", "v1.2.3", "--json"])).unwrap();
+        assert_eq!(
+            (command.as_str(), o.positionals.as_slice(), o.json),
+            ("pin", &["v1.2.3".to_string()][..], true)
+        );
+        let (_, o) = parse(&strings(&["pin", "--clear"])).unwrap();
+        assert!(o.clear && o.positionals.is_empty());
+        assert_eq!(usage(parse(&strings(&["pin", "a", "b"]))), "unexpected b");
+        assert_eq!(usage(parse(&strings(&["pin", "--fetch"]))), "unexpected --fetch");
     }
 
     /// Spec 013: `push` takes branch names and `--accept-fixes`, nothing else.

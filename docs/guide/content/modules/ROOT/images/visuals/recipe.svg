@@ -7,9 +7,9 @@
 <text y="102.35"><tspan x="12">lint    sh lint.sh                               </tspan><tspan x="425.01" class="d">-</tspan><tspan x="500.87" class="d">repo:.debaser/recipe.toml@0000000</tspan></text>
 <text y="121.35"><tspan x="12">test    sh test.sh                               </tspan><tspan x="425.01" class="d">-</tspan><tspan x="500.87" class="d">repo:.debaser/recipe.toml@0000000</tspan></text>
 <text y="140.35"><tspan x="12">smoke   sh -c START_DELAY=1 sh widget.sh smoke   </tspan><tspan x="425.01" class="d">-</tspan><tspan x="500.87" class="d">local</tspan></text>
-<text y="159.35"><tspan x="12">build   sh build.sh {output}                     </tspan><tspan x="425.01" class="d">-</tspan><tspan x="500.87" class="d">repo:.debaser/recipe.toml@0000000</tspan></text>
-<text y="197.35"><tspan x="12" class="d">VALUE</tspan><tspan x="172.15" class="d">SETTING</tspan><tspan x="349.15" class="d">LAYER</tspan></text>
-<text y="216.35"><tspan x="12">project_name       widget               </tspan><tspan x="349.15" class="d">default</tspan></text>
-<text y="235.35"><tspan x="12">artifact.output    dist/widget          </tspan><tspan x="349.15" class="d">repo:.debaser/recipe.toml@0000000</tspan></text>
-<text y="254.35"><tspan x="12">artifact.install   dist/widget-custom   </tspan><tspan x="349.15" class="d">repo:.debaser/recipe.toml@0000000</tspan></text>
+<text y="159.35"><tspan x="12">build   sh build.sh {artifact}                   </tspan><tspan x="425.01" class="d">-</tspan><tspan x="500.87" class="d">repo:.debaser/recipe.toml@0000000</tspan></text>
+<text y="197.35"><tspan x="12" class="d">VALUE</tspan><tspan x="197.43" class="d">SETTING</tspan><tspan x="374.43" class="d">LAYER</tspan></text>
+<text y="216.35"><tspan x="12">project               widget               </tspan><tspan x="374.43" class="d">default</tspan></text>
+<text y="235.35"><tspan x="12">artifact.path         dist/widget          </tspan><tspan x="374.43" class="d">repo:.debaser/recipe.toml@0000000</tspan></text>
+<text y="254.35"><tspan x="12">artifact.install_to   dist/widget-custom   </tspan><tspan x="374.43" class="d">repo:.debaser/recipe.toml@0000000</tspan></text>
 </svg>

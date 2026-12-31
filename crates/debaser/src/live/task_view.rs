@@ -148,6 +148,7 @@ impl TaskView {
                     detail: detail.to_string(),
                     started_ms: now,
                     ms: None,
+                    meter: None,
                 });
                 t.tasks.len() - 1
             }
@@ -159,6 +160,43 @@ impl TaskView {
         let running = t.tasks.iter().any(|x| x.state == TaskState::Running);
         self.spin(&mut t, running);
         t.draw();
+    }
+
+    /// Sets how far the running task `id` is; its line draws a meter.
+    pub fn meter(&self, id: &str, done: usize, total: usize) {
+        let mut t = locked(&self.inner);
+        if t.done {
+            return;
+        }
+        let Some(task) = t.tasks.iter_mut().find(|x| x.id == id) else {
+            return;
+        };
+        task.meter = Some((done, total));
+        t.draw();
+    }
+
+    /// Leaves the list in the scrollback without a card, for a command that
+    /// goes on to print its own output (`move --propose`), and puts the
+    /// terminal back. With `failed`, a task still running ends as failed.
+    pub fn close(&self, failed: bool) {
+        let mut t = locked(&self.inner);
+        if t.done {
+            return;
+        }
+        let now = now_of(&t.o);
+        for task in t.tasks.iter_mut().filter(|x| x.state == TaskState::Running) {
+            task.ms = Some(now.saturating_sub(task.started_ms));
+            if failed {
+                task.state = TaskState::Failed;
+            }
+        }
+        t.done = true;
+        self.spin(&mut t, false);
+        let mut out = t.frame();
+        out.push(String::new());
+        t.screen.finish(&out);
+        t.closed.store(true, Ordering::SeqCst);
+        t.restore = None;
     }
 
     /// Leaves the finished list in the scrollback with the card for `e` below
@@ -320,6 +358,23 @@ mod tests {
             artifact: None,
             stop: None,
         }
+    }
+
+    #[test]
+    fn a_running_task_draws_its_meter_and_close_leaves_the_list_without_a_card() {
+        let f = fake(true);
+        f.view.task("pairs", TaskState::Running, "in both orders");
+        f.view.meter("pairs", 1, 2);
+        assert!(f.all().contains("████████░░░░░░░░ 1/2  in both orders"), "{}", f.all());
+        f.view.close(true);
+        let all = f.all();
+        // The running task ended failed, and the list stays without an outcome card.
+        assert!(all.contains("✗ pairs"), "{all}");
+        assert!(!all.contains("rollback done"), "{all}");
+        // Nothing draws after the close.
+        let n = f.len();
+        f.view.meter("pairs", 2, 2);
+        assert_eq!(f.len(), n);
     }
 
     #[test]

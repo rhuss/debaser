@@ -16,9 +16,17 @@ use super::world::{Action, GhMode, InterruptAfter, Invocation, Resize, Variants}
 /// note the 0.1.x reference never had), `own-block` (spec 011: `status`
 /// ends its hints with the own-branch block the reference never had) and
 /// `ending` (spec 013: the live view's short ending, `debaser push` in the
-/// push commands, the report's `## Pushes` and `## Agent fixes to review`).
-/// `ending` combines with any other tag: it is read on its own.
-pub const TAGS: &[&str] = &["recipe-format", "stop-layout", "propose-note", "own-block", "ending"];
+/// push commands, the report's `## Pushes` and `## Agent fixes to review`) and
+/// `attribution` (spec 016: other runs, and other patches named).
+/// `ending` and `attribution` combine with any other tag: each is read on its own.
+pub const TAGS: &[&str] = &[
+    "recipe-format",
+    "stop-layout",
+    "propose-note",
+    "own-block",
+    "ending",
+    "attribution",
+];
 
 /// How strictly two records of a scenario are compared.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -202,6 +210,16 @@ impl Scenario {
         self.has_tag("ending")
     }
 
+    /// Whether its comparison with 0.1.x leaves out what spec 016 changed on
+    /// purpose, together with any other tag's mask: the attribution on standard
+    /// error; `report.md` and the report files from the first run that
+    /// attributes on, as later runs report its result again; the terminal
+    /// output of the runs that attribute and the `handoff:` lines of the runs
+    /// after them. `expected-v2/` pins it all.
+    pub fn attribution(&self) -> bool {
+        self.has_tag("attribution")
+    }
+
     /// Whether its full Rust output is pinned in `expected-v2/` too.
     pub fn pins_v2(&self) -> bool {
         self.has_tag("recipe-format")
@@ -209,6 +227,7 @@ impl Scenario {
             || self.has_tag("propose-note")
             || self.has_tag("own-block")
             || self.ending()
+            || self.attribution()
     }
 
     /// Whether any part of the scenario commits a repository recipe.
@@ -462,6 +481,23 @@ resize = [{ after_event = 3, cols = 80, rows = 24, touch = "held" }]
             err.ends_with("compare = \"code\" needs tags = [\"recipe-format\"]"),
             "{err}"
         );
+    }
+
+    /// Spec 016, research R8: `attribution` does not pick a strictness, so it
+    /// also applies where `stop-layout` or nothing else does.
+    #[test]
+    fn the_attribution_tag_adds_to_any_other_comparison() {
+        let load = |tags: &str| {
+            let d = dir(&[("a.toml", &format!("tags = [{tags}]\n{MINIMAL}"))]);
+            Scenario::load(&d.0.join("a.toml")).unwrap()
+        };
+        let alone = load("\"attribution\"");
+        assert_eq!(alone.strictness(), Strictness::Full);
+        assert!(alone.attribution() && alone.pins_v2());
+        let stop = load("\"stop-layout\", \"attribution\"");
+        assert_eq!(stop.strictness(), Strictness::StopLayout);
+        assert!(stop.attribution() && !stop.ending());
+        assert!(!load("\"stop-layout\"").attribution());
     }
 
     #[test]

@@ -175,12 +175,12 @@ mod tests {
             v(&["codex", "exec", "--json", "-"])
         );
         assert_eq!(
-            PI.args(&v(&["pi", "-p", "@x.md"])),
-            v(&["pi", "-p", "@x.md", "--mode", "json"])
+            PI.args(&v(&["pi", "-p", "--no-approve", "@x.md"])),
+            v(&["pi", "-p", "--no-approve", "@x.md", "--mode", "json"])
         );
         assert_eq!(
-            OPENCODE.args(&v(&["opencode", "run", "--auto"])),
-            v(&["opencode", "run", "--auto", "--format", "json"])
+            OPENCODE.args(&v(&["opencode", "--standalone", "run", "--auto"])),
+            v(&["opencode", "--standalone", "run", "--auto", "--format", "json"])
         );
         assert_eq!(PLAIN.args(&v(&["x", "-p"])), v(&["x", "-p"]));
         assert_eq!(names(), vec!["claude", "codex", "pi", "opencode", "plain"]);

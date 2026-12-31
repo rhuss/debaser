@@ -3,8 +3,13 @@
 class Debaser < Formula
   desc "{{summary}}"
   homepage "{{homepage}}"
+  # `brew audit` calls the version redundant, but channel-homebrew.yml reads it
+  # to never replace a newer formula.
   version "{{version}}"
   license "{{license}}"
+
+  # The release asset is already the compiled binary; nothing is built here.
+  depends_on "git"
 
   on_macos do
     if Hardware::CPU.arm?
@@ -25,9 +30,6 @@ class Debaser < Formula
       sha256 "{{sha256_linux_amd64}}"
     end
   end
-
-  # The release asset is already the compiled binary; nothing is built here.
-  depends_on "git"
 
   def install
     # The asset keeps its release name; the installed command is `debaser`.

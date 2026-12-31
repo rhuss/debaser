@@ -1,4 +1,4 @@
-file fix-prüfe-✅-検査.md 1700
+file fix-prüfe-✅-検査.md 1679
 # Fix a failing step in a patched widget build
 
 debaser rebuilt this checkout (the current directory) from upstream plus a
@@ -9,7 +9,7 @@ merges are committed.
 - Step: prüfe-✅-検査
 - Command: `sh -c ! grep -rqs KAPUTT --include=*.txt .`
 - What fails: see the output below
-- Cause: not worked out: no merged patch touches the files the failure names
+- Cause: 壊れた-ブランチ fails alone on upstream
 - Attempt: by hand, after the run stopped
 - Build directory: <ROOT>/clone-debaser
 
@@ -39,17 +39,23 @@ authors get handoffs for the lasting fix.
 - Do not edit any patch branch.
 - You are working in the build directory <ROOT>/clone-debaser. Do not run debaser yourself. When the command passes, stop and say briefly what was wrong and what you changed; the user then runs `debaser continue`, which commits the fix and verifies the build again.
 
-file handoffs/patch.md 988
+file handoffs/patch.md 1396
 # Handoff: 壊れた-ブランチ
 
-- Kind: rebase-checks
+- Kind: rebase-checks, build-drift
 - Patch: naïve café breaks the check (branch 壊れた-ブランチ)
 - Upstream: d9dfce3 upstream moves on
 - Build directory: <ROOT>/clone-debaser
 
 ## Problem
 
-Rebased onto upstream main, `sh -c ! grep -rqs KAPUTT --include=*.txt .` (prüfe-✅-検査) fails on 壊れた-ブランチ alone:
+1. (rebase-checks) Rebased onto upstream main, `sh -c ! grep -rqs KAPUTT --include=*.txt .` (prüfe-✅-検査) fails on 壊れた-ブランチ alone:
+
+```text
+$ sh -c ! grep -rqs KAPUTT --include=*.txt .
+```
+
+2. (build-drift) `sh -c ! grep -rqs KAPUTT --include=*.txt .` (prüfe-✅-検査) failed in the patched build:
 
 ```text
 $ sh -c ! grep -rqs KAPUTT --include=*.txt .
@@ -63,16 +69,40 @@ upstream main moved on
 
 none; 壊れた-ブランチ kept its old tip bd34fb8
 
+none; the patched build stopped on it
+
 ## Prompt
 
 Run this in the checkout of branch 壊れた-ブランチ:
 
 > Rebase this branch onto the latest upstream main and make `sh -c ! grep -rqs KAPUTT --include=*.txt .` pass, keeping the change's intent. Check that the project's checks pass.
 >
+> With this branch merged alone onto the latest upstream main, `sh -c ! grep -rqs KAPUTT --include=*.txt .` fails. Update the branch onto upstream main and fix it.
+>
 > Changes go into this patch's branch, never into the integration branch,
 > which is regenerated on every build. Commit the fix on branch 壊れた-ブランチ and
 > push it so the PR picks it up.
 
+path isolated/attribute-stop-alone-d3bac1e-build.log
+path isolated/attribute-stop-alone-d3bac1e-install.log
+path isolated/attribute-stop-alone-d3bac1e-prüfe-✅-検査.log
+path isolated/attribute-stop-alone-d3bac1e-test.log
+path isolated/attribute-stop-alone-d3bac1e-typecheck.log
+path isolated/attribute-stop-at-123a82b-build.log
+path isolated/attribute-stop-at-123a82b-install.log
+path isolated/attribute-stop-at-123a82b-prüfe-✅-検査.log
+path isolated/attribute-stop-at-123a82b-test.log
+path isolated/attribute-stop-at-123a82b-typecheck.log
+path isolated/attribute-stop-at-d3bac1e-build.log
+path isolated/attribute-stop-at-d3bac1e-install.log
+path isolated/attribute-stop-at-d3bac1e-prüfe-✅-検査.log
+path isolated/attribute-stop-at-d3bac1e-test.log
+path isolated/attribute-stop-at-d3bac1e-typecheck.log
+path isolated/attribute-stop-reproduce-full-build.log
+path isolated/attribute-stop-reproduce-full-install.log
+path isolated/attribute-stop-reproduce-full-prüfe-✅-検査.log
+path isolated/attribute-stop-reproduce-full-test.log
+path isolated/attribute-stop-reproduce-full-typecheck.log
 path isolated/upstream-build.log
 path isolated/upstream-install.log
 path isolated/upstream-prüfe-✅-検査.log

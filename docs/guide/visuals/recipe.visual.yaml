@@ -5,14 +5,14 @@ kind: cli
 image: content/modules/ROOT/images/visuals/recipe.svg
 environment:
   name: widget
-  image: localhost/debaser-visuals:0.1.0
-  digest: sha256:be5fcf857fe61e3b02a17f4fa1e72fcefdea8cd4e18c0931895d9edf24cc297c
+  image: localhost/debaser-visuals:0.2.0
+  digest: sha256:cd58705dd9403f7b863403e791762542782152dcd1887a876a3d7fce2d6fa744
   platform: linux/arm64
   source: debaser
   source_commit: b46fcb260a1eb248a046999317cbfa98f73cb31b
-fingerprint: 7eec22bdef867c8e
+fingerprint: 5d5c060575d982fd
 capture_env: 4278a241e451
-captured_at: '2026-11-23T11:43:24Z'
+captured_at: '2026-12-22T22:07:32Z'
 redaction:
   rules:
   - home-path
@@ -40,7 +40,7 @@ redaction:
 masks: 6
 scripts: []
 highlights: []
-style: 40b79b4ac5324b62
+style: f1d9f706752072fa
 text: |-
   $ debaser recipe
   debaser recipe · repo .debaser/recipe.toml at upstream 0000000 < local /work/widget/.git/debaser/recipe.toml
@@ -49,9 +49,9 @@ text: |-
   lint    sh lint.sh                               -        repo:.debaser/recipe.toml@0000000
   test    sh test.sh                               -        repo:.debaser/recipe.toml@0000000
   smoke   sh -c START_DELAY=1 sh widget.sh smoke   -        local
-  build   sh build.sh {output}                     -        repo:.debaser/recipe.toml@0000000
+  build   sh build.sh {artifact}                   -        repo:.debaser/recipe.toml@0000000
 
-  VALUE              SETTING              LAYER
-  project_name       widget               default
-  artifact.output    dist/widget          repo:.debaser/recipe.toml@0000000
-  artifact.install   dist/widget-custom   repo:.debaser/recipe.toml@0000000
+  VALUE                 SETTING              LAYER
+  project               widget               default
+  artifact.path         dist/widget          repo:.debaser/recipe.toml@0000000
+  artifact.install_to   dist/widget-custom   repo:.debaser/recipe.toml@0000000

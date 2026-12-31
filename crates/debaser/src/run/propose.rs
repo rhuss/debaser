@@ -10,17 +10,18 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::time::Duration;
 
-use crate::core::context::Context;
+use crate::core::context::{Context, TaskState};
 use crate::core::errors::{Error, Result};
 use crate::core::order::{Counts, Fixed, PairResult, Participant, Proposal, Why, propose, settle};
 use crate::core::patchlist::Source;
 use crate::core::paths::Paths;
 use crate::core::runstate::Event;
-use crate::git::git::{fetch_remote, is_ancestor, rev_parse};
+use crate::git::git::{is_ancestor, rev_parse};
 use crate::git::merge::{merge_onto, merge_tree_check};
 use crate::github::gh::{PrLookup, lookup_pr};
 use crate::plugins::sources::parse::{display, source_key};
 use crate::report::report::{last_build_result, result_keys};
+use crate::run::base::{fetch_base, known_base};
 use crate::run::fetch::fetch_patch;
 use crate::run::known::known_commits;
 use crate::run::merged_state::{
@@ -31,9 +32,35 @@ use crate::run::merged_state::{
 /// normally answers in well under a second; other commands keep their own.
 const LOOKUP_TIMEOUT: Duration = Duration::from_secs(15);
 
+/// A step's progress line, which a checklist on a terminal shows as its task instead.
+fn step(ctx: &Context, line: &str) {
+    if ctx.on_task.is_none() {
+        ctx.progress(line);
+    }
+}
+
+/// `n` and the noun, plural unless `n` is 1.
+fn count(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
 /// The patches the newest build report found merged upstream, by `source_key`.
-fn merged_upstream(ctx: &Context) -> BTreeSet<String> {
-    last_build_result(&Paths::new(&ctx.dir).reports())
+/// Only a report whose recorded base the effective base `base` contains tells
+/// what that base contains (FR-008): under a pin, a build on the pin or on a
+/// base it contains; unpinned, on the tracked branch tip or on a base it
+/// contains, so the marks of a build under an earlier pin stop counting once
+/// `pin --clear` moves the base to a branch that does not contain it. A
+/// report that records no base is read as before: trusted without a pin,
+/// refused under one.
+fn merged_upstream(ctx: &Context, base: Option<&str>, pinned: bool) -> BTreeSet<String> {
+    let reports = Paths::new(&ctx.dir).reports();
+    let result = last_build_result(&reports).filter(|r| match r.pointer("/upstream/tip") {
+        Some(serde_json::Value::String(tip)) => {
+            base.is_some_and(|b| tip.as_str() == b || is_ancestor(&ctx.repo, tip, b))
+        }
+        _ => !pinned,
+    });
+    result
         .map(|r| result_keys(&r, "skipped-merged").into_iter().collect())
         .unwrap_or_default()
 }
@@ -101,6 +128,19 @@ fn ask_upstream_prs(
 ) -> HashMap<(String, u64), Asked> {
     let mut asked: HashMap<(String, u64), Asked> = HashMap::new();
     let mut unavailable = false;
+    let total = list
+        .patches
+        .iter()
+        .filter_map(|p| upstream_pr(p, &list.upstream.repo))
+        .map(|(repo, number)| key_of(repo, number))
+        .collect::<BTreeSet<_>>()
+        .len();
+    if total == 0 {
+        ctx.task("github", TaskState::Skipped, Some("no unpinned upstream PR"));
+        return asked;
+    }
+    ctx.task("github", TaskState::Running, Some("PR states"));
+    ctx.meter("github", 0, total);
     for p in &list.patches {
         let Some((repo, number)) = upstream_pr(p, &list.upstream.repo) else {
             continue;
@@ -129,6 +169,17 @@ fn ask_upstream_prs(
                 asked.insert(key_of(repo, number), Asked::not_answered(Lookup::Missing));
             }
         }
+        ctx.meter("github", asked.len(), total);
+    }
+    if unavailable {
+        ctx.task("github", TaskState::Skipped, Some("gh unavailable; see the note"));
+    } else {
+        let merged = asked.values().filter(|a| a.merged).count();
+        ctx.task(
+            "github",
+            TaskState::Done,
+            Some(&format!("{}, {merged} merged", count(total, "PR", "PRs"))),
+        );
     }
     asked
 }
@@ -144,8 +195,12 @@ fn commits(ctx: &Context, fetch: bool) -> Result<Commits> {
             .iter()
             .map(|k| k.r#ref.as_deref().and_then(|r| rev_parse(repo, r)))
             .collect();
-        let upstream = rev_parse(repo, &format!("refs/remotes/{remote}/{}", list.upstream.branch));
-        let merged = merged_upstream(ctx);
+        // The base a build merges onto: the pin when pinned (spec 014, FR-008).
+        let base = known_base(ctx, list)?;
+        let upstream = base.tip.clone();
+        // The newest report's merged marks are checked against that base
+        // (FR-008), pin or tracked branch tip as the list has it.
+        let merged = merged_upstream(ctx, base.tip.as_deref(), base.pin.is_some());
         let mut missing: Vec<String> = Vec::new();
         if upstream.is_none() {
             missing.push(format!("upstream ({remote}/{})", list.upstream.branch));
@@ -212,11 +267,19 @@ fn commits(ctx: &Context, fetch: bool) -> Result<Commits> {
             notes,
         });
     }
-    ctx.progress(&format!("fetching {remote} {}", list.upstream.branch));
-    let upstream = fetch_remote(repo, &remote, &list.upstream.branch)?;
+    step(ctx, &format!("fetching {remote} {}", list.upstream.branch));
+    ctx.task(
+        "fetch",
+        TaskState::Running,
+        Some(&format!("{remote} {}", list.upstream.branch)),
+    );
+    ctx.meter("fetch", 0, list.patches.len() + 1);
+    let base = fetch_base(ctx, list, "propose")?;
+    let upstream = base.tip.clone();
     let mut events: Vec<Event> = Vec::new();
     let (mut commit, mut skip) = (Vec::new(), Vec::new());
-    for p in &list.patches {
+    for (at, p) in list.patches.iter().enumerate() {
+        ctx.meter("fetch", at + 1, list.patches.len() + 1);
         // An own branch takes part at its local tip (FR-021); one only on origin, or pinned, is fetched as `build` does.
         let local = match (&p.source, &p.pin) {
             (Source::Branch { name }, None) => rev_parse(repo, &format!("refs/heads/{name}")),
@@ -227,11 +290,23 @@ fn commits(ctx: &Context, fetch: bool) -> Result<Commits> {
             commit.push(local);
             continue;
         }
-        ctx.progress(&format!("fetching {}", display(&p.source)));
+        step(ctx, &format!("fetching {}", display(&p.source)));
+        ctx.task("fetch", TaskState::Running, Some(&display(&p.source)));
         let planned = fetch_patch(ctx, p, &upstream, &mut events)?;
         commit.push(planned.commit.unwrap_or_default());
         skip.push(planned.skip.is_some());
     }
+    ctx.task(
+        "fetch",
+        TaskState::Done,
+        Some(&format!(
+            "upstream and {}",
+            count(list.patches.len(), "patch", "patches")
+        )),
+    );
+    // A moved tag or an unreachable upstream, after the fetch task as the
+    // patches' warnings below.
+    base.warn(ctx);
     for e in &events {
         let label = if e.kind.ends_with("warning") { "warning" } else { "note" };
         let patch = e.patch.as_ref().map(|p| format!("{p}: ")).unwrap_or_default();
@@ -263,10 +338,10 @@ pub fn compute_proposal(ctx: &Context, fetch: bool) -> Result<(Proposal, Vec<Str
     let mut fixed: Vec<Fixed> = Vec::new();
     // Each participant merged onto upstream alone, which its pair tests build on.
     let mut single: BTreeMap<usize, String> = BTreeMap::new();
-    ctx.progress(&format!(
-        "testing {} patches on upstream",
-        skip.iter().filter(|s| !**s).count()
-    ));
+    let live = skip.iter().filter(|s| !**s).count();
+    step(ctx, &format!("testing {live} patches on upstream"));
+    ctx.task("upstream", TaskState::Running, Some("each patch alone"));
+    ctx.meter("upstream", 0, live);
     for (index, p) in list.patches.iter().enumerate() {
         if skip[index] {
             fixed.push(Fixed {
@@ -277,6 +352,11 @@ pub fn compute_proposal(ctx: &Context, fetch: bool) -> Result<(Proposal, Vec<Str
             continue;
         }
         let alone = merge_onto(repo, &upstream, &commit[index])?;
+        ctx.meter(
+            "upstream",
+            fixed.iter().filter(|f| f.why == Why::Upstream).count() + participants.len() + 1,
+            live,
+        );
         if !alone.clean {
             fixed.push(Fixed {
                 index,
@@ -292,10 +372,24 @@ pub fn compute_proposal(ctx: &Context, fetch: bool) -> Result<(Proposal, Vec<Str
             commit: commit[index].clone(),
         });
     }
+    let against = fixed.iter().filter(|f| f.why == Why::Upstream).count();
+    let mut tested = count(participants.len(), "merges cleanly", "merge cleanly");
+    if against > 0 {
+        tested.push_str(&format!(
+            ", {against} {} with upstream",
+            if against == 1 { "conflicts" } else { "conflict" }
+        ));
+    }
+    ctx.task("upstream", TaskState::Done, Some(&tested));
     let mut pairs: Vec<PairResult> = Vec::new();
     let n = participants.len();
+    let total = n * n.saturating_sub(1) / 2;
     if n > 1 {
-        ctx.progress(&format!("testing {} pairs in both orders", n * (n - 1) / 2));
+        step(ctx, &format!("testing {total} pairs in both orders"));
+        ctx.task("pairs", TaskState::Running, Some("in both orders"));
+        ctx.meter("pairs", 0, total);
+    } else {
+        ctx.task("pairs", TaskState::Skipped, Some("fewer than two patches to pair"));
     }
     for (i, a) in participants.iter().enumerate() {
         for b in &participants[i + 1..] {
@@ -309,10 +403,25 @@ pub fn compute_proposal(ctx: &Context, fetch: bool) -> Result<(Proposal, Vec<Str
                 ba: ba.clean,
                 files: sort_utf16(files.into_iter().collect()),
             });
+            ctx.meter("pairs", pairs.len(), total);
         }
+    }
+    if n > 1 {
+        let clashing = pairs.iter().filter(|x| !x.ab || !x.ba).count();
+        ctx.task(
+            "pairs",
+            TaskState::Done,
+            Some(&format!(
+                "{}, {clashing} conflict in some order",
+                count(total, "pair", "pairs")
+            )),
+        );
     }
     let p = propose(&names, &participants, &fixed, &pairs);
     // A conflicting patch is counted and left out; the next merges onto the last clean result (FR-016).
+    let both = p.proposed != p.current;
+    let merges = live * if both { 2 } else { 1 };
+    let done = std::cell::Cell::new(0);
     let conflicts = |order: &[usize]| -> Result<usize> {
         let mut base = upstream.clone();
         let mut count = 0;
@@ -321,6 +430,8 @@ pub fn compute_proposal(ctx: &Context, fetch: bool) -> Result<(Proposal, Vec<Str
                 continue;
             }
             let merged = merge_onto(repo, &base, &commit[index])?;
+            done.set(done.get() + 1);
+            ctx.meter("verify", done.get(), merges);
             match merged.commit {
                 Some(c) if merged.clean => base = c,
                 _ => count += 1,
@@ -328,13 +439,16 @@ pub fn compute_proposal(ctx: &Context, fetch: bool) -> Result<(Proposal, Vec<Str
         }
         Ok(count)
     };
-    ctx.progress("verifying the current and the proposed order");
+    step(ctx, "verifying the current and the proposed order");
+    ctx.task("verify", TaskState::Running, Some("both orders"));
+    ctx.meter("verify", 0, merges);
     let current = conflicts(&p.current)?;
-    let proposed = if p.proposed == p.current {
-        current
-    } else {
-        conflicts(&p.proposed)?
-    };
+    let proposed = if both { conflicts(&p.proposed)? } else { current };
+    ctx.task(
+        "verify",
+        TaskState::Done,
+        Some(&format!("conflicts: {current} current, {proposed} proposed")),
+    );
     Ok((settle(p, Counts { current, proposed }), names, notes))
 }
 

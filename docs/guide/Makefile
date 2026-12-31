@@ -113,9 +113,9 @@ drift:
 	$(UV) run --quiet $(TOOLS)/drift.py --check
 
 # Captured visuals (specs/008-captured-visuals FR-035). podman is optional for every other target.
-# The environments of visuals.yaml run localhost/debaser-visuals:0.1.0, built here.
+# The environments of visuals.yaml run localhost/debaser-visuals:0.2.0, built here.
 visuals-image:
-	podman build -t localhost/debaser-visuals:0.1.0 -f visuals/Containerfile visuals
+	podman build -t localhost/debaser-visuals:0.2.0 -f visuals/Containerfile visuals
 
 visuals:
 	$(UV) run --quiet $(TOOLS)/visuals.py capture $(VISUALS)

@@ -14,7 +14,7 @@ use serde_json::Value;
 
 use crate::core::errors::{Error, Exit, Result};
 use crate::core::json::{require_version, write_json_atomic};
-use crate::core::patchlist::{AcceptanceCheck, Source};
+use crate::core::patchlist::{AcceptanceCheck, Source, UpstreamPin};
 use crate::core::paths::Paths;
 use crate::git::snapshot::Snapshot;
 use crate::github::gh::PrState;
@@ -42,9 +42,29 @@ pub struct Start {
 /// The upstream commit the run builds on.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UpstreamTip {
-    /// The remote-tracking ref, e.g. `refs/remotes/upstream/main`.
+    /// The remote-tracking ref, e.g. `refs/remotes/upstream/main`, or
+    /// `refs/debaser/upstream_pin` when the list is pinned (spec 014).
     pub r#ref: String,
+    /// The base the run builds on: the pinned commit when pinned, else the branch tip.
     pub tip: String,
+    /// The fetched branch tip, only when pinned.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tracked: Option<String>,
+    /// The pin the run builds on, only when pinned.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pin: Option<UpstreamPin>,
+}
+
+impl UpstreamTip {
+    /// How the run's upstream base is named: `<tag> (<short>)` or the short
+    /// commit under a pin, the short tip otherwise (spec 014).
+    pub fn named(&self) -> String {
+        match &self.pin {
+            Some(pin) => pin.named(),
+            None if self.tip.is_empty() => "none".into(),
+            None => self.tip.chars().take(7).collect(),
+        }
+    }
 }
 
 /// Where a run is, with the cursors that phase needs, tagged by `name`.
@@ -292,6 +312,39 @@ pub struct Attribution {
     pub others: Vec<String>,
 }
 
+/// Why a failure points at no patch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Unattributed {
+    /// The step passes on the tree the failure happened on, or the first
+    /// merged patch, where it was found, passes alone.
+    NotReproduced,
+    /// No merge shows the failure and no merged patch touches a file it names.
+    NoPatchNamed,
+    /// Neither of the two, or several of them at once.
+    Unclear,
+}
+
+impl Unattributed {
+    /// The reason as the report, a stop and its agent prompt give it.
+    pub fn words(self) -> &'static str {
+        match self {
+            Unattributed::NotReproduced => "the failure did not reproduce",
+            Unattributed::NoPatchNamed => "no merge shows the failure and no merged patch touches a file it names",
+            Unattributed::Unclear => "it could not be worked out which patch the failure belongs to",
+        }
+    }
+}
+
+/// Why `attribution` is empty, in words; `None` when it names a patch. A state
+/// without a reason is from before spec 016, which only looked at the files the
+/// patches touch.
+pub fn unattributed_words(attribution: &[Attribution], why: Option<Unattributed>) -> Option<&'static str> {
+    attribution
+        .is_empty()
+        .then(|| why.map_or("no merged patch touches a file the failure names", Unattributed::words))
+}
+
 /// Who made a fix.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -314,6 +367,9 @@ pub struct Fix {
     pub acceptance: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attribution: Option<Vec<Attribution>>,
+    /// Why `attribution` is empty (spec 016).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unattributed: Option<Unattributed>,
 }
 
 /// The failing step (or acceptance check) a run stopped at, and the patches it
@@ -326,6 +382,9 @@ pub struct StopFailure {
     pub head: String,
     pub log: String,
     pub attribution: Vec<Attribution>,
+    /// Why `attribution` is empty (spec 016).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unattributed: Option<Unattributed>,
 }
 
 /// Where a run stopped: its exit code and the tree as it was then. The failure
@@ -903,6 +962,8 @@ mod tests {
             UpstreamTip {
                 r#ref: "refs/remotes/upstream/main".into(),
                 tip: "c".repeat(40),
+                tracked: None,
+                pin: None,
             },
             Phase::Verify {
                 step: Some("test".into()),
@@ -951,6 +1012,7 @@ mod tests {
                 patch: "acme/widget#109".into(),
                 others: vec![],
             }],
+            unattributed: None,
         });
         run.harness.calls = 1;
         run.harness.uses.push(HarnessUse {
@@ -1006,8 +1068,48 @@ mod tests {
             json!({ "kind": "pr", "repo": "acme/widget", "number": 109 })
         );
         assert_eq!(raw["timing"]["active_ms"], json!(1500));
+        assert!(raw["stop_failure"].get("unattributed").is_none());
         for key in ["startedAt", "reportDir", "stopFailure", "harnessUsage", "kind"] {
             assert!(raw.get(key).is_none(), "{key}");
+        }
+    }
+
+    #[test]
+    fn why_nothing_was_attributed_is_kept_and_a_state_without_it_loads() {
+        let s = Scratch::new("unattributed");
+        let mut run = sample();
+        run.fixes.push(Fix {
+            step: "test".into(),
+            commit: "f".repeat(40),
+            by: FixBy::Agent,
+            files: vec!["src/a.ts".into()],
+            log: None,
+            acceptance: None,
+            attribution: Some(Vec::new()),
+            unattributed: None,
+        });
+        // Without a reason the file is as an older debaser wrote it.
+        save_run(&s.0, &run).unwrap();
+        assert!(
+            !std::fs::read_to_string(s.0.join("run.json"))
+                .unwrap()
+                .contains("unattributed")
+        );
+        let old = load_run(&s.0).unwrap().unwrap();
+        assert_eq!(old.fixes[0].unattributed, None);
+        assert_eq!(old.stop_failure.unwrap().unattributed, None);
+        for (reason, name) in [
+            (Unattributed::NotReproduced, "not-reproduced"),
+            (Unattributed::NoPatchNamed, "no-patch-named"),
+            (Unattributed::Unclear, "unclear"),
+        ] {
+            run.fixes[0].unattributed = Some(reason);
+            run.stop_failure.as_mut().unwrap().unattributed = Some(reason);
+            save_run(&s.0, &run).unwrap();
+            let raw: Value = serde_json::from_str(&std::fs::read_to_string(s.0.join("run.json")).unwrap()).unwrap();
+            assert_eq!(raw["fixes"][0]["unattributed"], json!(name));
+            assert_eq!(raw["stop_failure"]["unattributed"], json!(name));
+            assert_eq!(load_run(&s.0).unwrap(), Some(run.clone()));
         }
     }
 
@@ -1269,6 +1371,35 @@ mod tests {
         run.rebased = Some(vec![r]);
         save_run(&s.0, &run).unwrap();
         assert_eq!(load_run(&s.0).unwrap(), Some(run));
+    }
+
+    /// Spec 014: `upstream.tracked` and `upstream.pin` are written only when
+    /// pinned, so an unpinned run.json keeps its bytes; a pinned one round-trips.
+    #[test]
+    fn the_upstream_pin_fields_are_optional_and_round_trip() {
+        let s = Scratch::new("pin-absent");
+        save_run(&s.0, &sample()).unwrap();
+        let text = std::fs::read_to_string(s.0.join("run.json")).unwrap();
+        let raw: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(
+            raw["upstream"],
+            json!({ "ref": "refs/remotes/upstream/main", "tip": "c".repeat(40) })
+        );
+        let loaded = load_run(&s.0).unwrap().unwrap();
+        save_run(&s.0, &loaded).unwrap();
+        assert_eq!(std::fs::read_to_string(s.0.join("run.json")).unwrap(), text);
+        let mut pinned = sample();
+        pinned.upstream = UpstreamTip {
+            r#ref: "refs/debaser/upstream_pin".into(),
+            tip: "c".repeat(40),
+            tracked: Some("e".repeat(40)),
+            pin: Some(UpstreamPin {
+                commit: "c".repeat(40),
+                tag: Some("v1.2.3".into()),
+            }),
+        };
+        save_run(&s.0, &pinned).unwrap();
+        assert_eq!(load_run(&s.0).unwrap().unwrap(), pinned);
     }
 
     /// Spec 013: the fields for agent fixes, `--accept-fixes` and the build

@@ -37,7 +37,7 @@ pub struct BuildDirectory {
 }
 
 /// The default build directory, relative to the main worktree.
-fn default_tree(main: &Path) -> String {
+pub(crate) fn default_tree(main: &Path) -> String {
     let name = main
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -46,7 +46,7 @@ fn default_tree(main: &Path) -> String {
 }
 
 /// The repository's main worktree (the first `git worktree list` entry), realpath'd.
-fn main_worktree(snap: &RepoSnapshot) -> Result<PathBuf> {
+pub(crate) fn main_worktree(snap: &RepoSnapshot) -> Result<PathBuf> {
     let first = snap
         .worktrees()
         .first()
@@ -179,8 +179,10 @@ fn record_default(ctx: &mut Context, main: &Path) -> Result<()> {
     let Some(list) = ctx.list.as_mut() else {
         return Ok(());
     };
-    list.tree = Some(default_tree(main));
-    patchlist::save(&ctx.dir, list)
+    let tree = default_tree(main);
+    patchlist::save_tree(&ctx.dir, &tree)?;
+    list.tree = Some(tree);
+    Ok(())
 }
 
 /// Checks the build directory before a run changes the integration branch and
@@ -374,7 +376,10 @@ mod tests {
                 repo: "acme/widget".into(),
                 remote: "upstream".into(),
                 branch: "main".into(),
+                pin: None,
             }));
+            // As every command finds it: the list in memory is the one on disk.
+            patchlist::save(&ctx.dir, ctx.list.as_ref().unwrap()).unwrap();
             (ctx, buf)
         }
         fn default_path(&self) -> PathBuf {

@@ -1,52 +1,69 @@
 = The build directory
 
 // Sources:
-// debaser:tests/integration/tree.test.ts:58-60
-// debaser:src/core/tree.ts:1-3
-// debaser:src/core/tree.ts:32-40
-// debaser:src/core/tree.ts:42-50
-// debaser:src/core/tree.ts:52-68
-// debaser:src/core/tree.ts:70-91
-// debaser:src/core/tree.ts:93-106
-// debaser:src/core/tree.ts:108-122
-// debaser:src/core/tree.ts:123-154
-// debaser:src/core/tree.ts:156-173
-// debaser:src/core/patchlist.ts:131-135
-// debaser:src/core/paths.ts:4-24
-// debaser:src/core/context.ts:10-15
-// debaser:src/core/errors.ts:22-25
-// debaser:src/cli/main.ts:92-98
-// debaser:src/git/git.ts:102-123
-// debaser:src/git/worktree.ts:28-42
-// debaser:src/run/build.ts:58-63
-// debaser:src/live/worker.ts:61
-// debaser:src/run/build.ts:115-117
-// debaser:src/run/common.ts:66-74
-// debaser:src/run/finish.ts:36-48
-// debaser:src/recipes/types.ts:29
-// debaser:src/run/stop.ts:45-46
-// debaser:src/run/resume.ts:38-50
-// debaser:src/run/rollback.ts:63-92
-// debaser:src/run/rollback.ts:107-139
-// debaser:src/run/rollback.ts:143-153
-// debaser:src/run/rebase-phase.ts:128-136
-// debaser:src/rebase/rebase.ts:233-250
-// debaser:src/rebase/rebase.ts:254-266
-// debaser:src/report/handoff.ts:72-73
-// debaser:src/steps/install.ts:6-26
-// debaser:src/views/config.ts:9-30
-// debaser:src/cli/commands/list.ts:21
-// debaser:src/cli/commands/status.ts:138
-// debaser:README.md:64-65
-// debaser:README.md:70-72
-// debaser:README.md:81-82
-// debaser:README.md:88-89
-// debaser:tests/integration/tree.test.ts:76-87
-// debaser:tests/integration/tree.test.ts:109-141
-// debaser:tests/integration/tree.test.ts:448-476
-// debaser:tests/integration/tree.test.ts:548-630
-// debaser:tests/integration/tree.test.ts:641-662
-// debaser:src/cli/commands/index.ts:101-122
+// debaser:crates/debaser/src/core/tree.rs:1-3
+// debaser:crates/debaser/src/cli/usage.rs:85-87
+// debaser:crates/debaser/src/run/build.rs:142-144
+// debaser:crates/debaser/src/run/mergeloop.rs:85-86
+// debaser:crates/debaser/src/core/context.rs:44-49
+// debaser:README.md:223-253
+// debaser:crates/debaser/src/core/tree.rs:39-64
+// debaser:crates/debaser/src/core/paths.rs:15-17
+// debaser:crates/debaser/src/core/paths.rs:97-121
+// debaser:crates/debaser/tests/integration/tree.rs:937-981
+// debaser:crates/debaser/src/core/tree.rs:177-184
+// debaser:crates/debaser/tests/integration/tree.rs:154-182
+// debaser:crates/debaser/src/run/rollback.rs:244-265
+// debaser:crates/debaser/src/recipes/format.rs:93-105
+// debaser:crates/debaser/src/run/common.rs:211-236
+// debaser:crates/debaser/src/run/finish.rs:67-83
+// debaser:crates/debaser/src/core/patchlist.rs:363-366
+// debaser:crates/debaser/src/core/patchlist.rs:533-540
+// debaser:crates/debaser/src/cli/commands/config.rs:139-199
+// debaser:crates/debaser/src/cli/commands/config.rs:202-238
+// debaser:crates/debaser/src/core/settings.rs:61-64
+// debaser:crates/debaser/src/views/config.rs:12-64
+// debaser:crates/debaser/src/cli/commands/list.rs:44-56
+// debaser:crates/debaser/src/cli/commands/status.rs:530-536
+// debaser:crates/debaser/src/cli/output.rs:89-92
+// debaser:crates/debaser/src/cli/commands/mod.rs:121-137
+// debaser:crates/debaser/src/live/view.rs:165-173
+// debaser:crates/debaser/tests/integration/tree.rs:140-153
+// debaser:crates/debaser/tests/integration/tree.rs:183-240
+// debaser:crates/debaser/src/core/tree.rs:94-121
+// debaser:crates/debaser/src/core/tree.rs:186-270
+// debaser:crates/debaser/src/core/errors.rs:58-62
+// debaser:crates/debaser/src/git/git.rs:193-227
+// debaser:crates/debaser/tests/integration/tree.rs:812-833
+// debaser:crates/debaser/src/core/tree.rs:204-215
+// debaser:crates/debaser/tests/integration/tree.rs:834-871
+// debaser:crates/debaser/src/core/tree.rs:78-92
+// debaser:crates/debaser/tests/integration/tree.rs:892-924
+// debaser:crates/debaser/src/core/tree.rs:123-151
+// debaser:crates/debaser/tests/integration/tree.rs:641-690
+// debaser:crates/debaser/tests/integration/tree.rs:102-119
+// debaser:crates/debaser/src/git/worktree.rs:21-43
+// debaser:crates/debaser/src/core/tree.rs:153-175
+// debaser:crates/debaser/src/run/rollback.rs:104-124
+// debaser:crates/debaser/tests/integration/tree.rs:469-529
+// debaser:crates/debaser/src/core/tree.rs:272-300
+// debaser:crates/debaser/src/run/resume.rs:63-76
+// debaser:crates/debaser/src/run/stop.rs:119-136
+// debaser:crates/debaser/src/run/stop_view.rs:89-105
+// debaser:crates/debaser/tests/integration/tree.rs:406-468
+// debaser:crates/debaser/src/rebase/rebase.rs:1-5
+// debaser:crates/debaser/src/rebase/select.rs:466-486
+// debaser:crates/debaser/src/run/rebase_phase.rs:526-542
+// debaser:crates/debaser/src/report/handoff.rs:145-155
+// debaser:crates/debaser/tests/integration/tree.rs:566-610
+// debaser:crates/debaser/src/steps/install.rs:25-46
+// debaser:crates/debaser/src/run/verifyloop.rs:118-130
+// debaser:crates/debaser/tests/integration/tree.rs:255-322
+// debaser:crates/debaser/tests/integration/tree.rs:323-380
+// debaser:crates/debaser/tests/integration/tree.rs:872-891
+// debaser:crates/debaser/tests/integration/tree.rs:700-785
+// debaser:crates/debaser/tests/integration/tree.rs:611-640
+// debaser:crates/debaser/tests/integration/tree.rs:925-936
 
 A build checks out the integration branch, resets it to upstream, and merges your patches onto it.
 debaser does that work in the build directory, a linked Git worktree of your clone that holds the integration branch.
@@ -86,13 +103,15 @@ debaser accepts any non-empty string and keeps the value as written.
 * An absolute path is used as it is.
 * `"tree": "."` names your clone itself, so debaser builds in place.
 
-debaser has no command that sets `tree`.
-You edit `patches.json` by hand, as xref:user/patch-list.adoc#edit-by-hand[Managing the patch list] describes, and `debaser list` names the file on its `config` line.
+`debaser config set tree <path>` records the path, and `debaser config unset tree` removes it so the default beside your clone applies again.
+Both print the old and the new value.
+xref:user/patch-list.adoc#edit-by-hand[Managing the patch list] describes them among the settings; editing `patches.json` by hand works too, and `debaser list` names the file on its `config` line.
 
 [#what-list-and-status-show]
 === What `list` and `status` show
 
 `debaser list` and `debaser status` start with three lines: the data directory (`data`), the patch list (`config`), and the build directory (`build`).
+Both commands only describe the build directory; neither checks it the way a build does.
 The `build` line adds a note in parentheses when the build directory does not exist, is your clone, or would block a build.
 
 [cols="1,2"]
@@ -139,7 +158,7 @@ The live view (the progress card on a color terminal) shows it only with `--verb
 * `debaser rollback` undoes a stopped run in that run's build directory.
 Without a stopped run, it first runs the same build directory checks as a build, then restores the previous build there.
 
-When a build stops, the stop lines name the build directory on a `build directory:` line.
+When a build stops, the stop names the build directory on its `Build dir` line, among the details below the headline.
 Resolve the conflict or fix the failing recipe step there, then run `debaser continue` from any worktree of the clone.
 
 `debaser rebase` does not use the build directory.
@@ -215,12 +234,15 @@ git worktree list
 ----
 // expect: not-contains "-debaser"
 
-. Open `patches.json` and set `tree` to the new place, relative to your clone or absolute.
+. Point `tree` at the new place, relative to your clone or absolute.
 +
-[source,json]
+Check: the command prints a `tree` line with the old and the new path.
++
+[source,bash]
 ----
-"tree": "<new path>"
+debaser config set tree <new path>
 ----
+// expect: matches /tree +\S+ \S+ \S/
 
 . Run a build.
 It creates the new build directory from the existing integration branch.
@@ -256,12 +278,15 @@ After the build, the branch you had checked out there is no longer checked out.
 . Remove an existing build directory, as in steps 1 and 2 of <<move>>, because it still has the integration branch checked out and the build would refuse.
 Skip this step before your first build.
 
-. Open `patches.json` and set `tree` to your clone.
+. Set `tree` to your clone.
 +
-[source,json]
+Check: the command prints a `tree` line with the old path and the new value `.`.
++
+[source,bash]
 ----
-"tree": "."
+debaser config set tree .
 ----
+// expect: matches /tree +\S+ \S+ \./
 
 . Make sure your clone has no modified tracked files.
 Untracked files do not count.
@@ -291,7 +316,7 @@ git branch --show-current
 ----
 // expect: contains "debaser"
 
-If you later remove `"tree": "."` again, your clone still has the integration branch checked out, and the next build refuses until you switch it away (see <<held-by-main>>).
+If you later run `debaser config unset tree`, your clone still has the integration branch checked out, and the next build refuses until you switch it away (see <<held-by-main>>).
 
 [#refusals]
 == When debaser refuses the build directory
@@ -361,7 +386,7 @@ When the directory sits at the default path and no `tree` is recorded yet, setti
 === The integration branch checked out in your clone
 
 debaser refuses when your clone has the integration branch checked out and the build directory is elsewhere.
-That happens, for example, after you built in place and then removed `"tree": "."`.
+That happens, for example, after you built in place and then unset `tree`.
 The message gives the command that fixes it.
 
 [source,text]

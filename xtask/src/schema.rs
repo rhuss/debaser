@@ -1,7 +1,8 @@
 //! `cargo xtask schema [--check]` and `cargo xtask schema check-guide` (T110,
 //! T115; FR-028, FR-033, SC-010).
 //!
-//! `schema` writes `schemas/recipe-2.json` and `schemas/patches-2.json` from
+//! `schema` writes `schemas/recipe-2.json`, `schemas/patches-2.json` and
+//! `schemas/shared-1.json` (spec 014) from
 //! the types the loaders read (`debaser::schemas`); `--check` fails when a
 //! committed file differs from the generated one. `check-guide` reads every
 //! recipe example in the guide (a `[source,toml]` block whose first line that
@@ -14,7 +15,7 @@ use debaser::recipes::validate::{LayerKind, parse_recipe};
 const USAGE: &str = "usage: cargo xtask schema [--check] | cargo xtask schema check-guide";
 
 /// The schema files and their generated content.
-fn generated() -> [(&'static str, String); 2] {
+fn generated() -> [(&'static str, String); 3] {
     [
         (
             "schemas/recipe-2.json",
@@ -23,6 +24,10 @@ fn generated() -> [(&'static str, String); 2] {
         (
             "schemas/patches-2.json",
             debaser::schemas::text(&debaser::schemas::patches()),
+        ),
+        (
+            "schemas/shared-1.json",
+            debaser::schemas::text(&debaser::schemas::shared()),
         ),
     ]
 }
@@ -59,7 +64,7 @@ fn check(root: &Path) -> Result<(), String> {
         return Ok(());
     }
     Err(format!(
-        "{} differ{} from the recipe and patch list types; run cargo xtask schema and commit the result",
+        "{} differ{} from the recipe, patch list and shared file types; run cargo xtask schema and commit the result",
         stale.join(" and "),
         if stale.len() == 1 { "s" } else { "" }
     ))

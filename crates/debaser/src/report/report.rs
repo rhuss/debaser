@@ -20,7 +20,7 @@ use crate::core::patchlist::Source;
 use crate::core::paths::Paths;
 use crate::core::runstate::{
     AcceptanceOutcome, Attribution, AttributionKind, Fix, FixBy, HarnessTask, HarnessUse, Phase, PlannedPatch,
-    Publication, PushOutcome, RebaseOutcome, RebaseResult, RunState, Skip,
+    Publication, PushOutcome, RebaseOutcome, RebaseResult, RunState, Skip, unattributed_words,
 };
 use crate::core::text::to_fixed;
 use crate::git::git::{must, rev_parse};
@@ -31,7 +31,7 @@ use crate::plugins::sources::parse::{display, source_key};
 use crate::rebase::own_block::{RunKind, run_markdown};
 use crate::rebase::push::{lines as rebase_lines, push_reason, retry_command};
 use crate::run::common::{end_item, merged_patches, save, short, stage, start_item};
-use crate::steps::attribute::{attribute, attribute_live};
+use crate::steps::attribute::{attribute, attribute_live, clash_groups};
 use crate::timings::Command;
 use crate::views::names::{NameMode, Names};
 
@@ -353,16 +353,18 @@ pub fn write_report(
             continue;
         }
         let step = fix.step.clone();
-        let files = fix.files.clone();
+        // The tree the fix found failing, not the finished one.
+        let before = format!("{}^", fix.commit);
         let log = fix.log.clone().unwrap_or_default();
         ctx.progress(&format!("working out which patches the {step} fix answered"));
         let merged = merged_patches(run);
         let found = if attribute_started {
-            attribute_live(ctx, run, i + 1, &step, &merged, &files, Path::new(&log))?
+            attribute_live(ctx, run, i + 1, &step, &merged, &before, Path::new(&log))?
         } else {
-            attribute(ctx, run, &step, &merged, &files, Path::new(&log))?
+            attribute(ctx, run, Some(i + 1), &step, &merged, &before, Path::new(&log))?
         };
-        run.fixes[i].attribution = Some(found);
+        run.fixes[i].attribution = Some(found.found);
+        run.fixes[i].unattributed = found.unattributed;
         save(ctx, run)?;
     }
     if attribute_started {
@@ -408,17 +410,7 @@ fn attribution_summary(groups: &[Vec<Attribution>], had_not_attributed_fix: bool
         .filter(|a| a.kind == AttributionKind::BuildDrift)
         .map(|a| a.patch.as_str())
         .collect();
-    let clash_groups: Vec<usize> = groups
-        .iter()
-        .filter_map(|group| {
-            let mut clashing = BTreeSet::new();
-            for a in group.iter().filter(|a| a.kind == AttributionKind::BuildClash) {
-                clashing.insert(a.patch.as_str());
-                clashing.extend(a.others.iter().map(String::as_str));
-            }
-            (!clashing.is_empty()).then_some(clashing.len())
-        })
-        .collect();
+    let clashes = clash_groups(&groups.concat());
     let mut parts = Vec::new();
     if !drift.is_empty() {
         parts.push(if drift.len() == 1 {
@@ -427,12 +419,9 @@ fn attribution_summary(groups: &[Vec<Attribution>], had_not_attributed_fix: bool
             format!("drift: {} patches", drift.len())
         });
     }
-    match clash_groups.as_slice() {
+    match clashes.as_slice() {
         [] => {}
-        [count] => parts.push(format!(
-            "clash between {count} {}",
-            if *count == 1 { "patch" } else { "patches" }
-        )),
+        [clash] => parts.push(format!("clash between {} patches", clash.members.len())),
         groups => parts.push(format!("clashes: {} groups", groups.len())),
     }
     if had_not_attributed_fix {
@@ -567,6 +556,7 @@ fn notes_items(run: &RunState) -> Vec<String> {
     let detail_of = |e: &crate::core::runstate::Event| e.detail.clone().unwrap_or_default();
     let mut notes: Vec<String> = Vec::new();
     notes.extend(of("closed-warning").map(|e| format!("- {}: {}", patch_of(e), detail_of(e))));
+    notes.extend(of("base-warning").map(|e| format!("- warning: {}", detail_of(e))));
     notes.extend(of("warning").flat_map(|e| spread(&format!("- warning: {}: ", patch_of(e)), &detail_of(e))));
     notes.extend(of("note").flat_map(|e| spread(&format!("- {}: ", patch_of(e)), &detail_of(e))));
     notes.extend(of("rebase-note").map(|e| format!("- {}", detail_of(e))));
@@ -638,7 +628,7 @@ fn report_text(
         handoffs.iter().map(|p| format!("- handoffs/{}", basename(p))).collect(),
         "none",
     );
-    let tip = short(Some(&run.upstream.tip));
+    let tip = run.upstream.named();
     let kind = if run.command == Command::Rebase {
         RunKind::Rebase
     } else {
@@ -793,16 +783,18 @@ fn report_text(
                     None => f.step.clone(),
                 };
                 let by = if f.by == FixBy::Agent { "agent" } else { "user" };
-                let unattributed = f.by == FixBy::Agent && f.attribution.as_ref().is_some_and(|a| a.is_empty());
+                let why_not = f
+                    .attribution
+                    .as_ref()
+                    .filter(|_| f.by == FixBy::Agent)
+                    .and_then(|a| unattributed_words(a, f.unattributed));
                 format!(
                     "- {} {what} ({by}): {}{}",
                     short(Some(&f.commit)),
                     f.files.join(", "),
-                    if unattributed {
-                        " (no merged patch touches these files or the files the failure names; no handoff)"
-                    } else {
-                        ""
-                    }
+                    why_not
+                        .map(|words| format!(" ({words}; no handoff)"))
+                        .unwrap_or_default()
                 )
             })
             .collect(),
@@ -1058,10 +1050,12 @@ fn result(
     }
     doc.insert("outcome".into(), json!(outcome_of(code)));
     doc.insert("exitCode".into(), json!(code.code()));
-    doc.insert(
-        "upstream".into(),
-        json!({ "ref": run.upstream.r#ref, "tip": run.upstream.tip, "newCommits": pulled }),
-    );
+    let mut upstream = json!({ "ref": run.upstream.r#ref, "tip": run.upstream.tip, "newCommits": pulled });
+    // Only when pinned (spec 014, FR-007).
+    if let (Some(pin), Value::Object(up)) = (&run.upstream.pin, &mut upstream) {
+        up.insert("pin".into(), json!({ "commit": pin.commit, "tag": pin.tag }));
+    }
+    doc.insert("upstream".into(), upstream);
     doc.insert("patches".into(), Value::Array(patches));
     let steps: Vec<Value> = if build {
         step_results(ctx, run, code)?
@@ -1266,6 +1260,28 @@ mod tests {
             ),
             "clashes: 2 groups"
         );
+        let clash = |patch: &str, others: &[&str]| Attribution {
+            kind: AttributionKind::BuildClash,
+            patch: patch.into(),
+            others: others.iter().map(|o| o.to_string()).collect(),
+        };
+        // Two pairs of one failure are two groups; the same pair of two fixes is one.
+        let pairs = vec![
+            clash("#1", &["#2"]),
+            clash("#1", &["#3"]),
+            clash("#2", &["#1"]),
+            clash("#3", &["#1"]),
+        ];
+        assert_eq!(attribution_summary(&[pairs], false), "clashes: 2 groups");
+        let pair = vec![clash("#1", &["#2"]), clash("#2", &["#1"])];
+        assert_eq!(
+            attribution_summary(&[pair.clone(), pair], false),
+            "clash between 2 patches"
+        );
+        assert_eq!(
+            attribution_summary(&[vec![clash("#3", &["#1", "#2"])]], false),
+            "clash between 3 patches"
+        );
         let fixes = vec![
             Fix {
                 step: "test".into(),
@@ -1279,6 +1295,7 @@ mod tests {
                     patch: "#231".into(),
                     others: vec!["#232".into()],
                 }]),
+                unattributed: None,
             },
             Fix {
                 step: "test".into(),
@@ -1292,9 +1309,63 @@ mod tests {
                     patch: "#233".into(),
                     others: vec!["#234".into()],
                 }]),
+                unattributed: None,
             },
         ];
         assert_eq!(attribution_summary_for_fixes(&fixes), "clashes: 2 groups");
+    }
+
+    #[test]
+    fn a_fix_is_attributed_on_the_tree_before_it_and_says_why_it_has_no_handoff() {
+        use crate::core::runstate::Unattributed;
+        // The first fix removes b.txt, which the step refuses; the second one
+        // answers a failure that its own parent no longer shows.
+        let mut w = crate::run::verifyloop::tests::merged(
+            "attribute-before",
+            None,
+            &[("test", "test ! -e b.txt || { echo 'b.txt must not exist'; exit 1; }")],
+        );
+        w.run.report_dir = w.repo.dir.join(".git/reports/r").display().to_string();
+        let log = w.repo.dir.join(".git/test.log");
+        std::fs::write(&log, "b.txt must not exist\n").unwrap();
+        for args in [&["rm", "-q", "b.txt"][..], &["rm", "-q", "a.txt"]] {
+            w.repo.run(args);
+            w.repo.run(&["commit", "-q", "-m", "fix"]);
+            w.run.fixes.push(crate::core::runstate::Fix {
+                step: "test".into(),
+                commit: w.repo.run(&["rev-parse", "HEAD"]),
+                by: FixBy::Agent,
+                files: vec![args[2].into()],
+                log: Some(log.display().to_string()),
+                acceptance: None,
+                attribution: None,
+                unattributed: None,
+            });
+        }
+        let names = crate::run::common::run_names(&w.ctx, NameMode::Plain);
+        write_report(&w.ctx, &mut w.run, Exit::Ok, &["built".into()], None, &names).unwrap();
+        let [first, second] = &w.run.fixes[..] else { panic!() };
+        assert_eq!(first.attribution.as_ref().unwrap()[0].patch, "adds-b");
+        assert_eq!(first.unattributed, None);
+        assert_eq!(second.attribution, Some(Vec::new()));
+        assert_eq!(second.unattributed, Some(Unattributed::NotReproduced));
+        let report = |w: &crate::run::mergeloop::tests::World| {
+            std::fs::read_to_string(Path::new(&w.run.report_dir).join("report.md")).unwrap()
+        };
+        let md = report(&w);
+        assert!(md.contains("test (agent): b.txt\n"), "{md}");
+        assert!(
+            md.contains("test (agent): a.txt (the failure did not reproduce; no handoff)\n"),
+            "{md}"
+        );
+        // A state from before the reasons were kept.
+        w.run.fixes[1].unattributed = None;
+        write_report(&w.ctx, &mut w.run, Exit::Ok, &["built".into()], None, &names).unwrap();
+        let md = report(&w);
+        assert!(
+            md.contains("a.txt (no merged patch touches a file the failure names; no handoff)"),
+            "{md}"
+        );
     }
 
     #[test]
@@ -1311,6 +1382,7 @@ mod tests {
             log: Some(log.display().to_string()),
             acceptance: None,
             attribution: None,
+            unattributed: None,
         });
         let sink_events = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let captured = sink_events.clone();
@@ -1775,6 +1847,7 @@ mod tests {
             repo: "acme/widget".into(),
             remote: "upstream".into(),
             branch: "main".into(),
+            pin: None,
         });
         list.patches = vec![crate::core::patchlist::Patch {
             source: Source::Pr {
@@ -1810,6 +1883,7 @@ mod tests {
             repo: "acme/widget".into(),
             remote: "upstream".into(),
             branch: "main".into(),
+            pin: None,
         });
         let rebased = |name: &str, push: PushOutcome| {
             let mut r = result_for(name, "rebased", false);
@@ -1901,6 +1975,7 @@ mod tests {
                 repo: "acme/widget".into(),
                 remote: "upstream".into(),
                 branch: "main".into(),
+                pin: None,
             }),
         );
         assert_eq!(

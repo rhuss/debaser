@@ -58,6 +58,9 @@ pub enum Question {
     /// (`debaser push`, spec 013, FR-014); `shown` are the fix lines above
     /// the question, part of it as for [`Question::Publish`].
     AcceptFixes { branch: String, shown: Vec<String> },
+    /// Whether to import the commands and agent prompts a shared file brings
+    /// (`debaser import`, spec 014, FR-021); `lines` lists every one of them.
+    ImportCommands { lines: Vec<String> },
 }
 
 impl Question {
@@ -95,6 +98,11 @@ impl Question {
                 shown.iter().map(|l| format!("{l}\n")).collect::<String>()
                     + &format!("Accept them and push {branch}? [y/N] ")
             }
+            Question::ImportCommands { lines } => {
+                "The file brings these commands:\n".to_string()
+                    + &lines.iter().map(|l| format!("  {l}\n")).collect::<String>()
+                    + "Import these commands into your local recipe? [y/N] "
+            }
         }
     }
 
@@ -108,6 +116,7 @@ impl Question {
                 | Question::RetireReason { .. }
                 | Question::Publish { .. }
                 | Question::AcceptFixes { .. }
+                | Question::ImportCommands { .. }
         )
     }
 }
@@ -313,6 +322,12 @@ impl Asker for NoTerminalAsker {
             | Question::ApplyProposal
             | Question::Publish { .. }
             | Question::AcceptFixes { .. } => Ok(Answer::No),
+            // No one to confirm: the commands are listed, and `--yes` imports them (FR-021).
+            Question::ImportCommands { lines } => {
+                let mut shown: Vec<String> = lines.iter().map(|l| format!("  {l}")).collect();
+                shown.push("  read them above and pass --yes to import".into());
+                Err(Error::explained("cannot import: the file brings commands", shown))
+            }
             // `remove` then refuses without `--reason`.
             Question::RetireReason { .. } => Ok(Answer::Text(String::new())),
             Question::MovePick { .. } | Question::MoveTarget { .. } | Question::MoveAnother => Err(Error::Usage(
@@ -343,6 +358,37 @@ mod tests {
             TerminalAsker::new(out, Box::new(Cursor::new(input.as_bytes().to_vec()))),
             buf,
         )
+    }
+
+    /// Spec 014: the import question lists the commands; without a terminal
+    /// it refuses, listing them and naming `--yes`.
+    #[test]
+    fn the_import_question_lists_the_commands_and_needs_yes_off_a_terminal() {
+        let q = Question::ImportCommands {
+            lines: vec!["build: make".into(), "after_install: ./install.sh".into()],
+        };
+        let (yes, buf) = asker("y\n");
+        assert_eq!(yes.ask(&q).unwrap(), Answer::Yes);
+        assert_eq!(
+            buf.lock().unwrap().stdout_text(),
+            "The file brings these commands:\n  build: make\n  after_install: ./install.sh\nImport these commands into your local recipe? [y/N]  "
+        );
+        let (no, _) = asker("\n");
+        assert_eq!(no.ask(&q).unwrap(), Answer::No);
+        let refused = NoTerminalAsker {
+            offers_trust_recipe: false,
+        }
+        .ask(&q)
+        .unwrap_err();
+        assert_eq!(refused.to_string(), "cannot import: the file brings commands");
+        assert_eq!(
+            refused.lines(),
+            [
+                "  build: make",
+                "  after_install: ./install.sh",
+                "  read them above and pass --yes to import"
+            ]
+        );
     }
 
     #[test]

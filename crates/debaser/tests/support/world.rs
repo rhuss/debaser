@@ -208,7 +208,7 @@ pub struct StubHarness {
     pub body: Option<String>,
     pub kind: Option<String>,
     pub attempts: Option<u32>,
-    pub timeout_seconds: Option<f64>,
+    pub timeout: Option<f64>,
 }
 
 /// `false` switches a recipe table off, a table sets it.
@@ -863,6 +863,12 @@ impl World {
             ("GIT_AUTHOR_DATE", date.clone()),
             ("GIT_COMMITTER_DATE", date),
             ("GIT_CONFIG_NOSYSTEM", "1".into()),
+            // On macOS, git composes its arguments when this is on, and `git init`
+            // turns it on there. A merge message with combining marks then gets
+            // other bytes, and so another commit ID, than on Linux.
+            ("GIT_CONFIG_COUNT", "1".into()),
+            ("GIT_CONFIG_KEY_0", "core.precomposeunicode".into()),
+            ("GIT_CONFIG_VALUE_0", "false".into()),
         ]
         .into_iter()
         .map(|(k, v)| (k.to_string(), v))
@@ -1085,6 +1091,23 @@ impl World {
         Ok(self.named(change, sha))
     }
 
+    /// An annotated tag `name` on `commit` in upstream (`github/acme/widget.git`),
+    /// made in the seed and pushed (spec 014).
+    pub fn tag(&self, name: &str, commit: &str) -> Res<()> {
+        let seed = self.seed.clone();
+        self.git(&seed, &["tag", "-a", "-m", name, name, commit])?;
+        self.git(&seed, &["push", "-q", "origin", &format!("refs/tags/{name}")])?;
+        Ok(())
+    }
+
+    /// Moves upstream's tag `name` to `commit` (a forced, annotated retag).
+    pub fn move_tag(&self, name: &str, commit: &str) -> Res<()> {
+        let seed = self.seed.clone();
+        self.git(&seed, &["tag", "-f", "-a", "-m", name, name, commit])?;
+        self.git(&seed, &["push", "-q", "-f", "origin", &format!("refs/tags/{name}")])?;
+        Ok(())
+    }
+
     /// Writes `<dir>/recipe.toml`, the user's local recipe.
     pub fn write_local_recipe(&self, text: &str) -> Res<()> {
         let dir = self.dir();
@@ -1216,6 +1239,32 @@ impl World {
         Ok(())
     }
 
+    /// A `git` on the world's `PATH` that plays a build ignoring the
+    /// anonymous probe's config isolation (spec 014, FR-013): under the
+    /// probe's environment, whose mark is `GIT_CONFIG_SYSTEM` at
+    /// `/dev/null`, which nothing else sets, its `git config
+    /// --show-origin --get-regexp` reports one identity-bearing entry read
+    /// from the config file `origin`, as Apple's git reads its
+    /// CommandLineTools file despite the variable; every other call goes
+    /// to the real git, so only the probe's self-verification sees the
+    /// difference.
+    pub fn git_ignoring_the_isolation(&self, origin: &Path) -> Res<()> {
+        let git = self.root.join("bin/git");
+        write_exec(
+            &git,
+            &format!(
+                "#!/bin/sh\n\
+                 if [ \"${{GIT_CONFIG_SYSTEM:-}}\" = /dev/null ] && [ \"$1\" = config ]; then\n\
+                 \tprintf 'file:%s\\tcredential.helper osxkeychain\\n' {}\n\
+                 \texit 0\n\
+                 fi\n\
+                 exec {} \"$@\"\n",
+                shq(&origin.display().to_string()),
+                shq(&self.real_git.display().to_string()),
+            ),
+        )
+    }
+
     /// A copy of `dir` (as symlinks) without `gh`.
     fn shadow(&self, i: usize, dir: &Path) -> Res<PathBuf> {
         let shadow = self.root.join(format!("path-{i}"));
@@ -1291,8 +1340,8 @@ impl World {
         if let Some(n) = h.attempts {
             harness.insert("attempts".into(), serde_json::json!(n));
         }
-        if let Some(t) = h.timeout_seconds {
-            harness.insert("timeout_seconds".into(), serde_json::json!(t));
+        if let Some(t) = h.timeout {
+            harness.insert("timeout".into(), serde_json::json!(t));
         }
         let mut top = serde_json::Map::new();
         top.insert("harness".into(), serde_json::Value::Object(harness));
@@ -1318,7 +1367,7 @@ impl World {
     fn key_for(&self, key: &str) -> String {
         match (self.format, key) {
             (Format::V1, "base_recipe") => "recipe".into(),
-            (Format::V1, "timeout_seconds") => "timeoutSeconds".into(),
+            (Format::V1, "timeout") => "timeoutSeconds".into(),
             _ => key.into(),
         }
     }
@@ -1874,14 +1923,14 @@ mod tests {
     fn patch_list_edits_wait_for_the_file_and_use_the_binarys_key_names() {
         for (format, recipe_key, timeout_key) in [
             (Format::V1, "recipe", "timeoutSeconds"),
-            (Format::V2, "base_recipe", "timeout_seconds"),
+            (Format::V2, "base_recipe", "timeout"),
         ] {
             let mut w = World::new(format).unwrap();
             let set: toml::Table = toml::from_str("base_recipe = \"bun-ts\"\nrebase = \"off\"").unwrap();
             w.apply(&Action::PatchList(set)).unwrap();
             w.apply(&Action::StubHarness(StubHarness {
                 script: vec!["take_theirs".into(), "keep_args".into()],
-                timeout_seconds: Some(5.0),
+                timeout: Some(5.0),
                 ..Default::default()
             }))
             .unwrap();

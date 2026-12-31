@@ -227,6 +227,7 @@ fn commit_user_fix(ctx: &Context, run: &mut RunState) -> Result<()> {
             log: known.as_ref().map(|k| k.log.clone()),
             acceptance: known.as_ref().and_then(|k| k.acceptance.clone()),
             attribution: known.as_ref().map(|k| k.attribution.clone()),
+            unattributed: known.as_ref().and_then(|k| k.unattributed),
         });
         event(&mut run.events, "user-fix", None, Some(&step), None);
     }
@@ -262,9 +263,25 @@ mod tests {
                 log: Some(failure.log.clone()),
                 acceptance: None,
                 attribution: Some(failure.attribution.clone()),
+                unattributed: failure.unattributed,
             })
         );
         assert_eq!(w.run.events.last().map(|e| e.kind.as_str()), Some("user-fix"));
+    }
+
+    #[test]
+    fn a_users_fix_keeps_why_the_stop_was_not_attributed() {
+        let odd = "case $PWD in */isolated-*) ;; *) exit 1;; esac";
+        let mut w = merged("resume-unattributed", None, &[("test", odd)]);
+        assert_eq!(verify_loop(&w.ctx, &mut w.run).unwrap().unwrap().code, Exit::Step);
+        w.repo.write("b.txt", "fixed\n");
+        commit_user_fix(&w.ctx, &mut w.run).unwrap();
+        let fix = w.run.fixes.last().unwrap();
+        assert_eq!(fix.attribution, Some(Vec::new()));
+        assert_eq!(
+            fix.unattributed,
+            Some(crate::core::runstate::Unattributed::NotReproduced)
+        );
     }
 
     #[test]

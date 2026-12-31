@@ -56,6 +56,7 @@ pub fn commit_agent_fix(
         log: Some(log.to_string()),
         acceptance: acceptance.map(String::from),
         attribution: None,
+        unattributed: None,
     });
     event(&mut run.events, "agent-fix", acceptance, Some(step), Some(sha));
     run.harness.current = None;
@@ -171,7 +172,7 @@ pub fn fix_step(ctx: &Context, run: &mut RunState, step: &Step, failure: &StepFa
         None => format!("the harness could not fix {name} in {n} attempts"),
     });
     view.details = step_details(name, failure);
-    let by_hand = rerun(ctx, &ctx.repo, &h, &fix_prompt(run, name));
+    let by_hand = rerun(ctx, HarnessTask::Check.as_str(), &ctx.repo, &h, &fix_prompt(run, name));
     harness_cause(
         ctx,
         &mut view,
@@ -315,7 +316,7 @@ fn fix_with_harness(
                 on_activity: on_activity.as_deref(),
             },
         )?;
-        let verdict = judge(&call, h.timeout_seconds, || {
+        let verdict = judge(&call, h.timeout, || {
             accept_fix(&repo, &at, &before, &exclude, &leftovers)
         })?;
         harness_end(ctx, &live, call.usage, &verdict);

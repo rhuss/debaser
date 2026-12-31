@@ -571,7 +571,7 @@
  branches  [38;2;86;95;137m■■[0m 2 current
  patches   [38;2;158;206;106m■■[0m 2 merged
 [2m details   [0m]8;;file://<DIR>/reports/20261104-100000/report.md\[4m<DIR>/reports/20261104-100000/[24m]8;;\
-    ]8;;file://<DIR>/reports/20261104-100000/report.md\[4mreport.md[24m]8;;\[2m  · or run with --verbose[0m
+    ]8;;file://<DIR>/reports/20261104-100000/report.md\[4mreport.md[24m]8;;\[2m  · 1 handoff  · or run with --verbose[0m
 [38;2;158;206;106m✓[0m[1m build done[0m[2m · artifact [0m]8;;file://<ROOT>/clone-debaser/dist/widget-custom\[4m<ROOT>/clone-debaser/dist/[24m]8;;\
   ]8;;file://<ROOT>/clone-debaser/dist/widget-custom\[4mwidget-custom[24m]8;;\
 [?25h]9;4;0;7[r8[?2026l

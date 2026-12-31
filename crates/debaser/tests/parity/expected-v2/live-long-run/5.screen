@@ -10,6 +10,7 @@
   Undo the run: debaser rollback
 
   Step         typecheck
+  Caused by    bad fails alone on upstream
   Command      sh -c ! grep -rqs BROKEN --include=*.txt .
   Log          <DIR>/reports/20261104-100020-2/steps/typecheck.log
   Build dir    <ROOT>/clone-debaser

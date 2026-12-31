@@ -55,13 +55,14 @@ pub fn run(ctx: &mut Context, o: &Options) -> Result<Outcome> {
     let Some(reason) = reason else {
         return Err(Error::msg(format!("removing {shown} needs --reason")));
     };
-    let patch = list.patches.remove(index);
-    list.retired.push(RetiredPatch {
-        patch,
+    let retired = RetiredPatch {
+        patch: list.patches[index].clone(),
         retired: today(),
         reason: reason.clone(),
-    });
-    patchlist::save(&ctx.dir, &list)?;
+    };
+    patchlist::save_retired(&ctx.dir, &list.patches, index, &retired)?;
+    list.patches.remove(index);
+    list.retired.push(retired);
     ctx.list = Some(list);
     Ok(Outcome::new(Exit::Ok, vec![format!("retired {shown}: {reason}")]))
 }
