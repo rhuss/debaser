@@ -31,11 +31,11 @@ pub fn run(ctx: &mut Context, o: &Options) -> Result<Outcome> {
     }
     let shown = display(&list.patches[index].source);
     let Some(name) = name else {
-        list.patches[index]
-            .substitution
-            .take()
-            .ok_or_else(|| Error::msg(format!("{shown} has no substitute")))?;
-        patchlist::save(&ctx.dir, &list)?;
+        if list.patches[index].substitution.is_none() {
+            return Err(Error::msg(format!("{shown} has no substitute")));
+        }
+        patchlist::save_substitution(&ctx.dir, &list.patches, index, None)?;
+        list.patches[index].substitution = None;
         ctx.list = Some(list);
         return Ok(Outcome::new(Exit::Ok, vec![format!("using {shown} directly")]));
     };
@@ -52,8 +52,7 @@ pub fn run(ctx: &mut Context, o: &Options) -> Result<Outcome> {
     )
     .map_err(Error::msg)?;
     let head = copy.original_head.clone();
-    list.patches[index].substitution = Some(copy);
-    if let Err(error) = patchlist::save(&ctx.dir, &list) {
+    if let Err(error) = patchlist::save_substitution(&ctx.dir, &list.patches, index, Some(&copy)) {
         let removed = refs::update_refs(
             &ctx.repo,
             &[RefUpdate {
@@ -68,6 +67,7 @@ pub fn run(ctx: &mut Context, o: &Options) -> Result<Outcome> {
             Error::msg(format!("{error}; could not roll back creation of {name}"))
         });
     }
+    list.patches[index].substitution = Some(copy);
     ctx.list = Some(list);
     Ok(Outcome::new(Exit::Ok, vec![format!("using {name} for {shown}")]))
 }
@@ -127,7 +127,7 @@ fn prepare(ctx: &Context, list: &PatchList, index: usize, branch: &str) -> Resul
     })
 }
 
-pub(crate) fn remote_branch(ctx: &Context, url: &str, branch: &str) -> Result<Option<String>> {
+fn remote_branch(ctx: &Context, url: &str, branch: &str) -> Result<Option<String>> {
     let tip = crate::git::remotes::remote_tip(&ctx.repo, url, &refs::branch(branch))
         .map_err(|_| Error::msg(format!("cannot verify branch {branch} on the fork")))?;
     Ok((!tip.is_empty()).then_some(tip))

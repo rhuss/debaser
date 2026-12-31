@@ -236,6 +236,18 @@ pub fn run(ctx: &mut Context, o: &Options) -> Result<Outcome> {
         .iter()
         .map(|b| format!("  {}: nothing to push", shown_name(b)))
         .collect();
+    // Selecting leaves these out without a word; a named one was refused above.
+    nothing.extend(
+        substitutes
+            .iter()
+            .filter(|copy| fork.as_deref() != Some(copy.fork.as_str()))
+            .map(|copy| {
+                format!(
+                    "  not pushed {}: origin no longer pushes to the recorded fork",
+                    shown_name(&copy.branch)
+                )
+            }),
+    );
     if plan.own.is_empty() && plan.build.is_none() {
         if changed {
             fixes::save(&ctx.dir, &record)?;

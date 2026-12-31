@@ -8,11 +8,11 @@ use std::path::{Component, Path, PathBuf};
 
 use crate::core::context::Context;
 use crate::core::errors::{Error, Result};
-use crate::core::patchlist::Source;
+use crate::core::patchlist::{Patch, Source};
 use crate::core::paths::Paths;
 use crate::core::text::visible;
 use crate::git::git::{GitOpts, first_line, git_with, has_commit, is_ancestor};
-use crate::git::remotes::push_url;
+use crate::git::remotes::{push_url, without_credentials};
 use crate::plugins::sources::github::github_base;
 use crate::plugins::sources::parse::display;
 use crate::recipes::validate::{LayerKind, parse_recipe};
@@ -339,14 +339,9 @@ pub fn export(ctx: &Context) -> Result<(SharedList, Vec<String>)> {
     let snap = ctx.snapshot()?;
     let base = github_base(&ctx.env);
     let mut warnings = Vec::new();
-    let own: Vec<&str> = list
-        .patches
-        .iter()
-        .filter_map(|p| match &p.source {
-            Source::Branch { name } => Some(name.as_str()),
-            _ => None,
-        })
-        .collect();
+    // A substitute is shared as the own branch it is: the receiver gets the
+    // commits this list builds, not the pull request they replace.
+    let own: Vec<&str> = list.patches.iter().filter_map(Patch::own_branch).collect();
     // Own branches: where they were pushed, and whether a receiver can fetch it (FR-012, FR-013, FR-015).
     let mut fork: Option<ForkRef> = None;
     let mut pushed: BTreeMap<String, String> = BTreeMap::new();
@@ -367,6 +362,16 @@ pub fn export(ctx: &Context) -> Result<(SharedList, Vec<String>)> {
                 "the fork URL {} carries a credential in its query string; drop it from the remote's URL and use a git credential helper",
                 shown_url(&url)
             )]));
+        }
+        let moved: Vec<String> = list
+            .patches
+            .iter()
+            .filter_map(|p| p.substitution.as_ref())
+            .filter(|copy| copy.fork != without_credentials(&url))
+            .map(|copy| format!("{}: origin no longer pushes to the recorded fork", copy.branch))
+            .collect();
+        if !moved.is_empty() {
+            return Err(stop(moved));
         }
         let Some(public) = public_fork(&url, &base) else {
             return Err(stop(vec![format!(
@@ -451,7 +456,14 @@ pub fn export(ctx: &Context) -> Result<(SharedList, Vec<String>)> {
     let mut patches = Vec::new();
     let mut stops = Vec::new();
     for p in &list.patches {
-        let source = match &p.source {
+        if let Some(copy) = &p.substitution {
+            warnings.push(format!(
+                "the receiver gets {} in place of {}, without the link to the PR",
+                copy.branch,
+                display(&p.source)
+            ));
+        }
+        let source = match p.effective_source().as_ref() {
             Source::Branch { name } => {
                 let at = &pushed[name];
                 let local = snap.commit(&format!("refs/heads/{name}"));

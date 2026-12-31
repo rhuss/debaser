@@ -150,6 +150,16 @@ pub struct Patch {
 }
 
 impl Patch {
+    /// The branch in the operator's fork this patch is built from: an own
+    /// branch, or the substitute of a pull request.
+    pub fn own_branch(&self) -> Option<&str> {
+        match (&self.substitution, &self.source) {
+            (Some(copy), _) => Some(&copy.branch),
+            (None, Source::Branch { name }) => Some(name),
+            _ => None,
+        }
+    }
+
     pub fn effective_source(&self) -> Cow<'_, Source> {
         match &self.substitution {
             Some(copy) => Cow::Owned(Source::Branch {
@@ -574,19 +584,36 @@ pub fn save_added(dir: &Path, patches: &[Patch], patch: &Patch, at: usize) -> Re
     })
 }
 
+/// The keys of a patch's entry in the order [`save`] writes them.
+const ENTRY: &[&str] = &[
+    "source",
+    "description",
+    "added",
+    "pin",
+    "acceptance",
+    "substitution",
+    "retired",
+    "reason",
+];
+
+/// Records `copy` as the substitute of the live patch at the 0-based place `at`
+/// of `patches`, or none; the rest of its entry and of the file stays as it was
+/// written (issue #28).
+pub fn save_substitution(dir: &Path, patches: &[Patch], at: usize, copy: Option<&Substitution>) -> Result<()> {
+    edit_patches(dir, patches, |text| {
+        let entry = *json_edit::items(text, "patches").get(at)?;
+        let entry = match copy {
+            Some(copy) => json_edit::set(entry, &["substitution"], &to_value(copy), |_| ENTRY)?,
+            None => json_edit::remove(entry, &["substitution"])?,
+        };
+        json_edit::replace_item(text, "patches", at, &entry)
+    })
+}
+
 /// Moves the live patch at the 0-based place `at` of `patches` to the end of
 /// the retired ones, as `retired`. Its entry keeps its text and gets the day
 /// and the reason; the rest of the file stays as it was written (issue #28).
 pub fn save_retired(dir: &Path, patches: &[Patch], at: usize, retired: &RetiredPatch) -> Result<()> {
-    const ENTRY: &[&str] = &[
-        "source",
-        "description",
-        "added",
-        "pin",
-        "acceptance",
-        "retired",
-        "reason",
-    ];
     edit_patches(dir, patches, |text| {
         let entry = *json_edit::items(text, "patches").get(at)?;
         let entry = json_edit::set(entry, &["retired"], &retired.retired.as_str().into(), |_| ENTRY)?;
@@ -938,6 +965,7 @@ fn patch(value: &Value, place: &str) -> Result<Patch> {
     };
     let substitution = p
         .get("substitution")
+        .filter(|value| !value.is_null())
         .map(|value| {
             if pin.is_some() || !matches!(s, Source::Pr { .. }) {
                 return Err(fail(format!("{place}: substitution requires an unpinned pull request")));

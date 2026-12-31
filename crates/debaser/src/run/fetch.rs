@@ -370,9 +370,11 @@ impl<'a> Fetcher<'a> {
         }
         // Under a pin, a PR or fork branch based on a newer upstream brings
         // those commits in: merged all the same, with a warning (FR-004a).
+        // An own branch, a substitute among them, may still be rebased onto
+        // the pin: the rebase phase warns about the tip it ends up with.
         if let Some(tracked) = &self.tracked
             && planned.skip.is_none()
-            && !matches!(patch.source, Source::Branch { .. })
+            && patch.own_branch().is_none()
         {
             let n = newer_than_pin(self.repo, &commit, upstream_tip, tracked);
             if n > 0 {

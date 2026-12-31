@@ -14,7 +14,7 @@ use crate::cli::outcome::Outcome;
 use crate::core::clock::now_iso;
 use crate::core::context::{Context, signal};
 use crate::core::errors::{Error, Exit, Result};
-use crate::core::patchlist::{RebaseMode, Source};
+use crate::core::patchlist::RebaseMode;
 use crate::core::runstate::{
     HarnessTask, Phase, PushOutcome, RebaseOutcome, RebaseResult, RebaseStop, Replaced, RunState, Start, Stop,
     UpstreamTip, clear_run, load_run,
@@ -185,7 +185,7 @@ fn warn_newer_own(ctx: &Context, run: &mut RunState) {
     let pin = run.upstream.tip.clone();
     let mut warnings = Vec::new();
     for p in run.plan.iter().filter(|p| p.skip.is_none()) {
-        let (Source::Branch { .. }, Some(commit)) = (&p.source, &p.commit) else {
+        let (Some(_), Some(commit)) = (p.own_branch(), &p.commit) else {
             continue;
         };
         match run.upstream.tracked.as_deref() {
