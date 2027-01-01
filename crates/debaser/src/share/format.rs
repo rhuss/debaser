@@ -401,6 +401,7 @@ impl SharedPatch {
             added: self.added.clone(),
             pin: self.pin.clone(),
             acceptance: self.acceptance.as_ref().map(AcceptanceCheck::from),
+            substitution: None,
         }
     }
 }

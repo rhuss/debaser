@@ -6,3 +6,4 @@ pub mod order_note;
 // `report/report.rs` mirrors `src/report/report.ts` (tasks.md path conventions).
 #[allow(clippy::module_inception)]
 pub mod report;
+pub(crate) mod substitution;

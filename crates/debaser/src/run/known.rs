@@ -22,10 +22,13 @@ pub fn known_commits(ctx: &Context, snap: &RepoSnapshot) -> Result<Vec<Known>> {
         .patches
         .iter()
         .map(|p| {
-            let r#ref = match (&p.pin, &p.source) {
+            let source = p.effective_source();
+            let r#ref = match (&p.pin, source.as_ref()) {
                 (Some(pin), _) => Some(pin.clone()),
                 (None, Source::Branch { name }) => Some(if snap.branch_exists(name) {
                     format!("refs/heads/{name}")
+                } else if p.substitution.is_some() && !crate::git::remotes::origin_tracks_fork(snap) {
+                    crate::git::refs::fork(name)
                 } else {
                     format!("refs/remotes/origin/{name}")
                 }),

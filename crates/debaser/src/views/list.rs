@@ -110,7 +110,8 @@ pub fn render(patches: &[Patch], retired: &[RetiredPatch], o: &ListOpts) -> Vec<
             };
             let pinned = p.pin.as_ref().map(|pin| format!("(pinned {})", short(pin)));
             let check = p.acceptance.as_ref().map(|_| "(with check)".to_string());
-            let text: Vec<String> = [Some(p.description.clone()), pinned, check]
+            let substitute = p.substitution.as_ref().map(|copy| format!("(using {})", copy.branch));
+            let text: Vec<String> = [Some(p.description.clone()), pinned, check, substitute]
                 .into_iter()
                 .flatten()
                 .filter(|s| !s.is_empty())
@@ -166,6 +167,7 @@ mod tests {
             source: Source::Branch { name: name.into() },
             description: format!("about {name}"),
             added: "2026-11-26".into(),
+            substitution: None,
             pin: None,
             acceptance: None,
         }

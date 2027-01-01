@@ -19,7 +19,7 @@ use crate::git::git::is_ancestor;
 use crate::git::git::{GitOpts, fetch, first_line, git, git_with, rev_parse, short_ids};
 use crate::git::query::RepoSnapshot;
 use crate::git::refs;
-use crate::git::remotes::{Direction, remote_target};
+use crate::git::remotes::{Direction, push_url, remote_target, without_credentials};
 use crate::github::gh::{ask_ahead, pr_info};
 use crate::live::term::{Tone, paint};
 use crate::publish::observed;
@@ -32,14 +32,14 @@ use crate::rebase::select::{SelectEnv, SelectOpts, select};
 use crate::report::report::last_build_result;
 use crate::run::base::{fetch_base, known_base};
 use crate::run::common::short;
-use crate::run::fetch::JOBS;
+use crate::run::fetch::{JOBS, fetch_original};
 use crate::run::known::known_commits;
 use crate::run::merged_state::{merged_after_pin, merged_on_upstream};
 use crate::run::r#where::{span, where_stopped};
 use crate::views::config::config_header;
 use crate::views::list::{kind_tone, patch_link};
 use crate::views::names::{NameMode, Names};
-use crate::views::status::{Own, PinView, Published, Row, RunInfo, Running, View, Wait, render};
+use crate::views::status::{Own, PinView, Published, Row, RunInfo, Running, SubstituteStatus, View, Wait, render};
 
 /// The commands that can run an in-worktree rebase check.
 const REBASING: [&str; 3] = ["build", "rebase", "continue"];
@@ -302,6 +302,24 @@ pub fn run(ctx: &Context, o: &Options) -> Result<Outcome> {
             )),
         }
     }
+    let observed: BTreeMap<String, Option<String>> = if o.fetch {
+        list.patches
+            .iter()
+            .filter(|p| p.substitution.is_some())
+            .map(|patch| {
+                let shown = crate::plugins::sources::parse::display(&patch.source);
+                let fresh = fetch_original(ctx, patch)
+                    .map(|p| p.commit)
+                    .map_err(|error| {
+                        ctx.progress(&format!("warning: {error}"));
+                    })
+                    .ok();
+                (shown, fresh)
+            })
+            .collect()
+    } else {
+        BTreeMap::new()
+    };
     // Read only: the command's snapshot answers every question (R16), read
     // afresh after a `--fetch`.
     let fetched;
@@ -517,6 +535,33 @@ pub fn run(ctx: &Context, o: &Options) -> Result<Outcome> {
                 own: owns.get(&k.display).cloned(),
                 pr,
                 pinned: p.pin.clone(),
+                substitution: p.substitution.as_ref().map(|copy| {
+                    let observed_head = match observed.get(&k.display) {
+                        Some(value) => value.clone(),
+                        None => crate::plugins::sources::parse::private_ref(&p.source)
+                            .and_then(|reference| snap.commit(&reference)),
+                    };
+                    let freshness = match observed_head.as_deref() {
+                        Some(sha) if sha == copy.original_head => "current",
+                        Some(_) => "stale",
+                        None => "unknown",
+                    };
+                    SubstituteStatus {
+                        branch: copy.branch.clone(),
+                        original_head: copy.original_head.clone(),
+                        observed_head,
+                        freshness,
+                        action: (freshness == "stale").then(|| {
+                            format!(
+                                "debaser substitute {} <new-branch> or debaser substitute {} --clear",
+                                k.display, k.display
+                            )
+                        }),
+                        fetched: observed.get(&k.display).is_some_and(Option::is_some),
+                        fork_matches: push_url(snap, "origin")
+                            .is_some_and(|url| without_credentials(&url) == copy.fork),
+                    }
+                }),
                 checks: field("checks").map(String::from),
                 acceptance: last_acceptance(field("acceptance"), p.acceptance.is_some()),
                 // Upstream commits the patch lacks: with one merge base the
@@ -560,6 +605,9 @@ pub fn run(ctx: &Context, o: &Options) -> Result<Outcome> {
                 && let Value::Object(fields) = &mut row
             {
                 fields.insert("mergedAfterPin".into(), json!(true));
+            }
+            if let Some(copy) = &r.substitution {
+                row["substitution"] = json!(copy);
             }
             row
         })

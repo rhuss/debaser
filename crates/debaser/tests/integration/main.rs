@@ -35,6 +35,7 @@ mod share;
 mod status;
 mod stop_layout;
 mod stops;
+mod substitution;
 mod tree;
 
 use support::mask::ADDED_USAGE_LINES;

@@ -44,6 +44,7 @@ mod tests {
             source: Source::Branch { name: name.into() },
             description: name.into(),
             added: "2026-11-26".into(),
+            substitution: None,
             pin: None,
             acceptance: None,
         }

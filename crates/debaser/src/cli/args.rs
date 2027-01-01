@@ -76,7 +76,8 @@ pub struct Options {
     /// `--accept-fixes` on `build`, `rebase` and `push`: the agent's fixes of
     /// the branches they push count as accepted, without asking (spec 013, FR-017).
     pub accept_fixes: bool,
-    /// `pin --clear`: follow the upstream branch head again (spec 014).
+    /// `pin --clear`: follow the upstream branch head again (spec 014);
+    /// `substitute --clear`: use the original PR again.
     pub clear: bool,
     /// `export --output <file>` (spec 014).
     pub output: Option<String>,
@@ -84,6 +85,8 @@ pub struct Options {
     pub into: Option<String>,
     /// `import --branch <name>`: the integration branch (spec 014).
     pub branch: Option<String>,
+    /// `substitute --handoff`: print the note for the PR's maintainer.
+    pub handoff: bool,
     pub index: Option<String>,
     pub reason: Option<String>,
     pub description: Option<String>,
@@ -122,6 +125,7 @@ pub enum Opt {
     Output,
     Into,
     Branch,
+    Handoff,
 }
 
 /// A command and what it accepts.
@@ -144,9 +148,9 @@ impl Verb {
 use Opt::*;
 
 /// Every command, as `src/cli/commands/index.ts:110-122` lists them, plus
-/// `push` (spec 013), `pin`, `export` and `import` (spec 014), and `config`
+/// `push` (spec 013), `substitute`, `pin`, `export` and `import` (spec 014), and `config`
 /// (spec 015).
-pub const VERBS: [Verb; 17] = [
+pub const VERBS: [Verb; 18] = [
     Verb {
         name: "add",
         accepts: &[Pin, Upstream, Description, After, Before],
@@ -157,6 +161,12 @@ pub const VERBS: [Verb; 17] = [
         name: "remove",
         accepts: &[Reason, Index],
         positionals: 1,
+        locks: true,
+    },
+    Verb {
+        name: "substitute",
+        accepts: &[Clear, Handoff],
+        positionals: 2,
         locks: true,
     },
     Verb {
@@ -312,6 +322,7 @@ pub fn read(verb: &Verb, args: &mut Vec<String>) -> Result<Options> {
         output: option_if(args, Output, "output")?,
         into: option_if(args, Into, "into")?,
         branch: option_if(args, Branch, "branch")?,
+        handoff: flag_if(args, Handoff, "handoff"),
         ..Options::default()
     };
     if let Some(mode) = option_if(args, Rebase, "rebase")? {
@@ -528,7 +539,18 @@ mod tests {
         assert_eq!(
             locking,
             [
-                "add", "remove", "move", "build", "rebase", "continue", "rollback", "publish", "push", "trust", "pin"
+                "add",
+                "remove",
+                "substitute",
+                "move",
+                "build",
+                "rebase",
+                "continue",
+                "rollback",
+                "publish",
+                "push",
+                "trust",
+                "pin"
             ]
         );
     }

@@ -383,6 +383,7 @@ mod tests {
             source,
             description: "d".into(),
             added: "2026-11-26".into(),
+            substitution: None,
             pin: None,
             acceptance: None,
         }

@@ -410,6 +410,13 @@ pub fn insert_item(text: &str, key: &str, at: usize, item: &Item, order: Order) 
     })
 }
 
+/// `text` with item `at` of the array `key` written as `item`; `None` when it
+/// is not there.
+pub fn replace_item(text: &str, key: &str, at: usize, item: &str) -> Option<String> {
+    let &(start, end) = array(text, key)?.items.get(at)?;
+    Some(replaced(text, start, end, item))
+}
+
 /// `text` without item `at` of the array `key`; `None` when it is not there.
 pub fn remove_item(text: &str, key: &str, at: usize) -> Option<String> {
     let array = array(text, key)?;
